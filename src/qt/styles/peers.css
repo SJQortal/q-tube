@@ -1,0 +1,586 @@
+/* The peers round the loading screen (components/PeerSwarm.tsx): hexagons, joined to the middle and
+   to their neighbours, with pieces running in from those that send. Each look has its own. As in
+   loading.css only transforms and opacity move, and nothing does with less motion. */
+
+/* ================================================================ shared */
+
+.qdl-swarm,
+.sw-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.qdl {
+  --hex: clamp(26px, 15cqh, 58px);
+  /* The room for the seconds and the words: no lines there. */
+  --hole-x: 30cqh;
+  --hole-y: 30cqh;
+  --line: rgba(255, 255, 255, 0.16);
+  --line-on: rgba(255, 255, 255, 0.4);
+}
+.qdl-center {
+  pointer-events: none;
+}
+/* Between the hexagons on both sides. */
+.qdl[data-peers] :is(.qdl-status, .qdl-meta) {
+  max-width: 44cqw;
+  text-wrap: balance;
+}
+.qdl-center button {
+  pointer-events: auto;
+}
+.sw-lines {
+  -webkit-mask-image: radial-gradient(
+    ellipse var(--hole-x) var(--hole-y) at 50% 50%,
+    transparent 78%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse var(--hole-x) var(--hole-y) at 50% 50%,
+    transparent 78%,
+    #000 100%
+  );
+}
+.sw-lines line {
+  stroke: var(--line);
+  stroke-width: 1;
+  animation: sw-appear 0.8s ease-out both;
+}
+.sw-lines line.on {
+  stroke: var(--line-on);
+}
+@keyframes sw-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.sw-peer {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  width: var(--hex);
+  height: var(--hex);
+  margin: calc(var(--hex) / -2);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0.62;
+  transition:
+    opacity 0.4s,
+    transform 0.2s;
+  animation: sw-join 0.6s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.sw-peer.on {
+  opacity: 1;
+}
+.sw-peer:hover {
+  opacity: 1;
+  transform: scale(1.18);
+}
+.sw-peer.still {
+  animation: none;
+}
+@keyframes sw-join {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-60deg);
+  }
+}
+.peer-hex {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  --ink: hsl(var(--hue) 72% 62%);
+  --tint: hsl(var(--hue) 60% 40%);
+  --back: hsl(var(--hue) 38% 16%);
+  --edge: hsl(var(--hue) 60% 70% / 0.7);
+}
+.ph-back {
+  fill: var(--back);
+}
+.ph-strong {
+  fill: var(--ink);
+}
+.ph-light {
+  fill: var(--tint);
+}
+.ph-edge {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 0.16;
+  stroke-linejoin: round;
+}
+
+/* A piece on its way in: from the peer to where the words begin. */
+.sw-flow i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--dot, 6px);
+  height: var(--dot, 6px);
+  margin: calc(var(--dot, 6px) / -2);
+  background: var(--accent);
+  opacity: 0;
+  animation: sw-fly var(--pace, 1.5s) linear calc(var(--n) * -0.37s) infinite;
+}
+.sw-flow i + i {
+  animation-delay: calc(var(--n) * -0.37s - var(--pace, 1.5s) / 2);
+}
+.sw-flow.slow i {
+  --pace: 3s;
+}
+@keyframes sw-fly {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--x) * 1cqw), calc(var(--y) * 1cqh))
+      scale(0.4);
+  }
+  22% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(
+        calc((var(--x) * 0.3 + 35) * 1cqw),
+        calc((var(--y) * 0.3 + 35) * 1cqh)
+      )
+      scale(1);
+  }
+}
+
+/* How many there are: opens the list. */
+.qdl-peers {
+  padding: 4px 12px;
+  border: 1px solid var(--line-on);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.qdl-peers:hover {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+/* ---------------------------------------------------------------- the list */
+
+.qdl-panel {
+  --pp-back: rgba(18, 18, 20, 0.96);
+  --pp-ink: #fff;
+  --pp-sub: rgba(255, 255, 255, 0.66);
+  --pp-rule: rgba(255, 255, 255, 0.1);
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100% - 24px);
+  max-height: calc(100% - 20px);
+  border: 1px solid var(--pp-rule);
+  border-radius: 12px;
+  background: var(--pp-back);
+  color: var(--pp-ink);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.3;
+  transform: translate(-50%, -50%);
+}
+.pp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--pp-rule);
+  font-size: 14px;
+}
+.pp-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.pp-close:hover {
+  background: var(--pp-rule);
+}
+.pp-close svg {
+  width: 18px;
+  height: 18px;
+}
+.pp-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pp-list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.pp-list li {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+}
+.pp-list li:not(.on) .peer-hex {
+  opacity: 0.6;
+}
+.pp-list .peer-hex {
+  width: 32px;
+  height: 32px;
+}
+.pp-list b,
+.pp-list small {
+  display: block;
+}
+.pp-list b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pp-list small {
+  color: var(--pp-sub);
+  font-size: 12px;
+}
+.pp-what {
+  text-align: right;
+  text-wrap: balance;
+}
+.pp-what b {
+  color: var(--pp-sub);
+}
+.pp-list li.on .pp-what b {
+  color: var(--pp-on, var(--pp-ink));
+}
+.qdl p.pp-note {
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--pp-rule);
+  color: var(--pp-sub);
+  font-size: 12px;
+}
+
+/* ================================================================ Q-Tube Premium (hub30)
+   Glass that glows, and comets on threads of light. */
+
+.qdl-hub30 {
+  --hole-x: 34cqh;
+  --hole-y: 36cqh;
+  --line: color-mix(in srgb, var(--qdl-hi) 22%, transparent);
+  --line-on: color-mix(in srgb, var(--qdl-hi) 62%, transparent);
+  --dot: 7px;
+  --pace: 1.8s;
+}
+.qdl-hub30 .peer-hex {
+  --back: color-mix(in srgb, hsl(var(--hue) 50% 22%) 72%, transparent);
+  --tint: hsl(var(--hue) 70% 58% / 0.45);
+  --ink: hsl(var(--hue) 85% 72% / 0.92);
+  --edge: hsl(var(--hue) 85% 80% / 0.8);
+}
+.qdl-hub30 .sw-peer::before {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--qdl-hi) 55%, transparent),
+    transparent
+  );
+  opacity: 0;
+}
+.qdl-hub30 .sw-peer.on::before {
+  animation: sw-glow 2.4s ease-in-out calc(var(--n) * -0.5s) infinite alternate;
+}
+@keyframes sw-glow {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+.qdl-hub30 .peer-hex {
+  position: relative;
+}
+.qdl-hub30 .sw-flow i {
+  border-radius: 50%;
+  background: radial-gradient(#fff 20%, var(--qdl-hi) 50%, transparent 72%);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--qdl-hi) 60%, transparent);
+  animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.6);
+}
+.qdl-hub30 .qdl-peers {
+  border-color: color-mix(in srgb, var(--qdl-hi) 45%, transparent);
+  background: var(--qdl-glass);
+  color: var(--qdl-ink);
+}
+.qdl-hub30 .qdl-peers:hover {
+  background: color-mix(in srgb, var(--qdl-hi) 24%, var(--qdl-glass));
+}
+.qdl-hub30 .qdl-panel {
+  --pp-back: color-mix(in srgb, var(--qdl-glass) 30%, #12141b);
+  --pp-ink: var(--qdl-ink);
+  --pp-sub: var(--qdl-sub);
+  --pp-rule: color-mix(in srgb, var(--qdl-hi) 22%, transparent);
+  --pp-on: var(--qdl-hi);
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+:root[data-theme='light'] .qdl-hub30 .qdl-panel {
+  --pp-back: #fbf8f2;
+}
+:root[data-theme='light'] .qdl-hub30 .peer-hex {
+  --back: hsl(var(--hue) 50% 92%);
+  --tint: hsl(var(--hue) 60% 72%);
+  --ink: hsl(var(--hue) 62% 44%);
+  --edge: hsl(var(--hue) 45% 46% / 0.7);
+}
+
+/* ================================================================ Q-Tube Classic (hub20)
+   Its dots again: they are the lines, and the pieces. Soft round corners. */
+
+.qdl-hub20 {
+  --hole-x: 40cqh;
+  --hole-y: 34cqh;
+  --line: rgba(255, 255, 255, 0.24);
+  --line-on: color-mix(in srgb, var(--qdl-hi) 70%, transparent);
+  --dot: 8px;
+  --pace: 1.6s;
+}
+.qdl-hub20 .sw-lines line {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0 9;
+}
+.qdl-hub20 .peer-hex {
+  --back: hsl(var(--hue) 45% 28%);
+  --tint: hsl(var(--hue) 45% 45%);
+  --ink: hsl(var(--hue) 65% 76%);
+  --edge: var(--back);
+}
+.qdl-hub20 .peer-hex .ph-edge {
+  stroke-width: 0.5;
+}
+.qdl-hub20 .peer-hex .ph-back {
+  stroke: var(--back);
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+}
+.qdl-hub20 .sw-peer.on::before {
+  content: '';
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--qdl-hi);
+  animation: sw-ripple 1.8s cubic-bezier(0, 0, 0.2, 1) calc(var(--n) * -0.4s)
+    infinite;
+}
+.qdl-hub20 .peer-hex {
+  position: relative;
+}
+@keyframes sw-ripple {
+  from {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+.qdl-hub20 .sw-flow i {
+  border-radius: 50%;
+  background: var(--qdl-hi);
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+.qdl-hub20 .qdl-peers {
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  letter-spacing: 0.02em;
+}
+.qdl-hub20 .qdl-peers:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.qdl-hub20 .qdl-panel {
+  --pp-back: #2b2b2e;
+  --pp-on: var(--qdl-hi);
+  border: 0;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* ================================================================ Black (OLED)
+   Only outlines: hairlines, and single sparks that run along them. */
+
+.qdl-black {
+  --hole-x: 36cqh;
+  --hole-y: 38cqh;
+  --line: #24282b;
+  --line-on: color-mix(in srgb, var(--qdl-hi) 55%, #000);
+  --dot: 3px;
+  --pace: 1.3s;
+}
+.qdl-black .peer-hex {
+  --back: #000;
+  --ink: hsl(var(--hue) 70% 66%);
+  --edge: #3a4045;
+}
+.qdl-black .peer-hex .ph-strong,
+.qdl-black .peer-hex .ph-light {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.09;
+  stroke-linejoin: round;
+}
+.qdl-black .peer-hex .ph-light {
+  opacity: 0.4;
+}
+.qdl-black .peer-hex .ph-edge {
+  stroke-width: 0.1;
+}
+.qdl-black .on > .peer-hex {
+  --edge: var(--qdl-hi);
+}
+.qdl-black .on > .peer-hex .ph-strong {
+  fill: var(--ink);
+}
+.qdl-black .sw-flow i {
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 6px 1px var(--qdl-hi),
+    0 0 1px 1px var(--qdl-hi);
+}
+.qdl-black .qdl-peers {
+  border-color: #3a4045;
+  background: #000;
+  font-weight: 500;
+}
+.qdl-black .qdl-peers:hover {
+  border-color: var(--qdl-hi);
+  background: #000;
+}
+.qdl-black .qdl-panel {
+  --pp-back: #000;
+  --pp-ink: var(--text-1, #e7e9ea);
+  --pp-sub: var(--text-2, #8b9096);
+  --pp-rule: #2f3336;
+  --pp-on: var(--qdl-hi);
+  border-radius: 14px;
+}
+
+/* ================================================================ White, Lite
+   White: ink on paper, no colours; the pieces hop along in steps, small
+   hexagons themselves. Lite: flat colours, plain lines, red squares. */
+
+:is(.qdl-white, .qdl-lite) {
+  --hole-x: 52cqh;
+  --hole-y: 30cqh;
+}
+.qdl-white {
+  --line: rgba(17, 17, 17, 0.2);
+  --line-on: rgba(17, 17, 17, 0.75);
+  --dot: 9px;
+  --pace: 1.6s;
+}
+.qdl-white .peer-hex {
+  --back: #fff;
+  --ink: #111;
+  --tint: #b9bec4;
+  --edge: #111;
+}
+.qdl-white .sw-peer.on .peer-hex {
+  --back: #111;
+  --ink: #fff;
+  --tint: #7b8288;
+}
+.qdl-white .sw-flow i {
+  background: #111;
+  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+  animation-timing-function: steps(5, end);
+}
+.qdl-white .qdl-peers {
+  border-color: #111;
+  background: #fff;
+}
+.qdl-white .qdl-peers:hover {
+  background: #111;
+  color: #fff;
+}
+.qdl-white .qdl-panel {
+  --pp-back: #fff;
+  --pp-ink: #111;
+  --pp-sub: #5f6b76;
+  --pp-rule: rgba(17, 17, 17, 0.14);
+  --pp-on: #111;
+  border-color: #111;
+}
+.qdl-white .pp-list li.on .peer-hex {
+  --back: #111;
+  --ink: #fff;
+  --tint: #7b8288;
+}
+
+.qdl-lite {
+  --line: rgba(255, 255, 255, 0.14);
+  --line-on: color-mix(in srgb, var(--accent) 75%, transparent);
+  --dot: 6px;
+  --pace: 1.2s;
+}
+.qdl-lite .peer-hex {
+  --back: hsl(var(--hue) 28% 24%);
+  --tint: hsl(var(--hue) 42% 44%);
+  --ink: hsl(var(--hue) 68% 66%);
+  --edge: rgba(255, 255, 255, 0.35);
+}
+.qdl-lite .on > .peer-hex {
+  --edge: #fff;
+}
+.qdl-lite .sw-flow i {
+  border-radius: 1px;
+}
+.qdl-lite .qdl-panel {
+  --pp-back: #212121;
+}
+
+/* ================================================================ small frames */
+
+@container (max-width: 420px) {
+  .qdl-swarm .far {
+    display: none;
+  }
+}
+/* No room round the words. */
+@container (max-height: 170px) {
+  .qdl-swarm,
+  .qdl-peers {
+    display: none;
+  }
+}
+
+/* ================================================================ less motion */
+
+:root[data-motion='reduced'] .sw-flow {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sw-flow {
+    display: none;
+  }
+}

@@ -982,7 +982,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     // Not under a dialog (a window, a sheet, the Revs) or the player's own menu: their keys are their own.
     if (p.mini || ctx || document.querySelector('.modal-backdrop, [aria-modal="true"]')) return;
     // The subtitle menu has its own keys.
-    if (t?.closest?.('.qp-subs-menu, .qp-subs-sheet')) return;
+    if (t?.closest?.('.qp-subs-menu, .qp-subs-sheet, .qdl-panel')) return;
     // Space presses a button reached with the keyboard; after a click it plays or pauses.
     if (k === ' ' && focusByKey && t?.closest?.(PRESSABLE)) return;
     const el = v.current;
@@ -1862,7 +1862,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       ) : (
         <div className={clsx('qp-cover', fetching && 'qp-cover-loading')} style={{ backgroundImage: `url("${p.poster}")` }}>
           {fetching ? (
-            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} auto={p.autoPlay} />
+            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} auto={p.autoPlay} swarm={!p.mini} />
           ) : (
             <div className="qp-cover-inner">
               {error || p.failed ? (
@@ -1887,7 +1887,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
 
       {opening && (
         <div className="qp-cover qp-cover-loading" style={{ backgroundImage: `url("${p.poster}")` }}>
-          <QdnLoader src={p.src} from={startsFrom(p)} />
+          <QdnLoader src={p.src} from={startsFrom(p)} swarm={!p.mini} />
         </div>
       )}
 

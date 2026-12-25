@@ -19,6 +19,7 @@ import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
 import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
+import type { PeerAnswer } from './peers.ts';
 import { askAnew } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
 import {
@@ -855,6 +856,9 @@ export async function warmVideo(ref: { service: string; name: string; identifier
 }
 
 export const videoSrc = (ref: { name: string; identifier: string; service?: string }) => resourceUrl(ref.service || 'VIDEO', ref.name, ref.identifier);
+/** The peers that the node knows for a file it downloads, by the file's address. */
+export const peersOf = async (src: string): Promise<PeerAnswer[]> =>
+  (await getJson<{ peers?: PeerAnswer[] | null }>(src.replace(/^.*?\/arbitrary\//, '/arbitrary/resource/request/peers/').replace(/\?.*$/, ''))).peers ?? [];
 
 // ================================================================ channels
 

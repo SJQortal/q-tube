@@ -14,6 +14,7 @@ import { keptPlaces } from './playlistOrder.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
 import { askAgainIn } from './streaming.ts';
+import { PeerWatch } from './peers.ts';
 import { noteStatus } from './useStartWait.ts';
 import { watchedOf } from './watched.ts';
 
@@ -516,6 +517,27 @@ export function useResourceStatus(ref: { service: string; name: string; identifi
     gcTime: 60_000,
   });
   return q;
+}
+
+const peerWatches = new Map<string, PeerWatch>();
+/** The peers that the node has for the video at this address, while it downloads it. */
+export function usePeers(src: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['peers', src],
+    queryFn: async () => {
+      const watch = peerWatches.get(src!) ?? new PeerWatch();
+      peerWatches.set(src!, watch);
+      if (peerWatches.size > 12) peerWatches.delete(peerWatches.keys().next().value!);
+      watch.note(await svc.peersOf(src!), Date.now());
+      return { peers: watch.peers, seats: watch.seats };
+    },
+    enabled: Boolean(src) && enabled,
+    refetchInterval: 1500,
+    staleTime: 0,
+    // Opened again later: nobody from the last time
+    gcTime: 3000,
+    retry: false,
+  });
 }
 
 // ---------------------------------------------------------------- channels, follows, subscriptions
