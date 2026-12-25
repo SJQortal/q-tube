@@ -13,6 +13,7 @@ import { onePerChannel } from './onePerChannel.ts';
 import { keptPlaces } from './playlistOrder.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
+import { askAgainIn } from './streaming.ts';
 import { watchedOf } from './watched.ts';
 
 export const queryClient = new QueryClient({
@@ -484,7 +485,7 @@ export function useTrending(enabled = true, limit = 12, soon = false) {
   return { items, loading: enabled && !recent.isError && (recent.isPending || !ready), error: recent.isError && !recent.data ? recent.error : null, fetching: recent.isFetching };
 }
 
-/** The node's progress with a file; polls until it is ready. */
+/** The node's progress with a file; polls until all of it is there (it can start before: lib/streaming.ts). */
 export function useResourceStatus(ref: { service: string; name: string; identifier: string } | null) {
   const q = useQuery({
     queryKey: ['status', ref?.service, ref?.name, ref?.identifier],
@@ -493,7 +494,9 @@ export function useResourceStatus(ref: { service: string; name: string; identifi
       const key = ['status', r.service, r.name, r.identifier];
       const s = await svc.status(r.service, r.name, r.identifier, false);
       if (s.status === 'READY' || s.status === 'NOT_PUBLISHED') return s;
-      svc.startDownload(r.service, r.name, r.identifier);
+      svc.startDownload(r.service, r.name, r.identifier, s);
+      // Streaming it, the node puts it together by itself.
+      if (s.streamable !== undefined) return s;
       // The build runs on the side; when it reports READY the player starts without waiting for the next poll.
       void svc
         .buildStatus(r.service, r.name, r.identifier)
@@ -504,11 +507,7 @@ export function useResourceStatus(ref: { service: string; name: string; identifi
       return s;
     },
     enabled: Boolean(ref),
-    refetchInterval: (query) => {
-      const s = query.state.data?.status;
-      if (s === 'READY' || s === 'NOT_PUBLISHED') return false;
-      return query.state.dataUpdateCount > 20 ? 3000 : 1500;
-    },
+    refetchInterval: (query) => askAgainIn(query.state.data, query.state.dataUpdateCount),
     // Keeps waiting for the file while the app is in the background (the next video in a queue).
     refetchIntervalInBackground: true,
     staleTime: 0,

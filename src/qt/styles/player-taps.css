@@ -114,6 +114,9 @@
   height: calc(var(--disc) * 1.56);
   stroke-width: 1;
 }
+.qplayer.by-touch:not(.idle) .qp-spinner-note {
+  bottom: calc(50% + var(--disc) * 0.78 + 6px);
+}
 
 /* "Resumed at …" on an upright phone: at the top, or it would cover the button. */
 @container qp (max-width: 480px) {

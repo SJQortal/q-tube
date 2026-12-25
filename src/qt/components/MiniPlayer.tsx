@@ -4,13 +4,14 @@ import { createPortal } from 'react-dom';
 import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
-import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, retry, usePlayerHost, type Session } from '../lib/playerHost';
+import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
 import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
 import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
 import { isMine, videoSrc } from '../lib/service';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
 import { useSettings } from '../lib/store';
+import { canStart } from '../lib/streaming.ts';
 import { QPlayer } from './QPlayer';
 import '../styles/player-host.css';
 import '../styles/mini-player.css';
@@ -35,7 +36,7 @@ export function MiniPlayer() {
   );
 }
 
-/** What the page had not loaded yet when it closed: the listing, the picture, the file on the node. */
+/** What the page had not loaded yet when it closed: the listing, the picture, the file (or the rest of it) on the node. */
 function Follow({ session }: { session: Session }) {
   const { item, player } = session;
   const known = Boolean(item.metadataId);
@@ -56,7 +57,12 @@ function Follow({ session }: { session: Session }) {
   }, [poster, player.poster, player.meta]);
   useEffect(() => {
     if (listing.isError && !ref) patch({ failed: true });
-    else if (st) patch({ src: player.src ?? (ref ? videoSrc(ref) : null), ready: st.status === 'READY', failed: st.status === 'NOT_PUBLISHED', progress: (st.percentLoaded ?? 0) / 100 });
+    else if (st) {
+      patchFile(
+        { ready: canStart(st), complete: st.status === 'READY', failed: st.status === 'NOT_PUBLISHED' },
+        { src: player.src ?? (ref ? videoSrc(ref) : null), progress: (st.percentLoaded ?? 0) / 100 },
+      );
+    }
   }, [listing.isError, st, ref, player.src]);
   return null;
 }
@@ -137,6 +143,8 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   const timeEl = useRef<HTMLSpanElement>(null);
   const [playing, setPlaying] = useState(() => livePlayer.current?.video?.paused === false);
   const [waiting, setWaiting] = useState(false);
+  /** Its first picture is there. */
+  const [able, setAble] = useState(() => (livePlayer.current?.video?.readyState ?? 0) >= 3);
   const [inWindow, setInWindow] = useState(inPip);
   // Also while Next's video is still on its way into the window.
   const floating = inWindow || carrying;
@@ -184,11 +192,19 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           return setInWindow(inPip());
         case 'waiting':
           return setWaiting(true);
+        case 'error':
+          // It goes away, and the seek bar with it: held then, nothing tells it when it is let go.
+          drag.current = null;
+          return setSeeking(false);
+        case 'loadstart':
+          return setAble(false);
+        case 'canplay':
+          return setAble(true);
       }
       setWaiting(false);
       setPlaying(!v.paused);
     };
-    const types = ['play', 'pause', 'playing', 'waiting', 'timeupdate', 'durationchange', 'loadedmetadata', 'seeked', 'enterpictureinpicture', 'leavepictureinpicture'];
+    const types = ['play', 'pause', 'playing', 'waiting', 'timeupdate', 'durationchange', 'loadedmetadata', 'seeked', 'enterpictureinpicture', 'leavepictureinpicture', 'loadstart', 'canplay', 'error'];
     types.forEach((t) => hostEl.addEventListener(t, on, true));
     return () => types.forEach((t) => hostEl.removeEventListener(t, on, true));
   }, [redraw]);
@@ -302,8 +318,9 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   };
 
   const failed = player.failed || broken;
-  const loading = !player.ready && !failed;
-  const pct = loading && player.progress ? Math.round(player.progress * 100) : null;
+  // Also while one that starts before the node has all of it waits for its first picture.
+  const loading = !failed && (!player.ready || (!player.complete && !able && Boolean(v || player.autoPlay)));
+  const pct = !player.complete && player.progress ? Math.round(player.progress * 100) : null;
   const next = failed ? null : player.upNext;
   const playLabel = broken ? 'Try again' : on ? 'Pause' : 'Play';
   const playIcon = broken ? <RotateCw /> : on ? <Pause fill="currentColor" /> : <Play fill="currentColor" className="mini-nudge" />;
@@ -328,7 +345,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
         if (e.pointerType === 'mouse' && !drag.current) hide();
       }}
     >
-      {!player.ready && <Follow session={session} />}
+      {!(player.ready && player.complete) && <Follow session={session} />}
       {player.startUnread && <LatePlace item={item} />}
       <div
         className="mini-video"
@@ -346,7 +363,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           (loading || (waiting && on)) && (
             <div className="mini-loading" role="status" aria-label="Loading the video">
               <Loader2 aria-hidden />
-              {pct != null && <span>{pct}%</span>}
+              {pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
           )
         )}

@@ -19,6 +19,7 @@ import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
 import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
+import { askAnew } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
 import {
   atMost,
@@ -700,8 +701,11 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
 // ================================================================ playback
 
 /** Where the node is with a file; `build` asks it to fetch and assemble it. */
+let streams = false; // this node said of a file that it streams it (lib/streaming.ts)
 export async function status(service: string, name: string, identifier: string, build = true, lane: Lane = 'page'): Promise<ResourceStatus> {
-  return getJson<ResourceStatus>(`/arbitrary/resource/status/${service}/${enc(name)}/${enc(identifier)}${build ? '?build=true' : ''}`, 15_000, lane);
+  const s = await getJson<ResourceStatus>(`/arbitrary/resource/status/${service}/${enc(name)}/${enc(identifier)}${build ? '?build=true' : ''}`, 15_000, lane);
+  if (s.streamable !== undefined) streams = true;
+  return s;
 }
 
 const building = new Map<string, Promise<ResourceStatus>>();
@@ -821,12 +825,16 @@ export async function waitForResource(
   return false;
 }
 
-const kicked = new Set<string>();
-/** Ask the node to start downloading a file in the background (once per session). */
-export function startDownload(service: string, name: string, identifier: string): void {
+const kicked = new Map<string, number>();
+/**
+ * Ask the node to start downloading a file in the background, and to stream it if it can. Cheap to
+ * repeat: it is asked once, and again only after a while when `now` says that it has to be.
+ */
+export function startDownload(service: string, name: string, identifier: string, now?: ResourceStatus): void {
   const k = `${service}/${name}/${identifier}`;
-  if (kicked.has(k)) return;
-  kicked.add(k);
+  const at = kicked.get(k);
+  if (at != null && !(now && askAnew(now, streams) && Date.now() - at >= BUILD_EVERY)) return;
+  kicked.set(k, Date.now());
   void request(resourceUrl(service, name, identifier, { async: true }), 30_000)
     .then((r) => r.body?.cancel()) // only the kick matters, never the bytes
     .catch(() => kicked.delete(k));

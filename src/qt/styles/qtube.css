@@ -952,6 +952,16 @@
   animation: spin 0.9s linear infinite;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
 }
+/* How much of the video the node has, over the ring: under it is the seek bar on a phone. */
+.qp-spinner-note {
+  position: absolute;
+  bottom: calc(50% + 30px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
 /* A wait for data: hidden for its first 350 ms, then shown at once (opacity only, so Reduce motion
    changes nothing). Most seeks within what is loaded end before that. */
 .qp-spinner.late {

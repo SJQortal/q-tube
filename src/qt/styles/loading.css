@@ -23,6 +23,10 @@
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
+/* The seek bar shows as well while a video that starts early waits for its first picture: above it. */
+.qp-cover-loading:has(~ .qp-controls.show) .qdl {
+  bottom: 66px;
+}
 .qdl-scrim,
 .qdl-tiles,
 .qdl-sweep,

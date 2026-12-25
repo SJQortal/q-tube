@@ -39,6 +39,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         notes: [
           'The video goes on in a small player while you browse, and in the background on a phone with the screen off. Picture in picture floats it over other apps.',
           'The player has seek previews, speed up to 4×, chapters, theater mode, gestures, keys (Shift+? lists them) and it remembers where you stopped, on every card too.',
+          'With streaming turned on in your node, a video can start while the rest of it still downloads.',
           'Subtitles with clear language names, your own size, colours and timing, and a transcript you can search and tap.',
           'Downloads carry on after a lost connection, show in the bell with their progress, and can bring the subtitles along.',
           'Watch next: publishers choose what plays after a video, and Autoplay follows that first.',

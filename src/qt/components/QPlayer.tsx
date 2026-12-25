@@ -8,7 +8,7 @@ import { useLetGo } from '../lib/letGo';
 import { holdOnPlayer } from '../lib/longPress';
 import { claimMediaKeys, type MediaClaim, type MediaHandlers } from '../lib/mediaKeys';
 import { attachFullSwipe, leaveWatch } from '../lib/minimize';
-import { carryPip, keepInBar } from '../lib/playerHost';
+import { carryPip, cutOff, keepInBar, startEarly } from '../lib/playerHost';
 import { chapterJump, chapterSpan, cleanRate, endsAt, endsText, FINE_AT, fineBand, fineClock, fineSteps, fineText, frameRate, frameStep, percentJump, type Pinch, pinchStep, RATE_MAX, RATE_MIN, rateText, type Scrub, scrubMove, SPEEDS, stepRate, tenthsClock, timeLeft, WHEEL_IDLE, WHEEL_VOLUME, type WheelRun, wheelStep } from '../lib/playerKeys';
 import { usePoster } from '../lib/queries';
 import { CATCH, createReturnPoint, FAR, fingerIntent, LEAVE } from '../lib/returnPoint';
@@ -125,13 +125,15 @@ export interface QPlayerHandle {
 }
 
 export interface QPlayerProps {
-  /** Stream address; the player waits on the poster until the node has the video. */
+  /** Stream address; the player waits on the poster until the node can play the video. */
   src: string | null;
   poster: string;
   ready: boolean;
-  /** What the node is doing while the video is not ready yet. */
+  /** The node has all of the video. It can be `ready` before that (lib/streaming.ts). */
+  complete?: boolean;
+  /** What the node is doing until the video shows its first picture. */
   status?: ReactNode;
-  /** Network download progress 0…1 while not ready. */
+  /** Network download progress 0…1 while not complete. */
   progress?: number | null;
   failed?: boolean;
   /** Preview frames for the seek bar (spread over the video). */
@@ -531,6 +533,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   };
 
   const pendingSeek = useRef<number | null>(null);
+  /** The video while it is loaded anew (jumpsAgain): it keeps its place, its length and whether it plays. */
+  const again = useRef<HTMLVideoElement | null>(null);
   /** seekBy, for the handle (made before it). */
   const skipRef = useRef<(seconds: number) => void>(() => undefined);
   /** Where this video stopped with an error. */
@@ -544,7 +548,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       seek(seconds: number) {
         const el = v.current;
         setResumed(null);
-        if (el && el.readyState >= 1) {
+        if (el && (el.readyState >= 1 || again.current === el)) {
           jump(Math.max(0, Math.min(seconds, Number.isFinite(el.duration) ? el.duration - 0.25 : seconds)));
           setTime(el.currentTime);
           void el.play().catch(() => undefined);
@@ -565,7 +569,6 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     if (!(at > 5 && el.duration && at < el.duration - 10)) return;
     el.currentTime = at;
     setResumed(at);
-    window.setTimeout(() => setResumed(null), 6000);
   }, []);
   // The saved place came after the video had started.
   useEffect(() => {
@@ -1124,6 +1127,31 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     if (p.ready && p.autoPlay && !started) start();
   }, [p.ready, p.autoPlay, started, start]);
 
+  // The browser ends one jump before it begins the next. One that waits for what the node has not
+  // downloaded yet would hold up the way back to what is there: the video is loaded anew for that.
+  const jumping = useRef({ on: false, timer: 0 });
+  const lengthOf = (el: HTMLVideoElement) => (again.current === el && !el.duration ? dur : el.duration);
+  const jumped = () => {
+    window.clearTimeout(jumping.current.timer);
+    jumping.current.on = false;
+  };
+  const jumpsAgain = (el: HTMLVideoElement) => {
+    const j = jumping.current;
+    window.clearTimeout(j.timer);
+    if (j.on)
+      j.timer = window.setTimeout(() => {
+        if (v.current !== el || !el.seeking) return;
+        const { currentTime, paused } = el;
+        again.current = el;
+        el.autoplay = false;
+        el.load();
+        // The browser takes these for when it knows the file again, and later ones (a jump, a pause) instead.
+        el.currentTime = currentTime;
+        if (!paused) void el.play().catch(() => undefined);
+      }, 700);
+    j.on = true;
+  };
+
   // The page hands a new up-next object whenever its lists refresh (Revs opening fetch more):
   // that neither restarts the count nor brings back a cancelled one. play() is the latest.
   const hasNext = Boolean(p.upNext);
@@ -1195,8 +1223,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   };
   const seekTo = (frac: number) => {
     const el = v.current;
-    if (el && Number.isFinite(el.duration)) {
-      el.currentTime = frac * el.duration;
+    if (el && Number.isFinite(lengthOf(el))) {
+      el.currentTime = frac * lengthOf(el);
       setTime(el.currentTime);
     }
   };
@@ -1244,8 +1272,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     const el = v.current;
     if (e.pointerType === 'mouse') landed();
     // Let go on the place it came from, where the video still is: nothing to do.
-    else if (commit && f != null && el && Number.isFinite(el.duration) && (back == null || back === trip.place)) {
-      jump(f * el.duration);
+    else if (commit && f != null && el && Number.isFinite(lengthOf(el)) && (back == null || back === trip.place)) {
+      jump(f * lengthOf(el));
       setTime(el.currentTime);
     } else {
       trip.release();
@@ -1283,6 +1311,14 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // middle shows the spinner, not a button that says Play.
   const [able, setAble] = useState<string | null>(null);
   const starting = byTouch && !playing && able !== p.src;
+  // It can start before the node has all of it: the loading screen stays until its first picture.
+  const opening = started && p.ready && !p.complete && !error && able !== p.src;
+  // "Resumed at …" goes after a moment, but not before the picture is there.
+  useEffect(() => {
+    if (resumed == null || opening) return;
+    const t = window.setTimeout(() => setResumed(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [resumed, opening]);
   const settleTap = () => {
     const f = tap.current.first;
     window.clearTimeout(tap.current.timer);
@@ -1664,7 +1700,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const VolIcon = silent ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   const menuOpen = openMenu !== null;
   const showControls = controls || (!playing && !tapHidden) || dragging || menuOpen || ctx != null;
-  const showCentre = showControls && !menuOpen && !starting;
+  const showCentre = showControls && !menuOpen && !starting && !opening;
   // The controls wait for an open menu; once a finger has closed it, wherever it did, they go
   // again after their usual time.
   const menuWas = useRef(false);
@@ -1709,6 +1745,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           loop={looping}
           onClick={onVideoClick}
           onDoubleClick={() => Date.now() - tap.current.touchAt > 700 && toggleFull()}
+          onLoadStart={jumped}
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
             el.volume = volume;
@@ -1718,6 +1755,9 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             const stopped = failedAt.current;
             const pend = pendingSeek.current ?? (stopped && stopped.src === p.src && stopped.time > 1 ? stopped.time : null);
             pendingSeek.current = failedAt.current = null;
+            const anew = again.current === el;
+            again.current = null;
+            if (anew && pend == null) return;
             early.current = Boolean(p.startUnread) && pend == null;
             const at = p.startAt ?? 0;
             if (pend != null && el.duration) {
@@ -1727,13 +1767,25 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             } else resumeAt(el, at);
             trip.moved(el.currentTime);
             setMark(trip.place);
+            startEarly(el);
           }}
           // Moved without a jump of the viewer's (those are noted at once): played again from the end.
           onSeeking={(e) => {
+            if (!p.complete) {
+              jumpsAgain(e.currentTarget);
+              // Paused, the browser says nothing of a wait for what the node does not have yet.
+              if (e.currentTarget.readyState < 3) setWaiting(true);
+              // Nor does it tell the time until the jump ends.
+              if (!drag.current.on) setTime(e.currentTarget.currentTime);
+            }
             if (drag.current.on || Math.abs(e.currentTarget.currentTime - trip.at) < 1) return;
             early.current = false; // (the mini player's seek bar)
             trip.moved(e.currentTarget.currentTime);
             setMark(trip.place);
+          }}
+          onSeeked={(e) => {
+            jumped();
+            if (e.currentTarget.paused) setWaiting(false);
           }}
           onPlay={() => {
             playOn.current = false;
@@ -1746,7 +1798,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             hold.current?.end();
             setPlaying(false);
             setControls(true);
-            p.onPause?.(trip.saved(e.currentTarget.currentTime), e.currentTarget.duration || 0);
+            p.onPause?.(trip.saved(e.currentTarget.currentTime), lengthOf(e.currentTarget) || 0);
           }}
           onTimeUpdate={(e) => {
             const el = e.currentTarget;
@@ -1768,9 +1820,10 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             setWaiting(false);
             measureFps(e.currentTarget);
           }}
-          onCanPlay={() => {
+          onCanPlay={(e) => {
             setWaiting(false);
             setAble(p.src);
+            startEarly(e.currentTarget);
           }}
           onEnded={() => {
             // A drag that passes the end is not over yet.
@@ -1778,9 +1831,25 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             else finish();
           }}
           onError={(e) => {
-            // "Try again" goes on from here, not from where this visit started.
-            failedAt.current = { src: p.src, time: e.currentTarget.currentTime };
-            setError(true);
+            // Held on the seek bar, which goes now: nothing tells it when it is let go.
+            if (drag.current.on) {
+              drag.current = NO_DRAG;
+              trip.release();
+              setDragging(false);
+              setDragMark(null);
+              setFine(0);
+            }
+            setHover(null);
+            again.current = null;
+            // "Try again" goes on from here, not from where this visit started. (A place still kept is
+            // the last one: this time it did not get as far as that.)
+            if (failedAt.current?.src !== p.src) failedAt.current = { src: p.src, time: e.currentTarget.currentTime };
+            if (!cutOff(e.currentTarget)) return setError(true);
+            // It broke off before the node had all of it: back to the loading screen until then.
+            setStarted(false);
+            setPlaying(false);
+            setWaiting(false);
+            setAble(null);
           }}
         />
       ) : (
@@ -1809,10 +1878,16 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
         </div>
       )}
 
+      {opening && (
+        <div className="qp-cover qp-cover-loading" style={{ backgroundImage: `url("${p.poster}")` }}>
+          <QdnLoader status={p.status} progress={p.progress} />
+        </div>
+      )}
+
       {/* Full screen (and a phone's landscape view, styles/player-touch.css): what is playing, and
           a way out that also shows over the loading and error screens. */}
       {(full || p.meta || ccShown) && (
-        <div className={clsx('qp-top', ccShown && 'qp-has-cc', (showControls || error || p.failed || !p.ready || !started) && 'show')}>
+        <div className={clsx('qp-top', ccShown && 'qp-has-cc', (showControls || error || p.failed || !p.ready || !started || opening) && 'show')}>
           {full && (
             <>
               {/* On a touch screen the whole strip leaves full screen (player-taps.css), and a tap on
@@ -1867,10 +1942,21 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           {/* Waiting for data, it shows only once the wait is longer than a moment (qtube.css), so a
               seek within what is loaded does not flash it. Before a finger's first play it stands
               in for the middle button at once. */}
-          {(waiting || starting) && (
+          {(waiting || starting) && !opening && (
             <div className={clsx('qp-spinner', !starting && 'late')}>
               <Loader2 />
+              {/* Past what the node has of the video so far. */}
+              {!p.complete && p.progress ? (
+                <span className="qp-spinner-note" aria-hidden="true">
+                  {Math.floor(p.progress * 100)}% downloaded
+                </span>
+              ) : null}
             </div>
+          )}
+          {!p.complete && (
+            <span className="sr-only" role="status">
+              {waiting && !opening ? 'Waiting for the download' : ''}
+            </span>
           )}
           {/* Used with a finger: play and pause in the middle, with the controls (player-taps.css).
               Its taps count as the video's (onTap), so a double tap is full screen here too. It makes

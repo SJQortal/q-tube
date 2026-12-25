@@ -1,0 +1,135 @@
+// Playing a video while the node still downloads it (src/qt/lib/streaming.ts).
+// Run: node --experimental-strip-types --no-warnings --test scripts/test-streaming.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  askAgainIn,
+  askAnew,
+  canStart,
+  fileState,
+} from '../src/qt/lib/streaming.ts';
+
+const DOWNLOADING = {
+  status: 'DOWNLOADING',
+  localChunkCount: 3,
+  totalChunkCount: 100,
+};
+const NOTHING = { ready: false, complete: false, failed: false };
+/** What a page says of the file after this answer of the node. */
+const said = (s) => ({
+  ready: canStart(s),
+  complete: s?.status === 'READY',
+  failed: s?.status === 'NOT_PUBLISHED',
+});
+/** The file after these answers, one after the other. */
+const after = (answers, cut = false, was = NOTHING) =>
+  answers.reduce((w, s) => fileState(w, said(s), cut), was);
+
+test('starts at READY, or once the node has enough of it', () => {
+  assert.equal(canStart({ status: 'READY' }), true);
+  assert.equal(canStart({ ...DOWNLOADING, streamable: true }), true);
+  assert.equal(canStart({ ...DOWNLOADING, streamable: false }), false);
+});
+
+test('a node that does not stream says nothing of it: READY as ever', () => {
+  for (const status of [
+    'PUBLISHED',
+    'DOWNLOADING',
+    'DOWNLOADED',
+    'BUILDING',
+    'MISSING_DATA',
+    'NOT_PUBLISHED',
+  ])
+    assert.equal(canStart({ status }), false);
+  assert.equal(canStart(undefined), false);
+  assert.equal(canStart(null), false);
+});
+
+test('asks until all of it is there, also while it plays', () => {
+  assert.equal(askAgainIn({ status: 'READY' }, 1), false);
+  assert.equal(askAgainIn({ status: 'NOT_PUBLISHED' }, 1), false);
+  assert.equal(askAgainIn(undefined, 0), 1500);
+  assert.equal(askAgainIn(DOWNLOADING, 20), 1500);
+  assert.equal(askAgainIn(DOWNLOADING, 21), 3000);
+  assert.equal(askAgainIn({ ...DOWNLOADING, streamable: true }, 21), 3000);
+});
+
+test('one about to start is asked about as often after a long wait', () => {
+  assert.equal(askAgainIn({ ...DOWNLOADING, streamable: false }, 400), 1500);
+});
+
+test('it plays on when the node says no more that it can', () => {
+  const plays = { ready: true, complete: false, failed: false };
+  assert.deepEqual(after([{ ...DOWNLOADING, streamable: true }]), plays);
+  assert.deepEqual(
+    after([{ ...DOWNLOADING, streamable: true }, DOWNLOADING]),
+    plays
+  );
+  assert.deepEqual(
+    after([
+      { ...DOWNLOADING, streamable: true },
+      { ...DOWNLOADING, streamable: false },
+    ]),
+    plays
+  );
+  assert.deepEqual(
+    after([{ ...DOWNLOADING, streamable: true }, { status: 'NOT_PUBLISHED' }]),
+    plays
+  );
+});
+
+test('complete stays complete', () => {
+  assert.deepEqual(after([{ status: 'READY' }, DOWNLOADING]), {
+    ready: true,
+    complete: true,
+    failed: false,
+  });
+});
+
+test('one that broke off waits for all of it, not for another start', () => {
+  const start = { ...DOWNLOADING, streamable: true };
+  assert.deepEqual(after([start, start], true), NOTHING);
+  assert.deepEqual(after([start, { status: 'READY' }], true), {
+    ready: true,
+    complete: true,
+    failed: false,
+  });
+  // The page it is opened on again has no answer yet.
+  assert.deepEqual(after([{ status: 'READY' }, DOWNLOADING], true), {
+    ready: true,
+    complete: true,
+    failed: false,
+  });
+  // Taken off the network meanwhile.
+  assert.deepEqual(after([start, { status: 'NOT_PUBLISHED' }], true), {
+    ready: false,
+    complete: false,
+    failed: true,
+  });
+});
+
+test('one that never could play and is not on the network has failed', () => {
+  assert.deepEqual(after([DOWNLOADING, { status: 'NOT_PUBLISHED' }]), {
+    ready: false,
+    complete: false,
+    failed: true,
+  });
+  assert.equal(
+    after([{ status: 'NOT_PUBLISHED' }, { status: 'READY' }]).failed,
+    false
+  );
+});
+
+test('a node that forgot the stream is asked for the download again', () => {
+  assert.equal(askAnew(DOWNLOADING, true), true);
+  assert.equal(askAnew({ status: 'PUBLISHED' }, true), true);
+  assert.equal(askAnew({ ...DOWNLOADING, streamable: false }, true), false);
+  assert.equal(askAnew({ ...DOWNLOADING, streamable: true }, true), false);
+});
+
+test('a node that puts the file together is left alone, and so is one that never streams', () => {
+  for (const status of ['DOWNLOADED', 'BUILDING', 'BUILT'])
+    assert.equal(askAnew({ status }, true), false);
+  for (const status of ['PUBLISHED', 'DOWNLOADING', 'MISSING_DATA'])
+    assert.equal(askAnew({ status }, false), false);
+});

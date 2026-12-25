@@ -6,6 +6,7 @@ import { saveProgress, useAccountKnown, useExtracts, useHistory, usePlaceState, 
 import { videoSrc } from '../../lib/service';
 import { goOnTo, startPlace, wentOnTo } from '../../lib/startPlace.ts';
 import { errorText, useSettings } from '../../lib/store';
+import { canStart } from '../../lib/streaming.ts';
 import type { VideoDetail } from '../../lib/types';
 
 /** What the stage plays: a Q-Tube listing (nearly every title), or a bare VIDEO file without one. */
@@ -26,6 +27,8 @@ export interface StagePlayback {
   frames: string[];
   src: string | null;
   ready: boolean;
+  /** The node has all of it (it can be ready before). */
+  complete: boolean;
   failed: boolean;
   status: string;
   progress: number;
@@ -107,7 +110,7 @@ export function useStagePlayback(target: StageTarget | null, o: { active: boolea
     else if (captured.unread && !unread) setCaptured({ ...captured, at: live, unread });
   } else if (captured) setCaptured(null);
   const from = o.active && captured?.key === key ? captured : { at: live, auto: true, unread };
-  const ready = st === 'READY' && !(from.unread && place === 'wait');
+  const ready = canStart(status.data) && !(from.unread && place === 'wait');
   const taken = captured?.key === key;
   useEffect(() => {
     if (taken && !unread) goOnTo('');
@@ -149,6 +152,7 @@ export function useStagePlayback(target: StageTarget | null, o: { active: boolea
     frames: frames ?? [],
     src,
     ready,
+    complete: st === 'READY',
     failed: notPublished || Boolean(video.error && listing),
     status: statusText,
     progress: (status.data?.percentLoaded ?? 0) / 100,

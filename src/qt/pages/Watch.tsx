@@ -17,7 +17,7 @@ import { bytes, dateTime, duration, parseChapters, timeAgo } from '../lib/format
 import { scrollMotion } from '../lib/motion';
 import { leaveWatch, useMinimizeGesture } from '../lib/minimize';
 import { setActivePlayer } from '../lib/playerBus';
-import { close as closePlayer, keepInBar, usePlayerHost } from '../lib/playerHost';
+import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../lib/playerHost';
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
 import { VideoLinks } from '../components/VideoLinks';
@@ -30,6 +30,7 @@ import { startSave } from '../lib/saves';
 import { isMine, video as loadVideo, videoSrc } from '../lib/service';
 import { openWebLink } from '../components/WebLink';
 import { errorText, toast, useSettings, useUi } from '../lib/store';
+import { canStart } from '../lib/streaming.ts';
 import { claimTransition, markTransition } from '../lib/transitions';
 import { getPool, notePlayed, rankUpNext, videoKey } from '../lib/recommend';
 import { fetchRawVideoDocument } from '../lib/metaDoc';
@@ -254,13 +255,14 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
   const status = useResourceStatus(videoRef);
   const src = videoRef ? videoSrc(videoRef) : null;
   const st = status.data?.status;
-  const ready = st === 'READY';
+  const ready = canStart(status.data);
+  const complete = st === 'READY';
   const notPublished = st === 'NOT_PUBLISHED';
   const statusText = !status.data
     ? 'Contacting your node…'
     : notPublished
       ? 'This video is not on the network (it may have been removed).'
-      : st === 'BUILDING' || st === 'DOWNLOADED' || st === 'BUILT' || ready
+      : st === 'BUILDING' || st === 'DOWNLOADED' || st === 'BUILT' || complete
         ? 'Preparing the video…'
         : st === 'MISSING_DATA'
           ? 'Some pieces are missing on the network — still trying…'
@@ -510,7 +512,8 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
   useEffect(() => {
     const el = shell.current;
     if (!el || !inPlaylist) return;
-    const onError = (e: Event) => e.target instanceof HTMLVideoElement && setPlayerFailed(true);
+    // One that began before the node had all of it only waits for the rest.
+    const onError = (e: Event) => e.target instanceof HTMLVideoElement && !beganEarly() && setPlayerFailed(true);
     // Loading again ("Try again") or playing after all: it is not skipped, and the playlist is not over.
     const onLoad = (e: Event) => e.target instanceof HTMLVideoElement && setPlayerFailed(false);
     const onPlaying = (e: Event) => {
@@ -706,6 +709,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
           src={src}
           poster={poster ?? ''}
           ready={ready && !(wantsPlace && place === 'wait')}
+          complete={complete}
           failed={notPublished || Boolean(error)}
           status={error ? errorText(error) : statusText}
           progress={(status.data?.percentLoaded ?? 0) / 100}
@@ -718,7 +722,8 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
           onTheater={() => settings.update({ theater: !settings.theater })}
           onTime={(t, d) => {
             playback.current.time = t;
-            if (t > 20 && next && autoplayOn) warmNext(next.name, next.metadataId);
+            // Not while the node still downloads this one: they would share the line.
+            if (complete && t > 20 && next && autoplayOn) warmNext(next.name, next.metadataId);
             askNearEnd(t, d);
             save(t, d || null);
           }}

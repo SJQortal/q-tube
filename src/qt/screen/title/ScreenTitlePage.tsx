@@ -23,7 +23,7 @@ import { scrollMotion } from '../../lib/motion';
 import { fetchRawVideoDocument } from '../../lib/metaDoc';
 import { leaveWatch, useMinimizeGesture } from '../../lib/minimize';
 import { setActivePlayer } from '../../lib/playerBus';
-import { keepInBar, usePlayerHost } from '../../lib/playerHost';
+import { holdBack, keepInBar, usePlayerHost } from '../../lib/playerHost';
 import { useCard, useResourceStatus, useSession, useToggleSaved, useWatchLater } from '../../lib/queries';
 import { useKeep } from '../../lib/gone';
 import { letGoRef } from '../../lib/letGo';
@@ -32,6 +32,7 @@ import { useTitleTips, useTrailer } from '../../lib/screenQueries';
 import type { SaveStage } from '../../lib/saveNotes';
 import { isMine, videoSrc } from '../../lib/service';
 import { errorText, toast, useSettings, useUi } from '../../lib/store';
+import { canStart } from '../../lib/streaming.ts';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, isScreenCategory, peekGroupedSeries, screenTitlePath, seriesForEpisode, titleKey, videoTitleRef, type CatalogItem, type TitleRef, type VideoRef } from '../../lib/subscreen';
 import { genreTags } from '../../lib/genres';
 import { formatDuration, formatQuality, formatTimeLeft, resolveCatalogQuality, titleRuntime } from '../../lib/subscreen/utils/media';
@@ -143,12 +144,46 @@ function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStar
 function TrailerStage({ video, onClose }: { video: { name: string; identifier: string; service: string }; onClose(): void }) {
   const status = useResourceStatus(video);
   const st = status.data?.status;
-  const ready = st === 'READY';
+  const complete = st === 'READY';
+  // It can start before the node has all of it, and stays then, whatever the node says next. If it
+  // breaks off, it goes on from there once the rest is here.
+  const [began, setBegan] = useState<'early' | 'whole' | null>(null);
+  if (!began && canStart(status.data)) setBegan(complete ? 'whole' : 'early');
+  const [cut, setCut] = useState<Pick<HTMLVideoElement, 'currentTime' | 'muted' | 'volume' | 'playbackRate'> & { paused: boolean } | null>(null);
+  const begun = useRef(false);
+  const ready = cut ? complete : Boolean(began);
+  const early = began === 'early' && !cut;
   const text = !status.data ? 'Contacting your node…' : st === 'NOT_PUBLISHED' ? 'This trailer is not on the network.' : 'Fetching the trailer…';
   return (
     <div className="scr-stage-trailer">
       {ready ? (
-        <video ref={letGoRef} src={videoSrc(video)} muted autoPlay playsInline controls aria-label="Trailer (muted)" />
+        <video
+          key={cut ? 'rest' : 'start'}
+          ref={letGoRef}
+          src={videoSrc(video)}
+          muted
+          autoPlay={!cut?.paused}
+          playsInline
+          controls
+          aria-label="Trailer (muted)"
+          onPlay={() => {
+            begun.current = true;
+          }}
+          // autoPlay alone waits until the browser expects to reach the end without a break.
+          onCanPlay={(e) => {
+            if (early && !begun.current) void e.currentTarget.play().catch(() => undefined);
+          }}
+          onLoadedMetadata={(e) => {
+            if (!cut) return;
+            const { currentTime, muted, volume, playbackRate } = cut;
+            Object.assign(e.currentTarget, { currentTime, muted, volume, playbackRate });
+          }}
+          onError={(e) => {
+            if (!early) return;
+            const { currentTime, muted, volume, playbackRate, paused } = e.currentTarget;
+            setCut({ currentTime, muted, volume, playbackRate, paused: paused && begun.current });
+          }}
+        />
       ) : (
         <div className="qp-cover qp-cover-loading">
           <QdnLoader status={text} progress={(status.data?.percentLoaded ?? 0) / 100} />
@@ -571,6 +606,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   };
   const canPlay = Boolean(target?.listing || target?.direct);
   const broken = usePlayerHost((s) => s.broken) && active && !trailerOn;
+  // Once it can play it stays so, unless it breaks off before the node has all of it (lib/playerHost.ts).
+  const playerReady = usePlayerHost((s) => Boolean(s.session?.player.ready));
   const toggleTrailer = () => {
     if (!trailerOn) stage.hold();
     setTrailer(!trailerOn);
@@ -580,10 +617,15 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
     if (!active || trailerOn) return start(false);
     if (broken) return player.current?.retry();
     const el = player.current?.video;
-    if (el && !el.paused && !el.ended) return el.pause();
+    // Not while it waits for its first picture: the button still says Play then.
+    if (el && !el.paused && !el.ended) return stage.phase ? el.pause() : undefined;
     if (el?.ended) player.current?.seek(0);
     else if (el) void el.play().catch(() => undefined);
-    else stage.play();
+    else {
+      stage.play();
+      // Paused in the small player, or before it broke off: that is over now.
+      if (player.current) holdBack(false);
+    }
     stageBox.current?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   };
   const selectEpisode = useCallback(
@@ -748,7 +790,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const coverResume = resumable && resume ? { ratio: resume.duration ? resume.position / resume.duration : 0, caption: timeLeftOf(resume) } : null;
   const phase = trailerOn || broken ? null : stage.phase;
   const pressLabel = broken ? 'Try again' : phase === 'playing' ? 'Pause' : phase === 'paused' ? (code ? `Continue ${code}` : 'Resume') : phase === 'ended' ? (code ? `Watch ${code} again` : 'Watch again') : playLabel;
-  const fetching = active && !trailerOn && !stage.ready && !stage.failed;
+  const fetching = active && !trailerOn && !playerReady && !stage.failed;
   const v = detail ? { name: detail.rowName, identifier: detail.metadataId.replace(/_metadata$/, ''), metadataId: detail.metadataId, title: detail.title, created: detail.created } : null;
   const link = titleQortalLink(ownRef ?? titleRef, isSeries ? { episode: selected, series: item } : undefined);
   const description = isSeries ? item.description : detail?.description || item.description;
@@ -776,7 +818,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
         <div className="scr-title-stage" ref={stageBox} data-title-stage="">
           <div className="scr-stage">
             {trailerOn && trailer ? (
-              <TrailerStage video={trailer.video} onClose={() => setTrailer(false)} />
+              <TrailerStage key={`${trailer.video.name}/${trailer.video.identifier}`} video={trailer.video} onClose={() => setTrailer(false)} />
             ) : active && canPlay ? (
               <PagePlayer
                 item={{
@@ -794,6 +836,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
                 src={stage.src}
                 poster={stage.poster ?? ''}
                 ready={stage.ready}
+                complete={stage.complete}
                 failed={stage.failed}
                 status={stage.status}
                 progress={stage.progress}
