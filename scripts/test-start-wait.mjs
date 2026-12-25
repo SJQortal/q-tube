@@ -225,7 +225,7 @@ test('due: no zero seconds on the screen', () => {
   const clock = new StartClock();
   clock.note(streamed(12, 14), T - 100);
   clock.note(streamed(13, 14), T);
-  const w = clock.read(T + 9000);
+  const w = clock.read(T + 5000);
   assert.equal(w.seconds, 0);
   assert.equal(waitWords(w).time, null);
   assert.equal(waitWords(w).line, 'Any moment now…');
@@ -323,6 +323,55 @@ test('a last piece that is late: it counts down once', () => {
     if (said !== words.at(-1)) words.push(said);
   }
   assert.ok(words.length <= 4, words.join(' > '));
+});
+
+test('the pieces for the start stay away while others come: no number then, nor one that jumps', () => {
+  // As a film came in: [second, pieces for the start, all pieces]
+  const film = [
+    [9.9, 3, 7],
+    [12, 3, 10],
+    [18, 3, 11],
+    [24, 3, 14],
+    [25.8, 4, 15],
+    [28.8, 5, 20],
+    [29, 6, 23],
+    [29.9, 7, 26],
+    [37, 7, 27],
+    [44, 7, 30],
+    [50, 7, 35],
+    [56, 7, 45],
+    [64, 7, 55],
+    [72.4, 8, 59],
+  ];
+  const clock = new StartClock();
+  clock.note(streamed(0), T);
+  const said = [];
+  for (let s = 9.9; s < 74; s = Math.round((s + 0.7) * 10) / 10) {
+    const [, some, have] = film.findLast(([at]) => at <= s);
+    clock.note(streamed(some, 14, have), T + 1000 * s);
+    said.push({ at: s, ...clock.read(T + 1000 * s) });
+  }
+  const numbers = (from, to) =>
+    said.filter((w) => w.at > from && w.at < to).map((w) => w.seconds);
+  assert.ok(numbers(9, 12).every((n) => n > 0));
+  assert.deepEqual(new Set(numbers(17, 25.8)), new Set([null]));
+  const waiting = said.find((w) => w.at > 40);
+  assert.equal(waiting.phase, 'start');
+  assert.equal(waitWords(waiting).line, 'Waiting for more of the beginning…');
+  assert.equal(waitWords(waiting).more, '7 of 14 pieces');
+  assert.deepEqual(new Set(numbers(43, 72.4)), new Set([null]));
+  // It goes on slowly: not a few seconds as before that
+  assert.ok(said.at(-1).seconds >= 20, `${said.at(-1).seconds} s`);
+  // How often the number went up
+  const ups = said.filter(
+    (w, i) =>
+      i && said[i - 1].seconds != null && w.seconds > said[i - 1].seconds
+  );
+  assert.ok(ups.length <= 1, JSON.stringify(ups.map((w) => [w.at, w.seconds])));
+  assert.ok(
+    said.every((w, i) => !i || w.progress >= said[i - 1].progress),
+    'never back'
+  );
 });
 
 test('a failed build and a blocked channel are no missing pieces', () => {

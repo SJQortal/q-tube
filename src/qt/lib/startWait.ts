@@ -15,6 +15,8 @@ const LOOK_BACK = 20_000;
 const OPENING = 800;
 /** Nobody sent anything for so long: no telling when it goes on. */
 const STUCK = 12_000;
+/** None of the pieces for the start came for so long: the seconds would only be a guess. */
+const PAUSE = 6000;
 /** Long for finding somebody who has the video. */
 const LONG_SEARCH = 20_000;
 /** No answer for so long: the node is away, or the video is opened again later. */
@@ -29,6 +31,9 @@ class Countdown {
   private counts: { at: number; have: number }[] = [];
   private from = 0;
   private endsAt = 0;
+  private cameAt = 0;
+  /** Milliseconds for one piece, as it was when the last one came. */
+  private each = 0;
   /** So many came while it counted. */
   came = 0;
   have = 0;
@@ -45,8 +50,12 @@ class Countdown {
   note(have: number, need: number, now: number, pace: number) {
     const isFirst = !this.endsAt;
     const last = this.have;
+    const isNew = isFirst || have > last;
+    const isAfterPause = isNew && this.isPaused(now);
+    const isOther = isNew || need !== this.need;
     if (isFirst) this.from = now;
-    else this.came += Math.max(0, have - this.have);
+    else this.came += Math.max(0, have - last);
+    if (isNew) this.cameAt = now;
     this.have = have;
     this.need = need;
     // The time until the first one came was the search for somebody who has it.
@@ -58,20 +67,32 @@ class Countdown {
     const came = Math.max(0, have - before);
     // Nothing yet says nothing of the pace.
     const took = came ? (now - at) / 1000 : 0;
-    const each = (took + USUAL_WEIGHT / pace) / (came + USUAL_WEIGHT);
-    const left = Math.max(0, need - have) * each * 1000 + OPENING;
+    // Nor does a while without a piece: it counts on then, up to a pause.
+    if (isNew || !this.came)
+      this.each = ((took + USUAL_WEIGHT / pace) / (came + USUAL_WEIGHT)) * 1000;
+    const left = Math.max(0, need - have) * this.each + OPENING;
     // A little longer than it shows: it counts on, and the last second takes longer. Only for much
-    // longer it goes up.
+    // longer it goes up, and never while nothing happens.
     const shown = this.left(now);
     this.endsAt =
       now +
-      (isFirst || left > shown * 1.2 + 2000 ? left : Math.min(left, shown));
+      (isFirst || isAfterPause || (isOther && left > shown * 1.2 + 2000)
+        ? left
+        : Math.min(left, shown));
     // Measured anew only while pieces come: a pause says nothing of the next video.
     if (have > last && came >= 4 && took >= 3) this.pace = came / took;
   }
 
   left(now: number) {
     return Math.max(0, this.endsAt - now);
+  }
+
+  /** Longer without a piece than it usually takes. */
+  isPaused(now: number) {
+    return (
+      this.endsAt > 0 &&
+      now - this.cameAt > Math.min(STUCK, Math.max(PAUSE, 3 * this.each))
+    );
   }
 
   /** How much of the wait is over, 0-1. */
@@ -84,10 +105,10 @@ class Countdown {
 export interface StartWait {
   /**
    * `connect`: the node has not answered yet. `search`: nobody has sent a piece since. `found`:
-   * pieces come, but not how many it needs. `start`: the first seconds come. `whole`: it only starts
-   * with all of it, or from a place further in. `stuck`: pieces are missing and none come. `build`:
-   * all are there. `broken`: the node could not put it together. `blocked`: nor does it want to.
-   * `ready`: it opens.
+   * pieces come, but not how many it needs. `start`: the first seconds come (without `seconds` while
+   * none of their pieces do). `whole`: it only starts with all of it, or from a place further in.
+   * `stuck`: pieces are missing and none come. `build`: all are there. `broken`: the node could not
+   * put it together. `blocked`: nor does it want to. `ready`: it opens.
    */
   phase:
     | 'connect'
@@ -104,7 +125,7 @@ export interface StartWait {
   progress: number | null;
   /** Seconds to the start, 0 once it is due; null when nobody can tell. */
   seconds: number | null;
-  /** Pieces, when all of them are needed. */
+  /** Pieces, when all of them are needed, or while those for the start are awaited. */
   have: number | null;
   need: number | null;
   /** `search`: it already takes long. `whole`: a node that streams needs all of this one. */
@@ -245,9 +266,12 @@ export class StartClock {
         this.progress,
         Math.min(0.97, this.toStart.passed(now))
       );
+      const { have, need } = this.toStart;
       return wait('start', {
         progress: this.progress,
-        seconds: Math.ceil(this.toStart.left(now) / 1000),
+        ...(this.toStart.isPaused(now)
+          ? { have, need }
+          : { seconds: Math.ceil(this.toStart.left(now) / 1000) }),
       });
     }
     const isAll =
@@ -332,7 +356,12 @@ export function waitWords(
     case 'ready':
       return say(auto ? 'Starting…' : 'Ready…');
     default: {
-      if (w.seconds == null) return say('Fetching the video…');
+      if (w.seconds == null)
+        return say(
+          w.phase === 'start'
+            ? 'Waiting for more of the beginning…'
+            : 'Fetching the video…'
+        );
       if (!w.seconds) return say('Any moment now…');
       const time = inTime(w.seconds);
       return {
