@@ -45,3 +45,9 @@ export const useStartWait = (
   src: string | null,
   { whole = false, from = 0 }: WaitFor = {}
 ): StartWait => useSyncExternalStore(everyMoment, () => read(src, whole, from));
+
+/** How many pieces of the file at this address the node still needs; null while it has not said. */
+export const useMissing = (src: string | null): number | null =>
+  useSyncExternalStore(everyMoment, () =>
+    src ? (clocks.get(src)?.missing ?? null) : null
+  );

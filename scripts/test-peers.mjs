@@ -3,13 +3,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  hexArt,
+  missingNow,
   peersLine,
   peerWords,
   PeerWatch,
-  SEATS,
-  triangleCount,
 } from '../src/qt/lib/peers.ts';
+import { StartClock } from '../src/qt/lib/startWait.ts';
 
 const T = 1_700_000_000_000;
 const peer = (id, chunksReceived, more = {}) => ({
@@ -85,34 +84,9 @@ test('a Core that does not count the pieces: by the speed it tells', () => {
     ]
   );
   assert.equal(peersLine(watch.peers), '2 peers have it');
-  assert.equal(peerWords(watch.peers[0]).counts, 'Has 100 pieces');
-});
-
-test('each keeps its seat, and a new one takes a free one', () => {
-  const watch = new PeerWatch();
-  const names = [...'abcdefghij'];
-  watch.note(
-    names.map((id, i) => peer(id, 20 - i)),
-    T
-  );
-  const before = [...watch.seats];
-  assert.equal(new Set(before).size, SEATS);
-  assert.ok(!before.includes('i') && !before.includes('j'));
-  // The last one is the best by now, "h" lost its place, "c" is gone
-  watch.note(
-    names
-      .filter((id) => id !== 'c')
-      .map((id, i) => peer(id, id === 'j' ? 99 : 20 - i)),
-    T + 1500
-  );
-  for (const [seat, id] of before.entries()) {
-    if (watch.peers.slice(0, SEATS).some((p) => p.id === id))
-      assert.equal(watch.seats[seat], id);
-  }
-  assert.ok(watch.seats.includes('j'));
-  assert.ok(!watch.seats.includes('c'));
-  watch.note([], T + 3000);
-  assert.deepEqual(watch.seats, Array(SEATS).fill(null));
+  const words = peerWords(watch.peers[0], 250);
+  assert.equal(words.has, 'Has 100 of 250 missing pieces');
+  assert.equal(words.state, 'Sending');
 });
 
 test('what it says', () => {
@@ -123,11 +97,12 @@ test('what it says', () => {
   assert.equal(line(peer('a', 3), peer('b', 0)), 'From 1 peer');
   assert.equal(line(peer('a', 3), peer('b', 1)), 'From 2 peers');
   const [a] = watch.peers;
-  assert.deepEqual(peerWords(a), {
+  assert.deepEqual(peerWords(a, 200), {
     name: 'Peer a',
-    state: 'Sending',
-    way: 'Has it itself',
-    counts: 'Sent 3 pieces, has 100 more',
+    way: 'Has them itself',
+    has: 'Has 100 of 200 missing pieces',
+    state: 'Sending · sent 3 pieces',
+    share: 0.5,
   });
   const relayed = {
     ...a,
@@ -136,24 +111,60 @@ test('what it says', () => {
     chunksReceived: 1,
     chunksAvailable: 0,
   };
-  assert.deepEqual(peerWords(relayed), {
+  assert.deepEqual(peerWords(relayed, 200), {
     name: 'Peer a',
-    state: 'Sending, slowly',
-    way: 'Passes it on from others',
-    counts: 'Sent 1 piece',
+    way: 'Passes them on from others',
+    has: 'Has 0 of 200 missing pieces',
+    state: 'Sending, slowly · sent 1 piece',
+    share: 0,
   });
+  const quiet = { ...a, isSending: false, chunksReceived: 0 };
+  assert.equal(peerWords(quiet, 200).state, 'Waiting');
 });
 
-test('the picture: the same for an id, another for another, never empty', () => {
-  // A hexagon of 24 triangles, drawn as twelve with their mirror images
-  assert.equal(triangleCount, 12);
-  const seen = new Set();
-  for (let i = 0; i < 500; i++) {
-    const art = hexArt(`peer${i}`);
-    assert.deepEqual(art, hexArt(`peer${i}`));
-    assert.ok(art.strong && art.light);
-    assert.ok(art.hue >= 0 && art.hue < 360);
-    seen.add(JSON.stringify(art));
-  }
-  assert.ok(seen.size >= 498, `${seen.size} of 500 are different`);
+test('how much of what is missing a peer has', () => {
+  const [a] = [{ ...peer('a', 0), isSending: false }];
+  const has = (chunksAvailable, missing) => {
+    const w = peerWords({ ...a, chunksAvailable }, missing);
+    return [w.has, w.share];
+  };
+  assert.deepEqual(has(200, 200), ['Has all 200 missing pieces', 1]);
+  assert.deepEqual(has(1, 1), ['Has the missing piece', 1]);
+  // The node has not said how many are missing, or needs none any more
+  assert.deepEqual(has(1, null), ['Has 1 piece', null]);
+  assert.deepEqual(has(40, null), ['Has 40 pieces', null]);
+  assert.deepEqual(has(40, 0), ['Has 40 pieces', null]);
+});
+
+test('pieces that arrive between the two answers of the node', () => {
+  const now = (missing, ...have) =>
+    missingNow(
+      have.map((n, i) => ({ ...peer(`${i}`, 0), chunksAvailable: n })),
+      missing
+    );
+  assert.equal(now(1216, 1210, 1210, 300), 1210, 'six came in');
+  assert.equal(
+    now(1200, 1202, 40),
+    1202,
+    'the older answer is that of the peers'
+  );
+  assert.equal(now(1220, 1100, 900), 1220, 'nobody has all of it');
+  assert.equal(now(40, 30), 40, 'a few of a small file are many');
+  assert.equal(now(3, 3), 3);
+  assert.equal(now(1, 0), 1, 'nobody has the last one');
+  assert.equal(now(0, 5), null);
+  assert.equal(now(null, 5), null);
+  assert.equal(now(200), 200, 'no peers');
+});
+
+test('the pieces of a file that are missing', () => {
+  const clock = new StartClock();
+  assert.equal(clock.missing, null);
+  const status = 'DOWNLOADING';
+  clock.note({ status }, T);
+  assert.equal(clock.missing, null);
+  clock.note({ status, localChunkCount: 40, totalChunkCount: 300 }, T);
+  assert.equal(clock.missing, 260);
+  clock.note({ status, localChunkCount: 300, totalChunkCount: 300 }, T);
+  assert.equal(clock.missing, 0);
 });

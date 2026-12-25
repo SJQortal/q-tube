@@ -566,7 +566,7 @@ export function usePeers(src: string | null, enabled: boolean) {
       peerWatches.set(src!, watch);
       if (peerWatches.size > 12) peerWatches.delete(peerWatches.keys().next().value!);
       watch.note(await svc.peersOf(src!), Date.now());
-      return { peers: watch.peers, seats: watch.seats };
+      return watch.peers;
     },
     enabled: Boolean(src) && enabled,
     refetchInterval: 1500,

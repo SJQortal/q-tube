@@ -41,7 +41,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
           'The player has seek previews, speed up to 4×, chapters, theater mode, gestures, keys (Shift+? lists them) and it remembers where you stopped, on every card too.',
           'With streaming turned on in your node, a video can start while the rest of it still downloads.',
           'While you wait for a video, the player counts down the seconds until it starts.',
-          'Around the seconds you see the peers that the video comes from. Click their number for the details.',
+          'Under the seconds you see from how many peers the video comes. Click the number to see how much of it each one has.',
           'Point at a video and a short silent clip of it plays. On a phone, the video in the middle of the screen plays its clip by itself.',
           'Subtitles with clear language names, your own size, colours and timing, and a transcript you can search and tap.',
           'Downloads carry on after a lost connection, show in the bell with their progress, and can bring the subtitles along.',

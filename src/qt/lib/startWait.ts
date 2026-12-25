@@ -246,6 +246,13 @@ export class StartClock {
     this.toStart.note(some, enough, now, StartClock.pace);
   }
 
+  /** How many pieces of the whole file are not here yet; null while the node has not said. */
+  get missing(): number | null {
+    const { totalChunkCount: total = 0, localChunkCount: have = 0 } =
+      this.s ?? {};
+    return total ? Math.max(0, total - have) : null;
+  }
+
   read(now: number, { whole = false, from = 0 }: WaitFor = {}): StartWait {
     const s = this.s;
     if (from !== this.from) {

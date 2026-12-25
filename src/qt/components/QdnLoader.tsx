@@ -4,8 +4,8 @@ import { peersLine } from '../lib/peers.ts';
 import { waitWords } from '../lib/startWait.ts';
 import { useSettings, type UiTheme } from '../lib/store';
 import { useStartWait } from '../lib/useStartWait.ts';
-import { useSwarm } from '../lib/useSwarm';
-import { PeerPanel, PeerSwarm } from './PeerSwarm';
+import { usePeerList } from '../lib/usePeerList';
+import { PeerPanel } from './PeerPanel';
 
 /**
  * What the player shows until a video starts, drawn in the current look's own style
@@ -21,8 +21,8 @@ export interface QdnLoaderProps {
   from?: number;
   /** It plays by itself once it can. */
   auto?: boolean;
-  /** With the peers it comes from. Not in the small player, which hides this screen. */
-  swarm?: boolean;
+  /** With the number of peers it comes from. Not in the small player, which hides this screen. */
+  withPeers?: boolean;
 }
 
 /** How many cells each look draws and in which order they fill. */
@@ -59,7 +59,7 @@ function scatter(n: number): number[] {
 /** At most this many cells animate in at a time. */
 const ANIMATED = 24;
 
-export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLoaderProps) {
+export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: QdnLoaderProps) {
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
@@ -70,9 +70,9 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
   // The icon in place of the seconds: a mast while the node looks and fetches, a film once it is here.
   const here = w.phase === 'build' || w.phase === 'ready';
 
-  const peers = useSwarm(
+  const peers = usePeerList(
     src,
-    swarm && !here && w.phase !== 'connect' && w.phase !== 'blocked'
+    withPeers && !here && w.phase !== 'connect' && w.phase !== 'blocked'
   );
 
   // A cell for each piece when all of them are needed.
@@ -149,7 +149,7 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
           {words.more}
         </p>
       )}
-      {peers.watch && (
+      {peers.list && (
         <button
           type="button"
           className="qdl-peers"
@@ -157,20 +157,16 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
           aria-haspopup="dialog"
           aria-expanded={peers.isOpen}
         >
-          {peersLine(peers.watch.peers)}
+          {peersLine(peers.list)}
         </button>
       )}
     </>
-  );
-  const around = peers.watch && (
-    <PeerSwarm watch={peers.watch} onOpen={peers.open} />
   );
 
   return (
     <div
       className={`qdl qdl-${look}`}
       data-phase={here ? 'build' : w.phase}
-      data-peers={peers.watch ? true : undefined}
       data-known={known}
       style={{ ['--cols' as string]: Math.min(n, look === 'white' || look === 'lite' ? 24 : 16) }}
     >
@@ -182,7 +178,6 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
           </div>
           <div className="qdl-sweep" aria-hidden />
           <div className="qdl-vignette" aria-hidden />
-          {around}
           <div className="qdl-center">
             <div className="qdl-orb" {...meter}>
               <span className="qdl-halo" />
@@ -210,7 +205,6 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
       {look === 'hub20' && (
         <>
           <div className="qdl-scrim" />
-          {around}
           <div className="qdl-center">
             <div className="qdl-orb" {...meter}>
               <svg className="qdl-ring" viewBox="22 22 44 44" aria-hidden>
@@ -239,7 +233,6 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
       {look === 'black' && (
         <>
           <div className="qdl-scrim" />
-          {around}
           <div className="qdl-center">
             <div className="qdl-dial" {...meter}>
               {cells}
@@ -255,7 +248,6 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
       {(look === 'white' || look === 'lite') && (
         <>
           <div className="qdl-scrim" />
-          {around}
           <div className="qdl-center">
             {line(words.sentence)}
             <div className="qdl-grid" {...meter}>
@@ -265,8 +257,8 @@ export function QdnLoader({ src, whole, from, auto = true, swarm = true }: QdnLo
           </div>
         </>
       )}
-      {peers.watch && peers.isOpen && (
-        <PeerPanel peers={peers.watch.peers} onClose={peers.close} />
+      {peers.list && peers.isOpen && (
+        <PeerPanel src={src} peers={peers.list} onClose={peers.close} />
       )}
     </div>
   );
