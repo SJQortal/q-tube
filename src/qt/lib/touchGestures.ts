@@ -34,8 +34,9 @@ const SPIN_MIN = 500;
 const SPIN_MAX = 25_000;
 
 const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
-/** Something is open over the page (a window, a menu, the bell's list): swipes there belong to it. */
 const OVER = '[aria-modal="true"], .modal-backdrop, [role="menu"], .nameswitch-pop, .notify-pop';
+/** Something is open over the page (a window, a menu, the bell's list): swipes there belong to it. */
+export const coversPage = (): boolean => Boolean(document.querySelector(OVER));
 /** Controls that use a sideways or downward drag themselves. */
 const OWN = 'input[type="range"], [role="slider"], [data-no-swipe]';
 
@@ -410,7 +411,7 @@ export function installTouchGestures(o: { busy?: () => boolean } = {}): () => vo
     const root = document.documentElement.dataset;
     // A phone held sideways on the watch page: the video has the whole frame (player-touch.css).
     const sideways = root.watch === 'side' && innerWidth > innerHeight;
-    return Boolean(document.fullscreenElement || sideways || root.search === 'open' || o.busy?.() || document.querySelector(OVER));
+    return Boolean(document.fullscreenElement || sideways || root.search === 'open' || o.busy?.() || coversPage());
   };
 
   // <div class="page-scroll" data-qt-pull="on">: at the top of a page that can be refreshed, a

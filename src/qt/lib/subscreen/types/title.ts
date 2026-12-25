@@ -54,6 +54,8 @@ export interface CatalogItem {
   poster?: string;
   posterRef?: TitleRef;
   extracts?: string[];
+  /** Q-Tube: its listing has a hover clip, kept apart (lib/service.ts hoverClip). */
+  hoverClip?: boolean;
   category: number;
   subcategory?: number;
   /** Q-Tube: its exact genres, the main one first (lib/genres.ts). */

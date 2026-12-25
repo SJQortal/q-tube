@@ -59,6 +59,8 @@ export interface Film {
   quality?: number;
   episodes?: number;
   seasons?: number;
+  /** It has a hover clip (queries.ts useHoverClip). */
+  clip?: boolean;
   score?: [number, number];
   roles: CreditRole[];
   character?: string;
@@ -205,6 +207,7 @@ async function readTitle(ref: TitleRef, o: { fresh?: boolean; row?: SearchRow; p
     duration: item.duration,
     quality: resolveCatalogQuality(item),
     empty: !doc?.videoReference || undefined,
+    clip: meta.clip || undefined,
     // Read from the node just now: today's version, whichever that is.
     u: o.row?.updated ?? (kept ? Number((meta.raw as { __updated?: unknown }).__updated) || 0 : Date.now()),
   };
@@ -777,6 +780,7 @@ export class PersonLoad {
         quality: facts?.quality,
         episodes: facts?.episodes,
         seasons: facts?.seasons,
+        clip: facts?.clip,
         score: this.scoreOf(ref) ?? facts?.score,
         roles: CREDIT_ROLES.filter((r) => mine.some((e) => e.role === r)),
         character: actor?.character,

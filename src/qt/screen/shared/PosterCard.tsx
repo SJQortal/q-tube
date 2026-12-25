@@ -1,18 +1,17 @@
 import { videoAttr } from '../../lib/longPress';
 import clsx from 'clsx';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react';
-import { useExtracts } from '../../lib/queries';
+import { HoverClip } from '../../components/HoverClip';
 import { Link } from '../../lib/router';
 import { CATEGORY_SERIES, screenTitlePath, type CatalogItem, type RatingSummary } from '../../lib/subscreen';
 import { formatDuration, formatQuality, resolveCatalogQuality } from '../../lib/subscreen/utils/media';
 import { titleYear } from '../../lib/subscreen/utils/releaseYear';
 import { formatSeriesCatalogMeta } from '../../lib/subscreen/utils/seriesGroup';
+import { canHover, useHover } from '../../lib/useHover';
 import { qtubeListing, useHydratedItem } from './cards';
 import { PosterArt } from './PosterArt';
 import { RatingChip } from './RatingChip';
 import '../../styles/screen.css';
-
-const canHover = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 
 /** "2004 · 1h 39m" or "2019 · 2 seasons · 16 episodes". */
 function metaLine(item: CatalogItem): string {
@@ -69,21 +68,10 @@ export const PosterCard = memo(function PosterCard({ item, rating, progress, onO
   const meta = useMemo(() => metaLine(shown), [shown]);
   const quality = useMemo(() => formatQuality(resolveCatalogQuality(shown)), [shown]);
 
-  // Preview frames on desktop hover, as on video cards.
-  const [hovering, setHovering] = useState(false);
-  const [tick, setTick] = useState(0);
-  const delay = useRef<number | null>(null);
+  // A preview on desktop hover, as on video cards.
+  const art = useRef<HTMLDivElement>(null);
+  const hover = useHover(canHover);
   const listing = qtubeListing(item.ref);
-  const own = shown.extracts?.length ? shown.extracts : null;
-  const fetched = useExtracts(listing?.name ?? '', listing?.metadataId ?? '', hovering && !own && Boolean(listing));
-  const frames = own ?? fetched.data ?? [];
-  useEffect(() => {
-    if (!hovering || frames.length < 2) return;
-    const t = window.setInterval(() => setTick((n) => n + 1), 650);
-    return () => clearInterval(t);
-  }, [hovering, frames.length]);
-  useEffect(() => () => void (delay.current && clearTimeout(delay.current)), []);
-  const frame = hovering && frames.length > 1 ? tick % frames.length : -1;
 
   // Removed, a clip, or no video after all (its listing said so): no card, and no gap.
   if (unfit) return <></>;
@@ -99,19 +87,9 @@ export const PosterCard = memo(function PosterCard({ item, rating, progress, onO
         e.preventDefault();
         onOpen();
       }}
-      onMouseEnter={() => {
-        if (!canHover()) return;
-        delay.current = window.setTimeout(() => {
-          setTick(0);
-          setHovering(true);
-        }, 350);
-      }}
-      onMouseLeave={() => {
-        if (delay.current) clearTimeout(delay.current);
-        setHovering(false);
-      }}
+      {...hover.props}
     >
-      <div className="scr-card-art">
+      <div ref={art} className="scr-card-art">
         {showArt ? (
           <PosterArt item={shown} size="sm" />
         ) : (
@@ -119,7 +97,7 @@ export const PosterCard = memo(function PosterCard({ item, rating, progress, onO
             <span className={clsx('scr-art-wait skeleton', !visible && 'still')} aria-hidden="true" />
           </div>
         )}
-        {frame >= 0 && frames.map((src, n) => <img key={n} src={src} alt="" aria-hidden="true" className={clsx('scr-card-frame', frame === n && 'show')} draggable={false} />)}
+        <HoverClip name={listing?.name} metadataId={listing?.metadataId} clip={shown.hoverClip} extracts={Boolean(listing)} frames={shown.extracts?.length ? shown.extracts : null} hover={hover} box={art} look="card" />
         {quality && <span className="scr-badge scr-card-quality">{quality}</span>}
         {progress != null && progress > 0 && (
           <div className="scr-card-progress" aria-hidden="true">

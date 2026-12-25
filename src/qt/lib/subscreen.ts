@@ -8,6 +8,7 @@ import { titleHash } from './subscreen/utils/hash';
 import { isGone, learnFromRows, markGone, onGone } from './gone';
 import { goneKindOf } from './goneRules';
 import type { SearchRow } from './core';
+import { keepClip } from './clipStore';
 
 export type { TitleRef, VideoRef, CatalogItem, RatingSummary, MergedPerson, PersonRef, CreditEntry, CreditRole, TrailerDocument } from './subscreen/types/title';
 export type { TitleTip } from './subscreen/utils/tips';
@@ -98,6 +99,7 @@ const qdn = lazy(
       },
       rows: (hits) => learnFromRows(hits as unknown as SearchRow[]),
     });
+    m.setClipHook(keepClip);
   },
 );
 // Videos and titles found deleted leave the port's kept lists too (the lists filter them at once).

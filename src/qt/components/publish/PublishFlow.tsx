@@ -40,7 +40,6 @@ import type { WatchNextRef } from '../../lib/metaDoc';
 import {
   alreadyOnQdn,
   buildPlan,
-  DOCUMENT_BUDGET,
   listedVersion,
   newPlaylistKeys,
   playlistBody,
@@ -91,6 +90,8 @@ import {
   useCloseGuard,
   useDialogFocus,
 } from './dialog';
+import { fitPlan } from './fitPlan';
+import { clipsToPublish, useHoverClips } from './hoverClipMaker';
 import { ItemCard, type ItemPicks } from './ItemCard';
 import type { LeftForm, PublishForms } from './kindChange';
 import { linkOf, normalizeLink } from '../../lib/videoLinks';
@@ -112,8 +113,6 @@ import {
   checkVideo,
   coverToExtracts,
   readVideo,
-  SHRINK_STEPS,
-  shrinkPicture,
 } from './media';
 import { DoneView, ProgressView } from './ProgressStep';
 import {
@@ -257,6 +256,11 @@ export function PublishFlow({
   const ready = items.filter((i) => i.phase === 'ready');
   const processing = items.some(
     (i) => i.phase !== 'ready' && i.phase !== 'failed'
+  );
+  // Made while the details are filled in, once no file is being read any more.
+  useHoverClips(
+    ready.map((i) => i.file),
+    phase === 'edit' && !processing && !preparing
   );
   const prepPct = items.length
     ? Math.floor(
@@ -1025,51 +1029,6 @@ export function PublishFlow({
     });
   }
 
-  /**
-   * Keeps every listing well under the 1 MiB public nodes take in one request: hover frames,
-   * then thumbnails, are encoded smaller until it fits (from the pictures as first taken).
-   */
-  async function fitPlan(
-    build: (videos: VideoInput[], playlist: PlaylistChoice) => PublishPlan,
-    videos: VideoInput[],
-    playlist: PlaylistChoice
-  ): Promise<PublishPlan> {
-    let plan = build(videos, playlist);
-    const tooBig = (r: PublishResource) =>
-      (r.data64?.length ?? 0) > DOCUMENT_BUDGET;
-    for (let k = 0; k < videos.length; k++) {
-      const original = videos[k];
-      for (let i = 0; tooBig(plan.videos[k].document); i++) {
-        const step = SHRINK_STEPS[i];
-        if (!step)
-          throw new Error(
-            `The details of “${plan.videos[k].title}” are too large to publish. Choose a simpler thumbnail.`
-          );
-        videos[k] = {
-          ...original,
-          extracts: await Promise.all(
-            original.extracts.map((x) => shrinkPicture(x, step.extract))
-          ),
-          cover: step.cover
-            ? await shrinkPicture(original.cover, step.cover)
-            : original.cover,
-        };
-        plan = build(videos, playlist);
-      }
-    }
-    if (playlist.kind === 'new') {
-      // A new playlist's picture is the first video's thumbnail.
-      const original = playlist.cover;
-      const sizes = SHRINK_STEPS.flatMap((s) => (s.cover ? [s.cover] : []));
-      for (const size of sizes) {
-        if (!tooBig(playlistResource(plan, plan.videos))) break;
-        playlist = { ...playlist, cover: await shrinkPicture(original, size) };
-        plan = build(videos, playlist);
-      }
-    }
-    return plan;
-  }
-
   async function publish() {
     if (preparing || processing || phase !== 'edit') return;
     if (!session) {
@@ -1110,6 +1069,7 @@ export function PublishFlow({
     }
     setPreparing(true);
     setNotice(null);
+    const clipsAsked = clipsToPublish(ready.map((i) => i.file));
     const subsAtStart = subDrafts();
     const editsAtStart = edits.current;
     // The Publish button is disabled now: focus stays in the window, so Escape still works.
@@ -1130,6 +1090,7 @@ export function PublishFlow({
           throw new Error('Could not read that playlist. Try again in a moment.');
         playlist = { kind: 'existing', identifier: playlistSel, doc };
       }
+      const clips = await clipsAsked;
       const videos: VideoInput[] = await Promise.all(
         ready.map(async (i) => ({
           file: i.file,
@@ -1141,6 +1102,7 @@ export function PublishFlow({
             : await coverToExtracts(i.cover!),
           duration: i.duration,
           link: linkOf(i.link),
+          hoverClip: clips.get(i.file),
         }))
       );
       if (!alive.current) return;

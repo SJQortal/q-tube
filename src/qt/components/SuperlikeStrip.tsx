@@ -210,6 +210,7 @@ export function SuperlikeCard({ group }: { group: SuperlikeGroup }) {
           visible={visible && !held}
           hoverable
           extracts={card?.extracts ?? 0}
+          clip={card?.clip}
         />
         <span className="sl-badge sl-spot" {...spot}>
           <Zap />

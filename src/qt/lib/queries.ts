@@ -1,6 +1,7 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as cm from './comments';
+import { dataUrlToObjectUrl } from './core';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
@@ -154,6 +155,42 @@ export function usePoster(name: string, metadataId: string, enabled: boolean) {
 
 export function useExtracts(name: string, metadataId: string, enabled: boolean) {
   return useQuery({ queryKey: ['extracts', name, metadataId], queryFn: () => svc.extracts(name, metadataId), enabled, staleTime: Infinity });
+}
+
+/** A hover clip as a <video> plays it: `url` is an object URL (video/mp4, no sound), the parts are `len` seconds each and start at `at` in the video. */
+export interface ClipToPlay {
+  url: string;
+  at: number[];
+  len: number;
+}
+
+/**
+ * A video's hover clip, for the component that plays it: undefined while it is read, null when there
+ * is none (show the frames of useExtracts). It is read from this device; only a listing that was
+ * never read is asked for. Not kept with the other queries: its object URL is freed as soon as the
+ * component goes.
+ */
+export function useHoverClip(name: string, metadataId: string): ClipToPlay | null | undefined {
+  const key = `${name}/${metadataId}`;
+  const [read, setRead] = useState<{ key: string; clip: ClipToPlay | null } | null>(null);
+  useEffect(() => {
+    let on = true;
+    let url: string | null = null;
+    void svc
+      .hoverClip(name, metadataId)
+      .catch(() => null)
+      .then((clip) => {
+        if (!on) return;
+        url = dataUrlToObjectUrl(clip?.data);
+        setRead({ key, clip: clip && url ? { url, at: clip.at, len: clip.len } : null });
+      });
+    return () => {
+      on = false;
+      if (url) URL.revokeObjectURL(url);
+      setRead(null);
+    };
+  }, [name, metadataId, key]);
+  return read?.key === key ? read.clip : undefined;
 }
 
 export function prefetchVideo(name: string, identifier: string): void {

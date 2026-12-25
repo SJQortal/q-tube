@@ -15,6 +15,7 @@ import { genreForWrite } from './categories';
 import { genresKey, headerCodes, qdnDescription } from './genres';
 import { getJson, getText, query, randomSuffix, search, toBase64, type SearchRow } from './core';
 import { clearGone } from './gone';
+import type { HoverClip } from './hoverClip';
 import { forgetMissing } from './missingDetails';
 import type { WatchNextRef } from './metaDoc';
 import { withFooterLink } from './videoLinks';
@@ -192,6 +193,8 @@ export interface VideoInput {
   watchNext?: WatchNextRef[];
   /** A checked link (lib/videoLinks), written as the description's last line. */
   link?: string | null;
+  /** Its hover clip, when one could be made. */
+  hoverClip?: HoverClip | null;
 }
 
 /** The metadata DOCUMENT's JSON, keys in the original editor's order. */
@@ -216,6 +219,8 @@ export interface VideoMetadata {
   duration: number;
   /** Up to two listings that play next, chosen by the publisher (absent when none). */
   watchNext?: WatchNextRef[];
+  /** A short silent clip for the hover preview (absent when there is none; lib/hoverClip.ts). */
+  hoverClip?: HoverClip;
 }
 
 export interface PublishResource {
@@ -409,6 +414,7 @@ export function buildPlan(input: PlanInput): PublishPlan {
       fileSize: v.file.size,
       duration: v.duration,
       ...(v.watchNext?.length ? { watchNext: v.watchNext.slice(0, 2).map((p) => ({ service: 'DOCUMENT' as const, name: p.name, identifier: p.identifier })) } : {}),
+      ...(v.hoverClip ? { hoverClip: v.hoverClip } : {}),
     };
     const description = qdnDescription(`${headerCodes(filed)}code:${code}`, plainDescription(v.description));
     const qdnTitle = cut(title, QDN_TITLE_MAX);

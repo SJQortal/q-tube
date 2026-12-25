@@ -6,12 +6,14 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Check, Clock, Copy, Download, Film, Layers, Loader2, Pause, Pencil, Play, RotateCcw, RotateCw, Tags, Tv, Video, X } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { HoverClip } from '../../components/HoverClip';
 import { QdnLoader } from '../../components/QdnLoader';
 import { LikersLine } from '../../components/Likers';
 import { PagePlayer } from '../../components/PagePlayer';
 import type { QPlayerHandle } from '../../components/QPlayer';
 import { Comments, LikeBar, SuperLikeButton, SuperLikes, type SupportItem } from '../../components/QSocial';
 import { RichText } from '../../components/RichText';
+import { canHover, useHover } from '../../lib/useHover';
 import { useRunsPast } from '../../lib/useRunsPast';
 import { openPlaylistEditor } from '../../components/playlist/actions';
 import { Avatar, Banner, Button, Skeleton } from '../../components/ui';
@@ -71,46 +73,22 @@ function timeLeftOf(resume: { position: number; duration: number | null }): stri
 
 // ---------------------------------------------------------------- the stage (player and backdrop)
 
-const canHover = () => Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
-
 /**
  * The picture behind the play button: the poster when it is wider than tall; else the first
  * preview frame; else the poster blurred and dimmed. A tall poster is never stretched over 16:9.
- * With a mouse, pointing at it plays the preview frames, as on video cards (they are read with
- * the listing already: nothing more is fetched).
+ * Its preview is as on video cards: the clip of `listing`, or the preview frames when it is pointed
+ * at (they are read with the listing already: nothing more is fetched).
  */
-function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStartOver }: { poster: string | null; frame: string | null; frames: string[]; label: string; busy: boolean; resume: { ratio: number; caption: string } | null; onPlay(): void; onStartOver?: () => void }) {
+function StageCover({ poster, frame, frames, listing, clip, label, busy, resume, onPlay, onStartOver }: { poster: string | null; frame: string | null; frames: string[]; listing: { name: string; metadataId: string } | null; clip: boolean; label: string; busy: boolean; resume: { ratio: number; caption: string } | null; onPlay(): void; onStartOver?: () => void }) {
   const shape = useImageShape(poster);
   const mode = poster && shape === 'landscape' ? 'poster' : poster && shape === undefined ? 'wait' : frame ? 'frame' : poster ? 'blur' : 'none';
   const src = mode === 'poster' || mode === 'blur' ? poster : mode === 'frame' ? frame : null;
-  const [hovering, setHovering] = useState(false);
-  const [tick, setTick] = useState(0);
-  const delay = useRef<number | null>(null);
-  useEffect(() => {
-    if (!hovering || frames.length < 2) return;
-    const t = window.setInterval(() => setTick((n) => n + 1), 650);
-    return () => clearInterval(t);
-  }, [hovering, frames.length]);
-  useEffect(() => () => void (delay.current && clearTimeout(delay.current)), []);
-  const shown = hovering && frames.length > 1 ? tick % frames.length : -1;
+  const box = useRef<HTMLDivElement>(null);
+  const hover = useHover(canHover);
   return (
-    <div
-      className={clsx('scr-stage-cover', `is-${mode}`, shown >= 0 && 'is-previewing')}
-      data-backdrop={mode}
-      onMouseEnter={() => {
-        if (!canHover()) return;
-        delay.current = window.setTimeout(() => {
-          setTick(0);
-          setHovering(true);
-        }, 350);
-      }}
-      onMouseLeave={() => {
-        if (delay.current) clearTimeout(delay.current);
-        setHovering(false);
-      }}
-    >
+    <div ref={box} className={clsx('scr-stage-cover', `is-${mode}`)} data-backdrop={mode} {...hover.props}>
       {src && <img className="scr-stage-img" src={src} alt="" aria-hidden="true" decoding="async" draggable={false} />}
-      {shown >= 0 && frames.map((f, n) => <img key={n} className={clsx('scr-stage-frame', shown === n && 'show')} src={f} alt="" aria-hidden="true" draggable={false} />)}
+      <HoverClip name={listing?.name} metadataId={listing?.metadataId} clip={clip} frames={frames} hover={hover} box={box} look="stage" />
       <div className="scr-stage-shade" aria-hidden="true" />
       <div className="scr-stage-center">
         <button type="button" className="scr-stage-play" onClick={onPlay} disabled={busy} aria-label={label}>
@@ -127,13 +105,6 @@ function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStar
       {resume && resume.ratio > 0 && (
         <div className="scr-stage-progress" aria-hidden="true">
           <i style={{ width: `${Math.round(Math.min(1, resume.ratio) * 100)}%` }} />
-        </div>
-      )}
-      {shown >= 0 && (
-        <div className="scr-stage-bar" aria-hidden="true">
-          {frames.map((_, n) => (
-            <i key={n} className={shown === n ? 'on' : undefined} />
-          ))}
         </div>
       )}
     </div>
@@ -871,6 +842,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
                 poster={stage.poster}
                 frame={frame}
                 frames={coverFrames}
+                listing={target?.listing ?? null}
+                clip={detail ? detail.clip : !isSeries && Boolean(item.hoverClip)}
                 label={canPlay ? playLabel : 'Not playable'}
                 busy={resolving && play}
                 resume={coverResume}

@@ -44,6 +44,8 @@ export interface CardMeta {
   subcategory?: number | null;
   genres?: readonly number[] | null;
   extracts: number;
+  /** It has a hover clip (queries.ts useHoverClip). */
+  clip: boolean;
 }
 
 export interface VideoDetail {
@@ -64,6 +66,8 @@ export interface VideoDetail {
   commentsId?: string;
   videoType?: string;
   extracts: number;
+  /** It has a hover clip (queries.ts useHoverClip). */
+  clip: boolean;
   sourceUrl: string | null;
   /** The whole metadata document (the editor needs it). */
   raw: Record<string, unknown>;

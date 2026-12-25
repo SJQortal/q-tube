@@ -315,7 +315,7 @@ export function SettingsPage() {
             ))}
           </div>
         </Row>
-        <Row title="Reduce motion" hint="No page animations or growing thumbnails.">
+        <Row title="Reduce motion" hint="No page animations or growing thumbnails. Videos show pictures instead of moving clips.">
           <Switch checked={s.reduceMotion} onChange={(reduceMotion) => s.update({ reduceMotion })} label="Reduce motion" />
         </Row>
       </section>

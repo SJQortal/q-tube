@@ -9,7 +9,7 @@ import {
 import Compressor from 'compressorjs';
 import { useAtom, useSetAtom } from 'jotai';
 import { showError, useAuth, useGlobal, usePublish } from 'qapp-core';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { QTUBE_VIDEO_BASE } from '../../../constants/Identifiers.ts';
 import {
@@ -25,6 +25,11 @@ import {
 } from '../../../state/global/notifications.ts';
 import { editVideoAtom } from '../../../state/publish/video.ts';
 import { GenreField } from '../../../qt/components/GenreField.tsx';
+import {
+  clipsToPublish,
+  useHoverClips,
+} from '../../../qt/components/publish/hoverClipMaker.ts';
+import { framesBesideClip } from '../../../qt/components/publish/media.ts';
 import { genreForWrite } from '../../../qt/lib/categories.ts';
 import {
   filedFrom,
@@ -34,6 +39,11 @@ import {
   qdnDescription,
   type Filed,
 } from '../../../qt/lib/genres.ts';
+import {
+  CLIP_DOCUMENT_BUDGET,
+  documentSize,
+  fitClip,
+} from '../../../qt/lib/hoverClip.ts';
 import { objectToBase64 } from '../../../utils/PublishFormatter.ts';
 import {
   getFileExtension,
@@ -102,7 +112,21 @@ export const EditVideo = () => {
   const [touched, setTouched] = useState(false);
   // The replacement file's frame size, once the browser has read it (for its quality).
   const [fileDims, setFileDims] = useState<{ width: number; height: number } | null>(null);
+  // From the press of Publish to its answer. A second press would publish twice, and what is
+  // changed meanwhile would be lost: the form is locked.
+  const [preparing, setPreparing] = useState(false);
+  const pressed = useRef(false);
   const { isHEVC } = useMediaInfo();
+  // A new file's hover clip is made while the form is filled in, once its pictures are taken.
+  useHoverClips(
+    file ? [file] : [],
+    videoProcessingProgress >= 100 && !preparing
+  );
+  // The video being edited now, null once the window is closed.
+  const editing = useRef(editVideoProperties);
+  useEffect(() => {
+    editing.current = editVideoProperties;
+  }, [editVideoProperties]);
 
   useEffect(() => {
     // Handle undefined duration by displaying as 0
@@ -244,6 +268,10 @@ export const EditVideo = () => {
   );
 
   async function publishQDNResource() {
+    if (pressed.current) return;
+    pressed.current = true;
+    const clips = clipsToPublish(file ? [file] : []);
+    setPreparing(true);
     try {
       if (!username) throw new Error('A name is required to publish');
       if (!title) throw new Error('Please enter a title');
@@ -309,7 +337,7 @@ export const EditVideo = () => {
         ...base
       } = editVideoProperties;
       /* eslint-enable @typescript-eslint/no-unused-vars */
-      const videoObject: any = {
+      let videoObject: any = {
         ...base,
         title,
         htmlDescription: description,
@@ -347,7 +375,21 @@ export const EditVideo = () => {
           );
           if (quality) videoObject.quality = quality;
         }
+        // So did its hover clip. The new one goes along when it is ready and there is room for it.
+        delete videoObject.hoverClip;
+        const hoverClip = (await clips).get(file);
+        const extracts =
+          hoverClip && (await framesBesideClip(imageExtracts).catch(() => null));
+        if (extracts) {
+          const withClip = { ...videoObject, extracts, hoverClip };
+          if (documentSize(withClip) <= CLIP_DOCUMENT_BUDGET)
+            videoObject = withClip;
+        }
       }
+      // A larger picture can leave no room for the clip it had.
+      videoObject = fitClip(videoObject);
+      // The window was closed meanwhile: nothing is sent.
+      if (editing.current !== editVideoProperties) return;
       // The QDN description is plain text (the header and the first 150 characters).
       const metadescription = qdnDescription(
         `${headerCodes(filing)}code:${base.code ?? ''}`,
@@ -419,6 +461,9 @@ export const EditVideo = () => {
       };
       setNotification(notificationObj);
       throw new Error('Failed to publish update');
+    } finally {
+      pressed.current = false;
+      setPreparing(false);
     }
   }
 
@@ -483,7 +528,15 @@ export const EditVideo = () => {
             </NewCrowdfundTitle>
             <EditorCloseButton onClick={requestClose} />
           </EditorHeader>
-          <>
+          <Box
+            inert={preparing}
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 'inherit',
+              opacity: preparing ? 0.6 : 1,
+            }}
+          >
             <Tooltip
               title="Cannot add files while videos are processing"
               arrow
@@ -651,7 +704,7 @@ export const EditVideo = () => {
                 }}
               />
             </React.Fragment>
-          </>
+          </Box>
 
           <CrowdfundActionButtonRow sx={editorFooterSx}>
             <CrowdfundActionButton
@@ -675,13 +728,17 @@ export const EditVideo = () => {
                 onClick={() => {
                   publishQDNResource();
                 }}
-                disabled={!!file && videoProcessingProgress < 100}
+                disabled={
+                  preparing || (!!file && videoProcessingProgress < 100)
+                }
               >
-                {!!file &&
-                videoProcessingProgress > 0 &&
-                videoProcessingProgress < 100
-                  ? `Video Processing ${videoProcessingProgress}%`
-                  : 'Publish'}
+                {preparing
+                  ? 'Publishing…'
+                  : !!file &&
+                      videoProcessingProgress > 0 &&
+                      videoProcessingProgress < 100
+                    ? `Video Processing ${videoProcessingProgress}%`
+                    : 'Publish'}
               </CrowdfundActionButton>
             </Box>
           </CrowdfundActionButtonRow>

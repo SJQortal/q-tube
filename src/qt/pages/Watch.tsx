@@ -1387,7 +1387,7 @@ const SideItem = memo(function SideItem({ v, showChannel, head, onOpen }: { v: U
           }
         }}
       >
-        <Thumb name={v.name} metadataId={v.metadataId} visible={visible} hoverable extracts={card?.extracts ?? 0} durationSec={card?.duration} />
+        <Thumb name={v.name} metadataId={v.metadataId} visible={visible} hoverable extracts={card?.extracts ?? 0} clip={card?.clip} durationSec={card?.duration} />
         <div style={{ minWidth: 0 }}>
           <div className="t clamp-2">{card?.title || v.title}</div>
           <div className="faint mt-4 like-meta" style={{ fontSize: 12 }}>

@@ -42,6 +42,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
           'With streaming turned on in your node, a video can start while the rest of it still downloads.',
           'While you wait for a video, the player counts down the seconds until it starts.',
           'Around the seconds you see the peers that the video comes from. Click their number for the details.',
+          'Point at a video and a short silent clip of it plays. On a phone, the video in the middle of the screen plays its clip by itself.',
           'Subtitles with clear language names, your own size, colours and timing, and a transcript you can search and tap.',
           'Downloads carry on after a lost connection, show in the bell with their progress, and can bring the subtitles along.',
           'Watch next: publishers choose what plays after a video, and Autoplay follows that first.',
@@ -52,6 +53,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         notes: [
           'One Publish button for videos, Revs, movies and TV series. Choose Movie or TV Series at any time, also among the categories, and what you picked and typed goes along.',
           'Several videos at once, pictures taken from the video, playlists, cast and crew and subtitle files, mostly with one approval. If something does not go through, Try again sends only what is missing.',
+          'Your videos get a short silent clip of three moments, for whoever points at them. It is made on your device while you fill in the details.',
           'Mention people, Q-Apps and websites with @ in descriptions, comments, replies and Super Likes. Qortal links and web links can be pressed.',
           'Add a button to your video that opens a Q-App, a website, a group or a web page.',
           'New genres for many of your older titles in one go, 20 for each approval.',
