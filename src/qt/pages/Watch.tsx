@@ -30,6 +30,7 @@ import { startSave } from '../lib/saves';
 import { isMine, video as loadVideo, videoSrc } from '../lib/service';
 import { openWebLink } from '../components/WebLink';
 import { errorText, toast, useSettings, useUi } from '../lib/store';
+import { NOT_ON_NETWORK } from '../lib/startWait.ts';
 import { canStart } from '../lib/streaming.ts';
 import { claimTransition, markTransition } from '../lib/transitions';
 import { getPool, notePlayed, rankUpNext, videoKey } from '../lib/recommend';
@@ -258,15 +259,6 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
   const ready = canStart(status.data);
   const complete = st === 'READY';
   const notPublished = st === 'NOT_PUBLISHED';
-  const statusText = !status.data
-    ? 'Contacting your node…'
-    : notPublished
-      ? 'This video is not on the network (it may have been removed).'
-      : st === 'BUILDING' || st === 'DOWNLOADED' || st === 'BUILT' || complete
-        ? 'Preparing the video…'
-        : st === 'MISSING_DATA'
-          ? 'Some pieces are missing on the network — still trying…'
-          : `Fetching from the Qortal network${status.data.totalChunkCount ? ` · ${status.data.localChunkCount ?? 0}/${status.data.totalChunkCount} pieces` : ''}`;
 
   // ------------------------------------------------------------ up next
   //
@@ -711,11 +703,12 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
           ready={ready && !(wantsPlace && place === 'wait')}
           complete={complete}
           failed={notPublished || Boolean(error)}
-          status={error ? errorText(error) : statusText}
+          problem={error ? errorText(error) : NOT_ON_NETWORK}
           progress={(status.data?.percentLoaded ?? 0) / 100}
           frames={frames}
           startAt={startAt}
           startExact={linkAt != null}
+          length={video?.duration}
           startUnread={unread}
           autoPlay={settings.autoplay || fromMini || replays > 0}
           theater={settings.theater}

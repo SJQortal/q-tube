@@ -16,12 +16,12 @@ export function askAgainIn(
 ): number | false {
   if (s?.status === 'READY' || s?.status === 'NOT_PUBLISHED') return false;
   // About to start: any longer and it starts that much later.
-  if (s?.streamable === false) return 1500;
+  if (s?.streamable === false) return s.totalStartChunkCount ? 700 : 1000;
   return answers > 20 ? 3000 : 1500;
 }
 
 /** The node has every piece and puts the file together. */
-const TOGETHER = ['DOWNLOADED', 'BUILDING', 'BUILT'];
+export const TOGETHER = ['DOWNLOADED', 'BUILDING', 'BUILT'];
 
 /**
  * The node has to be asked for the download once more. One that `streams` forgets a stream when it

@@ -85,6 +85,9 @@ export interface ResourceStatus {
   percentLoaded?: number;
   /** Only while the node streams the file: whether it has enough of it to start (lib/streaming.ts). */
   streamable?: boolean;
+  /** While `streamable` is false and it is known: how many of the pieces that it needs to start are there, of about how many. */
+  localStartChunkCount?: number;
+  totalStartChunkCount?: number;
 }
 
 export interface ChannelInfo {

@@ -8,7 +8,7 @@ import { useLetGo } from '../lib/letGo';
 import { holdOnPlayer } from '../lib/longPress';
 import { claimMediaKeys, type MediaClaim, type MediaHandlers } from '../lib/mediaKeys';
 import { attachFullSwipe, leaveWatch } from '../lib/minimize';
-import { carryPip, cutOff, keepInBar, startEarly } from '../lib/playerHost';
+import { carryPip, cutOff, keepInBar, startEarly, usePlayerHost } from '../lib/playerHost';
 import { chapterJump, chapterSpan, cleanRate, endsAt, endsText, FINE_AT, fineBand, fineClock, fineSteps, fineText, frameRate, frameStep, percentJump, type Pinch, pinchStep, RATE_MAX, RATE_MIN, rateText, type Scrub, scrubMove, SPEEDS, stepRate, tenthsClock, timeLeft, WHEEL_IDLE, WHEEL_VOLUME, type WheelRun, wheelStep } from '../lib/playerKeys';
 import { usePoster } from '../lib/queries';
 import { CATCH, createReturnPoint, FAR, fingerIntent, LEAVE } from '../lib/returnPoint';
@@ -17,6 +17,7 @@ import '../styles/player-taps.css';
 import '../styles/player-skip.css';
 import '../styles/player-keys.css';
 import { href } from '../lib/router';
+import { startsFrom } from '../lib/startWait.ts';
 import { layerOpen, useLayer, useUi, writingOnPage } from '../lib/store';
 import { heardNext, heardStart, type HeardVolume } from '../lib/volume.ts';
 import { openSubtitles, subtitlesWanted, useSubtitleRows } from '../lib/subtitles/find';
@@ -131,8 +132,8 @@ export interface QPlayerProps {
   ready: boolean;
   /** The node has all of the video. It can be `ready` before that (lib/streaming.ts). */
   complete?: boolean;
-  /** What the node is doing until the video shows its first picture. */
-  status?: ReactNode;
+  /** What to say when it is `failed`. */
+  problem?: ReactNode;
   /** Network download progress 0…1 while not complete. */
   progress?: number | null;
   failed?: boolean;
@@ -142,6 +143,8 @@ export interface QPlayerProps {
   startAt?: number;
   /** `startAt` is a link's moment (t=): used whatever it is, up to the end. */
   startExact?: boolean;
+  /** Seconds, as published: until the video itself says. */
+  length?: number | null;
   /** `startAt` may still change: the place saved last time was not read yet. Once it was, the video goes there, unless the viewer has moved it. */
   startUnread?: boolean;
   autoPlay?: boolean;
@@ -1713,6 +1716,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // The lists of the page step back until the video has what it waits for.
   const isWanting = fetching || (started && p.ready && !error && (waiting || able !== p.src));
   useEffect(() => (isWanting ? videoFirst() : undefined), [isWanting]);
+  const cut = usePlayerHost((s) => Boolean(s.session?.cut));
 
   return (
     <div
@@ -1858,13 +1862,13 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       ) : (
         <div className={clsx('qp-cover', fetching && 'qp-cover-loading')} style={{ backgroundImage: `url("${p.poster}")` }}>
           {fetching ? (
-            <QdnLoader status={p.status} progress={p.progress} />
+            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} auto={p.autoPlay} />
           ) : (
             <div className="qp-cover-inner">
               {error || p.failed ? (
                 <>
                   <X className="qp-cover-icon" />
-                  <div className="qp-cover-text">{error ? 'Your node could not play this video.' : p.status}</div>
+                  <div className="qp-cover-text">{error ? 'Your node could not play this video.' : p.problem}</div>
                   {error && (
                     <button className="qp-chip" onClick={() => setError(false)}>
                       <RotateCw /> Try again
@@ -1883,7 +1887,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
 
       {opening && (
         <div className="qp-cover qp-cover-loading" style={{ backgroundImage: `url("${p.poster}")` }}>
-          <QdnLoader status={p.status} progress={p.progress} />
+          <QdnLoader src={p.src} from={startsFrom(p)} />
         </div>
       )}
 

@@ -14,6 +14,7 @@ import { keptPlaces } from './playlistOrder.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
 import { askAgainIn } from './streaming.ts';
+import { noteStatus } from './useStartWait.ts';
 import { watchedOf } from './watched.ts';
 
 export const queryClient = new QueryClient({
@@ -493,6 +494,7 @@ export function useResourceStatus(ref: { service: string; name: string; identifi
       const r = ref!;
       const key = ['status', r.service, r.name, r.identifier];
       const s = await svc.status(r.service, r.name, r.identifier, false);
+      noteStatus(svc.videoSrc(r), s);
       if (s.status === 'READY' || s.status === 'NOT_PUBLISHED') return s;
       svc.startDownload(r.service, r.name, r.identifier, s);
       // Streaming it, the node puts it together by itself.

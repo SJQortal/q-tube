@@ -55,7 +55,14 @@ test('asks until all of it is there, also while it plays', () => {
 });
 
 test('one about to start is asked about as often after a long wait', () => {
-  assert.equal(askAgainIn({ ...DOWNLOADING, streamable: false }, 400), 1500);
+  assert.equal(askAgainIn({ ...DOWNLOADING, streamable: false }, 400), 1000);
+  const counted = {
+    ...DOWNLOADING,
+    streamable: false,
+    localStartChunkCount: 3,
+    totalStartChunkCount: 14,
+  };
+  assert.equal(askAgainIn(counted, 400), 700);
 });
 
 test('it plays on when the node says no more that it can', () => {

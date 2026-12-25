@@ -10,8 +10,10 @@ import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
 import { isMine, videoSrc } from '../lib/service';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
+import { inTime, startsFrom } from '../lib/startWait.ts';
 import { useSettings } from '../lib/store';
 import { canStart } from '../lib/streaming.ts';
+import { useStartWait } from '../lib/useStartWait.ts';
 import { QPlayer } from './QPlayer';
 import '../styles/player-host.css';
 import '../styles/mini-player.css';
@@ -119,6 +121,12 @@ const onBarLayout = (cb: () => void) => {
 };
 const clock = (s: number) => fmt(Math.max(0, Math.floor(s))) || '0:00';
 const known = (d: number) => d > 0 && Number.isFinite(d);
+
+/** Until the video starts. On its own, as it changes every second. */
+function SecondsLeft({ player, whole }: { player: Session['player']; whole: boolean }) {
+  const { seconds } = useStartWait(player.src, { whole, from: startsFrom(player) });
+  return seconds ? <span aria-hidden="true">{inTime(seconds).join(' ')}</span> : null;
+}
 
 /**
  * The mini player's own controls, in the player's look (mini-player.css). In the corner: open and
@@ -363,7 +371,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           (loading || (waiting && on)) && (
             <div className="mini-loading" role="status" aria-label="Loading the video">
               <Loader2 aria-hidden />
-              {pct != null && <span aria-hidden="true">{pct}%</span>}
+              {loading ? <SecondsLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
           )
         )}

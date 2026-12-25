@@ -1,59 +1,23 @@
 import { Film, RadioTower } from 'lucide-react';
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { waitWords } from '../lib/startWait.ts';
 import { useSettings, type UiTheme } from '../lib/store';
+import { useStartWait } from '../lib/useStartWait.ts';
 
 /**
- * What the player shows while a video is fetched from QDN, drawn in the
- * current look's own style (styles/loading.css). Driven by the node's status
- * line and progress; the piece counts in the status line become the cells
- * that fill in.
+ * What the player shows until a video starts, drawn in the current look's own style
+ * (styles/loading.css): how many seconds are left, and cells that fill in until then. A video that
+ * needs all of its pieces first counts these (lib/startWait.ts).
  */
 export interface QdnLoaderProps {
-  /** The node's status, e.g. "Fetching from the Qortal network · 126/461 pieces". */
-  status?: ReactNode;
-  /** Download progress 0…1. */
-  progress?: number | null;
-}
-
-type Phase = 'connect' | 'fetch' | 'build' | 'missing';
-
-interface Reading {
-  phase: Phase;
-  /** The status without the piece count. */
-  headline: ReactNode;
-  have: number | null;
-  total: number | null;
-  /** 0…1 */
-  frac: number;
-  /** False while there is nothing to count yet (an open-ended wait). */
-  known: boolean;
-}
-
-const PIECES = /(\d+)\s*\/\s*(\d+)\s*pieces?/i;
-
-function read(status: ReactNode, progress?: number | null): Reading {
-  const text = typeof status === 'string' ? status : '';
-  const m = PIECES.exec(text);
-  const have = m ? Number(m[1]) : null;
-  const total = m && Number(m[2]) > 0 ? Number(m[2]) : null;
-  const headline = m
-    ? text.slice(0, m.index).replace(/[\s·•|,–—-]+$/, '') || text
-    : status;
-  const phase: Phase = /contact/i.test(text)
-    ? 'connect'
-    : /prepar|build/i.test(text)
-      ? 'build'
-      : /missing/i.test(text)
-        ? 'missing'
-        : 'fetch';
-  const p = typeof progress === 'number' && progress > 0 ? progress : null;
-  let frac = total != null && have != null ? have / total : (p ?? 0);
-  // Every piece is in; the node is putting the file together.
-  if (phase === 'build') frac = 1;
-  frac = Math.min(1, Math.max(0, frac));
-  const known =
-    phase === 'build' || (phase !== 'connect' && (total != null || p != null));
-  return { phase, headline, have, total, frac, known };
+  /** The address of the video; null while its page still looks for it. */
+  src: string | null;
+  /** It broke off, and goes on when the node has all of it. */
+  whole?: boolean;
+  /** It starts further in: 0-1 of its length (startsFrom in lib/startWait.ts). */
+  from?: number;
+  /** It plays by itself once it can. */
+  auto?: boolean;
 }
 
 /** How many cells each look draws and in which order they fill. */
@@ -87,20 +51,24 @@ function scatter(n: number): number[] {
   return rank;
 }
 
-const fmtCount = (x: number) => x.toLocaleString();
-
 /** At most this many cells animate in at a time. */
 const ANIMATED = 24;
 
-export function QdnLoader({ status, progress }: QdnLoaderProps) {
+export function QdnLoader({ src, whole, from, auto = true }: QdnLoaderProps) {
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
-  const r = read(status, progress);
+  const w = useStartWait(src, { whole, from });
+  const words = waitWords(w, auto);
+  const known = w.progress != null;
+  const frac = w.progress ?? 0;
+  // The icon in place of the seconds: a mast while the node looks and fetches, a film once it is here.
+  const here = w.phase === 'build' || w.phase === 'ready';
 
+  // A cell for each piece when all of them are needed.
   const n =
-    r.total != null ? Math.min(lay.max, Math.max(lay.min, r.total)) : lay.max;
-  const lit = !r.known ? 0 : r.frac >= 1 ? n : Math.floor(r.frac * n);
+    w.need != null ? Math.min(lay.max, Math.max(lay.min, w.need)) : lay.max;
+  const lit = frac >= 1 ? n : Math.floor(frac * n);
   const rank = useMemo(
     () => (lay.order === 'scatter' ? scatter(n) : null),
     [lay.order, n]
@@ -111,8 +79,8 @@ export function QdnLoader({ status, progress }: QdnLoaderProps) {
   // big jump (or opening a half-loaded video) stays cheap: the rest just show.
   const [batch, setBatch] = useState({ from: 0, to: 0 });
   if (batch.to !== lit) setBatch({ from: Math.min(batch.to, lit), to: lit });
-  const from = Math.max(batch.from, lit - ANIMATED);
-  const span = batch.to - from;
+  const first = Math.max(batch.from, lit - ANIMATED);
+  const span = batch.to - first;
   const spread = Math.min(1100, span * 45);
 
   const cells = Array.from({ length: n }, (_, i) => {
@@ -120,8 +88,8 @@ export function QdnLoader({ status, progress }: QdnLoaderProps) {
     const on = k < lit;
     const style: Record<string, string> = {};
     if (look === 'black') style['--a'] = `${(i * 360) / n}deg`;
-    if (on && span > 0 && k >= from) {
-      style['--d'] = `${Math.round(((k - from) / span) * spread)}ms`;
+    if (on && span > 0 && k >= first) {
+      style['--d'] = `${Math.round(((k - first) / span) * spread)}ms`;
     }
     return (
       <i
@@ -132,47 +100,49 @@ export function QdnLoader({ status, progress }: QdnLoaderProps) {
     );
   });
 
-  const pct = r.known ? Math.floor(r.frac * 100) : null;
-  const count =
-    r.total != null && r.have != null
-      ? `${fmtCount(Math.min(r.have, r.total))} of ${fmtCount(r.total)} pieces`
-      : null;
+  const pct = known ? Math.floor(frac * 100) : null;
   const meter = {
     role: 'progressbar',
-    'aria-label': 'Video download',
+    'aria-label': 'Until the video starts',
     'aria-valuemin': 0,
     'aria-valuemax': 100,
     'aria-valuenow': pct ?? undefined,
     'aria-valuetext':
-      [pct != null && `${pct}%`, count].filter(Boolean).join(', ') || undefined,
+      [words.time && words.sentence, words.more].filter(Boolean).join(', ') ||
+      undefined,
   } as const;
 
-  const statusLine = (
-    <p className="qdl-status" role="status" aria-live="polite" aria-atomic>
-      {r.headline}
+  const line = (text: string) => (
+    <>
+      <p className="qdl-status" aria-hidden>
+        {text}
+      </p>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic>
+        {words.spoken}
+      </p>
+    </>
+  );
+  const centre = words.time ? (
+    <span className="qdl-num">
+      {words.time[0]}
+      <small>{words.time[1]}</small>
+    </span>
+  ) : (
+    <span className="qdl-num">
+      {here ? <Film className="qdl-icon" /> : <RadioTower className="qdl-icon" />}
+    </span>
+  );
+  const more = words.more && (
+    <p className="qdl-meta" aria-hidden>
+      {words.more}
     </p>
   );
-  const icon =
-    r.phase === 'build' ? (
-      <Film className="qdl-icon" />
-    ) : (
-      <RadioTower className="qdl-icon" />
-    );
-  const centre =
-    pct != null && r.phase !== 'build' ? (
-      <span className="qdl-num">
-        {pct}
-        <small>%</small>
-      </span>
-    ) : (
-      <span className="qdl-num">{icon}</span>
-    );
 
   return (
     <div
       className={`qdl qdl-${look}`}
-      data-phase={r.phase}
-      data-known={r.known}
+      data-phase={here ? 'build' : w.phase}
+      data-known={known}
       style={{ ['--cols' as string]: Math.min(n, look === 'white' || look === 'lite' ? 24 : 16) }}
     >
       {look === 'hub30' && (
@@ -201,12 +171,8 @@ export function QdnLoader({ status, progress }: QdnLoaderProps) {
               <span className="qdl-comet" />
               {centre}
             </div>
-            {statusLine}
-            {count && (
-              <p className="qdl-meta" aria-hidden>
-                {count}
-              </p>
-            )}
+            {line(words.line)}
+            {more}
           </div>
         </>
       )}
@@ -228,19 +194,13 @@ export function QdnLoader({ status, progress }: QdnLoaderProps) {
                   strokeDashoffset={100 - (pct ?? 0)}
                 />
               </svg>
-              {pct != null && r.phase !== 'build' && (
-                <span className="qdl-num">{pct}%</span>
-              )}
+              {words.time && centre}
             </div>
-            {statusLine}
+            {line(words.line)}
             <div className="qdl-dots" aria-hidden>
               {cells}
             </div>
-            {count && (
-              <p className="qdl-meta" aria-hidden>
-                {count}
-              </p>
-            )}
+            {more}
           </div>
         </>
       )}
@@ -254,12 +214,8 @@ export function QdnLoader({ status, progress }: QdnLoaderProps) {
               <span className="qdl-orbit" aria-hidden />
               {centre}
             </div>
-            {statusLine}
-            {count && (
-              <p className="qdl-meta" aria-hidden>
-                {count}
-              </p>
-            )}
+            {line(words.line)}
+            {more}
           </div>
         </>
       )}
@@ -268,16 +224,11 @@ export function QdnLoader({ status, progress }: QdnLoaderProps) {
         <>
           <div className="qdl-scrim" />
           <div className="qdl-center">
-            {statusLine}
+            {line(words.sentence)}
             <div className="qdl-grid" {...meter}>
               {cells}
             </div>
-            {(pct != null || count) && (
-              <p className="qdl-meta" aria-hidden>
-                {pct != null && <b>{pct}%</b>}
-                {count && <span>{count}</span>}
-              </p>
-            )}
+            {more}
           </div>
         </>
       )}

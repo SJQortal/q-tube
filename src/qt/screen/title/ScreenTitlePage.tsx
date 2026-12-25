@@ -153,7 +153,6 @@ function TrailerStage({ video, onClose }: { video: { name: string; identifier: s
   const begun = useRef(false);
   const ready = cut ? complete : Boolean(began);
   const early = began === 'early' && !cut;
-  const text = !status.data ? 'Contacting your node…' : st === 'NOT_PUBLISHED' ? 'This trailer is not on the network.' : 'Fetching the trailer…';
   return (
     <div className="scr-stage-trailer">
       {ready ? (
@@ -184,9 +183,17 @@ function TrailerStage({ video, onClose }: { video: { name: string; identifier: s
             setCut({ currentTime, muted, volume, playbackRate, paused: paused && begun.current });
           }}
         />
+      ) : st === 'NOT_PUBLISHED' ? (
+        <div className="qp-cover">
+          <div className="qp-cover-inner">
+            <div className="qp-cover-text" role="status">
+              This trailer is not on the network.
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="qp-cover qp-cover-loading">
-          <QdnLoader status={text} progress={(status.data?.percentLoaded ?? 0) / 100} />
+          <QdnLoader src={videoSrc(video)} whole={Boolean(cut)} />
         </div>
       )}
       <button type="button" className="qp-chip scr-stage-close" onClick={onClose}>
@@ -838,11 +845,12 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
                 ready={stage.ready}
                 complete={stage.complete}
                 failed={stage.failed}
-                status={stage.status}
+                problem={stage.problem}
                 progress={stage.progress}
                 frames={stage.frames}
                 startAt={stage.startAt}
                 startExact={stage.startExact}
+                length={stage.length}
                 startUnread={stage.startUnread}
                 autoPlay={stage.autoPlay}
                 theater={settings.theater}
