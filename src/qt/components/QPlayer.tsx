@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import { Captions, ChevronDown, Expand, FastForward, Gauge, Loader2, Maximize, Minimize, Minus, Pause, PictureInPicture2, Play, Plus, RectangleHorizontal, RefreshCcw, Repeat, RotateCcw, RotateCw, Shrink, SkipBack, SkipForward, StepBack, StepForward, Undo2, Volume1, Volume2, VolumeX, X } from 'lucide-react';
 import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { hostSaving } from '../lib/core';
+import { hostSaving, videoFirst } from '../lib/core';
 import { duration as fmt, type Chapter } from '../lib/format';
 import { useLetGo } from '../lib/letGo';
 import { holdOnPlayer } from '../lib/longPress';
@@ -1710,6 +1710,9 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   }, [menuOpen, poke]);
   // Not playable yet: the look's own loading screen over the poster.
   const fetching = !error && !p.failed && !p.ready;
+  // The lists of the page step back until the video has what it waits for.
+  const isWanting = fetching || (started && p.ready && !error && (waiting || able !== p.src));
+  useEffect(() => (isWanting ? videoFirst() : undefined), [isWanting]);
 
   return (
     <div
