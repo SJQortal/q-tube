@@ -9,6 +9,13 @@ import type { ResourceStatus } from './types';
 const USUAL_PACE = 3;
 /** So many pieces the usual pace counts as, next to those that came. */
 const USUAL_WEIGHT = 1;
+/**
+ * From the first piece of the start to the last one, whatever their number: the first ones come
+ * quickly, the last one from whoever takes longest. So the pace alone says far too little.
+ */
+const USUAL_START = 16_000;
+/** So much the pace counts next to that (0-1). Both from recorded starts, off by the least with these. */
+const PACE_COUNTS = 0.35;
 /** Only the last while tells how fast it is now. */
 const LOOK_BACK = 20_000;
 /** From the last piece to the first picture. */
@@ -19,6 +26,8 @@ const STUCK = 12_000;
 const PAUSE = 6000;
 /** Long for finding somebody who has the video. */
 const LONG_SEARCH = 20_000;
+/** Pieces come for so long, but not the first one of the video. */
+const LONG_FOUND = 10_000;
 /** No answer for so long: the node is away, or the video is opened again later. */
 const LONG_SILENCE = 15_000;
 /** A node that streams says so by its third answer. */
@@ -34,6 +43,7 @@ class Countdown {
   private cameAt = 0;
   /** Milliseconds for one piece, as it was when the last one came. */
   private each = 0;
+  private readonly isStart: boolean;
   /** So many came while it counted. */
   came = 0;
   have = 0;
@@ -41,9 +51,22 @@ class Countdown {
   /** Pieces a second, once it was long enough to tell. */
   pace: number | null = null;
 
-  /** `emptyAt`: when there was none yet. */
-  constructor(emptyAt: number | null) {
+  /** `emptyAt`: when there was none yet. `isStart`: these are the few that a player needs first. */
+  constructor(emptyAt: number | null, isStart = false) {
+    this.isStart = isStart;
     if (emptyAt != null) this.counts.push({ at: emptyAt, have: 0 });
+  }
+
+  /** Until the missing ones are there, at this pace. */
+  private missing(pace: number): number {
+    const missing = Math.max(0, this.need - this.have);
+    const paced = missing * this.each;
+    if (!this.isStart || !paced) return paced;
+    const usual =
+      USUAL_START *
+      (missing / this.need) ** 0.4 *
+      Math.min(1, USUAL_PACE / pace) ** 0.5;
+    return paced ** PACE_COUNTS * usual ** (1 - PACE_COUNTS);
   }
 
   /** `pace`: pieces a second, as far as known from before. */
@@ -70,7 +93,7 @@ class Countdown {
     // Nor does a while without a piece: it counts on then, up to a pause.
     if (isNew || !this.came)
       this.each = ((took + USUAL_WEIGHT / pace) / (came + USUAL_WEIGHT)) * 1000;
-    const left = Math.max(0, need - have) * this.each + OPENING;
+    const left = this.missing(pace) + OPENING;
     // A little longer than it shows: it counts on, and the last second takes longer. Only for much
     // longer it goes up, and never while nothing happens.
     const shown = this.left(now);
@@ -105,10 +128,10 @@ class Countdown {
 export interface StartWait {
   /**
    * `connect`: the node has not answered yet. `search`: nobody has sent a piece since. `found`:
-   * pieces come, but not how many it needs. `start`: the first seconds come (without `seconds` while
-   * none of their pieces do). `whole`: it only starts with all of it, or from a place further in.
-   * `stuck`: pieces are missing and none come. `build`: all are there. `broken`: the node could not
-   * put it together. `blocked`: nor does it want to. `ready`: it opens.
+   * pieces come, but not the first one, which tells how many it needs. `start`: the first seconds
+   * come (without `seconds` while none of their pieces do). `whole`: it only starts with all of it,
+   * or from a place further in. `stuck`: pieces are missing and none come. `build`: all are there.
+   * `broken`: the node could not put it together. `blocked`: nor does it want to. `ready`: it opens.
    */
   phase:
     | 'connect'
@@ -128,7 +151,7 @@ export interface StartWait {
   /** Pieces, when all of them are needed, or while those for the start are awaited. */
   have: number | null;
   need: number | null;
-  /** `search`: it already takes long. `whole`: a node that streams needs all of this one. */
+  /** `search`, `found`: it already takes long. `whole`: a node that streams needs all of this one. */
   unusual: boolean;
 }
 
@@ -176,6 +199,7 @@ export class StartClock {
   /** The pieces that were there at first. */
   private first: number | null = null;
   private cameAt = 0;
+  private foundAt = 0;
   private emptyAt: number | null = null;
   private toStart: Countdown | null = null;
   private toPlace: Countdown | null = null;
@@ -194,12 +218,14 @@ export class StartClock {
       this.toStart = this.toPlace = this.toEnd = null;
       this.progress = 0;
       this.firstAt = this.cameAt = now;
+      this.foundAt = 0;
     }
     this.answers++;
     this.notedAt = now;
     const have = s.localChunkCount ?? 0;
     this.first ??= have;
     if (have > (this.s?.localChunkCount ?? 0)) this.cameAt = now;
+    if (have > Math.max(1, this.first)) this.foundAt ||= now;
     this.s = s;
     if (!have) this.emptyAt = now;
     if (s.streamable !== undefined) this.streams = true;
@@ -216,7 +242,7 @@ export class StartClock {
     }
     const { localStartChunkCount: some, totalStartChunkCount: enough } = s;
     if (some === undefined || !enough) return;
-    this.toStart ??= new Countdown(this.emptyAt);
+    this.toStart ??= new Countdown(this.emptyAt, true);
     this.toStart.note(some, enough, now, StartClock.pace);
   }
 
@@ -287,7 +313,9 @@ export class StartClock {
       });
     }
     return isComing
-      ? wait('found')
+      ? wait('found', {
+          unusual: this.streams && now - this.foundAt > LONG_FOUND,
+        })
       : wait('search', { unusual: now - this.firstAt > LONG_SEARCH });
   }
 }
@@ -341,7 +369,12 @@ export function waitWords(
         ? say('Still looking for the video…', 'Nobody who has it answered yet')
         : say('Looking for the video…');
     case 'found':
-      return say('Found it, the video is coming…');
+      return w.unusual
+        ? say(
+            'Waiting for the beginning…',
+            'Nobody has sent its first piece yet'
+          )
+        : say('Found it, the video is coming…');
     case 'stuck':
       return say('Some pieces are missing on the network. Still trying…');
     case 'build':

@@ -74,17 +74,23 @@ test('counts down to the start, and is close to right all the way', () => {
         );
         assert.ok(w.progress >= counted[i - 1].progress, 'never back');
       }
-      // From half of the way on
+      // From half of the way on. More than it takes here, as the last pieces are seldom as quick as the others
+      const over = w.seconds - (done + 0.8 - w.at);
       if (w.at > 1 + (done - 1) / 2)
         assert.ok(
-          Math.abs(w.seconds - (done + 0.8 - w.at)) <=
-            2.5 + (done - w.at) * 0.6,
+          over <= 8 && over >= -2.5 - (done - w.at) * 0.6,
           `pace ${pace}: at ${w.at} s it said ${w.seconds}, right was ${done + 0.8 - w.at}`
         );
     }
-    // Too short a wait for more at 12 a second
-    assert.ok(counted.at(-1).progress > (pace > 3 ? 0.2 : 0.75));
-    assert.ok(counted.at(-1).seconds <= 3);
+    // Too short a wait for more at 3 or 12 a second
+    assert.ok(
+      counted.at(-1).progress > (pace > 2 ? 0.05 : 0.5),
+      `pace ${pace}: ${counted.at(-1).progress}`
+    );
+    assert.ok(
+      counted.at(-1).seconds <= 8,
+      `pace ${pace}: ${counted.at(-1).seconds} s`
+    );
   }
 });
 
@@ -97,7 +103,7 @@ test('what the node says of the start is not mixed up with the whole file', () =
   clock.note(streamed(3, 14, 40), T + 1400);
   const w = clock.read(T + 1400);
   assert.equal(w.phase, 'start');
-  assert.ok(w.seconds > 0 && w.seconds <= 6, `${w.seconds} s`);
+  assert.ok(w.seconds > 5 && w.seconds <= 12, `${w.seconds} s`);
   assert.equal(w.have, null);
   assert.deepEqual(waitWords(w).time, [String(w.seconds), 's']);
   clock.note({ ...streamed(14, 0, 50), streamable: true }, T + 4000);
@@ -191,11 +197,11 @@ test('it says so when much more time is needed, and holds the last second for a 
   clock.note(streamed(9, 14), T - 300);
   clock.note(streamed(10, 14), T);
   const first = clock.read(T).seconds;
-  assert.ok(first <= 3);
+  assert.ok(first <= 7, `${first} s`);
   clock.note(streamed(13, 14), T + 1500);
   clock.note(streamed(13, 14), T + 2500);
   const held = clock.read(T + 3000);
-  assert.ok(held.seconds <= 1);
+  assert.ok(held.seconds < first - 1, `${held.seconds} s`);
   clock.note(streamed(13, 60), T + 3200); // It learned that it needs more
   assert.ok(clock.read(T + 3200).seconds > 5);
 });
@@ -234,13 +240,33 @@ test('due: no zero seconds on the screen', () => {
 
 test('the pace of the last video counts for the next one', () => {
   watch((s) => streamed(Math.floor(s * 20), 2000, Math.floor(s * 20), 4000), 5);
-  const next = new StartClock();
-  next.note(streamed(0), T - 100);
-  next.note(streamed(2, 41), T);
-  assert.ok(
-    next.read(T).seconds <= 3,
-    `${next.read(T).seconds} s for 40 pieces at 20 a second`
+  const secondsFor40 = () => {
+    const next = new StartClock();
+    next.note(streamed(0), T - 100);
+    next.note(streamed(2, 41), T);
+    return next.read(T).seconds;
+  };
+  const quick = secondsFor40();
+  assert.ok(quick <= 5, `${quick} s for 40 pieces at 20 a second`);
+  StartClock.forgetPace();
+  assert.ok(secondsFor40() >= 2 * quick);
+});
+
+test('pieces come, but not the first one: it does not say for ever that the video is coming', () => {
+  const clock = new StartClock();
+  clock.note(streamed(0), T);
+  for (let s = 1; s <= 30; s++) {
+    clock.note(streamed(0, 0, 2 + s), T + 1000 * s);
+    const w = clock.read(T + 1000 * s);
+    assert.equal(w.phase, 'found');
+    assert.equal(w.unusual, s > 11, `after ${s} s`);
+  }
+  assert.equal(
+    waitWords(clock.read(T + 30_000)).line,
+    'Waiting for the beginning…'
   );
+  clock.note(streamed(1, 14, 40), T + 31_000);
+  assert.equal(clock.read(T + 31_000).phase, 'start');
 });
 
 test('a long search, no answer yet, and a video opened again later', () => {
@@ -306,10 +332,15 @@ test('a pause of one video says nothing of the next one', () => {
   for (let i = 0; i <= 10; i++) clock.note(streamed(0, 0, 4 * i), T + 1000 * i);
   for (let i = 1; i < 600; i++)
     clock.note(streamed(0, 0, 40), T + 10_000 + 1000 * i);
-  const next = new StartClock();
-  next.note(streamed(0), T);
-  next.note(streamed(2, 14), T + 700);
-  assert.ok(next.read(T + 700).seconds < 6, `${next.read(T + 700).seconds} s`);
+  const secondsOfNext = () => {
+    const next = new StartClock();
+    next.note(streamed(0), T);
+    next.note(streamed(2, 14), T + 700);
+    return next.read(T + 700).seconds;
+  };
+  const after = secondsOfNext();
+  StartClock.forgetPace();
+  assert.ok(after <= secondsOfNext(), `${after} s`);
 });
 
 test('a last piece that is late: it counts down once', () => {
@@ -322,7 +353,9 @@ test('a last piece that is late: it counts down once', () => {
     const said = time ? time.join(' ') : line;
     if (said !== words.at(-1)) words.push(said);
   }
-  assert.ok(words.length <= 4, words.join(' > '));
+  const numbers = words.map((w) => parseInt(w)).filter((n) => n >= 0);
+  assert.ok(numbers.length && numbers.length <= 5, words.join(' > '));
+  assert.ok(numbers.every((n, i) => !i || n < numbers[i - 1]));
 });
 
 test('the pieces for the start stay away while others come: no number then, nor one that jumps', () => {
