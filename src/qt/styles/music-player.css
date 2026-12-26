@@ -1,0 +1,797 @@
+/* The music player: its bar at the bottom and the Now playing view (components/music). Colours of
+   the look only. */
+
+.music-audio {
+  display: none;
+}
+
+/* ================================================================ shared parts */
+.song-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+  color: var(--text-3);
+}
+.song-cover svg {
+  width: 42%;
+  height: 42%;
+  max-width: 72px;
+}
+.song-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: fade-in 200ms linear;
+}
+:root[data-ui-theme='lite'] .song-cover {
+  border-radius: 2px;
+}
+
+.music-word {
+  color: var(--accent-text);
+}
+.music-word.bad {
+  color: var(--danger);
+}
+.music-like.on {
+  color: var(--like-red);
+}
+
+/* ---------------------------------------------------------------- the buttons */
+.music-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.music-controls .icon-btn {
+  position: relative;
+  border-radius: var(--r-full);
+}
+.music-controls .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* On, also for who does not see the colour. */
+.music-controls :is(.mc-shuffle, .mc-repeat).active::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.mc-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  transition: background var(--t-fast);
+}
+.mc-play:hover {
+  background: var(--accent-strong);
+}
+:is(.mc-play, .mb-song, .mq-song, .mq-grip):focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.mc-play > svg {
+  width: 20px;
+  height: 20px;
+}
+/* A play triangle sits right of its box's middle. */
+.mc-play > .mc-nudge {
+  margin-left: 2px;
+}
+.mc-play > .mc-wait {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  color: var(--accent-text);
+  stroke-width: 1;
+  animation: spin 1.1s linear infinite;
+  pointer-events: none;
+}
+.music-controls.big {
+  gap: 14px;
+}
+.music-controls.big .icon-btn {
+  width: 48px;
+  height: 48px;
+}
+.music-controls.big .icon-btn svg {
+  width: 24px;
+  height: 24px;
+}
+.music-controls.big :is(.mc-shuffle, .mc-repeat) svg {
+  width: 20px;
+  height: 20px;
+}
+.music-controls.big .mc-play {
+  width: 64px;
+  height: 64px;
+}
+.music-controls.big .mc-play > svg:not(.mc-wait) {
+  width: 28px;
+  height: 28px;
+}
+
+/* ---------------------------------------------------------------- the seek bar */
+.music-seek {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.ms-time {
+  flex: none;
+  min-width: 36px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-time:first-child {
+  text-align: right;
+}
+.ms-bar {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.ms-bar[aria-disabled='true'] {
+  cursor: default;
+}
+.ms-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-1) 16%, transparent);
+  overflow: hidden;
+}
+.ms-track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+.ms-bar:focus-visible .ms-track {
+  box-shadow: var(--focus);
+}
+.ms-knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: scale(0);
+  transition: transform 120ms var(--ease-out);
+  pointer-events: none;
+}
+.ms-bar:not([aria-disabled='true']):is(:hover, :focus-visible) .ms-knob,
+.music-seek[data-held] .ms-knob {
+  transform: scale(1);
+}
+
+/* ---------------------------------------------------------------- the volume */
+.music-volume {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.music-volume input {
+  width: 92px;
+  height: 4px;
+  margin: 8px 0;
+  appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--v, 100%),
+    color-mix(in srgb, var(--text-1) 16%, transparent) var(--v, 100%)
+  );
+  cursor: pointer;
+}
+.music-volume input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.music-volume input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.music-volume input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* A phone or tablet has its own volume buttons. */
+@media (hover: none) and (pointer: coarse) {
+  .music-volume {
+    display: none;
+  }
+}
+
+/* ================================================================ the bar */
+/* Wide screens: a row of its own under the whole app, so it covers nothing. */
+.shell:has(> .music-bar) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.music-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 76px;
+  padding: 0 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  z-index: 31;
+  view-transition-name: music-bar;
+}
+.mb-line {
+  display: none;
+}
+.mb-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mb-left > .icon-btn {
+  flex: none;
+}
+.mb-song {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mb-cover {
+  width: 52px;
+  height: 52px;
+}
+.mb-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.mb-text .faint,
+.mq-text .faint,
+.mn-by.faint {
+  color: var(--text-2);
+}
+.mb-text b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.mb-text .music-word {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.mb-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+.mb-mid .music-seek {
+  max-width: 620px;
+}
+.mb-mid .ms-bar {
+  height: 16px;
+}
+.mb-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .music-bar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  }
+  .mb-right .music-volume input {
+    display: none;
+  }
+}
+
+/* Phones, as the mini player (qtube.css): a slim bar above the bottom nav, with play, next and
+   close; the rest is in the Now playing view, which its title and a swipe up open. */
+@media (max-width: 760px),
+  (max-height: 500px) and (pointer: coarse),
+  (max-height: 500px) and (hover: none) {
+  .shell:has(> .music-bar) {
+    grid-template-rows: none;
+  }
+  .music-bar {
+    position: fixed;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 0;
+    height: 60px;
+    padding: 0 2px 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-2);
+    overflow: hidden;
+    /* Under the top bar, the bottom nav and the open drawer. */
+    z-index: 19;
+    touch-action: none;
+  }
+  :root[data-ui-theme='lite'] .music-bar {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    border-radius: 4px;
+  }
+  .music-bar.qt-swiping {
+    will-change: transform, opacity;
+  }
+  .mb-line {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: color-mix(in srgb, var(--text-1) 14%, transparent);
+    pointer-events: none;
+  }
+  .mb-line i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: 0 0;
+  }
+  .mb-left {
+    flex: 1;
+  }
+  .mb-song {
+    flex: 1;
+    gap: 10px;
+    height: 58px;
+  }
+  .mb-cover {
+    width: 44px;
+    height: 44px;
+  }
+  .mb-text b {
+    font-size: 13.5px;
+  }
+  .mb-text {
+    font-size: 12.5px;
+    gap: 0;
+  }
+  .mb-left > .music-like,
+  .mb-mid > .music-seek,
+  .mb-mid :is(.mc-shuffle, .mc-prev, .mc-repeat),
+  .mb-right > :not(.mb-close) {
+    display: none;
+  }
+  .mb-mid,
+  .mb-right {
+    flex: none;
+  }
+  .mb-mid .music-controls {
+    gap: 0;
+  }
+  .music-bar :is(.mc-play, .mc-next, .mb-close) {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--text-1);
+  }
+  .music-bar .mc-play > svg:not(.mc-wait) {
+    width: 24px;
+    height: 24px;
+  }
+  .music-bar .mc-play > .mc-wait {
+    inset: 1px;
+    width: 42px;
+    height: 42px;
+  }
+  .music-bar :is(.mc-play, .mc-next, .mb-close):active {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  /* The keyboard or the search is open: out of the way, playing on. */
+  :root:is(.kb-open, [data-search='open']) .music-bar {
+    visibility: hidden;
+  }
+}
+/* Room under the last rows, as for the mini player. */
+@media (max-width: 760px) {
+  .shell:has(> .music-bar) .page:not(.full) {
+    padding-bottom: 116px;
+  }
+}
+/* A phone on its side: a short bar in the corner; none over a video that fills the screen. */
+@media (max-height: 500px) and (pointer: coarse),
+  (max-height: 500px) and (hover: none) {
+  :root .music-bar {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(400px, 50vw);
+  }
+  .shell:has(> .music-bar) .page:not(.full) {
+    padding-bottom: 104px;
+  }
+  :root[data-watch='side'] .music-bar {
+    display: none;
+  }
+}
+
+/* ================================================================ Now playing */
+.music-now {
+  position: fixed;
+  inset: var(--host-top, 0px) 0 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text-1);
+  outline: none;
+  animation: music-now-in 220ms var(--ease-out);
+}
+@keyframes music-now-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.mn-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 56px;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0
+    max(12px, env(safe-area-inset-left));
+  box-sizing: content-box;
+}
+.mn-head b {
+  font-size: 15px;
+}
+.mn-head .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+.mn-head .icon-btn svg {
+  width: 24px;
+  height: 24px;
+}
+.music-now-wait {
+  display: grid;
+  place-items: center;
+  flex: 1;
+}
+.mn-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  gap: 40px;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 32px 24px;
+}
+.mn-song {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  /* The rings of what has the focus are not cut off. */
+  padding: 6px;
+}
+.mn-cover {
+  width: min(100%, 420px, max(160px, 100vh - 400px));
+  aspect-ratio: 1;
+  border-radius: var(--r);
+}
+.mn-song > :not(.mn-cover) {
+  width: 100%;
+  max-width: 480px;
+}
+.mn-about {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.mn-names {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.mn-names > * {
+  max-width: 100%;
+}
+.mn-names h2 {
+  font-size: 21px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mn-artist {
+  color: var(--text-2);
+  font-size: 15px;
+}
+.mn-by {
+  font-size: 12.5px;
+}
+.mn-names a {
+  color: inherit;
+}
+.mn-names :is(.mn-artist, .mn-by) a:hover,
+.mn-names a.mn-artist:hover {
+  color: var(--text-1);
+  text-decoration: underline;
+}
+.mn-about > :not(.mn-names) {
+  flex: none;
+}
+.mn-about .icon-btn {
+  width: 40px;
+  height: 40px;
+}
+.mn-about .icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+/* Its line is always there: the buttons do not move when it says something. */
+.mn-word {
+  min-height: 18px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+.mn-song > .music-volume {
+  justify-content: center;
+}
+.mn-song > .music-volume input {
+  width: 140px;
+}
+
+/* ---------------------------------------------------------------- the queue */
+.long-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.long-list > li {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.mn-queue {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-1);
+}
+:root[data-ui-theme='lite'] :is(.mn-queue, .mn-cover) {
+  border-radius: 4px;
+}
+.mq-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  background: var(--surface-1);
+}
+.mq-head h3 {
+  font-size: 15px;
+}
+.mq-head .faint {
+  flex: 1;
+  font-size: 12.5px;
+}
+.mq-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  border-radius: var(--r-sm);
+}
+@media (hover: hover) {
+  .mn-queue:not([data-dragging]) .mq-row:hover {
+    background: var(--surface-2);
+  }
+}
+.mq-row.held {
+  background: var(--surface-3);
+  box-shadow: var(--shadow-2);
+}
+.mn-queue[data-dragging] .long-list > li {
+  transition: transform 140ms var(--ease);
+}
+.mq-song {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mq-cover {
+  width: 44px;
+  height: 44px;
+}
+.mq-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.mq-text b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.mq-grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-3);
+  cursor: grab;
+  touch-action: none;
+}
+.mn-queue[data-dragging],
+.mn-queue[data-dragging] * {
+  cursor: grabbing;
+  user-select: none;
+}
+.mq-grip svg {
+  width: 16px;
+  height: 16px;
+}
+.mq-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 16px;
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: center;
+}
+.mq-none svg {
+  width: 26px;
+  height: 26px;
+}
+@media (hover: none), (pointer: coarse) {
+  .mq-row .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Narrow: the song first, the queue under it, in one scroll. */
+@media (max-width: 860px) {
+  .mn-body {
+    display: block;
+    overflow-y: auto;
+    max-width: 560px;
+    padding: 0 max(16px, env(safe-area-inset-right))
+      calc(20px + env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+  .mn-song {
+    overflow: visible;
+    gap: 12px;
+    padding: 4px 0 20px;
+  }
+  .mn-cover {
+    width: min(100%, 360px, max(140px, 100vh - 440px));
+  }
+  .mn-queue {
+    overflow: visible;
+    padding: 0 0 8px;
+    border: 0;
+    background: transparent;
+  }
+  .mq-head {
+    background: var(--bg);
+  }
+}
+/* A phone on its side: the picture beside the controls. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .mn-song {
+    display: grid;
+    grid-template-columns: min(34vw, 220px) minmax(0, 1fr);
+    align-content: center;
+    column-gap: 24px;
+    row-gap: 4px;
+  }
+  .mn-song > .mn-cover {
+    grid-row: 1 / span 5;
+    width: 100%;
+    align-self: center;
+  }
+  .mn-song > :not(.mn-cover) {
+    grid-column: 2;
+  }
+}
+
+[data-motion='reduced'] :is(.music-now, .song-cover img) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.music-now, .song-cover img) {
+    animation: none;
+  }
+}

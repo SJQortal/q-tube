@@ -13,6 +13,7 @@ import { refreshPage } from '../lib/touchGestures';
 import type { Session } from '../lib/types';
 import { Logo } from './Logo';
 import { MiniPlayer } from './MiniPlayer';
+import { MusicPlayer } from './music/MusicPlayer';
 import { NameSwitch } from './NameSwitch';
 import { NotificationBell } from './NotificationBell';
 import { PublishMenu } from './PublishMenu';
@@ -593,7 +594,7 @@ function useDrawer(drawer: boolean, nav: number) {
     const phone = matchMedia(PHONE);
     if (!phone.matches) return closeDrawer();
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const behind = [...document.querySelectorAll<HTMLElement>('.shell > .main, .mini-player')];
+    const behind = [...document.querySelectorAll<HTMLElement>('.shell > .main, .mini-player, .music-bar')];
     behind.forEach((el) => (el.inert = true));
     const raf = requestAnimationFrame(() => document.querySelector<HTMLElement>('#qt-drawer .nav-item')?.focus({ preventScroll: true }));
     const onChange = () => !phone.matches && closeDrawer();
@@ -723,6 +724,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <BottomNav />
       </div>
       <MiniPlayer />
+      <MusicPlayer />
       <RevHost />
     </div>
   );

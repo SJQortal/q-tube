@@ -1358,7 +1358,8 @@ export default function RevViewer() {
   // One thing plays at a time: whatever plays on the page (the Watch player, the mini player, a
   // preview) is paused while the Revs are open, and nothing outside starts until they close.
   // Only the Watch page's video is started again on close, if it is still the one on screen and
-  // its channel was not hidden from a Rev meanwhile (it waits, paused, under the page's note).
+  // its channel was not hidden from a Rev meanwhile (it waits, paused, under the page's note), and
+  // the music that played.
   // A video in the host's floating window comes back to its player first: the window's buttons
   // go to the media controls, which are the Revs' while they are open.
   useEffect(() => {
@@ -1378,6 +1379,8 @@ export default function RevViewer() {
     document.addEventListener('play', onPlay, true);
     return () => {
       document.removeEventListener('play', onPlay, true);
+      const music = held.find((m) => m.classList.contains('music-audio'));
+      if (music) return void music.play().catch(() => undefined);
       const watch = held.find((m) => m.closest('.qplayer'));
       const of = usePlayerHost.getState().session?.item.name;
       if (isHiddenName(hiddenKeys(hiddenNamesNow()), of)) return;

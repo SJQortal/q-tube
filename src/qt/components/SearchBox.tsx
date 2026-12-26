@@ -286,7 +286,7 @@ export function SearchBox() {
     if (!screen) return;
     const behind = [
       ...document.querySelectorAll<HTMLElement>(
-        '.shell > .main > .page-stack, .shell > .main > .bottom-nav, .mini-player'
+        '.shell > .main > .page-stack, .shell > .main > .bottom-nav, .mini-player, .music-bar'
       ),
     ].filter((el) => !el.inert);
     behind.forEach((el) => (el.inert = true));

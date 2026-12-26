@@ -10,6 +10,7 @@ import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
 import { installVideoActions, longPressActive } from './lib/longPress';
 import { startMissingDetails } from './lib/missingDetails';
+import { pauseMusic, useMusicPlayer } from './lib/music/player';
 import { startNotify } from './lib/notify';
 import { close as closePlayer, usePlayerHost } from './lib/playerHost';
 import { installTouchGestures } from './lib/touchGestures';
@@ -195,10 +196,16 @@ setSavePage(shownPage);
 
 /**
  * The video in the bar while the host's list has no page before this one: the phone's Back would
- * leave Q-Tube with it still playing out of sight, so that Back closes it instead.
+ * leave Q-Tube with it still playing out of sight, so that Back closes it instead. Music pauses,
+ * and keeps its queue.
  */
 function closeBarAtStart(): boolean {
-  if (usePlayerHost.getState().place !== 'mini' || !hostAtStart()) return false;
+  if (!hostAtStart()) return false;
+  if (useMusicPlayer.getState().on) {
+    pauseMusic();
+    return true;
+  }
+  if (usePlayerHost.getState().place !== 'mini') return false;
   closePlayer();
   return true;
 }

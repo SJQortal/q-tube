@@ -1,6 +1,7 @@
 import { Loader2, Maximize2, Pause, Play, RotateCcw, RotateCw, SkipForward, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { keepMessagesClear } from '../lib/barClear';
 import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
@@ -75,31 +76,6 @@ function LatePlace({ item }: { item: Session['item'] }) {
     if (place === 'read') patch({ startUnread: false, startAt: resume ? startPlace(placeIn(history, item.name, item.metadataId), goesOn) : 0 });
   }, [place, history, item.name, item.metadataId, resume, goesOn]);
   return null;
-}
-
-/**
- * Messages at the bottom go above the mini player instead of over it (player-host.css): its top
- * edge, as the distance from the bottom of the window, in --qt-mini-clear. Where it sits depends on
- * the screen and the look; its own movements (a swipe, its entry) do not count.
- */
-function keepMessagesClear(el: HTMLElement): () => void {
-  const root = document.documentElement;
-  const place = () => root.style.setProperty('--qt-mini-clear', `${Math.max(0, Math.round(window.innerHeight - el.offsetTop))}px`);
-  place();
-  root.setAttribute('data-mini', '');
-  const sized = new ResizeObserver(place);
-  sized.observe(el);
-  // The look changes the bar's place (lite sits lower).
-  const looks = new MutationObserver(place);
-  looks.observe(root, { attributes: true, attributeFilter: ['data-ui-theme'] });
-  window.addEventListener('resize', place);
-  return () => {
-    sized.disconnect();
-    looks.disconnect();
-    window.removeEventListener('resize', place);
-    root.removeAttribute('data-mini');
-    root.style.removeProperty('--qt-mini-clear');
-  };
 }
 
 /** How long the controls stay up after the mouse last moved or a finger tapped. */
