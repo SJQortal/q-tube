@@ -21,7 +21,7 @@ import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../l
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
 import { VideoLinks } from '../components/VideoLinks';
-import { deleteVideoFlow, qk, queryClient, saveProgress, warmNext, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
+import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { musicVideoPath } from '../lib/music/paths';
@@ -737,8 +737,6 @@ export function WatchPage({ name, identifier, playlist, music }: { name: string;
           onTheater={() => settings.update({ theater: !settings.theater })}
           onTime={(t, d) => {
             playback.current.time = t;
-            // Not while the node still downloads this one: they would share the line.
-            if (complete && t > 20 && next && autoplayOn) warmNext(next.name, next.metadataId);
             askNearEnd(t, d);
             save(t, d || null);
           }}

@@ -327,7 +327,7 @@ export function SettingsPage() {
         <Row title="Start videos automatically" hint="As soon as your node can play them.">
           <Switch checked={s.autoplay} onChange={(autoplay) => s.update({ autoplay })} label="Autoplay" />
         </Row>
-        <Row title="Play the next video" hint="When a video ends, the next one starts after a short countdown.">
+        <Row title="Play the next video" hint="When a video ends, the next one starts at once. It is fetched while the one before it plays.">
           <Switch checked={s.autoplayNext} onChange={(autoplayNext) => s.update({ autoplayNext })} label="Autoplay next" />
         </Row>
         <Row title="Resume playback" hint="Start where you stopped last time.">

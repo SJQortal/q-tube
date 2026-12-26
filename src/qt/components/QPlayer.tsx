@@ -10,7 +10,7 @@ import { claimMediaKeys, type MediaClaim, type MediaHandlers } from '../lib/medi
 import { attachFullSwipe, leaveWatch } from '../lib/minimize';
 import { carryPip, cutOff, keepInBar, startEarly, usePlayerHost } from '../lib/playerHost';
 import { chapterJump, chapterSpan, cleanRate, endsAt, endsText, FINE_AT, fineBand, fineClock, fineSteps, fineText, frameRate, frameStep, percentJump, type Pinch, pinchStep, RATE_MAX, RATE_MIN, rateText, type Scrub, scrubMove, SPEEDS, stepRate, tenthsClock, timeLeft, WHEEL_IDLE, WHEEL_VOLUME, type WheelRun, wheelStep } from '../lib/playerKeys';
-import { usePoster } from '../lib/queries';
+import { usePoster, warmNext } from '../lib/queries';
 import { CATCH, createReturnPoint, FAR, fingerIntent, LEAVE } from '../lib/returnPoint';
 import { useRevViewer } from '../lib/rev';
 import '../styles/player-taps.css';
@@ -164,6 +164,14 @@ function mediaKeys(claim: MediaClaim | null, handlers: MediaHandlers): () => voi
   claim?.handle(handlers);
   return () => claim?.handle(Object.fromEntries(Object.keys(handlers).map((a) => [a, null])));
 }
+
+/** The next video is fetched once this one played for so long (s), or is so near its end. */
+const AHEAD_FROM = 5;
+const AHEAD_LEFT = 90;
+/** So long (s) the next video waits for a viewer who was busy at the end of this one. */
+const HOLD = 8;
+/** A window or a menu is open, or the host asks about a save: the next page would close it. */
+const isBusy = (): boolean => layerOpen() || Boolean(useUi.getState().studio) || hostSaving();
 
 /**
  * Plays the next or previous video, however it was asked for (the buttons, Shift+N / Shift+P, the
@@ -1153,9 +1161,18 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const nextId = p.upNext?.metadataId ?? '';
   const nextPoster = usePoster(nextName, nextId, Boolean(ended && nextName && nextId));
   const nextThumb = Boolean(nextName && nextId) && !(nextPoster.isFetched && !nextPoster.data);
-  useEffect(() => {
+  // It is fetched while this one plays, so that it follows at once. Not while the node still
+  // downloads this one, up to near its end: they would share the line.
+  const fetchNext = (el: HTMLVideoElement) => {
+    if (!p.autoplayNext || !nextName || !nextId || el.paused) return;
+    const t = el.currentTime;
+    if (p.complete ? t > AHEAD_FROM : el.duration - t < AHEAD_LEFT) warmNext(nextName, nextId);
+  };
+  // (Before the first picture without it: the card would only flash.)
+  useLayoutEffect(() => {
     if (!ended || slip || !hasNext || !p.autoplayNext || cancelled) return setCountdown(null);
-    setCountdown(8);
+    // At once. The count is for a viewer who is at something that the next page would take away.
+    setCountdown(isBusy() || useRevViewer.getState().open || writingOnPage() ? HOLD : 0);
   }, [ended, slip, hasNext, p.autoplayNext, cancelled]);
   // Revs opened over the page hold the count: the next video would change the page under the
   // viewer and close it. The count starts again from the top once the viewer closes.
@@ -1170,7 +1187,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       // writer may want to see the comment, or the replies.
       if (writingOnPage()) {
         wrote.current = true;
-        setCountdown((c) => (c == null ? null : 8));
+        setCountdown((c) => (c == null ? null : HOLD));
       } else if (wrote.current) {
         wrote.current = false;
         setCancelled(true);
@@ -1178,7 +1195,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       }
       // The same for an open window or menu (subtitles, saving, a Super Like): the next page would close it.
       // And while a save asked on this page waits for the host: its question may be open over the page.
-      else setCountdown((c) => (c == null ? null : layerOpen() || useUi.getState().studio || hostSaving() ? 8 : c - 1));
+      else setCountdown((c) => (c == null ? null : isBusy() ? HOLD : c - 1));
     }, 1000);
     return () => {
       clearInterval(t);
@@ -1188,7 +1205,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   useEffect(
     () =>
       useRevViewer.subscribe((s, before) => {
-        if (s.open && !before.open) setCountdown((c) => (c == null ? null : 8));
+        if (s.open && !before.open) setCountdown((c) => (c == null ? null : HOLD));
       }),
     [],
   );
@@ -1812,6 +1829,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             trip.tick(el.currentTime, el.playbackRate);
             setMark(trip.place);
             p.onTime?.(trip.saved(el.currentTime), el.duration || 0);
+            fetchNext(el);
           }}
           onProgress={(e) => noteBuffer(e.currentTarget)}
           onDurationChange={(e) => setDur(e.currentTarget.duration || 0)}
@@ -2039,7 +2057,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               <BackTo at={slip.back} onBack={goBack} />
             </div>
           )}
-          {ended && p.upNext && (
+          {ended && p.upNext && countdown !== 0 && (
             <div className={clsx('qp-upnext', nextThumb && 'has-thumb', p.upNext.label && 'has-label')}>
               {nextThumb && (
                 <button className="qp-upnext-thumb" onClick={() => playStep(p.upNext)} tabIndex={-1} aria-hidden="true">
