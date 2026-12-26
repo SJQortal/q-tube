@@ -539,7 +539,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const unavailable = inQueue && (gone || notPublished || Boolean(error) || videoQuery.failureCount > 0 || playerFailed);
   // Deleted by its publisher (not merely slow or missing): the playlist goes on at once, or shows
   // its end when this was its last entry.
-  const skipsOn = playlist ? playlist.autoplay : inDisplay && settings.autoplayNext && Boolean(display?.next) && skipped < SKIPS_MAX;
+  // (In Music and Podcasts only one that the queue went on to: who opens it by hand sees what is wrong.)
+  const skipsOn = playlist ? playlist.autoplay : inDisplay && goesOn && settings.autoplayNext && Boolean(display?.next) && skipped < SKIPS_MAX;
   const passGone = skipsOn && gone;
   const goneNext = passGone && playlist && playlist.next != null && playlist.next !== playlist.index ? playlist.next : null;
   const [goneEndClosed, setGoneEndClosed] = useState(false);
