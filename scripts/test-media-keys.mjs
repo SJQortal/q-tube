@@ -115,6 +115,35 @@ test('the same rank: the latest claim is on top; the next video replaces the las
   assert.equal(s.metadata, null);
 });
 
+test('the music tells where it is; the video under or over it does not', () => {
+  const { s, claim } = setup();
+  const at = [];
+  s.playbackState = 'none';
+  s.setPositionState = (p) => at.push(p ?? null);
+  const player = claim(0);
+  player.card(card('A video'));
+  assert.deepEqual(at, []);
+  const music = claim(0);
+  music.card(card('A song'));
+  music.place({ playing: true, duration: 0, position: 0 });
+  assert.equal(s.playbackState, 'playing');
+  music.place({ playing: false, duration: 100, position: 130 });
+  assert.equal(s.playbackState, 'paused');
+  assert.deepEqual(at.pop(), { duration: 100, position: 100, playbackRate: 1 });
+  const revs = claim(1);
+  assert.equal(s.playbackState, 'none');
+  assert.equal(at.pop(), null);
+  music.place({ playing: true, duration: 100, position: 5 });
+  assert.equal(s.playbackState, 'none');
+  revs.release();
+  assert.equal(s.playbackState, 'playing');
+  assert.equal(at.pop().position, 5);
+  music.release();
+  assert.equal(s.metadata.title, 'A video');
+  assert.equal(s.playbackState, 'none');
+  assert.equal(at.pop(), null);
+});
+
 test('a claim that let go does nothing more; letting go twice is harmless', () => {
   const { s, claim } = setup();
   const player = claim(0);

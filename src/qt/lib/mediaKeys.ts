@@ -1,7 +1,8 @@
 // The system's media controls (the phone's lock screen and notification, headset and Bluetooth
-// buttons, a keyboard's media keys) belong to one thing at a time: the video player, or the Revs
-// while they are open over it. Each claims them; only the latest claim of the highest rank is
-// applied, and when it lets go the one under it is applied again as it was, without a remount.
+// buttons, a keyboard's media keys) belong to one thing at a time: the video player or the music,
+// whichever started last, or the Revs while they are open over them. Each claims them; only the
+// latest claim of the highest rank is applied, and when it lets go the one under it is applied
+// again as it was, without a remount.
 // Plain values and a session given from outside, so it is tested on its own (scripts/test-media-keys.mjs).
 
 /** An action of the system's controls. */
@@ -22,11 +23,21 @@ export interface MediaCard {
 
 export type MediaHandlers = Partial<Record<MediaAction, MediaSessionActionHandler | null>>;
 
+/** How far along it is, for what cannot be read off a video on the page. */
+export interface MediaPlace {
+  playing: boolean;
+  /** Both in seconds; left out while the length is not known. */
+  duration?: number;
+  position?: number;
+}
+
 export interface MediaClaim {
   /** What the card shows while this claim is on top (null: nothing). */
   card(c: MediaCard | null): void;
   /** Sets these actions (null takes one away); the others stay as they were. */
   handle(h: MediaHandlers): void;
+  /** Whether it plays, and where it is (null: the browser finds out by itself). */
+  place(p: MediaPlace | null): void;
   /** Lets go: the claim under it is applied again. Nothing more happens through this claim. */
   release(): void;
 }
@@ -35,6 +46,8 @@ export interface MediaClaim {
 export interface MediaSessionLike {
   metadata: unknown;
   setActionHandler(action: MediaAction, handler: MediaSessionActionHandler | null): void;
+  playbackState?: MediaSessionPlaybackState;
+  setPositionState?(state?: MediaPositionState): void;
 }
 
 /**
@@ -43,7 +56,7 @@ export interface MediaSessionLike {
  * lower one.
  */
 export function mediaKeysOn(session: () => MediaSessionLike | null | undefined, toMetadata: (c: MediaCard) => unknown): (rank?: number) => MediaClaim {
-  type Owner = { rank: number; seq: number; card: MediaCard | null; handlers: MediaHandlers };
+  type Owner = { rank: number; seq: number; card: MediaCard | null; handlers: MediaHandlers; place: MediaPlace | null };
   const owners: Owner[] = [];
   let seq = 0;
   /** The card applied last, by value: the same card again does not make the system's card blink. */
@@ -72,12 +85,26 @@ export function mediaKeysOn(session: () => MediaSessionLike | null | undefined, 
       /* this action is not supported */
     }
   };
+  let placed = false;
+  const applyPlace = (p: MediaPlace | null) => {
+    const s = session();
+    if (!s || (!p && !placed)) return;
+    placed = p !== null;
+    try {
+      s.playbackState = p ? (p.playing ? 'playing' : 'paused') : 'none';
+      if (p?.duration && Number.isFinite(p.duration)) s.setPositionState?.({ duration: p.duration, position: Math.min(p.duration, Math.max(0, p.position ?? 0)), playbackRate: 1 });
+      else s.setPositionState?.();
+    } catch {
+      /* not supported here */
+    }
+  };
   const applyAll = (o: Owner | null) => {
     applyCard(o?.card ?? null);
+    applyPlace(o?.place ?? null);
     for (const a of MEDIA_ACTIONS) applyHandler(a, o?.handlers[a]);
   };
   return (rank = 0) => {
-    const o: Owner = { rank, seq: ++seq, card: null, handlers: {} };
+    const o: Owner = { rank, seq: ++seq, card: null, handlers: {}, place: null };
     owners.push(o);
     if (top() === o) applyAll(o);
     return {
@@ -90,6 +117,10 @@ export function mediaKeysOn(session: () => MediaSessionLike | null | undefined, 
         Object.assign(o.handlers, h);
         if (top() !== o) return;
         for (const a of Object.keys(h) as MediaAction[]) applyHandler(a, h[a]);
+      },
+      place(p) {
+        o.place = p;
+        if (top() === o) applyPlace(p);
       },
       release() {
         const i = owners.indexOf(o);
@@ -106,5 +137,5 @@ const browserSession = (): MediaSessionLike | null => (typeof navigator !== 'und
 const browserMetadata = (c: MediaCard) =>
   new MediaMetadata({ title: c.title, artist: c.artist, album: c.album, artwork: c.artwork ? [{ src: c.artwork, ...(c.artSize ? { sizes: c.artSize } : {}) }] : [] });
 
-/** Claims the system's media controls of this page: rank 0 for the player, 1 for what opens over it (the Revs). */
+/** Claims the system's media controls of this page: rank 0 for the player and the music, 1 for what opens over it (the Revs). */
 export const claimMediaKeys = mediaKeysOn(browserSession, browserMetadata);

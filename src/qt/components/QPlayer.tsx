@@ -1581,16 +1581,18 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const metaArtist = meta?.artist ?? '';
   const metaArt = meta?.artwork ?? '';
   // The player's claim on them (lib/mediaKeys.ts): what opens over it (the Revs) takes them for a
-  // while and gives them back as they were. Made before the effects below that use it.
+  // while and gives them back as they were. Made before the effects below that use it, and only once
+  // the video starts: until then they stay with the music that plays.
   const keys = useRef<MediaClaim | null>(null);
   useEffect(() => {
+    if (!started) return;
     const claim = claimMediaKeys(0);
     keys.current = claim;
     return () => {
       keys.current = null;
       claim.release();
     };
-  }, []);
+  }, [started]);
   // The card is cleared only once the player closes (its claim lets go).
   useEffect(() => {
     if (!hasMeta || !started) return;
