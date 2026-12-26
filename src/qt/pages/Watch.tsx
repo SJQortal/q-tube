@@ -20,6 +20,7 @@ import { setActivePlayer } from '../lib/playerBus';
 import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../lib/playerHost';
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
+import { SkipNotice } from '../components/SkipNotice';
 import { VideoLinks } from '../components/VideoLinks';
 import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
@@ -157,6 +158,10 @@ const FIRST_BATCH = 60;
 const PICK_WAIT_MS = 3000;
 /** The Up next order is fixed once the signals are in, or this long after the video's details. */
 const FREEZE_AFTER_MS = 4000;
+
+/** In Music and Podcasts, whose queues have no end: so many in a row, none of which played, and it stops. */
+const SKIPS_MAX = 5;
+let skipped = 0;
 
 /** One video of the Up next list: a queued or picked video (with who picked it) or a ranked one. */
 interface UpItem {
@@ -502,16 +507,17 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
     if (empty) nextSource.current();
   }, [empty, stage]);
 
-  // ------------------------------------------------------------ playlists: skip what cannot play
+  // ------------------------------------------------------------ playlists, Music and Podcasts: skip what cannot play
 
   // An entry that is not on the network, has no listing or that the node cannot play is skipped
-  // after a few seconds (with a way to stay), so one missing video does not stop the playlist.
+  // after a few seconds (with a way to stay), so one missing video does not stop the rest.
+  const inQueue = inPlaylist || inDisplay;
   const [playerFailed, setPlayerFailed] = useState(false);
   const [skipCancelled, setSkipCancelled] = useState(false);
   const [playlistEnded, setPlaylistEnded] = useState(false);
   useEffect(() => {
     const el = shell.current;
-    if (!el || !inPlaylist) return;
+    if (!el || !inQueue) return;
     // One that began before the node had all of it only waits for the rest.
     const onError = (e: Event) => e.target instanceof HTMLVideoElement && !beganEarly() && setPlayerFailed(true);
     // Loading again ("Try again") or playing after all: it is not skipped, and the playlist is not over.
@@ -519,6 +525,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
     const onPlaying = (e: Event) => {
       onLoad(e);
       setPlaylistEnded(false);
+      skipped = 0;
     };
     el.addEventListener('error', onError, true);
     el.addEventListener('loadstart', onLoad, true);
@@ -528,22 +535,38 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
       el.removeEventListener('loadstart', onLoad, true);
       el.removeEventListener('playing', onPlaying, true);
     };
-  }, [inPlaylist]);
-  const unavailable = Boolean(playlist) && (gone || notPublished || Boolean(error) || videoQuery.failureCount > 0 || playerFailed);
+  }, [inQueue]);
+  const unavailable = inQueue && (gone || notPublished || Boolean(error) || videoQuery.failureCount > 0 || playerFailed);
   // Deleted by its publisher (not merely slow or missing): the playlist goes on at once, or shows
   // its end when this was its last entry.
-  const passGone = Boolean(playlist?.autoplay) && gone;
+  const skipsOn = playlist ? playlist.autoplay : inDisplay && settings.autoplayNext && Boolean(display?.next) && skipped < SKIPS_MAX;
+  const passGone = skipsOn && gone;
   const goneNext = passGone && playlist && playlist.next != null && playlist.next !== playlist.index ? playlist.next : null;
   const [goneEndClosed, setGoneEndClosed] = useState(false);
   const goneEnd = passGone && goneNext == null && !goneEndClosed;
-  const skipping = Boolean(playlist?.autoplay) && unavailable && !skipCancelled && !playlistEnded && !passGone;
+  const skipping = skipsOn && unavailable && !skipCancelled && !playlistEnded && !passGone;
   const passed = useRef(false);
+  const skip = () => {
+    if (playlist) {
+      if (playlist.next != null && playlist.next !== playlist.index) playlist.go(playlist.next, { replace: true });
+      else setPlaylistEnded(true);
+    } else if (display?.next) {
+      skipped++;
+      goOnTo(videoKey(display.next));
+      navigate(pathOf(display.next.name, display.next.metadataId), { replace: true });
+    }
+  };
+  const latestSkip = useRef(skip);
   useEffect(() => {
-    if (goneNext == null || !playlist || passed.current) return;
+    latestSkip.current = skip;
+  });
+  const passNow = passGone && (goneNext != null || inDisplay);
+  useEffect(() => {
+    if (!passNow || passed.current) return;
     passed.current = true;
     toast.info('Skipped a deleted video', 'Its publisher deleted it.');
-    playlist.go(goneNext, { replace: true });
-  }, [goneNext, playlist]);
+    latestSkip.current();
+  }, [passNow]);
   // Going to the entry that is already open (Replay, Loop with one video, Play all on the first):
   // its video starts again, or a new player starts it when there is no video yet.
   const [replays, setReplays] = useState(0);
@@ -638,7 +661,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const { rows: subRows } = useSubtitleRows(subsTarget);
   const [transcript, setTranscript] = useState(false);
   const wide = useSyncExternalStore(onWideChange, isWide);
-  const showSide = Boolean(playlist) || settings.showUpNext;
+  const showSide = inQueue || settings.showUpNext;
   const transcriptBeside = wide && showSide;
   const transcriptOpen = Boolean(transcript && subsTarget && subRows.length > 0 && video);
   // Under the player: the height the panel may take with the whole player on screen (null: beside it).
@@ -760,15 +783,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           seekStep={settings.seekStep}
         />
         )}
-        {playlist && skipping && (
-          <playlist.ui.Skip
-            onSkip={() => {
-              if (playlist.next != null && playlist.next !== playlist.index) playlist.go(playlist.next, { replace: true });
-              else setPlaylistEnded(true);
-            }}
-            onCancel={() => setSkipCancelled(true)}
-          />
-        )}
+        {skipping && <SkipNotice onSkip={skip} onCancel={() => setSkipCancelled(true)} />}
         {playlist && (playlistEnded || goneEnd) && (
           <playlist.ui.End
             nav={playlist}
@@ -862,7 +877,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
         {transcriptBeside && transcriptPanel}
         {playlist && <playlist.ui.Queue nav={playlist} />}
         {display ? (
-          settings.showUpNext && <display.ui.Queue nav={display} />
+          // (Also with "Show up next" off: here it is the list that plays.)
+          <display.ui.Queue nav={display} />
         ) : playlist ? (
           settings.showUpNext && (
             <div className="more-videos">
