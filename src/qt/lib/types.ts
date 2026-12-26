@@ -108,6 +108,8 @@ export interface LikeSummary {
   /** Who they are, the newest like first (as many as `likes` says). */
   likers: Liker[];
   dislikes: number;
+  /** Who they are, for the labels beside comments (as many as `dislikes` says). */
+  dislikers: string[];
   mine: LikeType;
 }
 
