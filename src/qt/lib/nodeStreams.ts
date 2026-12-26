@@ -2,7 +2,6 @@
 // lib/streaming.ts). Any other node starts a video when it has all of it, and there the wait for one
 // looks as it always did: how much of the file is here, not how long until it starts.
 import { useSyncExternalStore } from 'react';
-import { request } from './core';
 
 let streams = false;
 let isAsked = false;
@@ -17,12 +16,15 @@ export function noteStreams() {
   listeners.forEach((changed) => changed());
 }
 
-/** Asks the node once. One that does not know the setting, or does not tell, gives an error. */
+/**
+ * Asks the node once. One that does not know the setting, or does not tell, gives an error. Not with
+ * nodeFetch: a refusal here says nothing about how the node takes the other requests.
+ */
 export async function askStreams(): Promise<void> {
   if (isAsked) return;
   isAsked = true;
   try {
-    const res = await request('/admin/settings/qdnStreamingEnabled', 10_000);
+    const res = await fetch('/admin/settings/qdnStreamingEnabled', { credentials: 'omit', signal: AbortSignal.timeout(10_000) });
     if (res.ok && (await res.text()).trim() === 'true') noteStreams();
   } catch {
     /* the status of the first video that it streams tells */
