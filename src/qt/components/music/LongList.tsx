@@ -3,6 +3,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
   type Key,
   type ReactNode,
 } from 'react';
@@ -39,6 +41,20 @@ export function LongList({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const [[first, last], setShown] = useState([0, 20]);
+  /** The row with the keyboard's focus stays too, also far away: without it the focus would be lost. */
+  const [focused, setFocused] = useState<{ i: number; key: Key } | null>(null);
+  const onFocus = (e: FocusEvent) => {
+    // (What a row opens elsewhere on the page, its menu, tells of its focus here too.)
+    const row = list.current!.contains(e.target) && e.target.closest('li');
+    if (!row) return;
+    const i = row.ariaPosInSet ? Number(row.ariaPosInSet) - 1 : -1;
+    if (i >= 0 && i < count) setFocused({ i, key: rowKey(i) });
+  };
+  const onBlur = (e: FocusEvent) => {
+    // The whole window lost it: it comes back to the row.
+    if (document.hasFocus() && !list.current!.contains(e.relatedTarget))
+      setFocused(null);
+  };
   useLayoutEffect(() => {
     const el = list.current!;
     const port = scrollerOf(el);
@@ -75,6 +91,28 @@ export function LongList({
       sized.disconnect();
     };
   }, [rowHeight, count]);
+  /** Scrolled away from the row with the focus (Page Down), Tab goes on in the rows on screen. */
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+    const el = list.current!;
+    const row =
+      el.contains(e.target as Node) && (e.target as Element).closest('li');
+    if (!row) return;
+    const port = scrollerOf(el);
+    const from =
+      port === document.documentElement ? 0 : port.getBoundingClientRect().top;
+    const to = from + port.clientHeight;
+    const at = row.getBoundingClientRect();
+    if (at.bottom > from && at.top < to) return;
+    const next = [...el.children].find((li) => {
+      const r = li.getBoundingClientRect();
+      return r.top >= from && r.bottom <= to;
+    });
+    const button = next?.querySelector<HTMLElement>('button, a[href]');
+    if (!button) return;
+    e.preventDefault();
+    button.focus();
+  };
   const rows: ReactNode[] = [];
   const add = (i: number) =>
     rows.push(
@@ -91,14 +129,25 @@ export function LongList({
         {children(i)}
       </li>
     );
-  if (keep >= 0 && keep < first) add(keep);
-  for (let i = first; i < Math.min(last, count); i++) add(i);
-  if (keep >= last && keep < count) add(keep);
+  const end = Math.min(last, count);
+  const held =
+    focused && focused.i < count && rowKey(focused.i) === focused.key
+      ? focused.i
+      : -1;
+  const others = [...new Set([keep, held])]
+    .filter((i) => i >= 0 && i < count && (i < first || i >= end))
+    .sort((a, b) => a - b);
+  others.filter((i) => i < first).forEach(add);
+  for (let i = first; i < end; i++) add(i);
+  others.filter((i) => i >= end).forEach(add);
   return (
     <ul
       ref={list}
       className={className ? `long-list ${className}` : 'long-list'}
       aria-label={label}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onKeyDown={onKeyDown}
       style={{ height: count * rowHeight }}
     >
       {rows}
