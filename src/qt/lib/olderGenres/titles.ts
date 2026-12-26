@@ -18,6 +18,7 @@ import {
   genreTags,
   isExact,
   kindOf,
+  MUSIC,
   oldChoice,
   pickedGenres,
   SERIES,
@@ -82,6 +83,9 @@ export const wasOf = (v: Filed): Was | null =>
         : 'none';
 /** Something has to be picked for it, or it stays under both halves of its old genre, or under none. */
 export const needsPick = (t: OlderTitle): boolean => t.was !== 'clear';
+/** Music from before: it says that it is, and not which kind of music. */
+export const isPlainMusic = (t: OlderTitle): boolean =>
+  t.kind === 'video' && t.has.includes(MUSIC);
 
 const filedOf = (r: SearchRow): Filed =>
   filedFromHeader(r.metadata?.description);

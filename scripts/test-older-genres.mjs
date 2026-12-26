@@ -760,6 +760,41 @@ test('the same genres for all: added to the one a title has, and none is lost ov
   );
 });
 
+test('music from before says which kind of music it is, many titles at once', async () => {
+  const [ROCK, HOUSE] = [302, 307];
+  const songs = [1, 2].map((n) => listing(`song${n}`, 3, ''));
+  const docu = listing('docu', 3, 402);
+  listing('science', 12, '');
+  const { titles, kept } = await page();
+  const music = titles.filter(T.isPlainMusic);
+  assert.deepEqual(music.map((t) => t.id).sort(), [docu, ...songs].map(id));
+  // What it was besides music stays; Music itself is said by its kind.
+  const picks = P.picksForAll(music, kept, [ROCK, HOUSE]);
+  assert.deepEqual(picks[id(songs[0])], [ROCK, HOUSE]);
+  assert.deepEqual(picks[id(docu)], [ROCK, HOUSE, 402]);
+  const four = P.picksForAll(music, kept, [302, 303, 304, 305]);
+  assert.deepEqual(four[id(songs[0])], [302, 303, 304, 305]);
+  const song = music.find((t) => t.id === id(songs[0]));
+  assert.equal(P.asPick(song, [3]), null, 'back to plain Music');
+  assert.deepEqual(P.asPick(song, [3, ROCK]), [ROCK]);
+
+  await K.setPicks(NAME, picks);
+  assert.equal((await publish()).why, 'all');
+  assert.deepEqual(
+    asked.map((request) => request.length),
+    [3],
+    'one approval'
+  );
+  assert.deepEqual(docOf(songs[0]).genres, [ROCK, HOUSE]);
+  assert.deepEqual(docOf(songs[0]).ownKey, { kept: true });
+  assert.equal(
+    asked[0].find((r) => r.identifier === id(songs[0])).description,
+    '**category:3;subcategory:;g:.302.307.;code:abcde**A title'
+  );
+  later(6000);
+  assert.equal((await page()).titles.filter(T.isPlainMusic).length, 0);
+});
+
 test('picks from when a title was a movie do not count for the series it is now', async () => {
   const row = listing('moved', 9, '');
   await pick([row], [SCIFI]);

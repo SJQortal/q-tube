@@ -1,6 +1,6 @@
 // What is picked for a channel's older titles, and what that means for publishing. Nothing here picks
 // a genre by itself: a title starts with the one it has if that is one idea, and with none otherwise.
-import { cleanGenres, GENRES_MAX } from '../genres';
+import { cleanGenres, filedAs, GENRES_MAX, kindWith, MUSIC } from '../genres';
 import { PER_REQUEST } from '../publishVideo';
 import { partKey, type Kept, type Sent } from './kept';
 import type { OlderTitle } from './titles';
@@ -27,11 +27,22 @@ export function picksOf(t: OlderTitle, kept: Kept): readonly number[] {
   return own && cleanGenres(own, t.kind).length === own.length ? own : t.has;
 }
 
+/** Whether it is a kind of music, not only Music. */
+export const isKindOfMusic = (id: number): boolean =>
+  id !== MUSIC && kindWith(id) === 'music';
+
+/** Rock is music already: with a kind of music Music itself is not picked too. */
+const asMusic = (genres: readonly number[]): readonly number[] =>
+  genres.some(isKindOfMusic) ? (filedAs('music', genres).genres ?? []) : genres;
+
 /** For setPicks: null when it is back to what the title starts with. */
-export const asPick = (
+export function asPick(
   t: OlderTitle,
   genres: readonly number[]
-): readonly number[] | null => (same(genres, t.has) ? null : genres);
+): readonly number[] | null {
+  const picked = asMusic(genres);
+  return same(picked, t.has) ? null : picked;
+}
 
 /** What has to be published for a title: null when nothing is picked, or only what it has. */
 export function jobOf(t: OlderTitle, kept: Kept): Job | null {
@@ -62,7 +73,10 @@ export const picksForAll = (
       t.id,
       asPick(
         t,
-        [...new Set([...picksOf(t, kept), ...genres])].slice(0, GENRES_MAX)
+        asMusic([...new Set([...picksOf(t, kept), ...genres])]).slice(
+          0,
+          GENRES_MAX
+        )
       ),
     ])
   );

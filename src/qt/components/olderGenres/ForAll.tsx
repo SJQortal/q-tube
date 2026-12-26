@@ -2,7 +2,7 @@
 // picked for keep that.
 import { useState } from 'react';
 import { num } from '../../lib/format';
-import { genreName, type GenreKind } from '../../lib/genres';
+import { genreName, type FiledKind } from '../../lib/genres';
 import { keptOf, setPicks, type Kept } from '../../lib/olderGenres/kept';
 import { jobOf, picksForAll } from '../../lib/olderGenres/picks';
 import type { OlderTitle } from '../../lib/olderGenres/titles';
@@ -21,7 +21,8 @@ export function ForAll({
   busy,
 }: {
   name: string;
-  kind: GenreKind;
+  /** What to pick from: `music` for the kinds of music. */
+  kind: FiledKind;
   /** All that the list shows, further down too. */
   titles: readonly OlderTitle[];
   kept: Kept;
