@@ -57,7 +57,7 @@ const CHECK_RETRY = 5000;
 const BEGUN_MAX = 300;
 
 /** The page comes from a node on this computer: Hub opens it at the address of its node. */
-const ownNode = !isGo() && typeof location !== 'undefined' && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+export const ownNode = !isGo() && typeof location !== 'undefined' && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 
 let missing = new Map<string, Missing>();
 let upTo: Kept['upTo'] = {};
