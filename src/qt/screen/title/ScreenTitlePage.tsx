@@ -4,7 +4,7 @@
 // tips and comment threads are Subscreen's, so both apps show the same ones.
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, Clock, Copy, Download, Film, Layers, Loader2, Pause, Pencil, Play, RotateCcw, RotateCw, Tags, Tv, Video, X } from 'lucide-react';
+import { Captions, Check, Clock, Copy, Download, Film, Layers, Loader2, Pause, Pencil, Play, RotateCcw, RotateCw, Tags, Tv, Video, X } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { HoverClip } from '../../components/HoverClip';
 import { QdnLoader } from '../../components/QdnLoader';
@@ -20,7 +20,7 @@ import { Avatar, Banner, Button, Skeleton } from '../../components/ui';
 import { copyAndSay } from '../../lib/clipboard';
 import { isGo } from '../../lib/core';
 import { downloadVideo } from '../../lib/downloadVideo';
-import { parseChapters } from '../../lib/format';
+import { bytes, parseChapters } from '../../lib/format';
 import { scrollMotion } from '../../lib/motion';
 import { fetchRawVideoDocument } from '../../lib/metaDoc';
 import { leaveWatch, useMinimizeGesture } from '../../lib/minimize';
@@ -46,6 +46,8 @@ import { episodeRef, sameDocument } from '../../lib/subscreen/utils/titleOwnersh
 import { threadFor, type CommentThread, type ThreadSource } from '../../lib/threads';
 import type { VideoDetail } from '../../lib/types';
 import { goOnTo, startPlace } from '../../lib/startPlace.ts';
+import { openSubtitles, useSubtitleRows } from '../../lib/subtitles/find';
+import { useSubtitleTarget } from '../../lib/subtitles/target';
 import { watchedShare } from '../../lib/watched.ts';
 import { queueKey, useWatchQueue, type QueuedVideo, type WatchQueue } from '../../lib/watchQueue';
 import { PosterArt, progressFor, useProgressMap } from '../shared';
@@ -376,6 +378,17 @@ interface VideoInput {
   name: string;
   metadataId: string;
   created: number | null;
+}
+
+/** Beside the likes of a video without subtitles: opens the window to add them. */
+function AddSubtitles({ video, title }: { video: VideoInput; title: string }) {
+  const { none } = useSubtitleRows(useSubtitleTarget(video));
+  if (!none) return null;
+  return (
+    <Button size="sm" icon={<Captions />} onClick={() => openSubtitles({ name: video.name, metadataId: video.metadataId, title })} data-tip="It has no subtitles yet: add a subtitle file">
+      Add subtitles
+    </Button>
+  );
 }
 
 // The subtitle languages in one line; it brings their names with it.
@@ -761,6 +774,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const kind = item.category === CATEGORY_SERIES ? 'series' : item.kind === 'playlist' && item.category === CATEGORY_MOVIES ? 'collection' : 'movie';
   const runtime = isSeries ? (kind === 'collection' ? `${episodes.length} ${episodes.length === 1 ? 'movie' : 'movies'}` : formatSeriesCatalogMeta(episodes)) : formatDuration(titleRuntime(item) || detail?.duration || undefined);
   const quality = formatQuality(resolveCatalogQuality(item));
+  // The file Download saves: of a series, the selected episode's.
+  const fileSize = detail?.fileSize || (isSeries ? null : item.fileSize);
   const resume = stage.resume;
   const resumable = settings.resume && startPlace(resume) > 5;
   const finished = Boolean(resume) && startPlace(resume) === 0;
@@ -875,6 +890,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
             {runtime && <span className="scr-tag">{runtime}</span>}
             {quality && <span className="scr-tag">{quality}</span>}
             {code && <span className="scr-tag is-accent">{code}</span>}
+            {fileSize ? <span className="scr-tag">{bytes(fileSize)}</span> : null}
           </div>
           {selectedEp && episodeName(selectedEp, detail?.title) && episodeName(selectedEp, detail?.title) !== code && <div className="scr-ep-now-title">{episodeName(selectedEp, detail?.title)}</div>}
           <div className="scr-publishers">
@@ -906,6 +922,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
           </Button>
           <DownloadFile detail={detail} code={code} />
           {videoInput && <LikeBar v={videoInput} />}
+          {videoInput && detail && <AddSubtitles video={videoInput} title={detail.title} />}
           {videoInput && session && <SuperLikeButton v={videoInput} disabled={isMine(videoInput.name)} extra={{ items: tipItems, loading: tips.isLoading }} />}
           {canEdit && detail && (
             <>
