@@ -36,8 +36,8 @@ import { markTransition } from '../../lib/transitions';
 import type { VideoCard } from '../../lib/types';
 import { WatchPage } from '../../pages/Watch';
 import { ShelfLink } from '../ShelfLink';
-import { Avatar, Banner, Button, Skeleton, Switch } from '../ui';
 import type { HeadProps, PartProps, WatchDisplay } from '../watchDisplay';
+import { Avatar, Banner, Button, Skeleton, Switch } from '../ui';
 import { Thumb, useVisible } from '../VideoCard';
 import { GenreIcon } from './GenreIcon';
 import { MusicVideoRow } from './MusicVideoRow';
@@ -197,7 +197,7 @@ function Head({ nav, video, actions, subscribe }: HeadProps<MusicVideoNav>) {
           <span className="mv-channel-text">
             <b className="truncate">{video.name}</b>
             {video.created ? (
-              <span className="faint">{timeAgo(video.created)}</span>
+              <span className="muted">{timeAgo(video.created)}</span>
             ) : null}
           </span>
         </Link>

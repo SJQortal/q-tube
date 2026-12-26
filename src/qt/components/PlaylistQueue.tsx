@@ -16,7 +16,7 @@ import { copyAndSay } from '../lib/clipboard';
 import { channelPath, Link, navigate, playlistPath, setQuery, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
 import { isMine } from '../lib/service';
-import { toast, useUi, writingOnPage } from '../lib/store';
+import { toast, useUi } from '../lib/store';
 import { useRunsPast } from '../lib/useRunsPast';
 import type { HistoryEntry, Playlist, PlaylistItem } from '../lib/types';
 import { WatchPage } from '../pages/Watch';
@@ -84,7 +84,6 @@ export interface PlaylistUi {
   Queue: (p: { nav: PlaylistNav; actions?: ReactNode }) => ReactNode;
   Bar: (p: { nav: PlaylistNav; actions?: ReactNode }) => ReactNode;
   End: (p: { nav: PlaylistNav; onClose: () => void }) => ReactNode;
-  Skip: (p: { onSkip: () => void; onCancel: () => void }) => ReactNode;
 }
 
 /**
@@ -531,47 +530,7 @@ function PlaylistEnd({ nav, onClose }: { nav: PlaylistNav; onClose: () => void }
   );
 }
 
-/** "Skipping unavailable video · Cancel", counting down over the player. */
-function SkipNotice({ onSkip, onCancel }: { onSkip: () => void; onCancel: () => void }) {
-  const [left, setLeft] = useState(SKIP_AFTER_S);
-  const skip = useRef(onSkip);
-  const cancel = useRef(onCancel);
-  useEffect(() => {
-    skip.current = onSkip;
-    cancel.current = onCancel;
-  });
-  useEffect(() => {
-    // As at the end of a video: a comment being written holds the count (the next entry would put
-    // its comments in place of these), and once it is posted or left the playlist waits.
-    let wrote = false;
-    const t = window.setInterval(() => {
-      if (writingOnPage()) {
-        wrote = true;
-        setLeft(SKIP_AFTER_S);
-      } else if (wrote) {
-        clearInterval(t);
-        cancel.current();
-      } else setLeft((n) => n - 1);
-    }, 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    if (left <= 0) skip.current();
-  }, [left]);
-  return (
-    <div className="pl-skip" role="status">
-      <span>Skipping unavailable video{left > 0 ? ` in ${left}` : '…'}</span>
-      <Button size="sm" variant="ghost" onClick={onCancel}>
-        Cancel
-      </Button>
-    </div>
-  );
-}
-
-/** An unavailable entry is skipped after this long. */
-const SKIP_AFTER_S = 6;
-
-const UI: PlaylistUi = { Queue: PlaylistQueue, Bar: PlaylistBar, End: PlaylistEnd, Skip: SkipNotice };
+const UI: PlaylistUi = { Queue: PlaylistQueue, Bar: PlaylistBar, End: PlaylistEnd };
 
 /** The Watch page of the playlist's entry `index` (see usePlaylistNav). */
 export function PlaylistWatch({ pl, index, at = null, listed = pl.videos.length }: { pl: Playlist; index: number; at?: readonly number[] | null; listed?: number }) {
