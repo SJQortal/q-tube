@@ -189,6 +189,10 @@ test('"missing" pieces are none while others still come', () => {
   assert.equal(w.phase, 'stuck');
   assert.equal(w.seconds, null);
   assert.equal(waitWords(w).more, '216 of 2,000 pieces');
+  assert.match(waitWords(w).line, /^Some pieces are missing/);
+  // Only the node can tell that: without its word they may just be slow
+  clock.note(streamed(7, 14, 216), T + 18_500);
+  assert.equal(waitWords(clock.read(T + 18_500)).line, 'Waiting for more pieces…');
   clock.note(streamed(8, 14, 217), T + 19_000);
   assert.equal(clock.read(T + 19_000).phase, 'start');
 });
@@ -466,6 +470,7 @@ test('a node that does not stream, and pieces that nobody has', () => {
   const w = wholeWait({ ...plain(300, 461, 'MISSING_DATA'), percentLoaded: 65.1 });
   assert.equal(w.phase, 'stuck');
   assert.equal(w.percent, 65);
+  assert.match(waitWords(w).line, /^Some pieces are missing/);
   assert.equal(waitWords(w).more, null);
   assert.equal(wholeWait(plain(0, 0, 'MISSING_DATA')).percent, null);
   // Only a share, and no pieces

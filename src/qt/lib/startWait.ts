@@ -132,7 +132,7 @@ export interface StartWait {
    * pieces come, but not the first one, which tells how many it needs. `start`: the first seconds
    * come (without `seconds` while none of their pieces do). `whole`: it only starts with all of it,
    * or from a place further in. `fetch`: the same on a node that does not stream (wholeWait).
-   * `stuck`: pieces are missing and none come. `build`: all are there.
+   * `stuck`: some are here and no more come. `build`: all are there.
    * `broken`: the node could not put it together. `blocked`: nor does it want to. `ready`: it opens.
    */
   phase:
@@ -156,7 +156,10 @@ export interface StartWait {
   /** Pieces, when all of them are needed, or while those for the start are awaited. */
   have: number | null;
   need: number | null;
-  /** `search`, `found`: it already takes long. `whole`: a node that streams needs all of this one. */
+  /**
+   * `search`, `found`: it already takes long. `whole`: a node that streams needs all of this one.
+   * `stuck`: the node says that pieces are missing.
+   */
   unusual: boolean;
 }
 
@@ -201,6 +204,7 @@ export function wholeWait(s: ResourceStatus | null): StartWait {
     progress,
     percent: progress != null ? Math.floor(progress * 100) : null,
     ...(have != null && { have, need }),
+    unusual: isStuck,
   });
 }
 
@@ -308,7 +312,10 @@ export class StartClock {
     // One piece is only the list of the others, which a node often has of a video it never fetched.
     const isComing = have > Math.max(1, this.first ?? 0);
     if (isComing && have < total && now - this.cameAt > STUCK)
-      return wait('stuck', pieces);
+      return wait('stuck', {
+        ...pieces,
+        unusual: s.status === 'MISSING_DATA',
+      });
     if (isFurther && this.streams && this.toPlace && isComing) {
       const { need, came } = this.toPlace;
       return wait('whole', {
@@ -422,7 +429,11 @@ export function waitWords(
     case 'fetch':
       return say(fetching);
     case 'stuck':
-      return say('Some pieces are missing on the network — still trying…');
+      return say(
+        w.unusual
+          ? 'Some pieces are missing on the network — still trying…'
+          : 'Waiting for more pieces…'
+      );
     case 'build':
       return say('Preparing the video…');
     case 'broken':
