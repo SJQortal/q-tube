@@ -571,6 +571,22 @@ test('how alike two titles are', () => {
   assert.equal(likeness(a, { category: null }), 0);
 });
 
+test('music that does not say its kind is as much like Rock as like any music', () => {
+  const rock = filedAs('music', [302]);
+  const plain = filedAs('music', []);
+  const before = { category: MUSIC, subcategory: null };
+  for (const one of [plain, before]) {
+    assert.equal(likeness(one, rock), 1);
+    assert.equal(likeness(rock, one), 1);
+    assert.equal(likeness(one, plain), 1);
+  }
+  assert.equal(likeness(rock, filedAs('music', [315])), 0.5, 'Blues is not');
+  assert.equal(likeness(rock, filedAs('music', [302])), 1);
+  assert.equal(likeness(plain, filedAs('video', [16])), 0);
+  // What else it is still counts.
+  assert.ok(likeness(plain, filedAs('music', [302, 402])) < 1);
+});
+
 test('a search in the categories of a video: its own first, and Enter picks one of them only', () => {
   const others = MUSIC_VIDEO_GENRES.filter((x) => x.name !== 'Other');
   const own = (x) => VIDEO_GENRES.includes(x);

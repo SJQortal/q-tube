@@ -1132,8 +1132,17 @@ export function likeness(a: Filed, b: Filed): number {
   const same = a.category != null && a.category === b.category ? 1 : 0;
   // Of one of them no more is known than its category.
   if (!genresOf(a).length || !genresOf(b).length) return same;
-  return 0.5 * same + 0.5 * genreOverlap(a, b);
+  // Or than that it is music: of the other one its kind of music says no more then.
+  const plain = [a, b].some((v) => genresOf(v).includes(MUSIC));
+  const [x, y] = plain ? [asPlainMusic(a), asPlainMusic(b)] : [a, b];
+  return 0.5 * same + 0.5 * genreOverlap(x, y);
 }
+
+/** The same title without which kind of music it is. */
+const asPlainMusic = (v: Filed): Filed => ({
+  ...v,
+  genres: [...new Set(genresOf(v).map((id) => (isMusicKind(id) ? MUSIC : id)))],
+});
 
 // ---------------------------------------------------------------- looking one up
 
