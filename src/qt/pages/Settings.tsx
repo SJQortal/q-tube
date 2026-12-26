@@ -343,6 +343,9 @@ export function SettingsPage() {
         <Row title="Theater mode" hint="Wide player on big screens (t).">
           <Switch checked={s.theater} onChange={(theater) => s.update({ theater })} label="Theater mode" />
         </Row>
+        <Row title="A game while a video loads" hint="Falling blocks until it starts: arrow keys, or tap and swipe. In the Q-Tube Lite look.">
+          <Switch checked={s.waitGame} onChange={(waitGame) => s.update({ waitGame })} label="A game while a video loads" />
+        </Row>
         <PlayerKeysRow step={s.seekStep} />
       </section>
 

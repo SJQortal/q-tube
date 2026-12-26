@@ -503,12 +503,16 @@
   color: var(--text-2, #8b9096);
 }
 
-/* ================================================================ White
-   A grid of small squares that fill in, scattered, as pieces arrive:
-   light paper over the poster, squares in ink. */
+/* ================================================================ White, Lite
+   A grid of small squares that fill in, scattered, as pieces arrive.
+   White: light paper over the poster, squares in ink. Lite: the flat dark
+   shade of its player, squares in red (the look's accent). */
 
-.qdl-white {
+.qdl-white,
+.qdl-lite {
   --cell: clamp(5px, 3cqh, 10px);
+}
+.qdl-white {
   --qdl-shade: rgba(255, 255, 255, 0.88);
   --qdl-fg: #111;
   --qdl-fg-2: #5f6b76;
@@ -518,13 +522,22 @@
   --qdl-missing: var(--danger);
   color: var(--qdl-fg);
 }
-.qdl-white .qdl-scrim {
+.qdl-lite {
+  --qdl-shade: rgba(0, 0, 0, 0.72);
+  --qdl-fg: #fff;
+  --qdl-fg-2: rgba(255, 255, 255, 0.72);
+  --qdl-empty: rgba(255, 255, 255, 0.16);
+  --qdl-empty-wait: rgba(255, 255, 255, 0.2);
+  --qdl-light: rgba(255, 255, 255, 0.5);
+  --qdl-missing: color-mix(in srgb, var(--warning) 70%, transparent);
+}
+:is(.qdl-white, .qdl-lite) .qdl-scrim {
   background: var(--qdl-shade);
 }
-.qdl-white .qdl-center {
+:is(.qdl-white, .qdl-lite) .qdl-center {
   gap: clamp(8px, 3.6cqh, 16px);
 }
-.qdl-white .qdl-status {
+:is(.qdl-white, .qdl-lite) .qdl-status {
   font-size: clamp(13.5px, 4.4cqh, 16px);
   letter-spacing: -0.01em;
 }
@@ -575,20 +588,20 @@
 .qdl[data-known='false'] .qdl-grid i {
   background: var(--qdl-empty-wait);
 }
-.qdl-white .qdl-meta {
+:is(.qdl-white, .qdl-lite) .qdl-meta {
   font-size: 12.5px;
   color: var(--qdl-fg-2);
 }
 
-/* ================================================================ Lite
-   The flat dark shade of its player. The words, a small game (blocks.css)
-   and its rows side by side, over a line in red (the look's accent) that
-   fills until the video starts. */
+/* ================================================================ Lite with the game
+   Turned on in Settings: the words, a small game (blocks.css) and its rows
+   side by side, over a line in red (the look's accent) that fills until the
+   video starts. */
 
-.qdl-lite .qdl-scrim {
+.qdl-game .qdl-scrim {
   background: rgba(0, 0, 0, 0.78);
 }
-.qdl-lite .qdl-center {
+.qdl-game .qdl-center {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -596,22 +609,22 @@
   width: 100%;
   max-width: 860px;
 }
-.qdl-lite .qdl-words {
+.qdl-game .qdl-words {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
   text-align: right;
 }
-.qdl-lite .qdl-status {
+.qdl-game .qdl-status {
   font-size: clamp(13.5px, 4.4cqh, 26px);
   letter-spacing: -0.01em;
 }
-.qdl-lite .qdl-meta {
+.qdl-game .qdl-meta {
   font-size: 12.5px;
   color: rgba(255, 255, 255, 0.72);
 }
-.qdl-lite .qdl-peers {
+.qdl-game .qdl-peers {
   white-space: nowrap;
 }
 .qdl-line {
@@ -628,14 +641,14 @@
   transition: transform 0.6s var(--ease-out);
 }
 /* Nothing to count yet / putting the file together: a light pass over the line. */
-.qdl-lite:is([data-known='false'], [data-phase='build']) .qdl-line::after {
+.qdl-game:is([data-known='false'], [data-phase='build']) .qdl-line::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, transparent 20%, #fff 50%, transparent 80%);
   animation: qdl-pass 1.8s ease-in-out infinite;
 }
-.qdl-lite[data-phase='stuck'] .qdl-line {
+.qdl-game[data-phase='stuck'] .qdl-line {
   background: color-mix(in srgb, var(--warning) 70%, transparent);
 }
 
@@ -665,10 +678,10 @@
   .qdl-line {
     display: none;
   }
-  .qdl-lite .qdl-center {
+  .qdl-game .qdl-center {
     grid-template-columns: 1fr;
   }
-  .qdl-lite .qdl-words {
+  .qdl-game .qdl-words {
     align-items: center;
     text-align: center;
   }

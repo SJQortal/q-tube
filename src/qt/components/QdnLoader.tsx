@@ -11,7 +11,7 @@ import { PeerPanel } from './PeerPanel';
 /**
  * What the player shows until a video starts, drawn in the current look's own style
  * (styles/loading.css): how many seconds are left, and cells that fill in until then. A video that
- * needs all of its pieces first counts these (lib/startWait.ts). Lite has a small game instead.
+ * needs all of its pieces first counts these (lib/startWait.ts). Lite can have a small game instead.
  */
 export interface QdnLoaderProps {
   /** The address of the video; null while its page still looks for it. */
@@ -31,7 +31,7 @@ const LAYOUT: Record<
   UiTheme,
   { min: number; max: number; order: 'line' | 'scatter' }
 > = {
-  lite: { min: 0, max: 0, order: 'line' }, // none: a small game (BlocksGame.tsx) over a red line
+  lite: { min: 1, max: 96, order: 'scatter' }, // a grid of squares
   hub30: { min: 144, max: 144, order: 'scatter' }, // 16 × 9 tiles over the frame
   hub20: { min: 1, max: 32, order: 'line' }, // two rows of dots
   black: { min: 12, max: 60, order: 'line' }, // ticks round a dial
@@ -64,6 +64,8 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
+  // The game (Settings) over a red line takes the place of the squares.
+  const hasGame = useSettings((s) => s.waitGame) && look === 'lite';
   const w = useStartWait(src, { whole, from });
   const words = waitWords(w, auto);
   const known = w.progress != null;
@@ -77,8 +79,11 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
   );
 
   // A cell for each piece when all of them are needed.
-  const n =
-    w.need != null ? Math.min(lay.max, Math.max(lay.min, w.need)) : lay.max;
+  const n = hasGame
+    ? 0
+    : w.need != null
+      ? Math.min(lay.max, Math.max(lay.min, w.need))
+      : lay.max;
   const lit = frac >= 1 ? n : Math.floor(frac * n);
   const rank = useMemo(
     () => (lay.order === 'scatter' ? scatter(n) : null),
@@ -166,10 +171,10 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
 
   return (
     <div
-      className={`qdl qdl-${look}`}
+      className={`qdl qdl-${look}${hasGame ? ' qdl-game' : ''}`}
       data-phase={here ? 'build' : w.phase}
       data-known={known}
-      style={{ ['--cols' as string]: Math.min(n, look === 'white' ? 24 : 16) }}
+      style={{ ['--cols' as string]: Math.min(n, look === 'white' || look === 'lite' ? 24 : 16) }}
     >
       {look === 'hub30' && (
         <>
@@ -246,7 +251,7 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
         </>
       )}
 
-      {look === 'lite' && (
+      {hasGame && (
         <>
           <div className="qdl-scrim" />
           <div className="qdl-center">
@@ -262,7 +267,7 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
         </>
       )}
 
-      {look === 'white' && (
+      {(look === 'white' || look === 'lite') && !hasGame && (
         <>
           <div className="qdl-scrim" />
           <div className="qdl-center">
