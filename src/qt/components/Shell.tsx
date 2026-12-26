@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Compass, Film, Heart, History, LogIn, Menu as MenuIcon, Moon, Music, PlaySquare, Settings as SettingsIcon, Sun, Tv, Upload, User } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Compass, Film, Heart, History, LogIn, Menu as MenuIcon, Moon, Music, PlaySquare, Podcast, Settings as SettingsIcon, Sun, Tv, Upload, User } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { byVideos, useVideoCounts } from '../lib/channelStats';
 import { num, qort, shortAddress } from '../lib/format';
@@ -7,6 +7,7 @@ import { useActiveName, useBalance, useFeedNames, useRecentNames, useSession, us
 import { isHomeSection } from '../lib/homeSections';
 import { scrollToTop } from '../lib/motion';
 import { isMusicPath, MUSIC_PATH } from '../lib/music/paths';
+import { isPodcastPath, PODCASTS_PATH } from '../lib/podcasts/paths';
 import { channelPath, goBack, isRootPath, isWatch, KeptContext, Link, navigate, pageScroll, settleScroll, useRoute, useShownRoute, type KeptPage } from '../lib/router';
 import { noNameText, signIn } from '../lib/service';
 import { isTextField, shownMode, useHostTheme, useLayer, useSettings, useUi } from '../lib/store';
@@ -262,6 +263,7 @@ function Sidebar() {
           <NavItem to="/?cat=1" icon={<Film />} label="Movies" match={(p, q) => p === '/' && screenCat(q) === '1'} />
           <NavItem to="/?cat=2" icon={<Tv />} label="TV Series" match={(p, q) => p === '/' && screenCat(q) === '2'} />
           <NavItem to={MUSIC_PATH} icon={<Music />} label="Music" match={isMusicPath} />
+          <NavItem to={PODCASTS_PATH} icon={<Podcast />} label="Podcasts" match={isPodcastPath} />
           <NavItem to="/subscriptions" icon={<Heart />} label="Subscriptions" short="Subs" />
         </div>
         <div className="nav-group">

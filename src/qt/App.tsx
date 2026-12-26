@@ -23,6 +23,7 @@ import { closeTopLayer, setHostTheme, shownMode, useHostTheme, useSettings, useU
 import { titleKey, type TitleRef } from './lib/subscreen';
 import { TITLE_SERVICES } from './lib/appLink';
 import { isMusicPath } from './lib/music/paths';
+import { isPodcastPath } from './lib/podcasts/paths';
 import { pauseMusic, useMusicPlayer } from './lib/music/player';
 import { HomePage, SubscriptionsPage } from './pages/Home';
 import { PlaylistPage, WatchPage } from './pages/Watch';
@@ -33,6 +34,7 @@ import './styles/notify.css';
 import './styles/older-genres.css';
 import './styles/music.css';
 import './styles/music-video.css';
+import './styles/podcasts.css';
 
 const ChannelPage = lazyPage(() => import('./pages/Channel'), (m) => m.ChannelPage);
 const OlderGenresPage = lazyPage(() => import('./pages/OlderGenres'), (m) => m.OlderGenresPage);
@@ -44,6 +46,8 @@ const SettingsPage = lazyPage(() => import('./pages/Settings'), (m) => m.Setting
 const NotificationsPage = lazyPage(() => import('./pages/Notifications'), (m) => m.NotificationsPage);
 const MusicPage = lazyPage(() => import('./pages/Music'), (m) => m.MusicPage);
 const MusicVideoPage = lazyPage(() => import('./components/music/MusicVideo'), (m) => m.MusicVideoPage);
+const PodcastsPage = lazyPage(() => import('./pages/Podcasts'), (m) => m.PodcastsPage);
+const PodcastVideoPage = lazyPage(() => import('./components/podcasts/PodcastVideo'), (m) => m.PodcastVideoPage);
 // The full pages of Home's rows (their titles open them).
 const RevsPage = lazyPage(() => import('./pages/Sections'), (m) => m.RevsPage);
 const TrendingPage = lazyPage(() => import('./pages/Sections'), (m) => m.TrendingPage);
@@ -123,6 +127,8 @@ function Page() {
   if ((m = match('/video/:name/:id', path) || match('/video/:name/:id/:comment', path))) return <WatchPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
   if ((m = tryMatch('/music/video/:name/:id', path)))
     return <MusicVideoPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
+  if ((m = tryMatch('/podcasts/video/:name/:id', path)))
+    return <PodcastVideoPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
   if ((m = tryMatch('/playlist/:name/:id/DOCUMENT/:entryName/:entryId', path))) return <OldPlaylistEntry key={path} name={m.name} id={m.id} entryName={m.entryName} entryId={m.entryId} />;
   if ((m = match('/playlist/:name/:id/*', path))) return <PlaylistPage key={`${m.name}/${m.id}`} name={m.name} id={m.id} />;
   if ((m = tryMatch('/channel/:name/playlists', path))) return <OldChannelPlaylists key={path} name={m.name} />;
@@ -143,6 +149,7 @@ function Page() {
       </Suspense>
     );
   if (isMusicPath(path)) return <MusicPage path={path} />;
+  if (isPodcastPath(path)) return <PodcastsPage path={path} />;
   // Home's main feed on its own page: /feed/<mode>[/<category>].
   if ((m = tryMatch('/feed/:mode', path) || tryMatch('/feed/:mode/:cat', path))) return <FeedPage key={path} mode={m.mode} cat={m.cat ?? null} />;
   if ((m = tryMatch('/people/:displayName', path)))

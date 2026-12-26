@@ -306,7 +306,7 @@ function read(nav = 0): Route {
 let snapshot: Shown = { ...read(), layer: 0, kept: null, steps: 0 };
 let layers = 0;
 const subs = new Set<() => void>();
-export const isWatch = (p: string): boolean => /^\/(video|playlist|music\/video)\//.test(p);
+export const isWatch = (p: string): boolean => /^\/(video|playlist|(music|podcasts)\/video)\//.test(p);
 const scrollTops = new Map<string, number>();
 /** A new page: another path, or other words on the search page (it opens at the top; Back restores the old one). */
 const pageKey = (r: { path: string; query: URLSearchParams }) => (r.path === '/search' ? `/search?q=${(r.query.get('q') || '').trim().toLowerCase()}` : r.path);

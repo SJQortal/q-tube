@@ -235,7 +235,7 @@ function opensSame(path: string, q: URLSearchParams): boolean {
   if (!s || !playsVideo(path, q)) return false;
   if (s.pages.includes(addressOf(path, q))) return true;
   try {
-    const m = match('/video/:name/:id', path) ?? match('/video/:name/:id/:comment', path) ?? match('/music/video/:name/:id', path) ?? match('/title/DOCUMENT/:name/:id', path);
+    const m = match('/video/:name/:id', path) ?? match('/video/:name/:id/:comment', path) ?? match('/music/video/:name/:id', path) ?? match('/podcasts/video/:name/:id', path) ?? match('/title/DOCUMENT/:name/:id', path);
     return Boolean(m && s.item.metadataId && m.name.toLowerCase() === s.item.name.toLowerCase() && bare(m.id) === bare(s.item.metadataId));
   } catch {
     return false; // a stray % in the address

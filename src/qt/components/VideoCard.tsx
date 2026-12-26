@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { Check, Clock, Film } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { duration } from '../lib/format';
 import { useHold, useIsGone } from '../lib/gone';
 import { prefetchVideo, useCard, usePoster, useWatched, useWatchLater } from '../lib/queries';
@@ -151,9 +151,9 @@ function CardChannel({ name }: { name: string }) {
  * A video's card. `check`: it is of a list made on this device (history, saved lists, Trending's
  * week), which no search answer brought: near the screen it asks whether its publisher deleted it,
  * and shows its picture and title once that is answered (at most a moment). `to`: its page, when
- * that is not the usual one.
+ * that is not the usual one. `text`: what stands for its title, made of the whole title.
  */
-export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay = 0, progress, onClick, check = false, to }: { v: CardInput; showChannel?: boolean; delay?: number; progress?: number; onClick?: () => void; check?: boolean; to?: string }) {
+export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay = 0, progress, onClick, check = false, to, text }: { v: CardInput; showChannel?: boolean; delay?: number; progress?: number; onClick?: () => void; check?: boolean; to?: string; text?: (title: string) => ReactNode }) {
   const [ref, visible] = useVisible<HTMLAnchorElement>();
   const held = useHold(v.name, v.metadataId, visible && check);
   const { data: card } = useCard(v.name, v.metadataId, visible, check);
@@ -209,9 +209,13 @@ export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay 
           </span>
         )}
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="vtitle clamp-2" title={title}>
-            {title}
-          </div>
+          {text ? (
+            text(title)
+          ) : (
+            <div className="vtitle clamp-2" title={title}>
+              {title}
+            </div>
+          )}
           <div className="vsub">
             {showChannel && <CardChannel name={v.name} />}
             {v.created ? (
