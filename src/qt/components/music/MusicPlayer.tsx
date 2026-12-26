@@ -25,6 +25,7 @@ import {
   MusicControls,
   MusicSeek,
   MusicVolume,
+  SongLoaded,
 } from './MusicControls';
 import { SongCover } from './SongCover';
 import { useMusicWord } from './useMusicWord';
@@ -98,6 +99,7 @@ function MusicBar({ song }: { song: Song }) {
       }}
     >
       <div className="mb-line" aria-hidden="true">
+        <SongLoaded />
         <i ref={line} />
       </div>
       <div className="mb-left">
@@ -114,9 +116,12 @@ function MusicBar({ song }: { song: Song }) {
               className={
                 word ? clsx('music-word', word.bad && 'bad') : 'faint truncate'
               }
-              role={word ? 'status' : undefined}
+              aria-hidden={word ? true : undefined}
             >
               {word?.text ?? artistLabel(song)}
+            </span>
+            <span className="sr-only" role="status">
+              {word?.spoken}
             </span>
           </span>
         </button>

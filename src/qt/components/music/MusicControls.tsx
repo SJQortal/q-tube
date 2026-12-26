@@ -36,10 +36,14 @@ import {
   toggleMusicMute,
   useMusicPlayer,
   useMusicTime,
+  useSongNow,
 } from '../../lib/music/player';
 import type { Repeat } from '../../lib/music/queue';
 import type { Song } from '../../lib/music/types';
+import { songSrc } from '../../lib/music/song';
+import { useNodeStreams } from '../../lib/nodeStreams';
 import { WHEEL_IDLE, WHEEL_VOLUME, wheelStep } from '../../lib/playerKeys';
+import { useLoadedParts } from '../../lib/useStartWait';
 import { IconButton } from '../ui';
 import { useSlow } from './useMusicWord';
 
@@ -186,6 +190,20 @@ const clock = (s: number) => fmt(Math.max(0, Math.floor(s))) || '0:00';
 /** An arrow key on the seek bar: this many seconds. */
 const KEY_STEP = 5;
 
+/** The parts of the song that are on the node, in grey, on one that plays it while it fetches it. */
+export function SongLoaded() {
+  const song = useSongNow();
+  const streams = useNodeStreams();
+  const parts = useLoadedParts(streams && song ? songSrc(song) : null);
+  return parts?.map((p) => (
+    <span
+      key={p.from}
+      className="ms-loaded"
+      style={{ left: `${p.from * 100}%`, width: `${(p.to - p.from) * 100}%` }}
+    />
+  ));
+}
+
 /** The seek bar with the time on its left and the length on its right. Drawn by hand: it moves all the time. */
 export function MusicSeek() {
   const bar = useRef<HTMLDivElement>(null);
@@ -294,6 +312,7 @@ export function MusicSeek() {
         }}
       >
         <div className="ms-track">
+          <SongLoaded />
           <i ref={fill} />
         </div>
         <i className="ms-knob" ref={knob} />

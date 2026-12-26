@@ -7,7 +7,8 @@
 // asked for at once all the same: a node that hands on what it has while it fetches the rest plays
 // it as soon as it can. One that answers with an error meanwhile is asked how far it is, and the
 // song again once it has more. A song that gives nothing for a minute, or that cannot be had, is
-// skipped, and the player says so.
+// skipped, and the player says so. The next song is fetched meanwhile, and waits loaded in a second
+// element, so that it follows at once.
 import { create } from 'zustand';
 import { idb } from '../core';
 import { hiddenNamesNow } from '../hidden';
@@ -19,9 +20,14 @@ import {
   livePlayer,
   usePlayerHost,
 } from '../playerHost';
-import { status, warmVideo } from '../service';
+import { getAhead } from '../ahead';
+import { nodeStreams } from '../nodeStreams';
+import { status } from '../service';
 import { LS, toast, useSettings } from '../store';
+import { askAgainIn, canStart } from '../streaming.ts';
+import { noteStatus } from '../useStartWait';
 import { heardNext, heardStart, type HeardVolume } from '../volume.ts';
+import type { ResourceStatus } from '../types';
 import { coverSrc } from './covers';
 import { notePlayed } from './kept';
 import {
@@ -154,6 +160,11 @@ export const useSongState = (key: string): SongState =>
 
 // ---------------------------------------------------------------- the element
 let el: HTMLAudioElement | null = null;
+/** The next song's element, and the song in it. The two change places when its turn comes. */
+let spare: HTMLAudioElement | null = null;
+let spareKey: string | null = null;
+/** The browser lets only the element play that a press started. */
+let onlyOne = false;
 /** The number of the queue's item that is in the element; null with none. */
 let loaded: number | null = null;
 /** Goes up with every song put in the element: what was asked about the one before is dropped. */
@@ -167,6 +178,9 @@ let again = 0;
 let askedAt = 0;
 let statusAt = 0;
 let asking = false;
+/** What the node said last of the song, and how often it was asked. */
+let said: ResourceStatus | null = null;
+let answers = 0;
 /** It was heard since it was put in. */
 let sounded = false;
 /** Songs in a row that could not be played. */
@@ -188,6 +202,8 @@ const TICK_MS = 500;
 /** A tick can come late (the app in the background, the device asleep): it counts for this much at most. */
 const TICK_MAX = 20_000;
 const STATUS_MS = 3000;
+/** A node that streams can start the song, and it broke off: it is asked for again this often. */
+const RESUME_MS = 3000;
 /** The node is still fetching it: the song is asked for again this often. */
 const AGAIN_MS = 10_000;
 /** The node has it and still nothing comes: once more. */
@@ -202,15 +218,45 @@ function load(from = 0) {
   turn++;
   loaded = item.id;
   broken = asking = sounded = false;
-  again = 0;
+  again = answers = 0;
+  said = null;
   still = waited = 0;
   statusAt = 0;
   sign = '';
   useMusicTime.setState({ time: from, duration: 0 });
   set({ percent: null, problem: null, getting: get().on });
   showCard();
-  ask();
+  if (from || !takeSpare(item.song.key)) ask();
   early();
+}
+/** The song waits in the other element already: that one plays now. */
+function takeSpare(key: string): boolean {
+  if (!el || !spare || spareKey !== key || spare.error) {
+    dropSpare();
+    return false;
+  }
+  [el, spare] = [spare, el];
+  dropSpare();
+  const { volume, muted, on } = get();
+  el.volume = volume;
+  el.muted = muted;
+  askedAt = Date.now();
+  startAt = 0;
+  moved();
+  if (on) play();
+  return true;
+}
+/** Loads the next song into the other element. */
+function fillSpare(song: Song) {
+  if (!spare || onlyOne || spareKey === song.key) return;
+  spareKey = song.key;
+  spare.src = songSrc(song);
+}
+function dropSpare() {
+  spareKey = null;
+  if (!spare?.hasAttribute('src')) return;
+  spare.removeAttribute('src');
+  spare.load();
 }
 /** Asks the node for the song, from the place it is at. */
 function ask() {
@@ -223,9 +269,17 @@ function ask() {
   if (get().on) play();
 }
 function play() {
-  el?.play().catch((e: unknown) => {
+  const mine = el;
+  mine?.play().catch((e: unknown) => {
     // Sound not allowed without a press; the rest comes as an error of the element.
-    if ((e as Error)?.name === 'NotAllowedError' && el?.paused) setOn(false);
+    if ((e as Error)?.name !== 'NotAllowedError' || mine !== el || !el.paused)
+      return;
+    if (el === first || !first) return setOn(false);
+    // Not in the second element: the first one may play.
+    onlyOne = true;
+    [el, spare] = [first, el];
+    dropSpare();
+    ask();
   });
 }
 /** Takes the song out: the node is asked for no more of it. */
@@ -233,6 +287,7 @@ function unload() {
   turn++;
   loaded = null;
   broken = false;
+  dropSpare();
   if (!el) return;
   el.removeAttribute('src');
   el.load();
@@ -259,11 +314,41 @@ function setOn(on: boolean) {
 const sounding = () =>
   Boolean(el && !el.paused && sounded && el.readyState > 2);
 
+/** The component's <audio>. */
+let first: HTMLAudioElement | null = null;
 /** The component's <audio>, for as long as the app is open. */
 export function attachMusic(audio: HTMLAudioElement): () => void {
-  el = audio;
+  el = first = audio;
   el.volume = prefs.volume;
   el.muted = prefs.muted;
+  spare = document.createElement('audio');
+  spare.preload = 'auto';
+  const off = [listen(audio), listen(spare)];
+  document.addEventListener('play', onOther, true);
+  document.addEventListener('volumechange', onOther, true);
+  const offVideo = usePlayerHost.subscribe((s, was) => {
+    if (s.place === 'mini' && was.place !== 'mini') queueMicrotask(meetBar);
+  });
+  const offHidden = useSettings.subscribe((s, was) => {
+    if (s.hidden !== was.hidden) dropHiddenSongs();
+  });
+  window.addEventListener('pagehide', keepPlace);
+  void restore();
+  return () => {
+    off.forEach((f) => f());
+    document.removeEventListener('play', onOther, true);
+    document.removeEventListener('volumechange', onOther, true);
+    offVideo();
+    offHidden();
+    window.removeEventListener('pagehide', keepPlace);
+    setOn(false);
+    unload();
+    letKeysGo();
+    el = first = spare = null;
+  };
+}
+/** What happens in one of the two elements, while it is the one that plays. */
+function listen(audio: HTMLAudioElement): () => void {
   const on: Partial<Record<keyof HTMLMediaElementEventMap, () => void>> = {
     // Also when something else starts it: the song of the queue may have changed since it paused.
     play: () => {
@@ -305,30 +390,11 @@ export function attachMusic(audio: HTMLAudioElement): () => void {
       if (get().on) tick();
     },
   };
-  const all = Object.entries(on) as [string, () => void][];
+  const all = Object.entries(on).map(
+    ([type, f]) => [type, () => audio === el && f()] as const
+  );
   all.forEach(([type, f]) => audio.addEventListener(type, f));
-  document.addEventListener('play', onOther, true);
-  document.addEventListener('volumechange', onOther, true);
-  const offVideo = usePlayerHost.subscribe((s, was) => {
-    if (s.place === 'mini' && was.place !== 'mini') queueMicrotask(meetBar);
-  });
-  const offHidden = useSettings.subscribe((s, was) => {
-    if (s.hidden !== was.hidden) dropHiddenSongs();
-  });
-  window.addEventListener('pagehide', keepPlace);
-  void restore();
-  return () => {
-    all.forEach(([type, f]) => audio.removeEventListener(type, f));
-    document.removeEventListener('play', onOther, true);
-    document.removeEventListener('volumechange', onOther, true);
-    offVideo();
-    offHidden();
-    window.removeEventListener('pagehide', keepPlace);
-    setOn(false);
-    unload();
-    letKeysGo();
-    el = null;
-  };
+  return () => all.forEach(([type, f]) => audio.removeEventListener(type, f));
 }
 function moved() {
   if (!el) return;
@@ -391,14 +457,26 @@ function tick() {
     el.readyState,
     got.toFixed(1),
     get().percent,
+    said?.localChunkCount,
   ].join();
   still = sign === was ? still + gap : 0;
   if (!sounded) waited += gap;
   if (still >= NOTHING_MS || waited >= START_MS)
     return skip('It did not arrive from your node in time.');
   early();
-  if (quiet < 1500 && !broken) return;
-  if (!asking && now - statusAt >= STATUS_MS) void lookUp(item.song);
+  const wait = askIn();
+  if (wait !== null && !asking && now - statusAt >= wait)
+    void lookUp(item.song);
+}
+/** How long after its last answer the node is asked about the song again; null: not at all. */
+function askIn(): number | null {
+  const isWaiting = quiet >= 1500 || broken;
+  // One that streams says when the song starts, and which parts of it are here, up to its end.
+  if (nodeStreams() && said?.status !== 'READY')
+    return sounded && !isWaiting
+      ? STATUS_MS
+      : askAgainIn(said, answers) || STATUS_MS;
+  return isWaiting ? STATUS_MS : null;
 }
 
 /** Statuses of a song that no waiting brings, and what the player says then. */
@@ -419,7 +497,11 @@ async function lookUp(song: Song) {
   asking = false;
   statusAt = Date.now();
   // The node does not answer: the time runs on.
-  if (!s || !get().on) return;
+  if (!s) return;
+  said = s;
+  answers++;
+  noteStatus(songSrc(song), s);
+  if (!get().on) return;
   if (NEVER[s.status]) return skip(NEVER[s.status]);
   const here = s.status === 'READY';
   const percent = here
@@ -430,7 +512,11 @@ async function lookUp(song: Song) {
     if (!broken && still < STUCK_MS) return;
     if (again++ >= 2) return skip('It could not be played.');
     ask();
-  } else if (broken && Date.now() - askedAt >= AGAIN_MS) ask();
+  } else if (
+    broken &&
+    Date.now() - askedAt >= (canStart(s) ? RESUME_MS : AGAIN_MS)
+  )
+    ask();
 }
 
 /** The song cannot be played: says so, and goes on to the next one, unless it is no use. */
@@ -477,32 +563,38 @@ function ended() {
   load();
 }
 
-// ---------------------------------------------------------------- the next songs, asked for early
-/** A bigger song is not asked for before its turn: it may never come, and takes room on the node. */
-const EARLY_MAX = 40_000_000;
+// ---------------------------------------------------------------- the next songs, fetched ahead
 const EARLY = 2;
+/** The one after the next, when it is bigger, is not asked for yet: it takes room on the node. */
+const EARLY_MAX = 40_000_000;
+/** After so long with the same songs to come (a quick look through the queue asks for none). */
+const EARLY_MS = 4000;
+/** The song that plays is still being fetched: the next one waits until this near its end (s). */
+const EARLY_LEFT = 40;
 let earlyFor = '';
 let earlyAt = 0;
-/** Has the node fetch the next songs once this one plays (a quick look through the queue asks for none). */
+/** Has the node fetch the next songs once this one plays, and loads the first of them. */
 function early() {
-  const songs = comingUp(get().queue, EARLY).filter(
-    (s) => !s.onNode && s.size > 0 && s.size <= EARLY_MAX
-  );
+  const songs = comingUp(get().queue, EARLY);
   const key = songs.map((s) => s.key).join();
   if (key !== earlyFor) {
     earlyFor = key;
     earlyAt = Date.now();
+    if (songs[0]?.key !== spareKey) dropSpare();
     return;
   }
-  if (!earlyAt || Date.now() - earlyAt < 4000 || !sounded || get().getting)
+  if (Date.now() - earlyAt < EARLY_MS || !sounded || get().getting) return;
+  const { time, duration } = useMusicTime.getState();
+  if (
+    nodeStreams() &&
+    said?.status !== 'READY' &&
+    !(duration && duration - time < EARLY_LEFT)
+  )
     return;
-  earlyAt = 0;
-  for (const s of songs)
-    void warmVideo({
-      service: s.service,
-      name: s.name,
-      identifier: s.identifier,
-    });
+  songs.forEach((song, i) => {
+    if (i > 0 && !(song.size > 0 && song.size <= EARLY_MAX)) return;
+    if (canStart(getAhead(song)) && i === 0) fillSpare(song);
+  });
 }
 
 // ---------------------------------------------------------------- one sound at a time
@@ -749,16 +841,31 @@ export function seekMusic(to: number): void {
   const { duration } = useMusicTime.getState();
   const t = Math.max(0, duration ? Math.min(to, duration - 0.25) : to);
   if (!itemNow(get().queue)) return;
-  if (el && loaded !== null && el.readyState > 0 && !broken) el.currentTime = t;
-  else startAt = t;
+  if (el && loaded !== null && el.readyState > 0 && !broken) {
+    const hangs = el.seeking;
+    el.currentTime = t;
+    if (hangs && nodeStreams()) jumpAgain(t);
+  } else startAt = t;
   still = quiet = 0;
   useMusicTime.setState({ time: t });
   showPlace();
 }
 
+let jumpTimer = 0;
+/** The browser still waits for the place of the jump before, which may be long in coming: the song is opened anew at this one. */
+function jumpAgain(to: number) {
+  clearTimeout(jumpTimer);
+  const mine = turn;
+  jumpTimer = window.setTimeout(() => {
+    if (mine !== turn || !el?.seeking || broken) return;
+    useMusicTime.setState({ time: to });
+    ask();
+  }, 700);
+}
+
 const list = (songs: Song | readonly Song[]): readonly Song[] =>
   'key' in songs ? [songs] : songs;
-const said = (songs: readonly Song[]) =>
+const named = (songs: readonly Song[]) =>
   songs.length === 1 ? `“${songs[0].title}”` : `${songs.length} songs`;
 /** Into the queue right after the song that plays. With nothing in the player, it plays. */
 export function playNext(songs: Song | readonly Song[]): void {
@@ -778,7 +885,7 @@ function put(
   if (!itemNow(get().queue))
     return playSongs(songs, { start: 0, shuffle: false });
   setQueue(how(get().queue, songs));
-  toast.brief(`${said(songs)} ${songs.length === 1 ? one : many}`);
+  toast.brief(`${named(songs)} ${songs.length === 1 ? one : many}`);
 }
 export const removeFromQueue = (id: number): void => {
   if (itemNow(get().queue)?.id !== id)

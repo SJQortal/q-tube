@@ -62,10 +62,13 @@ export function NowPlaying() {
         </div>
         <p
           className={clsx('mn-word music-word', word?.bad && 'bad')}
-          role="status"
+          aria-hidden="true"
         >
           {word?.text}
         </p>
+        <span className="sr-only" role="status">
+          {word?.spoken}
+        </span>
         <MusicSeek />
         <MusicControls big />
         <MusicVolume />

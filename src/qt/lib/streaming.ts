@@ -96,3 +96,32 @@ export function fileState(
     failed: Boolean(now.failed) && !was.ready,
   };
 }
+
+// ---------------------------------------------------------------- the next file, fetched ahead (lib/ahead.ts)
+/** How often the node is asked how far it is. A node that streams also forgets a file nobody asks about. */
+const LOOK_MS = 5000;
+/** It can start: only so that the node goes on with the rest. */
+const REST_MS = 30_000;
+/** The node cannot have the file now. */
+const LATER_MS = 60_000;
+
+/** What to do about an answer of the node, and when to look again. */
+export function nextLook(s: ResourceStatus): {
+  look: number;
+  /** All pieces are there, and nobody put them together yet. */
+  build: boolean;
+  fetch: boolean;
+} {
+  if (s.status === 'READY')
+    return { look: Infinity, build: false, fetch: false };
+  if (['NOT_PUBLISHED', 'BLOCKED', 'UNSUPPORTED'].includes(s.status))
+    return { look: Infinity, build: false, fetch: false };
+  if (s.status === 'BUILD_FAILED')
+    return { look: LATER_MS, build: false, fetch: false };
+  const build = s.status === 'DOWNLOADED';
+  return {
+    look: canStart(s) ? REST_MS : LOOK_MS,
+    build,
+    fetch: !build && s.status !== 'BUILDING',
+  };
+}

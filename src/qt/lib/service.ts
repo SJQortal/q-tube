@@ -884,20 +884,6 @@ export function startDownload(service: string, name: string, identifier: string,
     .catch(() => kicked.delete(k));
 }
 
-const warmed = new Set<string>();
-/** Have the node fetch a video ahead of time (the next one while this one plays). */
-export async function warmVideo(ref: { service: string; name: string; identifier: string }): Promise<void> {
-  const k = `${ref.service}/${ref.name}/${ref.identifier}`;
-  if (warmed.has(k)) return;
-  warmed.add(k);
-  try {
-    const s = await status(ref.service, ref.name, ref.identifier, true);
-    if (s.status !== 'READY' && s.status !== 'NOT_PUBLISHED') startDownload(ref.service, ref.name, ref.identifier);
-  } catch {
-    warmed.delete(k);
-  }
-}
-
 export const videoSrc = (ref: { name: string; identifier: string; service?: string }) => resourceUrl(ref.service || 'VIDEO', ref.name, ref.identifier);
 /** The peers that the node knows for a file it downloads, by the file's address. */
 export const peersOf = async (src: string): Promise<PeerAnswer[]> =>

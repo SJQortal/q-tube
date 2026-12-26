@@ -1,0 +1,121 @@
+// A song on its way: the words of the music player, and what is asked of the node for the next one
+// (src/qt/lib/music/songWait.ts, nextLook in src/qt/lib/streaming.ts).
+// Run: node --experimental-strip-types --no-warnings --test scripts/test-music-wait.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { songWait } from '../src/qt/lib/music/songWait.ts';
+import { nextLook } from '../src/qt/lib/streaming.ts';
+import { StartClock, wholeWait } from '../src/qt/lib/startWait.ts';
+
+const wait = (phase, more = {}) => ({
+  phase,
+  progress: null,
+  seconds: null,
+  percent: null,
+  have: null,
+  need: null,
+  unusual: false,
+  ...more,
+});
+
+test('words: the seconds until it starts, on a node that streams', () => {
+  const w = wait('start', { seconds: 9, have: 3, need: 8 });
+  assert.equal(songWait(w, false).text, 'Starts in about 9 s');
+  assert.equal(songWait(w, true).text, 'Goes on in about 9 s');
+  assert.equal(
+    songWait(wait('start', { seconds: 0 }), false).text,
+    'Any moment now…'
+  );
+  assert.equal(songWait(wait('start'), false).text, 'Getting this song…');
+  assert.equal(
+    songWait(wait('whole', { seconds: 200 }), false).text,
+    'Starts in about 3 min'
+  );
+});
+
+test('words: the seconds are not read out one by one', () => {
+  const spoken = new Set(
+    [9, 8, 7, 1, 0].map(
+      (seconds) => songWait(wait('start', { seconds }), false).spoken
+    )
+  );
+  assert.equal(spoken.size, 1);
+});
+
+test('words: how much of it is here, on a node that does not stream', () => {
+  const s = (localChunkCount) =>
+    wholeWait({ status: 'DOWNLOADING', localChunkCount, totalChunkCount: 20 });
+  assert.equal(songWait(s(0), false).text, 'Getting this song…');
+  assert.equal(songWait(s(9), false).text, 'Getting this song… 45%');
+  assert.equal(songWait(wholeWait(null), false).text, 'Getting this song…');
+});
+
+test('words: each other wait has its own', () => {
+  assert.equal(songWait(wait('search'), false).text, 'Looking for this song…');
+  assert.equal(
+    songWait(wait('search', { unusual: true }), false).text,
+    'Still looking for this song…'
+  );
+  assert.equal(
+    songWait(wait('stuck', { unusual: true }), false).text,
+    'Some pieces are missing on the network…'
+  );
+  assert.equal(songWait(wait('build'), false).text, 'Preparing this song…');
+  assert.equal(songWait(wait('ready'), false).text, 'Starting…');
+  assert.equal(
+    songWait(wait('ready'), true).text,
+    'Getting more of this song…'
+  );
+});
+
+test('words: a small song, from the first piece to the start', () => {
+  const clock = new StartClock();
+  const texts = [];
+  const say = (at) => texts.push(songWait(clock.read(at), false).text);
+  const s = (local, some) => ({
+    status: 'DOWNLOADING',
+    localChunkCount: local,
+    totalChunkCount: 9,
+    streamable: false,
+    localStartChunkCount: some,
+    totalStartChunkCount: 3,
+  });
+  clock.note({ status: 'PUBLISHED', streamable: false }, 0);
+  say(100);
+  clock.note(s(2, 0), 1000);
+  clock.note(s(3, 1), 2000);
+  say(2100);
+  clock.note(s(5, 2), 3000);
+  say(3100);
+  clock.note({ ...s(6, 3), streamable: true }, 3600);
+  say(3700);
+  assert.equal(texts[0], 'Looking for this song…');
+  assert.match(texts[1], /^Starts in about \d+ s$/);
+  assert.match(texts[2], /^(Starts in about \d+ s|Any moment now…)$/);
+  assert.equal(texts[3], 'Starting…');
+});
+
+test('the next file: asked for until it is here, and no more then', () => {
+  const look = (status, more) => nextLook({ status, ...more });
+  const first = look('PUBLISHED');
+  assert.ok(first.fetch && !first.build && first.look <= 5000);
+  assert.ok(look('DOWNLOADING').fetch);
+  assert.ok(look('MISSING_DATA').fetch);
+  // All pieces are there: a node that does not stream puts them together when asked.
+  assert.deepEqual(look('DOWNLOADED'), {
+    look: first.look,
+    build: true,
+    fetch: false,
+  });
+  assert.ok(!look('BUILDING').fetch && !look('BUILDING').build);
+  // It can start. The node goes on with the rest as long as somebody asks about it.
+  const soon = look('DOWNLOADING', { streamable: true });
+  assert.ok(soon.look > first.look && soon.look < 10 * 60_000);
+  for (const status of ['READY', 'NOT_PUBLISHED', 'BLOCKED', 'UNSUPPORTED'])
+    assert.deepEqual(look(status), {
+      look: Infinity,
+      build: false,
+      fetch: false,
+    });
+  assert.ok(look('BUILD_FAILED').look >= 60_000);
+});
