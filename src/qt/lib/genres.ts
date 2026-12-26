@@ -1143,6 +1143,19 @@ const plain = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
+/**
+ * What a search in the list of a kind finds: that kind's own first, then those of `others`, which only
+ * a press picks. `first`: what Enter picks, so never another kind than the one that is open.
+ */
+export function findIn(
+  own: readonly Genre[],
+  others: readonly Genre[],
+  typed: string
+): { found: Genre[]; first?: Genre } {
+  const found = findGenres(own, typed);
+  return { found: [...found, ...findGenres(others, typed)], first: found[0] };
+}
+
 /** The genres a few typed letters may mean: by name first, then by the other words for them. */
 export function findGenres(list: readonly Genre[], typed: string): Genre[] {
   const t = plain(typed);
