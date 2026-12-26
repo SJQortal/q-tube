@@ -134,10 +134,14 @@ export function withShuffle(
       items: [now, ...added, ...mixedReady(rest, random)],
       at: 0,
     };
-  // (Those put in by hand and played already go with the song they came after.)
-  const before = rest.filter((x) => x.place < now.place);
-  const after = rest.filter((x) => x.place >= now.place);
-  const byPlace = (a: QueueItem, b: QueueItem) => a.place - b.place;
+  // Those put in by hand and played already go with the song they came after. When one of them plays
+  // now, that song and the ones before it have played too.
+  const played = (x: QueueItem) =>
+    x.place < now.place || (now.added === true && x.place === now.place);
+  const before = rest.filter(played);
+  const after = rest.filter((x) => !played(x));
+  const byPlace = (a: QueueItem, b: QueueItem) =>
+    a.place - b.place || Number(a.added ?? false) - Number(b.added ?? false);
   before.sort(byPlace);
   after.sort(byPlace);
   return {

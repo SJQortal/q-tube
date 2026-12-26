@@ -121,6 +121,14 @@ test('Play next and Add to queue', () => {
   const on = withShuffle(q, true, dice());
   assert.equal(names(on).slice(0, 5), 'bnxyz');
   assert.equal(names(withShuffle(on, false)), 'abnxyzcd');
+  // Shuffle turned on and off while an added one plays: what played before it stays before it.
+  const added = withNext(queueOf(songs('abcd'), 0, mode()), songs('x'));
+  const back = withShuffle(
+    withShuffle(stepOn(added, true), true, dice()),
+    false
+  );
+  assert.equal(names(back), 'axbcd');
+  assert.equal(now(back), 'x');
   // Once played they are part of the list.
   let on2 = q;
   for (let i = 0; i < 6; i++) on2 = stepOn(on2, true);
