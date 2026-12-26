@@ -1,0 +1,281 @@
+// What the pages of Music show, made from the lists the node gave: without speech, hidden channels
+// and repeats, with its artists and genres, and its search. Pure, so it can be tested on its own.
+import { isHiddenName } from '../hiddenNames.ts';
+import { MUSIC_GENRES, musicGenreName, type MusicGenre } from './genres.ts';
+import { artistKey, folded } from './text.ts';
+import type { Album, AlbumTracks, Artist, MusicFile, Song } from './types.ts';
+
+export interface MusicLibrary {
+  /** Songs of Ear-Bump and Q-Music, the newest first, each once. */
+  songs: readonly Song[];
+  /** Shares of Q-Share, the newest first. */
+  albums: readonly Album[];
+  /** Tracks of the albums read so far on this device. */
+  tracks: readonly Song[];
+  /** The one with the most songs first. */
+  artists: readonly Artist[];
+  /** The genres that have something, in their fixed order. */
+  genres: readonly { genre: MusicGenre; songs: number; albums: number }[];
+  /** Every song and track by its key, also those left out as repeats. */
+  byKey: ReadonlyMap<string, Song>;
+  albumsByKey: ReadonlyMap<string, Album>;
+}
+
+export const EMPTY_LIBRARY: MusicLibrary = {
+  songs: [],
+  albums: [],
+  tracks: [],
+  artists: [],
+  genres: [],
+  byKey: new Map(),
+  albumsByKey: new Map(),
+};
+
+/** Titles that many different songs of one artist have. */
+const COMMON =
+  /^(intro|outro|interlude|skit|untitled|prelude|bonus|track|song)( \w{1,3})?$/;
+
+/** The same for a song published again; a song without an artist is only compared within its publisher. */
+function repeatKey(s: Song): string {
+  const title = folded(s.title) || s.title;
+  const by = s.artist ? artistKey(s.artist) : `\n${s.name.toLowerCase()}`;
+  return `${title}\n${by}${COMMON.test(title) ? `\n${s.size}` : ''}`;
+}
+
+/** Each song once: the first in the list stays, with the genres another one of them has. */
+export function withoutRepeats(songs: readonly Song[]): Song[] {
+  const at = new Map<string, number>();
+  const out: Song[] = [];
+  for (const s of songs) {
+    const key = repeatKey(s);
+    const i = at.get(key);
+    if (i === undefined) {
+      at.set(key, out.length);
+      out.push(s);
+    } else if (!out[i].genres.length && s.genres.length)
+      out[i] = { ...out[i], genres: s.genres };
+  }
+  return out;
+}
+
+const newestFirst = (a: { created: number }, b: { created: number }) =>
+  b.created - a.created;
+
+/** The artist of an album whose title does not say, when all of its tracks are of one. */
+function withArtist(a: Album, tracks: AlbumTracks | undefined): Album {
+  if (a.artist || !tracks?.tracks.length) return a;
+  const first = tracks.tracks[0].artist;
+  if (
+    !first ||
+    tracks.tracks.some(
+      (t) => !t.artist || artistKey(t.artist) !== artistKey(first)
+    )
+  )
+    return a;
+  return { ...a, artist: first };
+}
+
+function artistsOf(songs: readonly Song[], albums: readonly Album[]): Artist[] {
+  const all = new Map<
+    string,
+    {
+      names: Map<string, number>;
+      songs: number;
+      albums: number;
+      cover: MusicFile | null;
+      at: number;
+    }
+  >();
+  const of = (name: string) => {
+    const key = artistKey(name);
+    let a = all.get(key);
+    if (!a)
+      all.set(
+        key,
+        (a = { names: new Map(), songs: 0, albums: 0, cover: null, at: 0 })
+      );
+    a.names.set(name, (a.names.get(name) ?? 0) + 1);
+    return a;
+  };
+  for (const s of songs) {
+    if (!s.artist) continue;
+    const a = of(s.artist);
+    a.songs++;
+    if (s.cover && s.created > a.at) {
+      a.cover = s.cover;
+      a.at = s.created;
+    }
+  }
+  for (const album of albums) if (album.artist) of(album.artist).albums++;
+  return [...all]
+    .map(([key, a]) => ({
+      key,
+      // Without a guest where there is one: the shorter of two written as often.
+      name: [...a.names].sort(
+        (x, y) => y[1] - x[1] || x[0].length - y[0].length
+      )[0][0],
+      songs: a.songs,
+      albums: a.albums,
+      cover: a.cover,
+    }))
+    .sort(
+      (a, b) =>
+        b.songs + b.albums - (a.songs + a.albums) ||
+        a.name.localeCompare(b.name)
+    );
+}
+
+export interface MusicLists {
+  songs: readonly Song[];
+  albums: readonly Album[];
+  /** Read documents of albums, by album key. */
+  read: ReadonlyMap<string, AlbumTracks>;
+  /** Hidden channels (../hiddenNames.ts). */
+  hidden: ReadonlySet<string>;
+}
+
+export function buildLibrary({
+  songs: allSongs,
+  albums: allAlbums,
+  read,
+  hidden,
+}: MusicLists): MusicLibrary {
+  const shown = allSongs
+    .filter((s) => !s.talk && !isHiddenName(hidden, s.name))
+    .sort(newestFirst);
+  const songs = withoutRepeats(shown);
+  const seen = new Set<string>();
+  const albums: Album[] = [];
+  const tracks: Song[] = [];
+  for (const a of [...allAlbums].sort(newestFirst)) {
+    if (isHiddenName(hidden, a.name)) continue;
+    const doc = read.get(a.key);
+    // An archive, a video: nothing in it can be played here.
+    if (doc && !doc.tracks.length) continue;
+    const album = withArtist(a, doc);
+    const same = `${folded(album.title)}\n${album.artist ? artistKey(album.artist) : ''}\n${a.name.toLowerCase()}`;
+    if (seen.has(same)) continue;
+    seen.add(same);
+    albums.push(album);
+    if (doc)
+      for (const t of doc.tracks)
+        if (!isHiddenName(hidden, t.name)) tracks.push(t);
+  }
+  const byKey = new Map<string, Song>();
+  for (const s of [...tracks, ...shown, ...songs]) byKey.set(s.key, s);
+  const count = new Map(
+    MUSIC_GENRES.map((g) => [g, { genre: g, songs: 0, albums: 0 }])
+  );
+  for (const s of songs) for (const g of s.genres) count.get(g)!.songs++;
+  for (const a of albums) for (const g of a.genres) count.get(g)!.albums++;
+  return {
+    songs,
+    albums,
+    tracks,
+    artists: artistsOf([...songs, ...tracks], albums),
+    genres: [...count.values()].filter((g) => g.songs || g.albums),
+    byKey,
+    albumsByKey: new Map(albums.map((a) => [a.key, a])),
+  };
+}
+
+// ---------------------------------------------------------------- parts of it
+
+export const songsOfGenre = (lib: MusicLibrary, genre: MusicGenre): Song[] =>
+  lib.songs.filter((s) => s.genres.includes(genre));
+export const albumsOfGenre = (lib: MusicLibrary, genre: MusicGenre): Album[] =>
+  lib.albums.filter((a) => a.genres.includes(genre));
+
+/** An artist's songs, the newest first, and then the tracks of albums that are none of them. */
+export function songsOfArtist(lib: MusicLibrary, key: string): Song[] {
+  const by = (s: Song) => s.artist !== null && artistKey(s.artist) === key;
+  return withoutRepeats([...lib.songs.filter(by), ...lib.tracks.filter(by)]);
+}
+export const albumsOfArtist = (lib: MusicLibrary, key: string): Album[] =>
+  lib.albums.filter((a) => a.artist !== null && artistKey(a.artist) === key);
+
+// ---------------------------------------------------------------- search
+
+export interface MusicFound {
+  songs: Song[];
+  albums: Album[];
+  artists: Artist[];
+}
+
+/** What is searched in, in small letters without accents: made once for each. */
+const texts = new WeakMap<object, { title: string; all: string }>();
+function textOf(
+  x: object,
+  title: string,
+  ...more: (string | null | undefined)[]
+): { title: string; all: string } {
+  let t = texts.get(x);
+  if (!t) {
+    const name = folded(title);
+    texts.set(
+      x,
+      (t = {
+        title: name,
+        all: ` ${[name, ...more.map((m) => (m ? folded(m) : ''))].join(' ')}`,
+      })
+    );
+  }
+  return t;
+}
+
+/** How well it fits: 0 not at all. Every word must begin a word of it, or stand in it when it is long. */
+function fits(
+  t: { title: string; all: string },
+  words: readonly string[],
+  whole: string
+): number {
+  let starts = 0;
+  for (const w of words) {
+    if (t.all.includes(` ${w}`)) starts++;
+    else if (w.length < 3 || !t.all.includes(w)) return 0;
+  }
+  if (t.title === whole) return 5;
+  if (t.title.startsWith(`${whole} `)) return 4;
+  if (` ${t.title}`.includes(` ${whole}`)) return 3;
+  return starts === words.length ? 2 : 1;
+}
+
+function best<T extends object>(
+  list: readonly T[],
+  text: (x: T) => { title: string; all: string },
+  words: readonly string[],
+  whole: string
+): T[] {
+  const found: { x: T; fit: number; i: number }[] = [];
+  list.forEach((x, i) => {
+    const fit = fits(text(x), words, whole);
+    if (fit) found.push({ x, fit, i });
+  });
+  return found.sort((a, b) => b.fit - a.fit || a.i - b.i).map((f) => f.x);
+}
+
+/** Songs (with the tracks of albums read so far), albums and artists that have all of the words. */
+export function searchMusic(lib: MusicLibrary, query: string): MusicFound {
+  const whole = folded(query.slice(0, 200));
+  const words = [...new Set(whole.split(' ').filter(Boolean))];
+  if (!words.length) return { songs: [], albums: [], artists: [] };
+  const genres = (x: { genres: readonly MusicGenre[] }) =>
+    x.genres.map(musicGenreName).join(' ');
+  return {
+    songs: withoutRepeats(
+      best(
+        [...lib.songs, ...lib.tracks],
+        (s) => textOf(s, s.title, s.artist, s.album, s.name, genres(s)),
+        words,
+        whole
+      )
+    ),
+    albums: best(
+      lib.albums,
+      (a) => textOf(a, a.title, a.artist, a.name, genres(a)),
+      words,
+      whole
+    ),
+    artists: best(lib.artists, (a) => textOf(a, a.name), words, whole),
+  };
+}
