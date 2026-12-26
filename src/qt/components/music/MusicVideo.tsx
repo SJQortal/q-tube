@@ -3,14 +3,7 @@
 // plays on after it (lib/music/videoList.ts).
 import clsx from 'clsx';
 import { AudioLines, ListVideo, MicVocal, Shuffle } from 'lucide-react';
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { duration, timeAgo } from '../../lib/format';
 import {
   afterThis,
@@ -38,9 +31,10 @@ import { useCard } from '../../lib/queries';
 import { channelPath, Link } from '../../lib/router';
 import { useSettings } from '../../lib/store';
 import { markTransition } from '../../lib/transitions';
-import type { VideoCard, VideoDetail } from '../../lib/types';
+import type { VideoCard } from '../../lib/types';
 import { WatchPage } from '../../pages/Watch';
 import { ShelfLink } from '../ShelfLink';
+import type { HeadProps, PartProps, WatchDisplay } from '../watchDisplay';
 import { Avatar, Button, Switch } from '../ui';
 import { Thumb, useVisible } from '../VideoCard';
 import { GenreIcon } from './GenreIcon';
@@ -49,19 +43,15 @@ import { SongRow } from './SongList';
 import { SONG_ROW } from './songRow';
 
 /** What the Watch page shows and plays for a music video. */
-export interface MusicVideoNav {
+interface MusicVideoNav extends WatchDisplay {
   /** The open one, as the node lists it; null when it is not in the category Music (any more). */
   here: MusicVideo | null;
   hereKey: string;
   /** What plays after it, all the way round. */
   after: readonly MusicVideo[];
-  next: VideoCard | null;
-  previous: VideoCard | null;
   /** All music videos. */
   all: readonly MusicVideo[];
   kindsOf: (key: string) => readonly MusicGenre[];
-  /** The parts of the page. They are here, so that the Watch page of other videos has nothing of them. */
-  ui: typeof UI;
 }
 
 const NONE: readonly MusicGenre[] = [];
@@ -108,6 +98,8 @@ export function MusicVideoPage({
     const at = list.indexOf(null);
     const after = afterThis(list, at).filter((x) => x !== null);
     return {
+      look: 'music-video',
+      pathOf: musicVideoPath,
       here,
       hereKey,
       after,
@@ -118,7 +110,7 @@ export function MusicVideoPage({
       ui: UI,
     };
   }, [listed, keys, byKey, here, hereKey, all, kindsOf]);
-  return <WatchPage name={name} identifier={identifier} music={nav} />;
+  return <WatchPage name={name} identifier={identifier} display={nav} />;
 }
 
 // ---------------------------------------------------------------- the parts of the page
@@ -132,17 +124,7 @@ function Backdrop({ poster }: { poster?: string | null }) {
   );
 }
 
-function Head({
-  nav,
-  video,
-  actions,
-  subscribe,
-}: {
-  nav: MusicVideoNav;
-  video: VideoDetail;
-  actions: ReactNode;
-  subscribe: ReactNode;
-}) {
+function Head({ nav, video, actions, subscribe }: HeadProps<MusicVideoNav>) {
   const { lib } = useMusic();
   const { artist, title } = useMemo(
     () => splitVideoTitle(video.title, video.name),
@@ -329,7 +311,7 @@ function Queue({ nav }: { nav: MusicVideoNav }) {
 /** So many songs of the artist under the video. */
 const SONGS = 5;
 /** Under the description: the artist's songs, and other videos to go on with. */
-function More({ nav, video }: { nav: MusicVideoNav; video: VideoDetail }) {
+function More({ nav, video }: PartProps<MusicVideoNav>) {
   const { lib } = useMusic();
   const { artist } = splitVideoTitle(video.title, video.name);
   const key = artistKey(artist ?? video.name);
