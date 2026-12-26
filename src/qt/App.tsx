@@ -42,6 +42,7 @@ const MyChannelsPage = lazyPage(() => import('./pages/Channels'), (m) => m.MyCha
 const SettingsPage = lazyPage(() => import('./pages/Settings'), (m) => m.SettingsPage);
 const NotificationsPage = lazyPage(() => import('./pages/Notifications'), (m) => m.NotificationsPage);
 const MusicPage = lazyPage(() => import('./pages/Music'), (m) => m.MusicPage);
+const MusicVideoPage = lazyPage(() => import('./components/music/MusicVideo'), (m) => m.MusicVideoPage);
 // The full pages of Home's rows (their titles open them).
 const RevsPage = lazyPage(() => import('./pages/Sections'), (m) => m.RevsPage);
 const TrendingPage = lazyPage(() => import('./pages/Sections'), (m) => m.TrendingPage);
@@ -119,6 +120,8 @@ function Page() {
   const { path, query } = useRoute();
   let m: Record<string, string> | null;
   if ((m = match('/video/:name/:id', path) || match('/video/:name/:id/:comment', path))) return <WatchPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
+  if ((m = tryMatch('/music/video/:name/:id', path)))
+    return <MusicVideoPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
   if ((m = tryMatch('/playlist/:name/:id/DOCUMENT/:entryName/:entryId', path))) return <OldPlaylistEntry key={path} name={m.name} id={m.id} entryName={m.entryName} entryId={m.entryId} />;
   if ((m = match('/playlist/:name/:id/*', path))) return <PlaylistPage key={`${m.name}/${m.id}`} name={m.name} id={m.id} />;
   if ((m = tryMatch('/channel/:name/playlists', path))) return <OldChannelPlaylists key={path} name={m.name} />;

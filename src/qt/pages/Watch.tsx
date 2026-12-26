@@ -24,6 +24,7 @@ import { VideoLinks } from '../components/VideoLinks';
 import { deleteVideoFlow, qk, queryClient, saveProgress, warmNext, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
+import { musicVideoPath } from '../lib/music/paths';
 import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
@@ -35,6 +36,7 @@ import { getPool, notePlayed, rankUpNext, videoKey } from '../lib/recommend';
 import { fetchRawVideoDocument } from '../lib/metaDoc';
 import { threadFor } from '../lib/threads';
 import { useWatchQueue, type QueuedVideo, type WatchQueue } from '../lib/watchQueue';
+import type { MusicVideoNav } from '../components/music/MusicVideo';
 import type { PlaylistNav } from '../components/PlaylistQueue';
 import type { SupportItem } from '../components/QSocial';
 import type { VideoCard, VideoDetail } from '../lib/types';
@@ -188,7 +190,8 @@ interface Endless {
   done: boolean;
 }
 
-export function WatchPage({ name, identifier, playlist }: { name: string; identifier: string; playlist?: PlaylistNav }) {
+/** `music`: opened from Music, it looks like the rest of Music, and the videos of `music` play next (MusicVideo.tsx). */
+export function WatchPage({ name, identifier, playlist, music }: { name: string; identifier: string; playlist?: PlaylistNav; music?: MusicVideoNav }) {
   const videoQuery = useVideo(name, identifier);
   const { data: video, isLoading, error } = videoQuery;
   const settings = useSettings();
@@ -282,6 +285,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
 
   // The publisher picks still to come, armed for this video by the page before; any other way here clears them.
   const inPlaylist = Boolean(playlist);
+  const inMusic = Boolean(music);
   const [queue] = useState<WatchQueue>(() => (playlist ? null : useWatchQueue.getState().take(here)) ?? { items: [], played: [] });
   useEffect(() => {
     if (inPlaylist || !useWatchQueue.getState().take(here)) useWatchQueue.getState().clear();
@@ -290,7 +294,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
   // Queued first, then this video's own picks (not inside a playlist), each once, never this video
   // and never one the same chain of picks already played (two videos that pick each other).
   const wanted = useMemo<QueuedVideo[]>(() => {
-    if (inPlaylist) return [];
+    if (inPlaylist || inMusic) return [];
     const seen = new Set([here, ...queue.played]);
     const out: QueuedVideo[] = [];
     const by = video?.rowName ?? name;
@@ -301,7 +305,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
       out.push(w);
     }
     return out;
-  }, [inPlaylist, here, queue, video?.watchNext, video?.rowName, name, isHidden]);
+  }, [inPlaylist, inMusic, here, queue, video?.watchNext, video?.rowName, name, isHidden]);
   const wantedKey = wanted.map(videoKey).join('\n');
   // Each pick is read; one that cannot be read (deleted, missing) is left out. After 3 s Up next no
   // longer waits for a slow one, which still joins when it loads before Up next is fixed.
@@ -337,12 +341,12 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
     [wanted, resolved, keep],
   );
 
-  const channelFeed = useFeed({ names: [name], limit: 16 });
+  const channelFeed = useFeed({ names: [name], limit: 16 }, !inMusic);
   const topic = video ? mainGenre(video) : null;
-  const related = useFeed({ categories: topic ? [topic] : [], limit: 16 }, Boolean(topic));
+  const related = useFeed({ categories: topic ? [topic] : [], limit: 16 }, Boolean(topic) && !inMusic);
   // Endless: 1 = more of the category, 2 = the newest videos (Home's For you list: free once Home was open), 3 = done.
   const [stage, setStage] = useState(1);
-  const latest = useFeed({ categories: [], limit: 60 }, stage >= 2);
+  const latest = useFeed({ categories: [], limit: 60 }, stage >= 2 && !inMusic);
   // Up next (lib/recommend.ts): this channel, this category and the newest videos Home already
   // loaded, ordered by how much they are like this one and how well they fit your taste.
   const reco = useRecoContext();
@@ -372,7 +376,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
   }, [listReady]);
   // Ordered once (React's "adjust state while rendering" pattern): what is on screen keeps its
   // place; each new batch is ordered among itself and added below.
-  if (order ? keysReady : listReady && ((!relatedPending && reco.ready && keysReady) || timeUp)) {
+  if (!inMusic && (order ? keysReady : listReady && ((!relatedPending && reco.ready && keysReady) || timeUp))) {
     const fresh = candidates.filter((v) => !order?.seen.has(videoKey(v)));
     if (!order || (fresh.length && order.items.length < MAX_UP_NEXT)) {
       // The title as the lists have it (cut short there): parts of a series are found by comparing titles.
@@ -400,7 +404,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
   useEffect(() => {
     nextFixed.current = locked != null;
   }, [locked]);
-  const nextItem = playlist ? null : locked && !isHidden(locked.name) && keep(locked.name, locked.metadataId) ? locked : (upList[0] ?? null);
+  const nextItem: UpItem | null = playlist ? null : music ? music.next : locked && !isHidden(locked.name) && keep(locked.name, locked.metadataId) ? locked : (upList[0] ?? null);
   /** Plays `target`: a queued or picked video brings the picks after it along. */
   const playItem = useCallback(
     (target: UpItem) => {
@@ -409,9 +413,9 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
         const after = wanted.slice(wanted.findIndex((w) => videoKey(w) === k) + 1).filter((w) => resolved[videoKey(w)] !== null);
         useWatchQueue.getState().arm(target, after, [...queue.played.filter((p) => p !== here), here]);
       } else useWatchQueue.getState().clear();
-      navigate(watchPath(target.name, target.metadataId));
+      navigate((inMusic ? musicVideoPath : watchPath)(target.name, target.metadataId));
     },
-    [wanted, resolved, queue, here],
+    [wanted, resolved, queue, here, inMusic],
   );
   const nextEntry = playlist && playlist.next != null ? playlist.pl.videos[playlist.next] : null;
   const upNext = useMemo(() => {
@@ -429,19 +433,21 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
       name: nextItem.name,
       metadataId: nextItem.metadataId,
       label: nextItem.by ? `Picked by ${nextItem.by}` : undefined,
-      page: watchPath(nextItem.name, nextItem.metadataId),
+      page: (inMusic ? musicVideoPath : watchPath)(nextItem.name, nextItem.metadataId),
       play: () => {
         goOnTo(videoKey(nextItem));
         playItem(nextItem);
       },
     };
-  }, [playlist, nextEntry, nextItem, playItem]);
+  }, [playlist, nextEntry, nextItem, playItem, inMusic]);
+  const before = music?.previous;
   const previous = useMemo(() => {
+    if (before) return { title: before.title, name: before.name, metadataId: before.metadataId, page: musicVideoPath(before.name, before.metadataId), play: () => playItem(before) };
     if (!playlist || playlist.prev == null) return null;
     const at = playlist.prev;
     const entry = playlist.pl.videos[at];
     return { title: playlist.title(at), name: entry?.name, metadataId: entry?.metadataId, page: playlist.pathOf(at), play: () => playlist.go(at) };
-  }, [playlist]);
+  }, [playlist, before, playItem]);
   const next = playlist ? nextEntry : nextItem;
   // What plays next is asked about once (when the lists did not show its row within the hour), and
   // again near the end of this video when Autoplay is on, so Autoplay goes on to the one after it
@@ -491,7 +497,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
     done: allShown && (full || (stage >= 3 && !moreFetching)),
   };
   // Nothing to play next yet (a channel's only video): go on at once, also with the list off screen.
-  const empty = !inPlaylist && canLoad && !upList.length;
+  const empty = !inPlaylist && !inMusic && canLoad && !upList.length;
   const nextSource = useRef(loadMore);
   useEffect(() => {
     nextSource.current = loadMore;
@@ -693,15 +699,31 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
         <Transcript target={subsTarget} channel={video.rowName} rows={subRows} seek={seekTo} onClose={() => setTranscript(false)} room={trShares ? trRoom : null} reveal={revealTranscript} />
       </Suspense>
     ) : null;
+  const subscribeButton = !mine && (!channelHidden || ch?.subscribed) && (
+    <Button variant={ch?.subscribed ? 'secondary' : 'primary'} size="sm" icon={ch?.subscribed ? <Check /> : <Bell />} disabled={!accountKnown || (!ch && channelLoading)} onClick={() => subscribe.mutate({ name, on: !ch?.subscribed })}>
+      {ch?.subscribed ? 'Subscribed' : 'Subscribe'}
+    </Button>
+  );
+  const actions = video && (
+    <div className="watch-actions">
+      {ref && <LikeBar v={ref} />}
+      {ref && session && <SuperLikeButton v={ref} disabled={mine} extra={screen ? tips : undefined} />}
+      <SaveButton video={video} />
+      <ShareButton name={name} metadataId={metadataId} />
+      <DownloadButton video={video} ready={ready} />
+      <MoreMenu video={video} mine={mine} link={{ name, metadataId, time: () => Math.floor(player.current?.video?.currentTime ?? playback.current.time) }} />
+    </div>
+  );
   return (
-    <div className={clsx('watch2', settings.theater && 'theater', !showSide && 'no-side', playlist && 'has-playlist')}>
+    <div className={clsx('watch2', settings.theater && 'theater', !showSide && 'no-side', playlist && 'has-playlist', music && 'music-video')}>
+      {music && <music.ui.Backdrop poster={poster} />}
       <div className="watch-player" ref={shell}>
         {gone ? (
           <GoneNotice />
         ) : (
         <PagePlayer
           key={replays}
-          item={{ name, identifier: vid, metadataId, title, created: video?.created, category: video?.category, videoRef, page: playlist ? playlist.pathOf(playlist.index) : watchPath(name, metadataId) }}
+          item={{ name, identifier: vid, metadataId, title, created: video?.created, category: video?.category, videoRef, page: playlist ? playlist.pathOf(playlist.index) : (music ? musicVideoPath : watchPath)(name, metadataId) }}
           ref={player}
           src={src}
           poster={poster ?? ''}
@@ -772,7 +794,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
           <Banner tone="danger">{errorText(error)}</Banner>
         ) : video ? (
           <>
-            <h1 className="watch-title">{video.title}</h1>
+            {music ? <music.ui.Head nav={music} video={video} actions={actions} subscribe={subscribeButton} /> : <h1 className="watch-title">{video.title}</h1>}
             {channelHidden && (
               <Banner
                 tone="info"
@@ -786,7 +808,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
                 You hid this channel. Its comments and Super Likes are left out.
               </Banner>
             )}
-            <div className="watch-bar">
+            {!music && <div className="watch-bar">
               <Link to={channelPath(name)} className="channel" aria-labelledby={whoId}>
                 <Avatar name={name} size={42} ring="play" />
                 <div id={whoId} style={{ minWidth: 0 }}>
@@ -798,25 +820,14 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
                   </div>
                 </div>
               </Link>
-              {!mine && (!channelHidden || ch?.subscribed) && (
-                <Button variant={ch?.subscribed ? 'secondary' : 'primary'} size="sm" icon={ch?.subscribed ? <Check /> : <Bell />} disabled={!accountKnown || (!ch && channelLoading)} onClick={() => subscribe.mutate({ name, on: !ch?.subscribed })}>
-                  {ch?.subscribed ? 'Subscribed' : 'Subscribe'}
-                </Button>
-              )}
+              {subscribeButton}
               {screen && (
                 <Suspense fallback={<ScreenExtrasPlace movie={video.category === 1} />}>
                   <WatchScreenExtras video={video} metadataId={metadataId} onTips={setTips} />
                 </Suspense>
               )}
-              <div className="watch-actions">
-                {ref && <LikeBar v={ref} />}
-                {ref && session && <SuperLikeButton v={ref} disabled={mine} extra={screen ? tips : undefined} />}
-                <SaveButton video={video} />
-                <ShareButton name={name} metadataId={metadataId} />
-                <DownloadButton video={video} ready={ready} />
-                <MoreMenu video={video} mine={mine} link={{ name, metadataId, time: () => Math.floor(player.current?.video?.currentTime ?? playback.current.time) }} />
-              </div>
-            </div>
+              {actions}
+            </div>}
             {ref && <LikersLine v={ref} />}
             <VideoLinks text={video.description} />
 
@@ -842,6 +853,7 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
               }
             />
 
+            {music && <music.ui.More nav={music} video={video} />}
             {ref && <SuperLikes v={ref} extra={screen ? tips : undefined} talk={settings.showComments} thread={thread} />}
             {settings.showComments && <Comments metadataId={metadataId} owner={name} thread={thread} superlike={ref} />}
           </>
@@ -851,7 +863,9 @@ export function WatchPage({ name, identifier, playlist }: { name: string; identi
       <aside className="watch-side">
         {transcriptBeside && transcriptPanel}
         {playlist && <playlist.ui.Queue nav={playlist} />}
-        {playlist ? (
+        {music ? (
+          settings.showUpNext && <music.ui.Queue nav={music} />
+        ) : playlist ? (
           settings.showUpNext && (
             <div className="more-videos">
               <h3 className="more-videos-head">More videos</h3>
