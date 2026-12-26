@@ -71,13 +71,17 @@ function shownRows(rows: SubRow[], hidden: readonly string[]): SubRow[] {
   return rows.filter((r) => r.size > TOMBSTONE_MAX && !hide.has(String(r.name).toLowerCase()));
 }
 
-/** The subtitle rows of a video (its VIDEO resource), newest first; deleted ones and hidden names left out. */
-export function useSubtitleRows(v: { name: string; identifier: string } | null): { rows: SubRow[]; loading: boolean } {
+/**
+ * The subtitle rows of a video (its VIDEO resource), newest first; deleted ones and hidden names left
+ * out. `none`: the node answered and the video has no subtitles (not while it is asked, nor when that failed).
+ */
+export function useSubtitleRows(v: { name: string; identifier: string } | null): { rows: SubRow[]; loading: boolean; none: boolean } {
   const hidden = useHiddenNames();
   const q = useQuery({ ...rowsQuery(v ?? { name: '', identifier: '' }), enabled: Boolean(v && v.name && v.identifier) });
   const data = q.data;
   const rows = useMemo(() => (data ? shownRows(data, hidden) : []), [data, hidden]);
-  return { rows, loading: q.isLoading };
+  const none = useMemo(() => Boolean(data) && !data!.some((r) => r.size > TOMBSTONE_MAX), [data]);
+  return { rows, loading: q.isLoading, none };
 }
 
 /** The same rows outside React: those read already, else read now. */
