@@ -59,6 +59,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         title: 'Together',
         notes: [
           'Comments are shared with Torq and Subscreen: one conversation in all three. Yours show at once, and can be answered, edited and deleted.',
+          'Like or dislike comments and answers: the best ones come first. Likes show in Torq too.',
           'Super Likes can carry a message and be answered. See who liked, Super Liked and commented on a video or a channel.',
           'The bell tells you about likes, Super Likes, comments, answers and mentions. Choose which in Settings, and get them from Qortal Hub too.',
           'History, Watch later, your own lists, and an encrypted copy of your subscriptions that keeps your devices in step.',

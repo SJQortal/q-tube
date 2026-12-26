@@ -1,6 +1,7 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as cm from './comments';
+import { onVotes, readVotes, voteComment, votesKnown, voteState, type VoteState } from './commentVotes';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
@@ -13,6 +14,8 @@ import { onePerChannel } from './onePerChannel.ts';
 import { keptPlaces } from './playlistOrder.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
+import { threadKey } from './tqc1.ts';
+import { votesToRead, voteTarget } from './voteFormat.ts';
 import { watchedOf } from './watched.ts';
 
 export const queryClient = new QueryClient({
@@ -712,6 +715,42 @@ export async function deleteCommentFlow(t: CommentThread, c: QComment): Promise<
     toast.fail('Could not delete the comment', e);
   }
   showSent(c.identifier);
+}
+
+// ---------------------------------------------------------------- votes on comments
+
+/** The most comments of one list whose likes are read (each takes a search). */
+const VOTES_READ_MOST = 150;
+
+/**
+ * Reads the votes of a list of comments and their answers, once the comments are there. `first`: how many of the
+ * list show at once. True when all votes that decide its order are known (never after a failed search).
+ */
+export function useReadVotes(t: CommentThread | null, items: QComment[], first: number): boolean {
+  const S = t ? threadKey(t.subject) : '';
+  const { threads, top, rest } = useMemo(() => {
+    const read = votesToRead(items, first, VOTES_READ_MOST);
+    const top = read.top.map((c) => voteTarget(c, S));
+    const rest = read.rest.map((c) => voteTarget(c, S));
+    // A series' page shows the comments of its playlists too.
+    return { threads: [...new Set([...top, ...rest].map((v) => v.S))], top, rest };
+  }, [items, first, S]);
+  useEffect(() => {
+    if (!threads.length) return;
+    const left = new AbortController();
+    void readVotes(threads, [...top, ...rest], left.signal);
+    return () => left.abort();
+  }, [threads, top, rest]);
+  return useSyncExternalStore(onVotes, () => votesKnown(threads, top));
+}
+
+/** A comment's votes as they show now, and voting on it as the active name. */
+export function useCommentVotes(t: CommentThread, c: QComment): VoteState & { vote: (type: LikeType) => void } {
+  const name = useActiveName();
+  const S = threadKey(t.subject);
+  // Compared as text: a comment is drawn again only when its own votes change.
+  const state = JSON.parse(useSyncExternalStore(onVotes, () => JSON.stringify(voteState(c, S, name)))) as VoteState;
+  return { ...state, vote: (type) => void voteComment(c, S, type).catch((err) => toast.fail('Could not save your vote', err)) };
 }
 
 // ---------------------------------------------------------------- Super Likes

@@ -1,10 +1,11 @@
 import clsx from 'clsx';
 import { Clock, Heart, Image as ImageIcon, MessageSquare, PenLine, Reply, RotateCcw, Send, Sparkles, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CommentThread, QComment, SuperLike, VideoRefInput } from '../lib/types';
 import { COMMENT_TEXT_MAX, fitsOnChain, unsentDraft, type CommentDraft } from '../lib/comments';
+import { voteState } from '../lib/commentVotes';
 import { rowKey, superLikeHost, withoutHiddenNames, withSuperLikes, type SuperLikeRow } from '../lib/commentTree.ts';
 import { resourceUrl } from '../lib/core';
 import { compact, duration, qort, timeAgo } from '../lib/format';
@@ -14,12 +15,14 @@ import { isHiddenName } from '../lib/hiddenNames.ts';
 import { useHold, useLikersCard } from '../lib/likers';
 import { useMasonry } from '../lib/useMasonry';
 import { activeTime } from '../lib/playerBus';
-import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useBalance, useComments, useCommentText, useLike, useLikes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useVideo } from '../lib/queries';
+import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useBalance, useComments, useCommentText, useCommentVotes, useLike, useLikes, useReadVotes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useVideo } from '../lib/queries';
 import { cameBack, channelPath, Link, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
 import { isMine, nameData, noNameText, sendSuperlike, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
 import { confirmDialog, errorText, isHubDecline, LS, toast } from '../lib/store';
 import { videoThread } from '../lib/threads';
+import { threadKey } from '../lib/tqc1.ts';
+import { byScore, scoresOf } from '../lib/voteFormat.ts';
 import { LikersCard, LikersSheet } from './Likers';
 import { NameSwitch } from './NameSwitch';
 import { MentionBox } from './MentionBox';
@@ -601,6 +604,8 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
     }
     return kept;
   }, [tree, data, hide]);
+  const answered = useMemo(() => [...(answers?.values() ?? [])].flat(), [answers]);
+  useReadVotes(t, answered, ANSWERS_AT_FIRST);
   // All of them, open; only past a hundred the rest wait for "Show more", a hundred at a time.
   const [limit, setLimit] = useState(SUPERLIKES_AT_ONCE);
   const list = useMasonry<HTMLDivElement>();
@@ -1004,6 +1009,45 @@ function CommentText({ c }: { c: QComment }) {
   );
 }
 
+/** Like and Dislike of a comment, first in the row under it. */
+function CommentVotes({ c, thread }: { c: QComment; thread: CommentThread }) {
+  const session = useSession();
+  const active = useActiveName();
+  const { known, likes, dislikes, mine, saving, vote } = useCommentVotes(thread, c);
+  const [pressed, setPressed] = useState(false);
+  // Any of your names makes it your own. One liked earlier under another name can still be taken back.
+  const own = isMine(c.name) && mine === 'NEUTRAL';
+  const why = !session ? 'Sign in to like' : !active ? noNameText('You need a Qortal name to like') : own ? 'You cannot like your own comment' : null;
+  const press = (t: 'LIKE' | 'DISLIKE') => {
+    if (!session) void signIn();
+    else if (why || (mine !== t && isMine(c.name))) toast.info(why ?? 'You cannot like your own comment');
+    else if (!saving) {
+      setPressed(true);
+      vote(mine === t ? 'NEUTRAL' : t);
+    }
+  };
+  const button = (t: 'LIKE' | 'DISLIKE', label: string, n: number, Icon: typeof ThumbsUp) => (
+    <button
+      type="button"
+      className={clsx('comment-vote', mine === t && 'on')}
+      onClick={() => press(t)}
+      aria-disabled={own || saving || undefined}
+      data-tip={why ?? 'Saved on QDN under your name (small publish fee)'}
+      aria-pressed={mine === t}
+      aria-label={`${label}${known && n ? ` (${n})` : ''}`}
+    >
+      <Icon className={clsx(pressed && mine === t && 'pop')} />
+      {known && n > 0 && <span className="tabular">{compact(n)}</span>}
+    </button>
+  );
+  return (
+    <>
+      {button('LIKE', 'Like', likes, ThumbsUp)}
+      {button('DISLIKE', 'Dislike', dislikes, ThumbsDown)}
+    </>
+  );
+}
+
 /** Answers are set in twice at most; further ones follow in the same column and say whom they answer. */
 const MAX_INDENT = 2;
 
@@ -1102,6 +1146,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
               )}
               {!editing && !folded && !c.state && (
                 <div className="comment-actions">
+                  <CommentVotes c={c} thread={thread} />
                   {!locked && (
                     <button onClick={() => setReplying((r) => !r)}>
                       <Reply /> Reply
@@ -1132,6 +1177,63 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
 
 const SHOWN_AT_FIRST = 50;
 
+const NO_COMMENTS: QComment[] = [];
+
+/** Votes that are read this soon after the comments came put them in order, unless you are at them already. */
+const ORDER_SOON_MS = 2500;
+
+/**
+ * The comments by their votes, best first. The order is made once, when all votes are known
+ * (`ready`), and kept until the page or the thread is opened again: a vote or new comments never
+ * move what you read. Votes that arrive late, with the list on screen, wait until it is out of
+ * sight. `list` goes on the element around the comments.
+ */
+function useVoteOrder(t: CommentThread | null, items: QComment[], ready: boolean) {
+  const list = useRef<HTMLDivElement>(null);
+  const subject = t?.subject ?? '';
+  const [made, setMade] = useState<{ subject: string; scores: Map<string, number> } | null>(null);
+  const scores = made?.subject === subject ? made.scores : null;
+  const waits = !scores && items.length > 0;
+  /** When the list of `subject` came, and whether you scrolled or used it since. */
+  const seen = useRef({ subject: '', at: 0, used: false });
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!waits || !ready || !el) return;
+    const make = () => {
+      // Something is being written in it, or a button of it has the focus.
+      if (el.contains(document.activeElement)) return;
+      const S = threadKey(subject);
+      setMade({
+        subject,
+        scores: scoresOf(items, (c) => {
+          const v = voteState(c, S, null);
+          return v.known ? v : null;
+        }),
+      });
+    };
+    const { subject: of, at, used } = seen.current;
+    const r = el.getBoundingClientRect();
+    if (of !== subject || r.top >= innerHeight || r.bottom <= 0 || (!used && Date.now() - at < ORDER_SOON_MS)) make();
+    const out = new IntersectionObserver(([e]) => !e.isIntersecting && make());
+    out.observe(el);
+    return () => out.disconnect();
+  }, [waits, ready, items, subject]);
+  useEffect(() => {
+    const el = list.current;
+    if (!waits || !el) return;
+    seen.current = { subject, at: Date.now(), used: false };
+    const use = (e: Event) => {
+      if (e.type === 'scroll' || el.contains(e.target as Node)) seen.current.used = true;
+    };
+    const uses = ['scroll', 'pointerdown', 'keydown'] as const;
+    for (const e of uses) window.addEventListener(e, use, { capture: true, passive: true });
+    return () => {
+      for (const e of uses) window.removeEventListener(e, use, { capture: true });
+    };
+  }, [waits, subject]);
+  return { list, items: useMemo(() => (scores ? byScore(items, scores, isMine) : items), [scores, items]) };
+}
+
 /**
  * A video's (or title's) comments, the same in Q-Tube, Torq and Subscreen, with Q-Tube's older ones
  * among them. With `thread`, exactly that thread; without, the video's own (its older keys are read
@@ -1161,7 +1263,10 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
   }, [data, likes.data, waiting, hide]);
   const [all, setAll] = useState(false);
   const focus = useFocusParam();
-  const items = talk?.items ?? [];
+  const inTime = talk?.items ?? NO_COMMENTS;
+  const counted = useReadVotes(t, inTime, SHOWN_AT_FIRST);
+  // (Comments that did not load yet would all come later as new ones.)
+  const { list, items } = useVoteOrder(t, inTime, counted && !data?.partial);
   // A notification opened the page at one of them: none are left out.
   const shown = all || focus ? items : items.slice(0, SHOWN_AT_FIRST);
   const locked = Boolean(data?.locked);
@@ -1200,7 +1305,7 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
           {data.partial ? 'The comments did not load.' : 'No comments yet. Be the first.'}
         </div>
       ) : (
-        <div className="comment-list">
+        <div className="comment-list" ref={list}>
           <CommentFocus.Provider value={focus}>
             {shown.map((c) => (
               <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
