@@ -448,7 +448,7 @@
 }
 /* Room under the last rows, as for the mini player. */
 @media (max-width: 760px) {
-  .shell:has(> .music-bar) .page:not(.full) {
+  :root[data-ui-theme] .shell:has(> .music-bar) .page:not(.full) {
     padding-bottom: 116px;
   }
 }
@@ -461,7 +461,7 @@
     bottom: max(12px, env(safe-area-inset-bottom));
     width: min(400px, 50vw);
   }
-  .shell:has(> .music-bar) .page:not(.full) {
+  :root[data-ui-theme] .shell:has(> .music-bar) .page:not(.full) {
     padding-bottom: 104px;
   }
   :root[data-watch='side'] .music-bar {

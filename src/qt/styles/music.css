@@ -1,0 +1,659 @@
+/* The pages of Music (pages/Music.tsx): lists of songs, cards of albums, artists and genres, and
+   the top of one artist, album or song. The bar and Now playing are in music-player.css. */
+
+/* ---------------------------------------------------------------- the search and the buttons under it */
+.mu-search {
+  width: min(320px, 34vw);
+}
+.mu-search .input {
+  padding-right: 40px;
+}
+.mu-search .input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.mu-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.mu-quick a.btn {
+  color: var(--text-1);
+  text-decoration: none;
+}
+.mu-note {
+  margin-bottom: 16px;
+}
+.mu-songs-head .faint {
+  font-size: 13px;
+}
+.mu-songs-head {
+  margin-top: 4px;
+}
+
+/* ---------------------------------------------------------------- one song of a list */
+.song-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 6px 0 8px;
+  border-radius: var(--r-sm);
+}
+.song-row.wait {
+  gap: 12px;
+}
+.sr-lead {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.sr-cover {
+  width: 44px;
+  height: 44px;
+}
+.sr-number {
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+/* What a press does, or that it plays: over the picture, or in place of the number. */
+.sr-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-xs);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  opacity: 0;
+}
+:root[data-ui-theme='lite'] .sr-state {
+  border-radius: 2px;
+}
+.sr-state svg {
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+}
+.song-row.in-album .sr-state {
+  background: none;
+  color: var(--text-1);
+}
+.song-row.in-album[data-state] .sr-state {
+  color: var(--accent-text);
+}
+.song-row[data-state] .sr-state {
+  opacity: 1;
+}
+.song-row.in-album[data-state] .sr-number {
+  visibility: hidden;
+}
+/* Play: a triangle, a little right of the middle. */
+:is(.sr-state, .mu-song-state):empty::before {
+  content: '';
+  width: 14px;
+  height: 16px;
+  margin-left: 3px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.ss-wait {
+  animation: spin 1.1s linear infinite;
+}
+.sr-text {
+  flex: 1 1 34%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.sr-play {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+/* The whole row is this button; what else can be pressed in it lies over it. */
+.sr-play::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.song-row > :is(.sr-about, .sr-by, .icon-btn, div),
+.sr-line > a {
+  position: relative;
+}
+.sr-play:focus-visible::after {
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.song-row[data-state] .sr-play {
+  color: var(--accent-text);
+}
+.sr-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.sr-line > * {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.sr-by-short {
+  display: none;
+}
+.sr-about,
+.sr-by {
+  flex: 0 1 20%;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.sr-by {
+  flex-basis: 15%;
+}
+.sr-when {
+  flex: none;
+  width: 104px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  text-align: right;
+}
+/* The publisher's name has a small person in front of it: drawn here, as there are many rows. */
+:is(.sr-by, .sr-by-short, .mu-by)::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  vertical-align: -1px;
+}
+.song-row a {
+  color: inherit;
+}
+.song-row a.sr-by {
+  color: var(--text-2);
+}
+.song-row a:hover {
+  color: var(--text-1);
+  text-decoration: underline;
+}
+.song-row .icon-btn {
+  flex: none;
+}
+.song-row .music-like:not(.on) {
+  color: var(--text-3);
+}
+.song-row.marked {
+  background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .song-row:not(.wait):hover {
+    background: var(--surface-2);
+  }
+  .song-row:hover .sr-state {
+    opacity: 1;
+  }
+  .song-row.in-album:hover .sr-number {
+    visibility: hidden;
+  }
+  :is(.song-row, .mu-song):not(:hover) .ss-on + .ss-do,
+  :is(.song-row, .mu-song):hover .ss-on {
+    display: none;
+  }
+}
+/* A finger: a tap anywhere on the row plays it. Its links are in its menu. */
+@media (hover: none) {
+  .ss-on + .ss-do {
+    display: none;
+  }
+  .song-row :is(.sr-line > a, .sr-about, .sr-by) {
+    pointer-events: none;
+  }
+}
+@media (max-width: 1180px) {
+  .sr-when {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .song-row .sr-by {
+    display: none;
+  }
+  .sr-by-short {
+    display: block;
+  }
+}
+@media (max-width: 760px) {
+  .song-row {
+    gap: 10px;
+    padding: 0;
+  }
+  .song-row :is(.sr-about, .music-like) {
+    display: none;
+  }
+  .song-row.in-album .sr-lead {
+    width: 32px;
+  }
+  .song-row .song-more {
+    width: 40px;
+    height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- cards */
+.mu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+  gap: 22px 18px;
+}
+.mu-grid.artists {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+:root[data-ui-theme] .shelf-track.mu-track {
+  grid-auto-columns: 164px;
+  gap: 16px;
+}
+:root[data-ui-theme] .shelf-track.mu-track.artists {
+  grid-auto-columns: 132px;
+}
+.mu-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.mu-card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  outline-offset: 2px;
+}
+.mu-card-link:hover {
+  color: var(--text-2);
+  text-decoration: none;
+}
+.mu-card-link > * {
+  max-width: 100%;
+}
+.mu-card-link b {
+  color: var(--text-1);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.mu-card-link:hover b {
+  text-decoration: underline;
+}
+.mu-card-link:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.mu-cover {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 6px;
+  border-radius: var(--r-sm);
+}
+:root[data-ui-theme='lite'] .mu-cover {
+  border-radius: 3px;
+}
+.mu-line {
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 4px;
+}
+.mu-line.short {
+  width: 60%;
+}
+:root[data-ui-theme] .mu-artist .mu-cover {
+  border-radius: 50%;
+}
+.mu-artist .mu-card-link {
+  align-items: center;
+  text-align: center;
+}
+.mu-artist .mu-line {
+  align-self: center;
+  width: 80%;
+}
+.mu-song-cover {
+  position: relative;
+  display: block;
+  margin-bottom: 6px;
+}
+.mu-song-cover .mu-cover {
+  margin: 0;
+}
+/* On a picture: a round button at its corner. */
+.mu-song-state,
+.mu-card-play {
+  position: absolute;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-1);
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+.mu-song-state {
+  bottom: 8px;
+}
+/* The picture is as high as the card is wide. */
+.mu-card-play {
+  top: 0;
+  margin-top: calc(100% - 46px);
+  cursor: pointer;
+}
+.mu-song-state svg,
+.mu-card-play svg {
+  grid-area: 1 / 1;
+  width: 18px;
+  height: 18px;
+}
+.mu-song[data-state] .mu-song-state {
+  opacity: 1;
+}
+.mu-song[data-state] b {
+  color: var(--accent-text);
+}
+@media (hover: hover) {
+  .mu-song:hover .mu-song-state,
+  .mu-card:hover > .mu-card-play {
+    opacity: 1;
+  }
+}
+/* A tap opens the album. */
+@media (hover: none) {
+  .mu-card-play {
+    display: none;
+  }
+}
+
+/* New songs on the first page: four under each other, and on sideways. */
+:root[data-ui-theme] .shelf-track.mu-track.songs {
+  grid-template-rows: repeat(4, 60px);
+  grid-auto-columns: min(400px, 88%);
+  gap: 0 20px;
+}
+.shelf-track.songs .song-row {
+  scroll-snap-align: start;
+}
+.shelf-track.songs .song-row :is(.sr-about, .sr-when, .sr-by) {
+  display: none;
+}
+.shelf-track.songs .sr-by-short {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- genres */
+.mu-genres {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+:root[data-ui-theme] .shelf-track.mu-track.genres {
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: 210px;
+  gap: 10px 12px;
+}
+.mu-genre {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 62px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-1);
+  color: var(--text-2);
+  text-decoration: none;
+  scroll-snap-align: start;
+  transition: background var(--t-fast);
+}
+:root[data-ui-theme='lite'] .mu-genre {
+  border-radius: 3px;
+}
+.mu-genre:hover {
+  background: var(--surface-2);
+  color: var(--text-2);
+  text-decoration: none;
+}
+.mu-genre:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mu-genre > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--accent-text);
+}
+.mu-genre-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.mu-genre-text b {
+  color: var(--text-1);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- the top of an artist, an album, a song */
+.mu-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 24px;
+  row-gap: 16px;
+  margin-bottom: 24px;
+}
+/* Back, where the page has its own: over the picture. */
+.mu-hero > .section-back {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: -8px 0 -8px -8px;
+}
+.mu-hero-cover {
+  grid-row: span 2;
+  width: 200px;
+  height: 200px;
+  border-radius: var(--r);
+}
+:root[data-ui-theme='lite'] .mu-hero-cover {
+  border-radius: 4px;
+}
+:root[data-ui-theme] .mu-hero-cover.round {
+  border-radius: 50%;
+}
+.mu-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.mu-hero-text h1 {
+  font-size: 27px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+:root[data-ui-theme='lite'] .mu-hero-text h1 {
+  font-size: 23px;
+}
+.mu-hero-artist {
+  max-width: 100%;
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mu-hero-text p {
+  margin: 0;
+  font-size: 13px;
+}
+.mu-hero-by {
+  color: var(--text-2);
+}
+.mu-hero-by a {
+  color: var(--text-1);
+}
+.mu-fact + .mu-fact::before {
+  content: '·';
+  margin: 0 6px;
+}
+.mu-hero-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mu-hero-genres .chip {
+  text-decoration: none;
+}
+.mu-hero-genres .chip svg {
+  width: 14px;
+  height: 14px;
+}
+.mu-hero-actions {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+}
+.mu-about {
+  max-width: 760px;
+  margin-bottom: 20px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.mu-about p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.mu-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.mu-about .btn {
+  margin: 4px 0 0 -10px;
+}
+@media (max-width: 1100px) {
+  .mu-hero-cover {
+    grid-row: auto / span 2;
+  }
+}
+
+/* ---------------------------------------------------------------- phones */
+@media (max-width: 760px) {
+  .section-page-head:has(.mu-search) .actions,
+  .mu-search {
+    width: 100%;
+  }
+  .mu-quick {
+    margin-bottom: 18px;
+  }
+  .mu-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 18px 12px;
+  }
+  .mu-grid.artists {
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  }
+  :root[data-ui-theme] .shelf-track.mu-track {
+    grid-auto-columns: 136px;
+    gap: 12px;
+  }
+  :root[data-ui-theme] .shelf-track.mu-track.artists {
+    grid-auto-columns: 104px;
+  }
+  .mu-genres {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
+  :root[data-ui-theme] .shelf-track.mu-track.genres {
+    grid-auto-columns: 168px;
+    gap: 8px;
+  }
+  .mu-genre {
+    height: 56px;
+    gap: 10px;
+    padding: 0 10px;
+  }
+  .mu-hero {
+    column-gap: 14px;
+    row-gap: 12px;
+    margin-bottom: 16px;
+  }
+  .mu-hero-cover {
+    grid-row: auto;
+    width: 116px;
+    height: 116px;
+  }
+  .mu-hero-text {
+    justify-content: center;
+    gap: 4px;
+  }
+  :root[data-ui-theme] .mu-hero-text h1 {
+    font-size: 19px;
+  }
+  .mu-hero-actions {
+    grid-column: 1 / -1;
+  }
+}

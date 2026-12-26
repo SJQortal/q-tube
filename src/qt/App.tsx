@@ -10,6 +10,7 @@ import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
 import { installVideoActions, longPressActive } from './lib/longPress';
 import { startMissingDetails } from './lib/missingDetails';
+import { isMusicPath } from './lib/music/paths';
 import { pauseMusic, useMusicPlayer } from './lib/music/player';
 import { startNotify } from './lib/notify';
 import { close as closePlayer, usePlayerHost } from './lib/playerHost';
@@ -29,6 +30,7 @@ import './styles/playlist.css';
 import './styles/search-page.css';
 import './styles/notify.css';
 import './styles/older-genres.css';
+import './styles/music.css';
 
 const ChannelPage = lazyPage(() => import('./pages/Channel'), (m) => m.ChannelPage);
 const OlderGenresPage = lazyPage(() => import('./pages/OlderGenres'), (m) => m.OlderGenresPage);
@@ -38,6 +40,7 @@ const HistoryPage = lazyPage(() => import('./pages/Library'), (m) => m.HistoryPa
 const MyChannelsPage = lazyPage(() => import('./pages/Channels'), (m) => m.MyChannelsPage);
 const SettingsPage = lazyPage(() => import('./pages/Settings'), (m) => m.SettingsPage);
 const NotificationsPage = lazyPage(() => import('./pages/Notifications'), (m) => m.NotificationsPage);
+const MusicPage = lazyPage(() => import('./pages/Music'), (m) => m.MusicPage);
 // The full pages of Home's rows (their titles open them).
 const RevsPage = lazyPage(() => import('./pages/Sections'), (m) => m.RevsPage);
 const TrendingPage = lazyPage(() => import('./pages/Sections'), (m) => m.TrendingPage);
@@ -134,6 +137,7 @@ function Page() {
         <ScreenPersonPage key={`p:${m.name}/${m.identifier}`} name={m.name} identifier={m.identifier} />
       </Suspense>
     );
+  if (isMusicPath(path)) return <MusicPage path={path} />;
   // Home's main feed on its own page: /feed/<mode>[/<category>].
   if ((m = tryMatch('/feed/:mode', path) || tryMatch('/feed/:mode/:cat', path))) return <FeedPage key={path} mode={m.mode} cat={m.cat ?? null} />;
   if ((m = tryMatch('/people/:displayName', path)))

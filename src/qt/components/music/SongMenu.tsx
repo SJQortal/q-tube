@@ -29,11 +29,14 @@ export function SongMenu({
   song,
   playing,
   onRemove,
+  removeLabel,
   up,
 }: {
   song: Song;
   playing?: boolean;
   onRemove?: () => void;
+  /** What its removal is called; without it, from the queue. */
+  removeLabel?: string;
   up?: boolean;
 }) {
   return (
@@ -57,6 +60,7 @@ export function SongMenu({
           song={song}
           playing={playing}
           onRemove={onRemove}
+          removeLabel={removeLabel}
           close={close}
         />
       )}
@@ -68,11 +72,13 @@ function SongActions({
   song,
   playing,
   onRemove,
+  removeLabel = 'Remove from the queue',
   close,
 }: {
   song: Song;
   playing?: boolean;
   onRemove?: () => void;
+  removeLabel?: string;
   close: () => void;
 }) {
   const liked = useIsLiked(song.key);
@@ -100,7 +106,7 @@ function SongActions({
       </MenuItem>
       {onRemove && (
         <MenuItem icon={<X />} onClick={act(onRemove)}>
-          Remove from the queue
+          {removeLabel}
         </MenuItem>
       )}
       <div className="menu-sep" role="separator" />
