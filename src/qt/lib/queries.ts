@@ -1,5 +1,6 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { getAhead } from './ahead';
 import * as cm from './comments';
 import { dataUrlToObjectUrl } from './core';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
@@ -203,12 +204,26 @@ export function prefetchVideo(name: string, identifier: string): void {
   void queryClient.prefetchQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000 });
 }
 
-/** While a video plays, have the node fetch the next one so it starts at once. */
+const warmed = { video: '', at: 0 };
+// What is known ahead of a page counts no longer than what a page asked itself.
+queryClient.setQueryDefaults(['status'], { gcTime: 60_000 });
+/** While a video plays, have the node fetch the next one so it starts at once. The player calls it all the while. */
 export function warmNext(name: string, identifier: string): void {
+  const video = `${name}/${identifier}`;
+  if (warmed.video === video && Date.now() < warmed.at + 2000) return;
+  Object.assign(warmed, { video, at: Date.now() });
   void queryClient
     .fetchQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000 })
-    .then((v) => svc.warmVideo(v.videoRef))
-    .catch(() => undefined);
+    .then(({ videoRef: r }) => {
+      const s = getAhead(r);
+      // Its page starts it without asking first.
+      const key = ['status', r.service, r.name, r.identifier];
+      if (s?.status === 'READY' && !queryClient.getQueryData(key)) queryClient.setQueryData(key, s);
+    })
+    .catch(() => {
+      // It cannot be read now: not again every time.
+      if (warmed.video === video) warmed.at = Date.now() + 60_000;
+    });
 }
 
 export function useVideo(name: string, identifier: string, enabled = true) {

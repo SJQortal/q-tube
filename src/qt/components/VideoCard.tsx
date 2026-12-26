@@ -187,7 +187,8 @@ export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay 
       onMouseEnter={() => (hoverTimer.current = window.setTimeout(() => prefetchVideo(v.name, v.identifier), 160))}
       onMouseLeave={() => hoverTimer.current && clearTimeout(hoverTimer.current)}
       onClick={(e) => {
-        onClick?.();
+        // (Not when it opens in another tab.)
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onClick?.();
         markTransition(e.currentTarget.querySelector('.vthumb'));
       }}
     >

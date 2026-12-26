@@ -19,7 +19,12 @@ import {
 } from './store';
 import { isTalk } from './text.ts';
 import type { Album, AlbumTracks, MusicVideo, Song } from './types.ts';
-import { genresOfArtists, kindsOfVideos, readKinds } from './videoKinds.ts';
+import {
+  genresOfArtists,
+  kindOfKnown,
+  kindsOfVideos,
+  readKinds,
+} from './videoKinds.ts';
 import { videoKeyOf } from './videoQueue.ts';
 
 type From = [
@@ -171,6 +176,28 @@ export const useRecentSongs = (music: MusicData) =>
 
 const NO_VIDEOS: readonly MusicVideo[] = [];
 
+/** Made once for all that show them: the same list as long as it has the same videos. */
+let shown: readonly MusicVideo[] = NO_VIDEOS;
+function shownVideos(
+  data: readonly MusicVideo[] | undefined,
+  hidden: ReadonlySet<string>,
+  keep: (name: string, id: string) => boolean
+): readonly MusicVideo[] {
+  const videos =
+    data?.filter(
+      ({ v }) =>
+        !isTalk(v.title) &&
+        !isHiddenName(hidden, v.name) &&
+        keep(v.name, v.metadataId)
+    ) ?? NO_VIDEOS;
+  if (
+    videos.length !== shown.length ||
+    videos.some((video, i) => video !== shown[i])
+  )
+    shown = videos;
+  return shown;
+}
+
 /**
  * Q-Tube's videos in its category Music, the newest first, without hidden channels and those that
  * are talk by their title. The same list until something in it changes.
@@ -186,13 +213,7 @@ export function useMusicVideos() {
   });
   const { data } = q;
   const videos = useMemo(
-    () =>
-      data?.filter(
-        ({ v }) =>
-          !isTalk(v.title) &&
-          !isHiddenName(hidden, v.name) &&
-          keep(v.name, v.metadataId)
-      ) ?? NO_VIDEOS,
+    () => shownVideos(data, hidden, keep),
     [data, hidden, keep]
   );
   return {
@@ -214,9 +235,11 @@ function kindsFrom(
 ): VideoKinds {
   const from = [videos, lib.songs, lib.tracks];
   if (!sorted || sorted.from.some((x, i) => x !== from[i])) {
+    const songs = [...lib.songs, ...lib.tracks];
     const kinds = kindsOfVideos(
       videos,
-      genresOfArtists([...lib.songs, ...lib.tracks])
+      genresOfArtists(songs),
+      genresOfArtists(songs, true)
     );
     sorted = {
       from,
@@ -231,7 +254,10 @@ export function useVideoKinds(
   videos: readonly MusicVideo[]
 ): VideoKinds | null {
   const { lib } = useMusic();
-  const [done, setDone] = useState<readonly MusicVideo[] | null>(null);
+  const [done, setDone] = useState<readonly MusicVideo[] | null>(() =>
+    // (Nothing is read here: whether they all were already.)
+    videos.length && readKinds(videos, 0) ? videos : null
+  );
   useEffect(() => {
     let timer = 0;
     const read = () => {
@@ -248,3 +274,19 @@ export function useVideoKinds(
     [done, songs, tracks]
   );
 }
+
+/** Whether an artist of this key has songs here, or is one that many know. */
+export type KnowsArtist = (key: string) => boolean;
+/** One for each list of artists: the same function until they change. */
+const known = new WeakMap<MusicLibrary['artists'], KnowsArtist>();
+function knowsOf(artists: MusicLibrary['artists']): KnowsArtist {
+  const had = known.get(artists);
+  if (had) return had;
+  const keys = new Set(artists.map((a) => a.key));
+  const knows = (key: string) => keys.has(key) || kindOfKnown(key) !== null;
+  known.set(artists, knows);
+  return knows;
+}
+/** For splitVideoTitle. */
+export const useKnowsArtist = (): KnowsArtist =>
+  knowsOf(useMusic().lib.artists);

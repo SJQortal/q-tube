@@ -69,11 +69,13 @@ const everyMoment = (changed: () => void) => {
   return () => window.clearInterval(timer);
 };
 
+const never = () => () => undefined;
+
 /** How far the file at this address is, for a player that waits for it. */
 export const useStartWait = (
   src: string | null,
   { whole = false, from = 0 }: WaitFor = {}
-): StartWait => useSyncExternalStore(everyMoment, () => read(src, whole, from));
+): StartWait => useSyncExternalStore(src ? everyMoment : never, () => read(src, whole, from));
 
 /** How many pieces of the file at this address the node still needs; null while it has not said. */
 export const useMissing = (src: string | null): number | null =>

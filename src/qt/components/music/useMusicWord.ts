@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useMusicPlayer } from '../../lib/music/player';
+import {
+  useMusicPlayer,
+  useMusicTime,
+  useSongNow,
+} from '../../lib/music/player';
+import { songSrc } from '../../lib/music/song';
+import { songWait, type SongWait } from '../../lib/music/songWait';
+import { useNodeStreams } from '../../lib/nodeStreams';
+import { useStartWait } from '../../lib/useStartWait';
 
 /** A song that starts within this long shows no wait. */
 const WAIT_MS = 500;
@@ -19,12 +27,22 @@ export function useSlow(): boolean {
 }
 
 /** Why nothing is heard: the song is being fetched, or the player stopped. Null when all is well. */
-export function useMusicWord(): { text: string; bad: boolean } | null {
+export function useMusicWord(): (SongWait & { bad: boolean }) | null {
   const slow = useSlow();
   const percent = useMusicPlayer((s) => s.percent);
   const problem = useMusicPlayer((s) => s.problem);
-  if (problem) return { text: problem, bad: true };
-  return slow
-    ? { text: `Getting this song…${percent ? ` ${percent}%` : ''}`, bad: false }
-    : null;
+  const heard = useMusicTime((s) => s.time > 1);
+  const song = useSongNow();
+  // A node that streams says how long it takes, any other how much of the song it has.
+  const streams = useNodeStreams();
+  const wait = useStartWait(slow && streams && song ? songSrc(song) : null);
+  if (problem) return { text: problem, spoken: problem, bad: true };
+  if (!slow) return null;
+  if (streams) return { ...songWait(wait, heard), bad: false };
+  const text = 'Getting this song…';
+  return {
+    text: `${text}${percent ? ` ${percent}%` : ''}`,
+    spoken: text,
+    bad: false,
+  };
 }

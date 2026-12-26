@@ -39,8 +39,8 @@ export const LS = {
   },
 };
 
-/** What the Publish menu opens: a video, a movie, a TV series, or a trailer for a title. */
-export type PublishType = 'video' | 'movie' | 'series' | 'trailer';
+/** What the Publish menu opens: a video, music, a podcast, a movie, a TV series, or a trailer for a title. */
+export type PublishType = 'video' | 'music' | 'podcast' | 'movie' | 'series' | 'trailer';
 
 /**
  * The playlist editor: a new playlist (published as `name` when given, else the active name;
@@ -59,7 +59,7 @@ interface UiState {
   drawer: boolean;
   toasts: Toast[];
   confirm: ConfirmRequest | null;
-  /** The publish / edit window (loaded on demand). For a publish: `type` (a video when absent), the `name` to publish as, and the title a trailer belongs to. */
+  /** The publish / edit window (loaded on demand). For a publish: `type` (what the page is about when absent), the `name` to publish as, and the title a trailer belongs to. */
   studio:
     | { kind: 'upload'; type?: PublishType; name?: string; titleRef?: { service: string; name: string; identifier: string } }
     | { kind: 'edit'; video: Record<string, unknown> }

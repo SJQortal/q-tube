@@ -1,13 +1,16 @@
-// What kind of music a video in the category Music has. Q-Tube has no field for it, so it is read from
-// what its publisher wrote, from the artist (whose songs have genres) and from the channel's other
-// videos. One that says nothing has none, rather than a guess. Pure, so it can be tested on its own.
+// What kind of music a video in the category Music has. Its owner may have picked it (videoGenres.ts).
+// Most did not, so it is read from what its publisher wrote, from the artist (whose songs have genres)
+// and from the channel's other videos. One that says nothing has none, rather than a guess. Pure, so it
+// can be tested on its own.
+import type { Filed } from '../genres.ts';
 import { MUSIC_GENRES, readMusicGenres, type MusicGenre } from './genres.ts';
 import { artistKey, folded } from './text.ts';
+import { musicFiled } from './videoGenres.ts';
 import { artistOfTitle } from './videoTitle.ts';
 
 /** What is read of a video (MusicVideo). */
 interface Read {
-  v: { name: string; title: string };
+  v: { name: string; title: string } & Filed;
   about: string;
 }
 
@@ -176,32 +179,47 @@ function kindsOfNamed(
   return [];
 }
 
-/** The genres of an artist's songs, most of them first: those of a third of the songs at least, two at most. */
+/**
+ * The genres of an artist's songs, most of them first: those of a third of the songs at least, two at
+ * most. `surely`: only of artists with some songs, most of which have a genre.
+ */
 export function genresOfArtists(
   songs: readonly {
     artist: string | null;
     genres: readonly MusicGenre[];
-  }[]
+  }[],
+  surely = false
 ): Map<string, MusicGenre[]> {
-  const all = new Map<string, { n: number; of: Map<MusicGenre, number> }>();
+  const all = new Map<
+    string,
+    { songs: number; n: number; of: Map<MusicGenre, number> }
+  >();
   for (const s of songs) {
     const genres = s.genres.filter((g) => g !== 'other');
-    if (!s.artist || !genres.length) continue;
+    if (!s.artist) continue;
     const key = artistKey(s.artist);
-    const a = all.get(key) ?? { n: 0, of: new Map<MusicGenre, number>() };
+    const a = all.get(key) ?? {
+      songs: 0,
+      n: 0,
+      of: new Map<MusicGenre, number>(),
+    };
     all.set(key, a);
+    a.songs++;
+    if (!genres.length) continue;
     a.n++;
     for (const g of genres) a.of.set(g, (a.of.get(g) ?? 0) + 1);
   }
   return new Map(
-    [...all].map(([key, a]) => [
-      key,
-      [...a.of]
-        .filter(([, n]) => n >= a.n / 3)
-        .sort((x, y) => y[1] - x[1])
-        .slice(0, 2)
-        .map(([g]) => g),
-    ])
+    [...all]
+      .filter(([, a]) => (surely ? a.n >= 3 && a.n * 2 >= a.songs : a.n > 0))
+      .map(([key, a]) => [
+        key,
+        [...a.of]
+          .filter(([, n]) => n >= a.n / 3)
+          .sort((x, y) => y[1] - x[1])
+          .slice(0, 2)
+          .map(([g]) => g),
+      ])
   );
 }
 
@@ -267,12 +285,35 @@ const CHANNEL_SAME = 0.6;
 /** nearly all of them, for a video that names another artist. */
 const CHANNEL_SAME_OTHER = 0.85;
 
-/** The kinds of each video, in the order of `videos`. */
+/**
+ * The kinds of each video, in the order of `videos`: those its owner picked, else what else says it.
+ * `artists`: genresOfArtists. `sure`: the same for sure ones only, for channels that are called like
+ * an artist.
+ */
 export function kindsOfVideos(
   videos: readonly Read[],
-  artists: ReadonlyMap<string, readonly MusicGenre[]>
+  artists: ReadonlyMap<string, readonly MusicGenre[]>,
+  sure: ReadonlyMap<string, readonly MusicGenre[]> = artists
 ): (readonly MusicGenre[])[] {
-  const kinds = videos.map((video) => {
+  const knows = (artist: string) =>
+    Boolean(artists.get(artist)?.length) || kindOfKnown(artist) !== null;
+  const named = videos.map(({ v }) => artistOfTitle(v.title, v.name, knows));
+  // A channel that mostly publishes others is no artist, whatever it is called.
+  const others = new Map<string, number>();
+  videos.forEach(({ v }, i) => {
+    const key = artistKey(v.name);
+    const other = named[i] !== null && named[i] !== key;
+    others.set(key, (others.get(key) ?? 0) + (other ? 1 : -1));
+  });
+  /** Known only by the name of its channel: it says nothing of the channel's other videos. */
+  const byName = new Set<number>();
+  // ("Other" is the one of those that say nothing: isOfKind.)
+  const filed = videos.map(({ v }) => {
+    const picked = musicFiled(v);
+    return picked && picked.filter((g) => g !== 'other');
+  });
+  const kinds = videos.map((video, i) => {
+    if (filed[i]) return filed[i];
     const { v } = video;
     const own = saidBy(video);
     // The artist says more than a word that stands for many kinds.
@@ -280,9 +321,17 @@ export function kindsOfVideos(
       return own;
     // (Whoever publishes the videos of others is no artist of theirs.)
     const channel = artistKey(v.name);
-    const artist = artistOfTitle(v.title, v.name) ?? channel;
-    const songs = artists.get(artist);
-    if (songs?.length) return songs;
+    const artist = named[i] ?? channel;
+    const songs =
+      artist !== channel
+        ? artists.get(artist)
+        : others.get(channel)! > 0
+          ? null
+          : sure.get(channel);
+    if (songs?.length) {
+      if (named[i] === null) byName.add(i);
+      return songs;
+    }
     // (Anybody can call a channel "Heart".)
     const one =
       artist !== channel || /.{8}| /.test(artist) ? kindOfKnown(artist) : null;
@@ -303,14 +352,15 @@ export function kindsOfVideos(
     };
     channels.set(key, c);
     c.n++;
+    if (byName.has(i)) return;
     if (kinds[i].length) c.known++;
     for (const g of kinds[i]) c.of.set(g, (c.of.get(g) ?? 0) + 1);
   });
   return kinds.map((k, i) => {
-    if (k.length) return k;
-    const { name, title } = videos[i].v;
+    if (k.length || filed[i]) return k;
+    const { name } = videos[i].v;
     const c = channels.get(name.toLowerCase())!;
-    const artist = artistOfTitle(title, name);
+    const artist = named[i];
     const same =
       artist && artist !== artistKey(name) ? CHANNEL_SAME_OTHER : CHANNEL_SAME;
     const usual =

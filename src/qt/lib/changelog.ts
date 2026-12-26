@@ -31,6 +31,8 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
           'Music has a place of its own under TV Series: thousands of songs published with Ear-Bump and Q-Music, the music shared in Q-Share as albums, and Q-Tube’s music videos.',
           'Browse new songs, 25 genres, albums and artists, or search in all of them. Every song shows its artist and who published it.',
           'Songs play on while you browse, with a queue you can change, shuffle and repeat, and with the media keys and lock screen of your device. A video pauses them.',
+          'Music begins with the newest music videos. Music videos has all of them, with a search and the kinds of music, and one you open there has a display of its own: its artist, its kind, more like it and a queue that plays on or shuffles.',
+          'The next song is fetched while one plays and follows without a gap. With streaming turned on in your node, a song starts while the rest of it still downloads: the player says in how many seconds, and shows what is here.',
           'Your liked songs, the ones played last and the queue stay on this device.',
         ],
       },
@@ -54,7 +56,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
           'Point at a video published with this version and a short silent clip of it plays. On a phone, the one in the middle of the screen plays its clip by itself. Older videos show their pictures.',
           'Subtitles with clear language names, your own size, colours and timing, and a transcript you can search and tap.',
           'Downloads carry on after a lost connection, show in the bell with their progress, and can bring the subtitles along.',
-          'Watch next: publishers choose what plays after a video, and Autoplay follows that first.',
+          'Watch next: publishers choose what plays after a video, and Autoplay follows that first. The next video is fetched while one plays and starts at once; with Autoplay off nothing is fetched.',
         ],
       },
       {

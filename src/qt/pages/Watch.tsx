@@ -21,9 +21,10 @@ import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../l
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
 import { VideoLinks } from '../components/VideoLinks';
-import { deleteVideoFlow, qk, queryClient, saveProgress, warmNext, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
+import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
+import { categoryPath } from '../lib/music/videoGenres';
 import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
@@ -428,12 +429,13 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
       metadataId: nextItem.metadataId,
       label: nextItem.by ? `Picked by ${nextItem.by}` : undefined,
       page: pathOf(nextItem.name, nextItem.metadataId),
+      mayChange: !inDisplay && !frozen,
       play: () => {
         goOnTo(videoKey(nextItem));
         playItem(nextItem);
       },
     };
-  }, [playlist, nextEntry, nextItem, playItem, pathOf]);
+  }, [playlist, nextEntry, nextItem, playItem, pathOf, inDisplay, frozen]);
   const before = display?.previous;
   const previous = useMemo(() => {
     if (before) return { title: before.title, name: before.name, metadataId: before.metadataId, page: pathOf(before.name, before.metadataId), play: () => playItem(before) };
@@ -737,8 +739,6 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           onTheater={() => settings.update({ theater: !settings.theater })}
           onTime={(t, d) => {
             playback.current.time = t;
-            // Not while the node still downloads this one: they would share the line.
-            if (complete && t > 20 && next && autoplayOn) warmNext(next.name, next.metadataId);
             askNearEnd(t, d);
             save(t, d || null);
           }}
@@ -835,7 +835,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
               chips={
                 <div className="row gap-8 wrap" style={{ marginBottom: 8, fontSize: 12.5 }}>
                   {genreTags(video).map((g) => (
-                    <Link key={g.id} className="badge genre-link" to={isScreenCategory(video.category) ? `/?cat=${video.category}&genre=${g.id}` : `/?cat=${g.id}`}>
+                    <Link key={g.id} className="badge genre-link" to={isScreenCategory(video.category) ? `/?cat=${video.category}&genre=${g.id}` : categoryPath(g.id)}>
                       <CategoryIcon id={g.id} /> {g.name}
                     </Link>
                   ))}

@@ -1,5 +1,6 @@
-// Every genre of a movie or series, or every category of a video, to pick several from: a search, then
-// all of them as chips. Used by the publish forms (GenreField.tsx) and Home's list of all categories.
+// Every genre of a movie or series, or every category of a video (the kinds of music of a music video,
+// the topics of a podcast), to pick several from: a search, then all of them as chips. Used by the
+// publish forms (GenreField.tsx) and Home's list of all categories.
 import { Search } from 'lucide-react';
 import {
   useEffect,
@@ -10,12 +11,15 @@ import {
 } from 'react';
 import {
   findGenres,
+  GENRE_WORDS,
   genreName,
   GENRES_MAX,
   genresFor,
+  kindWith,
+  MUSIC_VIDEO_GENRES,
   VIDEO_GROUPS,
+  type FiledKind,
   type Genre,
-  type GenreKind,
 } from '../lib/genres';
 import { CategoryIcon } from './CategoryIcon';
 import '../styles/genres.css';
@@ -25,14 +29,20 @@ export function GenrePicker({
   value,
   onChange,
   ranked,
+  max = GENRES_MAX,
+  onKind,
   focus,
   children,
 }: {
-  kind: GenreKind;
+  kind: FiledKind;
   value: readonly number[];
   onChange: (next: number[]) => void;
   /** Their order counts: the first is the main one. */
   ranked?: boolean;
+  /** How many there can be, when something else takes a place too. */
+  max?: number;
+  /** Music, a kind of music, Podcast or Interview picked for a video: it is of that kind then. */
+  onKind?: (kind: FiledKind, by: number) => void;
   /** The search has the focus from the start (not on touch screens: the keyboard would cover the list). */
   focus?: boolean;
   /** Above the list. */
@@ -48,14 +58,24 @@ export function GenrePicker({
     return () => cancelAnimationFrame(raf);
   }, [focus]);
 
-  const word = kind === 'video' ? 'category' : 'genre';
-  const words = kind === 'video' ? 'categories' : 'genres';
-  const full = value.length >= GENRES_MAX;
+  const { one: word, many: words } = GENRE_WORDS[kind];
+  const full = value.length >= max;
+  const other = (id: number) =>
+    onKind && kind === 'video' ? kindWith(id) : null;
   const toggle = (id: number) => {
+    const to = other(id);
     if (value.includes(id)) onChange(value.filter((x) => x !== id));
+    else if (to) onKind?.(to, id);
     else if (!full) onChange([...value, id]);
   };
-  const found = typed.trim() ? findGenres(genresFor(kind), typed) : null;
+  const all =
+    onKind && kind === 'video'
+      ? [
+          ...genresFor(kind),
+          ...MUSIC_VIDEO_GENRES.filter((g) => g.name !== 'Other'),
+        ]
+      : genresFor(kind);
+  const found = typed.trim() ? findGenres(all, typed) : null;
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -81,7 +101,7 @@ export function GenrePicker({
             type="button"
             className="chip"
             aria-pressed={on}
-            disabled={!on && full}
+            disabled={!on && full && !other(g.id)}
             onClick={() => toggle(g.id)}
           >
             <CategoryIcon id={g.id} /> {g.name}
@@ -113,12 +133,12 @@ export function GenrePicker({
       {children}
       <p className="genre-status" role="status">
         {full
-          ? `${GENRES_MAX} is the most. Take one off to pick another.`
+          ? `${max} is the most. Take one off to pick another.`
           : value.length === 0
-            ? `Pick up to ${GENRES_MAX} ${words}.`
+            ? `Pick up to ${max} ${words}.`
             : ranked && value.length > 1
-              ? `${value.length} of ${GENRES_MAX} · ${genreName(value[0])} is the main one`
-              : `${value.length} of ${GENRES_MAX}`}
+              ? `${value.length} of ${max} · ${genreName(value[0])} is the main one`
+              : `${value.length} of ${max}`}
       </p>
       <div className="genre-groups">
         {found ? (

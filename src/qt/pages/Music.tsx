@@ -318,6 +318,11 @@ function SongsHead({ n, title = 'Songs' }: { n: number; title?: string }) {
 
 /** What was typed on a page when it was left: Back finds it there again. */
 let left: { path: string; text: string } | null = null;
+const leftText = (path: string): string | null => {
+  // Opened anew, it has an empty field, also when Back comes to it later.
+  if (!cameBack()) left = null;
+  return left?.path === path ? left.text : null;
+};
 
 const HOME_ALBUMS = 20;
 const HOME_ARTISTS = 24;
@@ -340,9 +345,7 @@ function newestMixed(songs: readonly Song[]): Song[] {
 /** The first page. `query`: it is the page of that search. Typing looks for it at once; Enter gives it an address. */
 function MusicHome({ path, query }: { path: string; query: string }) {
   const music = useMusic();
-  const [text, setText] = useState(() =>
-    cameBack() && left?.path === path ? left.text : query
-  );
+  const [text, setText] = useState(() => leftText(path) ?? query);
   const change = (t: string) => {
     left = { path, text: t };
     setText(t);

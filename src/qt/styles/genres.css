@@ -38,12 +38,12 @@
   color: var(--text-2);
   font-size: 13.5px;
 }
-/* What it is (KindChoice.tsx): three equal tiles in the middle, each kind with its own colour. */
+/* What it is (KindChoice.tsx): equal tiles in the middle, each kind with its own colour. */
 .kind-choice {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  max-width: 480px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 520px;
   margin: 0 auto 12px;
 }
 .kind-tile {
@@ -54,16 +54,17 @@
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  padding: 9px 6px 8px;
+  padding: 9px 2px 8px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r);
   background: var(--surface-2);
   color: var(--text-2);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -76,6 +77,12 @@
 }
 .kind-tile[data-kind='series'] {
   --kind: var(--kind-series);
+}
+.kind-tile[data-kind='music'] {
+  --kind: var(--kind-music);
+}
+.kind-tile[data-kind='podcast'] {
+  --kind: var(--kind-podcast);
 }
 .kind-icon {
   display: grid;
@@ -122,6 +129,24 @@
 .kind-tile:focus-visible {
   outline: 2px solid var(--kind);
   outline-offset: 2px;
+}
+
+/* A podcast, an interview or both (TalkChoice.tsx). */
+.talk-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.genre-field + .talk-choice {
+  margin-top: 8px;
+}
+.kind-choice + .talk-choice {
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.talk-choice .chip:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* On computers it opens under its field and scrolls inside. */

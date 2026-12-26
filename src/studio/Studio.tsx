@@ -11,12 +11,13 @@ import Notification from '../components/common/Notification/Notification';
 import { EditVideo } from '../components/Publish/EditVideo/EditVideo';
 import { PublishVideo } from '../components/Publish/PublishVideo/PublishVideo';
 import { useHandleNameData } from '../hooks/useHandleNameData';
-import { changeKind, type LeftForm, type PublishForms } from '../qt/components/publish/kindChange';
+import { changeKind, isVideoKind, publishKindAt, type LeftForm, type PublishForms } from '../qt/components/publish/kindChange';
 import { PublishFlow } from '../qt/components/publish/PublishFlow';
 import { clearDrafts } from '../qt/lib/subtitles/drafts';
 import { HOST } from '../qt/lib/core';
 import { listingPublished } from '../qt/lib/metaDoc';
 import { queryClient, useActiveName } from '../qt/lib/queries';
+import { routeNow } from '../qt/lib/router';
 import { useUi, type PublishType } from '../qt/lib/store';
 import { EnumTheme, themeAtom } from '../state/global/theme';
 import { editVideoAtom } from '../state/publish/video';
@@ -152,6 +153,10 @@ function Editors({ presetName }: { presetName?: string }) {
   );
 }
 
+/** What the window opens with: the choice in the Publish menu, else what the page is about. */
+const typeOf = (studio: ReturnType<typeof useUi.getState>['studio']): PublishType =>
+  (studio?.kind === 'upload' && studio.type) || publishKindAt(routeNow().path);
+
 export default function Studio() {
   // Subtitle files picked in a publish window stay while it changes type, and go when it closes.
   useEffect(() => () => clearDrafts(), []);
@@ -159,8 +164,10 @@ export default function Studio() {
   const [classic, setClassic] = useState(false);
   // The kind of publish (the Publish menu's choice, then the window's own switch) and what goes
   // along from one kind of window to the other.
-  const [type, setType] = useState<PublishType>(() => (studio?.kind === 'upload' ? (studio.type ?? 'video') : 'video'));
+  const [type, setType] = useState<PublishType>(() => typeOf(studio));
   const [forms, setForms] = useState<PublishForms | null>(null);
+  // A window that starts anew, not one that goes on as another kind of video.
+  const [round, setRound] = useState(0);
   // The channel it was opened from, until another name is picked in the window.
   const [preset, setPreset] = useState(studio?.kind === 'upload' ? studio.name : undefined);
   const onNamePicked = () => setPreset(undefined);
@@ -168,19 +175,23 @@ export default function Studio() {
   const [opened, setOpened] = useState(studio);
   if (studio !== opened) {
     setOpened(studio);
-    setType(studio?.kind === 'upload' ? (studio.type ?? 'video') : 'video');
+    setType(typeOf(studio));
     setForms(null);
+    setRound((n) => n + 1);
     setPreset(studio?.kind === 'upload' ? studio.name : undefined);
     setClassic(false);
   }
   if (studio?.kind === 'upload' && !classic) {
-    const switchTo = (t: PublishType, left: LeftForm) => {
-      if (t !== 'trailer') setForms((before) => changeKind(before, left, t));
+    const switchTo = (t: PublishType, left?: LeftForm) => {
+      if (left) {
+        if (t !== 'trailer') setForms((before) => changeKind(before, left, t));
+        setRound((n) => n + 1);
+      }
       setType(t);
     };
     const presetName = forms?.name ?? preset;
-    if (type === 'video')
-      return <PublishFlow presetName={presetName} forms={forms} onClose={close} onClassic={() => setClassic(true)} onNamePicked={onNamePicked} onSwitchType={switchTo} />;
+    if (isVideoKind(type))
+      return <PublishFlow key={round} kind={type} presetName={presetName} forms={forms} onClose={close} onClassic={() => setClassic(true)} onNamePicked={onNamePicked} onSwitchType={switchTo} />;
     return (
       <Suspense fallback={<div className="studio-loading">Opening the editor…</div>}>
         <TitlePublish

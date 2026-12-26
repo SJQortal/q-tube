@@ -17,12 +17,15 @@ import {
   readKinds,
 } from '../src/qt/lib/music/videoKinds.ts';
 import {
+  keepList,
+  listFor,
   listVideos,
   mixVideos,
   useVideoList,
 } from '../src/qt/lib/music/videoList.ts';
 import {
   afterThis,
+  goOnWith,
   likeThis,
   mixed,
   searchVideos,
@@ -51,7 +54,17 @@ const titles = [
   ['Artist - Song - Music Video', 'Artist', 'Song'],
   ['Artist - Song Lyric Music Video', 'Artist', 'Song'],
   ['Artist - Song (Live at the Hall)', 'Artist', 'Song (Live at the Hall)'],
-  ['Artist: Song', 'Artist', 'Song'],
+  ['Artist: Song', null, 'Artist: Song'],
+  ['PREMIERE: Artist - Song', 'Artist', 'Song'],
+  ['Live: Artist - Song', 'Artist', 'Song'],
+  ['Song - by Artist', 'Artist', 'Song'],
+  ['Artist - Song: Part 2', 'Artist', 'Song: Part 2'],
+  // One word that others put behind a title is the song when it is all there is.
+  ['Artist - Music', 'Artist', 'Music'],
+  ['Artist - Song - Video', 'Artist', 'Song'],
+  ['Little Mix - Song', 'Little Mix', 'Song'],
+  ['The 1975 - Song', 'The 1975', 'Song'],
+  ['Best of 1975 - Song', null, 'Best of 1975 - Song'],
   ['Artist "Song"', 'Artist', '"Song"'],
   ['07. Artist - Song', 'Artist', 'Song'],
   ['01 Artist - Song', 'Artist', 'Song'],
@@ -94,6 +107,25 @@ test('title: "Song - Artist" on the channel of the artist', () => {
   assert.equal(artistOfTitle('Song'), null);
 });
 
+test('title: an artist that has songs here is found on either side', () => {
+  const knows = (key) => ['some artist', 'heart'].includes(key);
+  const split = (t) => splitVideoTitle(t, 'Publisher', knows);
+  assert.deepEqual(split('Some Artist: Song'), {
+    artist: 'Some Artist',
+    title: 'Song',
+  });
+  assert.deepEqual(split('Song - Some Artist (Live)'), {
+    artist: 'Some Artist',
+    title: 'Song (Live)',
+  });
+  assert.deepEqual(split('Some Artist - Song'), {
+    artist: 'Some Artist',
+    title: 'Song',
+  });
+  // A short name is often a song.
+  assert.equal(split('Somebody - Heart').artist, 'Somebody');
+});
+
 test('title: long and strange ones take no time', () => {
   const started = performance.now();
   for (const t of [
@@ -130,6 +162,56 @@ test('kind: the songs of the artist tell it', () => {
   ]);
   const [a] = kinds([video('Some Artist - Song')], artists);
   assert.equal(a[0], 'blues');
+});
+
+test('kind: a channel called like an artist, that publishes others', () => {
+  const song = (genres) => ({ artist: 'Publisher', genres });
+  const few = [song(['hiphop']), song([]), song([])];
+  const many = [song(['hiphop']), song(['hiphop']), song(['hiphop'])];
+  const of = (videos, songs) =>
+    kindsOfVideos(videos, genresOfArtists(songs), genresOfArtists(songs, true));
+  const own = [video('First'), video('Second')];
+  // One song with a genre is not enough for all of its videos.
+  assert.deepEqual(of(own, few), [[], []]);
+  assert.deepEqual(of(own, many), [['hiphop'], ['hiphop']]);
+  const others = [
+    video('First'),
+    video('Some Artist - One'),
+    video('Other Artist - Two'),
+    video('Third Artist - Three'),
+  ];
+  assert.deepEqual(of(others, many), [[], [], [], []]);
+});
+
+test('kind: what its owner picked comes before anything it says', () => {
+  const picked = (title, genres, name) => {
+    const one = video(title, name);
+    return { ...one, v: { ...one.v, category: 3, genres } };
+  };
+  assert.deepEqual(
+    kinds([
+      picked('Techno Mix', [302, 315]),
+      picked('Techno Mix', [3]),
+      picked('Techno Mix', [399]),
+      picked('A Song', [316, 26]),
+      // Moved to another category since by an older app: the list no longer counts.
+      {
+        ...picked('Techno Mix', [302]),
+        v: { ...video('Techno Mix').v, category: 12, genres: [302] },
+      },
+    ]),
+    [['rock', 'blues'], ['techno'], [], ['classical'], ['techno']]
+  );
+  // "Other" is no guess from the channel's other videos, and they learn from what is picked.
+  const channel = [302, 302, 302, 302].map((g, i) =>
+    picked(`Song ${i}`, [g], 'Somebody')
+  );
+  const all = kinds([
+    ...channel,
+    picked('Song 5', [399], 'Somebody'),
+    video('Song 6', 'Somebody'),
+  ]);
+  assert.deepEqual(all.slice(4), [[], ['rock']]);
 });
 
 test('kind: read in slices is the same as read at once', () => {
@@ -177,6 +259,16 @@ test('search: all of the words, in the title, channel, kind or description', () 
   assert.equal(searchVideos(videos, null, 'morning').length, 1);
 });
 
+test('search: a kind that is known only after the first search', () => {
+  const videos = [video('One'), video('Two')];
+  assert.equal(searchVideos(videos, null, 'jazz').length, 0);
+  const kind = new Map([[keyOf(videos[1]), ['jazz']]]);
+  assert.deepEqual(
+    searchVideos(videos, kind, 'jazz').map((x) => x.v.title),
+    ['Two']
+  );
+});
+
 test('queue: like this one: the artist, then the kind, then the channel', () => {
   const here = video('Artist - One', 'Label');
   const all = [
@@ -208,7 +300,80 @@ test('queue: mixed, with the open one first and nothing lost', () => {
   assert.notDeepEqual(out.slice(1), ['a', 'b', 'd', 'e']);
 });
 
-beforeEach(() => listVideos('', null, []));
+test('queue: a short list goes on with videos like the open one', () => {
+  const all = Array.from({ length: 20 }, (_, i) => video(`Song ${i}`));
+  const titlesOf = (list) => list.map((x) => x.v.title);
+  assert.deepEqual(titlesOf(goOnWith([], () => all.slice(0, 2))), [
+    'Song 0',
+    'Song 1',
+  ]);
+  // None twice.
+  assert.deepEqual(titlesOf(goOnWith([all[1]], () => all.slice(0, 3))), [
+    'Song 0',
+    'Song 2',
+  ]);
+  assert.deepEqual(
+    goOnWith(all, () => {
+      throw new Error('not asked for');
+    }),
+    []
+  );
+});
+
+const kept = new Map();
+globalThis.sessionStorage = {
+  getItem: (k) => kept.get(k) ?? null,
+  setItem: (k, v) => void kept.set(k, String(v)),
+};
+beforeEach(() => {
+  kept.clear();
+  listVideos('', null, []);
+});
+test('queue: Back and a reload bring its list back', () => {
+  const videos = Array.from({ length: 9 }, (_, i) => video(`Song ${i}`));
+  const keys = videos.map(keyOf);
+  const titleNow = () => useVideoList.getState().title;
+  listVideos('Rock', '/music/videos/rock', videos.slice(0, 5));
+  mixVideos(true, keys[1]);
+  const rock = useVideoList.getState();
+  keepList(keys[1]);
+  listVideos('Jazz', '/music/videos/jazz', videos.slice(1));
+  keepList(keys[6]);
+  // Clicked in the list of now, though it was open in another one before.
+  listFor(keys[1], false);
+  assert.equal(titleNow(), 'Jazz');
+  listFor(keys[1], true);
+  assert.deepEqual(useVideoList.getState(), rock);
+  // After a reload there is no list.
+  listVideos('', null, []);
+  listFor(keys[6], false);
+  assert.equal(titleNow(), 'Jazz');
+  // One that was never open keeps what there is.
+  listFor('nobody/none', true);
+  assert.equal(titleNow(), 'Jazz');
+});
+test('queue: what is kept is bounded, and may be damaged', () => {
+  const videos = Array.from({ length: 30 }, (_, i) => video(`Song ${i}`));
+  for (const x of videos) {
+    listVideos(x.v.title, null, videos);
+    keepList(keyOf(x));
+  }
+  const [value] = kept.values();
+  assert.equal(JSON.parse(value).lists.length, 8);
+  assert.equal(JSON.parse(value).opened.length, 8);
+  for (const bad of [
+    '',
+    '{',
+    'null',
+    '{"lists":[null,{"id":1}],"opened":[["a",1]]}',
+  ]) {
+    kept.set([...kept.keys()][0], bad);
+    listFor('a', true);
+    keepList(keyOf(videos[0]));
+  }
+  assert.equal(useVideoList.getState().title, 'Song 29');
+});
+
 test('queue: Shuffle and back', () => {
   const videos = Array.from({ length: 30 }, (_, i) => video(`Song ${i}`));
   const keys = videos.map(keyOf);

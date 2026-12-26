@@ -3,7 +3,7 @@
 // app (and LinQ / YT-LinQ) write them, so all of them show the same videos and conversations.
 import { parseCategoryHeader } from './categories';
 import { keepClip } from './clipStore';
-import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, MUSIC } from './genres';
+import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, isTalkFiled, MUSIC } from './genres';
 import { newestOlderComments, newestSharedComments } from './commentIndex';
 import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, mediaFormat } from './fileName';
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
@@ -445,7 +445,11 @@ const LISTED_MAX = 5000;
 export const musicVideos = () =>
   videosFound(
     genreSearches([MUSIC]).map((one) => ({ ...one, limit: LISTED_MAX })),
-    (r) => inEveryGenre(filedFromHeader(r.metadata?.description), [MUSIC]),
+    (r) => {
+      // (A talk about music has a page of its own.)
+      const filed = filedFromHeader(r.metadata?.description);
+      return inEveryGenre(filed, [MUSIC]) && !isTalkFiled(filed);
+    },
   );
 /** The videos that may be podcasts or interviews (lib/podcasts/episodes.ts knows which of them are). */
 export const podcastVideos = () => videosFound(PODCAST_SEARCHES);
@@ -897,20 +901,6 @@ export function startDownload(service: string, name: string, identifier: string,
   void request(resourceUrl(service, name, identifier, { async: true }), 30_000)
     .then((r) => r.body?.cancel()) // only the kick matters, never the bytes
     .catch(() => kicked.delete(k));
-}
-
-const warmed = new Set<string>();
-/** Have the node fetch a video ahead of time (the next one while this one plays). */
-export async function warmVideo(ref: { service: string; name: string; identifier: string }): Promise<void> {
-  const k = `${ref.service}/${ref.name}/${ref.identifier}`;
-  if (warmed.has(k)) return;
-  warmed.add(k);
-  try {
-    const s = await status(ref.service, ref.name, ref.identifier, true);
-    if (s.status !== 'READY' && s.status !== 'NOT_PUBLISHED') startDownload(ref.service, ref.name, ref.identifier);
-  } catch {
-    warmed.delete(k);
-  }
 }
 
 export const videoSrc = (ref: { name: string; identifier: string; service?: string }) => resourceUrl(ref.service || 'VIDEO', ref.name, ref.identifier);
