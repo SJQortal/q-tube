@@ -7,6 +7,8 @@ import {
   askAnew,
   canStart,
   fileState,
+  greyParts,
+  loadedParts,
 } from '../src/qt/lib/streaming.ts';
 
 const DOWNLOADING = {
@@ -139,4 +141,39 @@ test('a node that puts the file together is left alone, and so is one that never
     assert.equal(askAnew({ status }, true), false);
   for (const status of ['PUBLISHED', 'DOWNLOADING', 'MISSING_DATA'])
     assert.equal(askAnew({ status }, false), false);
+});
+
+test('the timeline shows which parts the node has', () => {
+  assert.equal(loadedParts(null), null);
+  assert.equal(loadedParts(DOWNLOADING), null, 'an older node does not say');
+  assert.deepEqual(loadedParts({ ...DOWNLOADING, loadedParts: [] }), []);
+  assert.deepEqual(
+    loadedParts({
+      ...DOWNLOADING,
+      loadedParts: [{ from: 0, to: 12.5 }, { from: 50, to: 75 }],
+    }),
+    [{ from: 0, to: 0.125 }, { from: 0.5, to: 0.75 }]
+  );
+  assert.deepEqual(loadedParts({ status: 'READY' }), [{ from: 0, to: 1 }]);
+  assert.deepEqual(
+    loadedParts({
+      ...DOWNLOADING,
+      loadedParts: [null, { from: 5 }, { from: -3, to: 130 }, { from: 9, to: 9 }],
+    }),
+    [{ from: 0, to: 1 }],
+    'only what makes sense'
+  );
+});
+
+test('with what the browser holds, in one piece where they touch', () => {
+  const node = [{ from: 0, to: 0.2 }, { from: 0.5, to: 0.6 }];
+  assert.deepEqual(greyParts(null, null), []);
+  assert.deepEqual(greyParts(null, { from: 0.1, to: 0.3 }), [{ from: 0.1, to: 0.3 }]);
+  assert.deepEqual(greyParts(node, { from: 0, to: 0 }), node);
+  assert.deepEqual(greyParts(node, { from: 0.1, to: 0.3 }), [
+    { from: 0, to: 0.3 },
+    { from: 0.5, to: 0.6 },
+  ]);
+  assert.deepEqual(greyParts(node, { from: 0.2, to: 0.5 }), [{ from: 0, to: 0.6 }]);
+  assert.deepEqual(node, [{ from: 0, to: 0.2 }, { from: 0.5, to: 0.6 }], 'left as it was');
 });

@@ -541,7 +541,9 @@ export function useResourceStatus(ref: { service: string; name: string; identifi
       void svc
         .buildStatus(r.service, r.name, r.identifier)
         .then((b) => {
-          if (b.status === 'READY') queryClient.setQueryData(key, b);
+          if (b.status !== 'READY') return;
+          noteStatus(svc.videoSrc(r), b);
+          queryClient.setQueryData(key, b);
         })
         .catch(() => undefined);
       return s;

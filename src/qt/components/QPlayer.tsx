@@ -18,7 +18,9 @@ import '../styles/player-skip.css';
 import '../styles/player-keys.css';
 import { href } from '../lib/router';
 import { startsFrom } from '../lib/startWait.ts';
+import { greyParts } from '../lib/streaming.ts';
 import { layerOpen, useLayer, useUi, writingOnPage } from '../lib/store';
+import { useLoadedParts } from '../lib/useStartWait.ts';
 import { heardNext, heardStart, type HeardVolume } from '../lib/volume.ts';
 import { openSubtitles, subtitlesWanted, useSubtitleRows } from '../lib/subtitles/find';
 import { useSubtitleTarget } from '../lib/subtitles/target';
@@ -243,7 +245,16 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const [waiting, setWaiting] = useState(false);
   const [time, setTime] = useState(0);
   const [dur, setDur] = useState(0);
-  const [buffered, setBuffered] = useState(0);
+  /** The stretch round the place where it plays that the browser holds, in seconds. */
+  const [inBrowser, setInBrowser] = useState({ from: 0, to: 0 });
+  const noteBuffer = ({ buffered: b, currentTime }: HTMLVideoElement) => {
+    for (let i = b.length - 1; i >= 0; i--) {
+      if (b.start(i) > currentTime + 0.5) continue;
+      const [from, to] = [b.start(i), b.end(i)];
+      setInBrowser((was) => (was.from === from && was.to === to ? was : { from, to }));
+      return;
+    }
+  };
   const [volume, setVolume] = useState(prefs.current.volume);
   const [muted, setMuted] = useState(prefs.current.muted);
   const [rate, setRate] = useState(prefs.current.rate);
@@ -1698,7 +1709,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // A length the file does not give (a recording's WebM) is Infinity: no end to count to.
   const known = Number.isFinite(dur) && dur > 0;
   const hoverChap = hover && known ? chapterSpan(chapters, hover.t, dur) : null;
-  const bufPct = dur ? (buffered / dur) * 100 : 0;
+  const grey = greyParts(useLoadedParts(p.src), known ? { from: inBrowser.from / dur, to: inBrowser.to / dur } : null);
   const silent = muted || volume === 0;
   const VolIcon = silent ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   const menuOpen = openMenu !== null;
@@ -1810,17 +1821,12 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           onTimeUpdate={(e) => {
             const el = e.currentTarget;
             if (!dragging) setTime(el.currentTime);
+            noteBuffer(el);
             trip.tick(el.currentTime, el.playbackRate);
             setMark(trip.place);
             p.onTime?.(trip.saved(el.currentTime), el.duration || 0);
           }}
-          onProgress={(e) => {
-            const el = e.currentTarget;
-            const b = el.buffered;
-            for (let i = 0; i < b.length; i++) {
-              if (b.start(i) <= el.currentTime + 0.5) setBuffered(b.end(i));
-            }
-          }}
+          onProgress={(e) => noteBuffer(e.currentTarget)}
           onDurationChange={(e) => setDur(e.currentTarget.duration || 0)}
           onWaiting={() => setWaiting(true)}
           onPlaying={(e) => {
@@ -2152,7 +2158,9 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {/* Behind the track, which shows brighter there. */}
               {hoverChap && <i className="qp-chap-on" style={{ left: `${(hoverChap.chapter.start / dur) * 100}%`, width: `${((hoverChap.end - hoverChap.chapter.start) / dur) * 100}%` }} />}
               <div className="qp-track">
-                <div className="qp-buffer" style={{ width: `${bufPct}%` }} />
+                {grey.map((part) => (
+                  <div key={part.from} className="qp-buffer" style={{ left: `${part.from * 100}%`, width: `${(part.to - part.from) * 100}%` }} />
+                ))}
                 <div className="qp-played" style={{ width: `${pct}%` }} />
                 {hover && <div className="qp-hoverfill" style={{ width: `${(hover.t / (dur || 1)) * 100}%` }} />}
                 {dur > 0 && chapters.slice(1).map((c) => <i key={c.start} className="qp-chap" style={{ left: `${(c.start / dur) * 100}%` }} />)}

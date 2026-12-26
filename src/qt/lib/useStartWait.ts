@@ -3,6 +3,7 @@
 // each other.
 import { useSyncExternalStore } from 'react';
 import { StartClock, type StartWait, type WaitFor } from './startWait.ts';
+import { loadedParts, type Part } from './streaming.ts';
 import type { ResourceStatus } from './types';
 
 const KEEP = 12;
@@ -19,7 +20,30 @@ export function noteStatus(src: string, s: ResourceStatus) {
     clocks.delete(old);
   }
   clock.note(s, Date.now());
+  noteParts(src, loadedParts(s));
 }
+
+/** By address: which parts the node has. The same list while nothing changed. */
+const loaded = new Map<string, Part[]>();
+const listeners = new Set<() => void>();
+function noteParts(src: string, parts: Part[] | null) {
+  const last = loaded.get(src);
+  // A node that says nothing (it forgot the stream, or started anew) still has what it had.
+  if (!parts || JSON.stringify(last) === JSON.stringify(parts)) return;
+  loaded.delete(src);
+  loaded.set(src, parts);
+  if (loaded.size > KEEP) loaded.delete(loaded.keys().next().value!);
+  listeners.forEach((changed) => changed());
+}
+
+const onParts = (changed: () => void) => {
+  listeners.add(changed);
+  return () => void listeners.delete(changed);
+};
+
+/** Which parts of the file at this address the node has; null while it has not said. */
+export const useLoadedParts = (src: string | null): Part[] | null =>
+  useSyncExternalStore(onParts, () => (src && loaded.get(src)) || null);
 
 const NO_CLOCK = new StartClock();
 

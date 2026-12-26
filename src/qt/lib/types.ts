@@ -92,6 +92,8 @@ export interface ResourceStatus {
   /** While `streamable` is false and it is known: how many of the pieces that it needs to start are there, of about how many. */
   localStartChunkCount?: number;
   totalStartChunkCount?: number;
+  /** Together with `streamable`: where the video plays without waiting for the download, in percent of the file. */
+  loadedParts?: { from: number; to: number }[];
 }
 
 export interface ChannelInfo {
