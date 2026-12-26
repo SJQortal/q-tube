@@ -30,7 +30,8 @@ interface Dislikes {
   at: number;
 }
 const dislikeReads = new Lru<string, Dislikes>(60);
-const fresh = (r?: { at: number; missing?: boolean }) => Boolean(r && !r.missing && Date.now() - r.at < TTL);
+const recent = (r?: { at: number }) => Boolean(r && Date.now() - r.at < TTL);
+const fresh = (r?: { at: number; missing?: boolean }) => recent(r) && !r?.missing;
 
 const subs = new Set<() => void>();
 const changed = () => subs.forEach((f) => f());
@@ -145,8 +146,8 @@ export function voteState(c: QComment, S: string, name: string | null): VoteStat
 
 /**
  * Votes as the active name; NEUTRAL takes the vote back. It shows from the call on, and as before
- * when it was not published. Where the votes are not known they are read first, so that one that is
- * there already is not paid for again.
+ * when it was not published. Where the votes are not known, or not recent, they are read first: one
+ * made in another app or on another device is then taken back with it, or not paid for again.
  */
 export async function voteComment(c: QComment, S: string, type: LikeType): Promise<void> {
   const { name } = asName();
@@ -157,10 +158,10 @@ export async function voteComment(c: QComment, S: string, type: LikeType): Promi
   saving.set(key, type);
   changed();
   try {
-    if (!now(t, name).known) await Promise.allSettled([readDislikes(t.S), readLikes(t.likeId)]);
-    const v = now(t, name);
-    if (!v.known) throw new Error('The votes of this comment did not load. Try again in a minute.');
-    const resources = voteResources(t, v.live, type).map((r) => ({ name, ...r }));
+    const sure = () => now(t, name).known && recent(likeReads.get(t.likeId)) && recent(dislikeReads.get(t.S));
+    if (!sure()) await Promise.allSettled([readDislikes(t.S), readLikes(t.likeId)]);
+    if (!sure()) throw new Error('The votes of this comment did not load. Try again in a minute.');
+    const resources = voteResources(t, now(t, name).live, type).map((r) => ({ name, ...r }));
     if (!resources.length) return;
     if (resources.length === 1) await publish(resources[0]);
     else await qr({ action: 'PUBLISH_MULTIPLE_QDN_RESOURCES', resources });
