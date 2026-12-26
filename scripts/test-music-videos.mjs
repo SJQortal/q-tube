@@ -17,6 +17,7 @@ import {
   readKinds,
 } from '../src/qt/lib/music/videoKinds.ts';
 import {
+  forgetList,
   keepList,
   listFor,
   listVideos,
@@ -351,6 +352,21 @@ test('queue: Back and a reload bring its list back', () => {
   // One that was never open keeps what there is.
   listFor('nobody/none', true);
   assert.equal(titleNow(), 'Jazz');
+});
+test('queue: a video that is opened anew has no list, the others keep theirs', () => {
+  const videos = Array.from({ length: 9 }, (_, i) => video(`Song ${i}`));
+  const keys = videos.map(keyOf);
+  listVideos('Rock', '/music/videos/rock', videos);
+  keepList(keys[1]);
+  keepList(keys[2]);
+  forgetList(keys[1]);
+  assert.deepEqual(useVideoList.getState().keys, []);
+  listFor(keys[1], false);
+  assert.deepEqual(useVideoList.getState().keys, []);
+  listFor(keys[2], true);
+  assert.equal(useVideoList.getState().title, 'Rock');
+  forgetList('nobody/none');
+  assert.deepEqual(useVideoList.getState().keys, []);
 });
 test('queue: what is kept is bounded, and may be damaged', () => {
   const videos = Array.from({ length: 30 }, (_, i) => video(`Song ${i}`));
