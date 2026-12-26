@@ -11,6 +11,7 @@ import {
   type Show,
 } from './episodes.ts';
 import type { PodcastTopic } from './paths.ts';
+import { guestKeyOf, guestsOf } from './title.ts';
 
 /** Two topics that were one category: podcasts from before do not say which of them they are. */
 const TOGETHER: Readonly<Record<number, number>> = {
@@ -130,7 +131,7 @@ export function aboutLine(about: string): string {
  * `shows` has theirs: what is searched in is kept for each episode.
  */
 export const searchEpisodes = <R extends PodcastRow>(
-  { episodes, shows }: Podcasts<R>,
+  { episodes, shows }: Pick<Podcasts<R>, 'episodes' | 'shows'>,
   words: string
 ): Episode<R>[] => {
   const titles = new Map(shows.map((s) => [s.key, s.title]));
@@ -143,6 +144,17 @@ export const searchEpisodes = <R extends PodcastRow>(
     aboutText(e.row.about),
   ]);
 };
+
+/** The episodes with this guest, however their titles write the name. */
+export function episodesWith<R extends PodcastRow>(
+  { episodes }: Pick<Podcasts<R>, 'episodes'>,
+  guest: string
+): Episode<R>[] {
+  const key = guestKeyOf(guest);
+  return episodes.filter(
+    (e) => e.guest && guestsOf(e.guest).some((g) => guestKeyOf(g) === key)
+  );
+}
 
 /** The shows whose name, or whose channel's, has all of the words. */
 export const searchShows = <R extends PodcastRow>(

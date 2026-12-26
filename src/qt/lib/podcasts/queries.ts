@@ -22,6 +22,7 @@ import {
 } from './episodes.ts';
 import { isAbout, listedShows, topicCounts, variedOf } from './library.ts';
 import type { PodcastTopic } from './paths.ts';
+import { shortName } from './title.ts';
 
 export type PodcastEpisode = Episode<VideoWithAbout>;
 export type PodcastShow = Show<VideoWithAbout>;
@@ -87,10 +88,11 @@ function useShown(
 }
 
 const libraryOf = once((rows: readonly VideoWithAbout[]): PodcastLibrary => {
-  const { episodes, shows } = readPodcasts(rows);
+  const { episodes, shows, people } = readPodcasts(rows);
   return {
     episodes,
     shows,
+    people,
     showOf: new Map(shows.map((s) => [s.key, s])),
     episodeOf: new Map(episodes.map((e) => [videoKeyOf(e.row.v), e])),
   };
@@ -109,7 +111,8 @@ function wholeOf(
   rows: readonly VideoWithAbout[],
   channel: string,
   part: string,
-  known: PodcastShow | null
+  known: PodcastShow | null,
+  people: PodcastLibrary['people']
 ): PodcastShow | null {
   if (!rows.length) return known;
   const last = wholes(rows);
@@ -118,7 +121,7 @@ function wholeOf(
     Object.assign(last, {
       key,
       known,
-      show: wholeShow(rows, channel, part, known),
+      show: wholeShow(rows, channel, part, known, people),
     });
   return last.show!;
 }
@@ -210,11 +213,11 @@ export function useShow(channel: string, part: string, on = true) {
   const known = lib.showOf.get(showKeyOf(channel, part)) ?? null;
   const q = useChannelRows(
     channel,
-    part ? (known?.title ?? part) : undefined,
+    part ? shortName(known?.title ?? part) : undefined,
     on && !loading
   );
   const { rows } = q;
-  const show = wholeOf(rows, channel, part, known);
+  const show = wholeOf(rows, channel, part, known, lib.people);
   return {
     show,
     /** Nothing to show yet. */

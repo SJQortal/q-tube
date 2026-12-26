@@ -16,6 +16,7 @@ import { afterThis, videoKeyOf } from '../../lib/music/videoQueue';
 import { scrollMotion } from '../../lib/motion';
 import { withTitle } from '../../lib/podcasts/episodes';
 import {
+  episodesWith,
   goesOn,
   topicName,
   topicsOf,
@@ -26,6 +27,7 @@ import {
   podcastVideoPath,
   showPath,
 } from '../../lib/podcasts/paths';
+import { guestsOf, plainName } from '../../lib/podcasts/title';
 import {
   episodesAbout,
   IN_ROW,
@@ -186,15 +188,17 @@ function Head({
           </h1>
           {(e?.guest || topics.length > 0) && (
             <div className="mv-kinds">
-              {e?.guest && (
+              {guestsOf(e?.guest ?? '').map((guest) => (
                 <Link
+                  key={guest}
                   className="chip pod-guest-chip"
-                  to={podcastsPath(null, e.guest)}
-                  data-tip={`More with ${e.guest}`}
+                  // (The other titles may have the name without the rank.)
+                  to={podcastsPath(null, plainName(guest))}
+                  data-tip={`More with ${guest}`}
                 >
-                  <MicVocal aria-hidden="true" /> {e.guest}
+                  <MicVocal aria-hidden="true" /> {guest}
                 </Link>
-              )}
+              ))}
               {topics.map((t) => (
                 <Link key={t} className="chip" to={podcastsPath(t)}>
                   <CategoryIcon id={t} /> {topicName(t)}
@@ -446,15 +450,15 @@ function Queue({ nav }: { nav: PodcastNav }) {
 /** Under the description: others with the same guest, and other shows about the same. */
 function More({ nav, video }: PartProps<PodcastNav>) {
   const { here, lib } = nav;
-  const guest = here && withTitle(here, video.title).guest?.toLowerCase();
+  const guest = here && withTitle(here, video.title).guest;
+  const [first] = guestsOf(guest ?? '');
+  const key = videoKeyOf(video);
   const withGuest = useMemo(
     () =>
-      guest
-        ? lib.episodes.filter(
-            (e) => e !== here && e.guest?.toLowerCase() === guest
-          )
+      first
+        ? episodesWith(lib, first).filter((e) => videoKeyOf(e.row.v) !== key)
         : [],
-    [lib, guest, here]
+    [lib, first, key]
   );
   const topic = topicsOf(here?.row.v ?? video)[0] ?? null;
   const alike = useMemo(() => {
@@ -465,9 +469,9 @@ function More({ nav, video }: PartProps<PodcastNav>) {
   return (
     <div className="mv-more">
       <EpisodeShelf
-        title={`More with ${withGuest[0]?.guest}`}
+        title={`More with ${first}`}
         icon={<MicVocal />}
-        to={podcastsPath(null, withGuest[0]?.guest ?? '')}
+        to={podcastsPath(null, plainName(first ?? ''))}
         episodes={withGuest.slice(0, IN_ROW)}
         queue={withGuest}
         lib={lib}
