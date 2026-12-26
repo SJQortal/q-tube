@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { idb } from '../core';
 import { useSettings } from '../store';
+import { keptSongs } from './keys.ts';
 import type { Song } from './types.ts';
 
 const LIKED = 'music-liked-v1';
@@ -23,23 +24,6 @@ export const useKept = create<Kept>(() => ({
   recent: [],
   ready: false,
 }));
-
-/** Only what is a song: the store may be of another version. */
-export function keptSongs(raw: unknown): Song[] {
-  if (!Array.isArray(raw)) return [];
-  const text = (x: unknown) => typeof x === 'string' && x !== '';
-  return raw.filter(
-    (s): s is Song =>
-      Boolean(s) &&
-      typeof s === 'object' &&
-      text(s.key) &&
-      text(s.service) &&
-      text(s.name) &&
-      text(s.identifier) &&
-      text(s.title) &&
-      Array.isArray(s.genres)
-  );
-}
 
 async function read(): Promise<void> {
   const [liked, recent] = await Promise.all([
