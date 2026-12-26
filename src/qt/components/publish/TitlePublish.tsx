@@ -17,6 +17,7 @@ import {
   draftVideoKeys,
   drawVideoKeys,
   fileKey,
+  lacksClip,
   loadTitleTools,
   orphanListings,
   planTitlePublish,
@@ -41,6 +42,7 @@ import { subDrafts } from '../../lib/subtitles/drafts';
 import { addSubtitles } from '../../lib/subtitles/titlePlan';
 import { NameSwitch } from '../NameSwitch';
 import { confirmOpen, dialogKeyDown, useCloseGuard, useDialogFocus } from './dialog';
+import { clipsToPublish, useHoverClips } from './hoverClipMaker';
 import { emptyDraft, hasOwnDetails, typedOnly, type LeftForm, type PublishForms } from './kindChange';
 import { useTitlePort } from './title/port';
 import { titledByFile } from './title/util';
@@ -189,6 +191,11 @@ export default function TitlePublish({
     };
   }, [titleKind, draft, name]);
 
+  // The hover clip of each video is made while the form is filled in, once its pictures are taken.
+  const videos = titleKind === 'trailer' ? [] : draft.kind === 'movie' ? [{ file: draft.file, frames: draft.movieFrames }] : draft.episodes;
+  const videoFiles = videos.flatMap((v) => v.file ?? []);
+  useHoverClips(videoFiles, view === 'form' && videos.every((v) => v.frames?.status === 'done'));
+
   // A trailer's title, for its QDN title ("<title> trailer").
   const ref = useMemo((): TitleRef | undefined => (titleRef ? ({ service: titleRef.service, name: titleRef.name, identifier: titleRef.identifier } as TitleRef) : undefined), [titleRef]);
   const trailerTitle = useQuery({ queryKey: ['scr', 'title', 'publish', ref], queryFn: () => loadTitle(ref!), enabled: titleKind === 'trailer' && Boolean(ref), staleTime: 120_000 });
@@ -334,25 +341,26 @@ export default function TitlePublish({
     if (titleKind === 'trailer' && !forTitle) return;
     const d = titleKind === 'trailer' ? { ...draft, title: forTitle || draft.title } : draft;
     setNotice(null);
+    const clipsAsked = clipsToPublish(videoFiles);
     // What the fees are held against is read again.
     void queryClient.invalidateQueries({ queryKey: ['balance'] });
     setView('review');
-    // The same draft (and name) keeps its plan: trying again sends what did not land, nothing new.
-    if (lastPlan.current && lastPlan.current.draftKey === draftKey(d, name) && lastPlan.current.titleRef.name === (titleKind === 'trailer' ? ref?.name : name)) {
-      const again = lastPlan.current;
-      const ctrl = new AbortController();
-      work.current = ctrl;
-      setPlan(null);
-      await addSubtitles(again, subDrafts(), name, publicNode);
-      await checkForNode(again, publicNode);
-      if (guard.alive.current && !ctrl.signal.aborted) setPlan(again);
-      return;
-    }
     setPlan(null);
     setPlanning({ text: 'Getting the details ready…', fraction: 0 });
     const ctrl = new AbortController();
     work.current = ctrl;
     try {
+      const clips = await clipsAsked;
+      if (ctrl.signal.aborted) return;
+      // The same draft (and name) keeps its plan: trying again sends what did not land, nothing new.
+      // Not when a hover clip got ready since.
+      const again = lastPlan.current;
+      if (again && again.draftKey === draftKey(d, name) && again.titleRef.name === (titleKind === 'trailer' ? ref?.name : name) && !lacksClip(again, clips)) {
+        await addSubtitles(again, subDrafts(), name, publicNode);
+        await checkForNode(again, publicNode);
+        if (guard.alive.current && !ctrl.signal.aborted) setPlan(again);
+        return;
+      }
       const p = await planTitlePublish(
         d,
         { name, publicNode },
@@ -361,6 +369,7 @@ export default function TitlePublish({
           trailerFor: ref,
           keys: keys.current,
           playlistId: playlistId.current,
+          clips,
           signal: ctrl.signal,
           onProgress: (text, fraction) => guard.alive.current && setPlanning({ text, fraction }),
         }
@@ -385,7 +394,8 @@ export default function TitlePublish({
       setView('form');
       setNotice({ tone: 'danger', text: errorText(e) });
     } finally {
-      if (guard.alive.current) setPlanning(null);
+      // Back was pressed while this one waited, and Review again: that one says how far it is.
+      if (guard.alive.current && work.current === ctrl) setPlanning(null);
     }
   }
 

@@ -63,6 +63,8 @@ export interface TitleFacts {
   seasons?: number;
   /** The listing names no video: nothing to play. */
   empty?: boolean;
+  /** Its listing has a hover clip (queries.ts useHoverClip). */
+  clip?: boolean;
   /** The version read (the row's `updated`), 0 when unknown. */
   u: number;
   /** When the node was last asked about it. */

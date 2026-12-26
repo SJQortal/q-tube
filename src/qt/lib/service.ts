@@ -2,11 +2,13 @@
 // the signed-in account and the local library. Reads Q-Tube's QDN formats exactly as the original
 // app (and LinQ / YT-LinQ) write them, so all of them show the same videos and conversations.
 import { parseCategoryHeader } from './categories';
+import { keepClip } from './clipStore';
 import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, MUSIC } from './genres';
 import { newestOlderComments, newestSharedComments } from './commentIndex';
 import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, mediaFormat } from './fileName';
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
 import { isGoneText } from './goneRules';
+import type { HoverClip } from './hoverClip';
 import { likeTypeOf, newestReactions, noteLike, sentReactions } from './likeIndex';
 import { forgetMissing } from './missingDetails';
 import { parseWatchNext } from './metaDoc';
@@ -19,6 +21,9 @@ import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
 import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
+import type { PeerAnswer } from './peers.ts';
+import { noteStreams } from './nodeStreams';
+import { askAnew } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
 import {
   atMost,
@@ -484,10 +489,12 @@ interface MetaRecord {
   videoRef: { name: string; identifier: string; service: string };
   poster: string | null;
   extracts: number;
+  /** It has a hover clip, kept apart as the frames are. */
+  clip: boolean;
   raw: Record<string, unknown>;
 }
 
-const RECORD_VERSION = 4;
+const RECORD_VERSION = 5;
 const metaMem = new Lru<string, MetaRecord>(400);
 const metaInflight = new Map<string, Promise<MetaRecord | null>>();
 const docSlot = limiter(6);
@@ -523,7 +530,7 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
   const extracts = (Array.isArray(doc.extracts) ? doc.extracts : []).filter((x) => typeof x === 'string' && x.startsWith('data:image')).slice(0, 6);
   const num = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { videoImage: _poster, extracts: _x, ...raw } = doc as MetaDoc & Record<string, unknown>;
+  const { videoImage: _poster, extracts: _x, hoverClip: _clip, ...raw } = doc as MetaDoc & Record<string, unknown>;
   // The original editor cut fullDescription to 150 characters on one line; its whole text, line
   // breaks included, is in htmlDescription. LinQ and the new editor keep the whole text in both.
   // A tie goes to the HTML text: a short text from the original editor is as long in both, with
@@ -544,6 +551,7 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
     videoRef: doc.videoReference?.identifier ? doc.videoReference : { name, identifier: videoIdOf(metadataId), service: 'VIDEO' },
     poster: typeof doc.videoImage === 'string' && doc.videoImage.startsWith('data:image') ? doc.videoImage : null,
     extracts: extracts.length,
+    clip: keepClip(name, metadataId, doc),
     raw,
   };
   const key = `${name}/${metadataId}`;
@@ -551,8 +559,17 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
   void idb.set(`m:${key}`, rec);
   if (extracts.length) void idb.set(`x:${key}`, extracts);
   else void idb.del(`x:${key}`);
+  if (!rec.clip) void idb.del(`c:${key}`);
   logText(name, metadataId, rec);
   return rec;
+}
+
+/** A listing kept before clips were known: as it would be kept now, without asking the node for it again. */
+function withClipApart(name: string, metadataId: string, rec: MetaRecord): MetaRecord {
+  const { hoverClip, ...raw } = rec.raw;
+  const now = { ...rec, v: RECORD_VERSION, raw, clip: keepClip(name, metadataId, { hoverClip, fileSize: rec.fileSize }) };
+  void idb.set(`m:${name}/${metadataId}`, now);
+  return now;
 }
 
 /** A release year as Subscreen reads it: a whole number from 1888 to next year. */
@@ -589,7 +606,8 @@ export function loadMeta(name: string, metadataId: string, opts: { fresh?: boole
   if (!p) {
     p = (async () => {
       if (!opts.fresh) {
-        const disk = await idb.get<MetaRecord>(`m:${key}`);
+        let disk = await idb.get<MetaRecord>(`m:${key}`);
+        if (disk?.v === 4) disk = withClipApart(name, metadataId, disk);
         if (disk && disk.v === RECORD_VERSION) {
           logText(name, metadataId, disk);
           return disk;
@@ -619,7 +637,7 @@ async function listed(name: string, metadataId: string): Promise<MetaRecord> {
 /** Card details (title, duration, category) for a visible thumbnail. */
 export async function card(name: string, metadataId: string): Promise<CardMeta> {
   const rec = await listed(name, metadataId);
-  return { title: rec.title, duration: rec.duration, year: validYear(rec.raw.year), ...filedFrom(rec.raw), category: rec.category, extracts: rec.extracts };
+  return { title: rec.title, duration: rec.duration, year: validYear(rec.raw.year), ...filedFrom(rec.raw), category: rec.category, extracts: rec.extracts, clip: rec.clip };
 }
 
 /** The poster as an object URL (null when the video has none). */
@@ -646,6 +664,15 @@ export async function extracts(name: string, metadataId: string): Promise<string
   const urls = (list ?? []).map((d) => dataUrlToObjectUrl(d)).filter((u): u is string => Boolean(u));
   extractMem.set(key, urls);
   return urls;
+}
+
+/** The hover clip of a listing, or null: from IndexedDB, or its metadata document when that was not read yet. */
+export async function hoverClip(name: string, metadataId: string): Promise<HoverClip | null> {
+  const key = `${name}/${metadataId}`;
+  const kept = await idb.get<HoverClip>(`c:${key}`);
+  if (kept) return kept;
+  const rec = await loadMeta(name, metadataId);
+  return (rec?.clip && (await idb.get<HoverClip>(`c:${key}`))) || null;
 }
 
 export async function video(name: string, identifier: string): Promise<VideoDetail> {
@@ -701,6 +728,7 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
     commentsId: meta.commentsId,
     videoType: meta.videoType,
     extracts: meta.extracts,
+    clip: meta.clip,
     sourceUrl,
     raw,
     videoRef: meta.videoRef,
@@ -714,8 +742,14 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
 // ================================================================ playback
 
 /** Where the node is with a file; `build` asks it to fetch and assemble it. */
+let streams = false; // this node said of a file that it streams it (lib/streaming.ts)
 export async function status(service: string, name: string, identifier: string, build = true, lane: Lane = 'page'): Promise<ResourceStatus> {
-  return getJson<ResourceStatus>(`/arbitrary/resource/status/${service}/${enc(name)}/${enc(identifier)}${build ? '?build=true' : ''}`, 15_000, lane);
+  const s = await getJson<ResourceStatus>(`/arbitrary/resource/status/${service}/${enc(name)}/${enc(identifier)}${build ? '?build=true' : ''}`, 15_000, lane);
+  if (s.streamable !== undefined) {
+    streams = true;
+    noteStreams();
+  }
+  return s;
 }
 
 const building = new Map<string, Promise<ResourceStatus>>();
@@ -835,12 +869,16 @@ export async function waitForResource(
   return false;
 }
 
-const kicked = new Set<string>();
-/** Ask the node to start downloading a file in the background (once per session). */
-export function startDownload(service: string, name: string, identifier: string): void {
+const kicked = new Map<string, number>();
+/**
+ * Ask the node to start downloading a file in the background, and to stream it if it can. Cheap to
+ * repeat: it is asked once, and again only after a while when `now` says that it has to be.
+ */
+export function startDownload(service: string, name: string, identifier: string, now?: ResourceStatus): void {
   const k = `${service}/${name}/${identifier}`;
-  if (kicked.has(k)) return;
-  kicked.add(k);
+  const at = kicked.get(k);
+  if (at != null && !(now && askAnew(now, streams) && Date.now() - at >= BUILD_EVERY)) return;
+  kicked.set(k, Date.now());
   void request(resourceUrl(service, name, identifier, { async: true }), 30_000)
     .then((r) => r.body?.cancel()) // only the kick matters, never the bytes
     .catch(() => kicked.delete(k));
@@ -861,6 +899,9 @@ export async function warmVideo(ref: { service: string; name: string; identifier
 }
 
 export const videoSrc = (ref: { name: string; identifier: string; service?: string }) => resourceUrl(ref.service || 'VIDEO', ref.name, ref.identifier);
+/** The peers that the node knows for a file it downloads, by the file's address. */
+export const peersOf = async (src: string): Promise<PeerAnswer[]> =>
+  (await getJson<{ peers?: PeerAnswer[] | null }>(src.replace(/^.*?\/arbitrary\//, '/arbitrary/resource/request/peers/').replace(/\?.*$/, ''))).peers ?? [];
 
 // ================================================================ channels
 
@@ -1813,7 +1854,7 @@ export function forgetPictures(name: string, metadataId: string): void {
   extractMem.delete(key);
 }
 
-/** Drops what this device keeps of a listing that was deleted: its details, poster and frames. */
+/** Drops what this device keeps of a listing that was deleted: its details, poster, frames and clip. */
 export function forgetListing(name: string, metadataId: string): void {
   const key = `${name}/${metadataId}`;
   metaMem.delete(key);
@@ -1822,6 +1863,7 @@ export function forgetListing(name: string, metadataId: string): void {
   forgetPictures(name, metadataId);
   void idb.del(`m:${key}`);
   void idb.del(`x:${key}`);
+  void idb.del(`c:${key}`);
 }
 
 // Found deleted anywhere: what this device keeps of it goes (lists filter it out themselves). One

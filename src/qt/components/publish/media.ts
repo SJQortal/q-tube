@@ -168,7 +168,7 @@ function encode(
 }
 
 /** Contrast of a small copy of the frame, minus a penalty for near-black or near-white. */
-function scoreOf(source: CanvasImageSource): number {
+export function scoreOf(source: CanvasImageSource): number {
   const canvas = document.createElement('canvas');
   canvas.width = 32;
   canvas.height = 18;
@@ -229,7 +229,7 @@ function waitFor(
   });
 }
 
-async function seek(
+export async function seek(
   video: HTMLVideoElement,
   time: number,
   signal?: AbortSignal
@@ -244,17 +244,19 @@ async function seek(
     );
 }
 
-/**
- * Reads the video's length and four frames, one at a random point in each quarter (the hover
- * preview, as the original editor takes them). Frames are skipped when the file has no picture.
- */
-export async function readVideo(
+/** A picked file in a hidden video element. Call `close` when done with it, whatever happens. */
+export async function openVideo(
   file: File,
-  onProgress?: (fraction: number) => void,
   signal?: AbortSignal
-): Promise<VideoInfo> {
+): Promise<{ video: HTMLVideoElement; duration: number; close(): void }> {
   const url = URL.createObjectURL(file);
   const video = document.createElement('video');
+  const close = () => {
+    video.removeAttribute('src');
+    video.load();
+    video.remove();
+    URL.revokeObjectURL(url);
+  };
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
@@ -288,6 +290,24 @@ export async function readVideo(
     }
     if (!Number.isFinite(duration) || duration <= 0)
       throw new Error('Could not tell how long this video is.');
+    return { video, duration, close };
+  } catch (e) {
+    close();
+    throw e;
+  }
+}
+
+/**
+ * Reads the video's length and four frames, one at a random point in each quarter (the hover
+ * preview, as the original editor takes them). Frames are skipped when the file has no picture.
+ */
+export async function readVideo(
+  file: File,
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal
+): Promise<VideoInfo> {
+  const { video, duration, close } = await openVideo(file, signal);
+  try {
     onProgress?.(0.2);
     const width = video.videoWidth;
     const height = video.videoHeight;
@@ -310,10 +330,7 @@ export async function readVideo(
     }
     return { duration, width, height, frames };
   } finally {
-    video.removeAttribute('src');
-    video.load();
-    video.remove();
-    URL.revokeObjectURL(url);
+    close();
   }
 }
 
@@ -356,6 +373,10 @@ export async function coverToExtracts(cover: string): Promise<string[]> {
   const one = encode(img, img.naturalWidth, img.naturalHeight, EXTRACT);
   return Array.from({ length: EXTRACT_COUNT }, () => one);
 }
+
+/** The hover frames of a video that has a clip: older apps show them, and the document has room for both. */
+export const framesBesideClip = (extracts: string[]): Promise<string[]> =>
+  Promise.all(extracts.map((x) => shrinkPicture(x, SHRINK_STEPS[0].extract)));
 
 /** A picture (a data URL) encoded again at a smaller size. */
 export async function shrinkPicture(

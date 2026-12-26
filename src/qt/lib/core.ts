@@ -38,15 +38,16 @@ export class Lru<K, V> {
  * Run at most `n` tasks at once; the rest wait their turn: newest first, so what you look at now
  * wins, or with `oldestFirst` in the order asked.
  */
-export function limiter(n: number, oldestFirst = false) {
+export function limiter(n: number | (() => number), oldestFirst = false) {
   let active = 0;
   const queue: (() => void)[] = [];
   const next = () => {
-    if (active >= n) return;
-    const job = oldestFirst ? queue.shift() : queue.pop();
-    if (!job) return;
-    active++;
-    job();
+    const most = typeof n === 'number' ? n : n();
+    while (active < most && queue.length) {
+      const job = oldestFirst ? queue.shift()! : queue.pop()!;
+      active++;
+      job();
+    }
   };
   return <T>(fn: () => Promise<T>): Promise<T> =>
     new Promise<T>((resolve, reject) => {
@@ -85,7 +86,19 @@ export const atMost = (ms: number, p: Promise<unknown>): Promise<void> =>
     p.then(done, done);
   });
 
-const readSlot = limiter(8);
+let waitingVideos = 0;
+/**
+ * A video waits for its bytes: until the returned function is called, the page asks for less at once.
+ * A browser opens six connections to a host, and gives the video the last one: behind a list of a
+ * thousand small requests and its pictures it would start much later on a slow node.
+ */
+export function videoFirst(): () => void {
+  waitingVideos++;
+  return () => {
+    waitingVideos--;
+  };
+}
+const readSlot = limiter(() => (waitingVideos ? 3 : 5));
 /**
  * Work in the background (Revs made ready on Home) has four places of its own, so a node slow to
  * fetch files never holds up what the page itself reads (a browser opens six connections to a

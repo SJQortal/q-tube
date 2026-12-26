@@ -44,6 +44,8 @@ export interface CardMeta {
   subcategory?: number | null;
   genres?: readonly number[] | null;
   extracts: number;
+  /** It has a hover clip (queries.ts useHoverClip). */
+  clip: boolean;
 }
 
 export interface VideoDetail {
@@ -64,6 +66,8 @@ export interface VideoDetail {
   commentsId?: string;
   videoType?: string;
   extracts: number;
+  /** It has a hover clip (queries.ts useHoverClip). */
+  clip: boolean;
   sourceUrl: string | null;
   /** The whole metadata document (the editor needs it). */
   raw: Record<string, unknown>;
@@ -83,6 +87,13 @@ export interface ResourceStatus {
   localChunkCount?: number;
   totalChunkCount?: number;
   percentLoaded?: number;
+  /** Only while the node streams the file: whether it has enough of it to start (lib/streaming.ts). */
+  streamable?: boolean;
+  /** While `streamable` is false and it is known: how many of the pieces that it needs to start are there, of about how many. */
+  localStartChunkCount?: number;
+  totalStartChunkCount?: number;
+  /** Together with `streamable`: where the video plays without waiting for the download, in percent of the file. */
+  loadedParts?: { from: number; to: number }[];
 }
 
 export interface ChannelInfo {

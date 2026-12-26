@@ -1,0 +1,224 @@
+/* The peers on the loading screen (components/PeerPanel.tsx): their number under the seconds, and the
+   list it opens. Each look has its own. */
+
+/* ================================================================ shared */
+
+/* How many there are: opens the list. */
+.qdl-peers {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.qdl-peers:hover {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+/* ---------------------------------------------------------------- the list */
+
+.qdl-panel {
+  --pp-back: rgba(18, 18, 20, 0.96);
+  --pp-ink: #fff;
+  --pp-sub: rgba(255, 255, 255, 0.66);
+  --pp-rule: rgba(255, 255, 255, 0.1);
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100% - 24px);
+  max-height: calc(100% - 20px);
+  border: 1px solid var(--pp-rule);
+  border-radius: 12px;
+  background: var(--pp-back);
+  color: var(--pp-ink);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.3;
+  transform: translate(-50%, -50%);
+}
+.pp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--pp-rule);
+  font-size: 14px;
+}
+.pp-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.pp-close:hover {
+  background: var(--pp-rule);
+}
+.pp-close svg {
+  width: 18px;
+  height: 18px;
+}
+.pp-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pp-list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.pp-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  padding: 8px 14px;
+}
+.pp-list b,
+.pp-list small {
+  display: block;
+}
+.pp-list b {
+  font-weight: 600;
+}
+.pp-who {
+  white-space: nowrap;
+}
+.pp-list small {
+  color: var(--pp-sub);
+  font-size: 12px;
+}
+.pp-what {
+  text-align: right;
+  text-wrap: balance;
+}
+.pp-list li.on .pp-what small {
+  color: var(--pp-on, var(--pp-ink));
+}
+/* How much of what is missing it has. */
+.pp-share {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--pp-rule);
+}
+.pp-share i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pp-sub);
+  transition: width 0.4s;
+}
+.pp-list li.on .pp-share i {
+  background: var(--pp-on, var(--accent));
+}
+.qdl p.pp-note {
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--pp-rule);
+  color: var(--pp-sub);
+  font-size: 12px;
+}
+
+/* ================================================================ Q-Tube Premium (hub30) */
+
+.qdl-hub30 .qdl-peers {
+  border-color: color-mix(in srgb, var(--qdl-hi) 45%, transparent);
+  background: var(--qdl-glass);
+  color: var(--qdl-ink);
+}
+.qdl-hub30 .qdl-peers:hover {
+  background: color-mix(in srgb, var(--qdl-hi) 24%, var(--qdl-glass));
+}
+.qdl-hub30 .qdl-panel {
+  --pp-back: color-mix(in srgb, var(--qdl-glass) 30%, #12141b);
+  --pp-ink: var(--qdl-ink);
+  --pp-sub: var(--qdl-sub);
+  --pp-rule: color-mix(in srgb, var(--qdl-hi) 22%, transparent);
+  --pp-on: var(--qdl-hi);
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+:root[data-theme='light'] .qdl-hub30 .qdl-panel {
+  --pp-back: #fbf8f2;
+}
+
+/* ================================================================ Q-Tube Classic (hub20) */
+
+.qdl-hub20 .qdl-peers {
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  letter-spacing: 0.02em;
+}
+.qdl-hub20 .qdl-peers:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.qdl-hub20 .qdl-panel {
+  --pp-back: #2b2b2e;
+  --pp-on: var(--qdl-hi);
+  border: 0;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* ================================================================ Black (OLED) */
+
+.qdl-black .qdl-peers {
+  border-color: #3a4045;
+  background: #000;
+  font-weight: 500;
+}
+.qdl-black .qdl-peers:hover {
+  border-color: var(--qdl-hi);
+  background: #000;
+}
+.qdl-black .qdl-panel {
+  --pp-back: #000;
+  --pp-ink: var(--text-1, #e7e9ea);
+  --pp-sub: var(--text-2, #8b9096);
+  --pp-rule: #2f3336;
+  --pp-on: var(--qdl-hi);
+  border-radius: 14px;
+}
+
+/* ================================================================ White, Lite */
+
+.qdl-white .qdl-peers {
+  border-color: #111;
+  background: #fff;
+}
+.qdl-white .qdl-peers:hover {
+  background: #111;
+  color: #fff;
+}
+.qdl-white .qdl-panel {
+  --pp-back: #fff;
+  --pp-ink: #111;
+  --pp-sub: #5f6b76;
+  --pp-rule: rgba(17, 17, 17, 0.14);
+  --pp-on: #111;
+  border-color: #111;
+}
+.qdl-lite .qdl-panel {
+  --pp-back: #212121;
+}
+
+/* ================================================================ small frames */
+
+@container (max-height: 170px) {
+  .qdl-peers {
+    display: none;
+  }
+}

@@ -350,7 +350,7 @@ function QueueEntry({ nav, i, n, current, activeRef }: { nav: PlaylistNav; i: nu
     <Link ref={current ? activeRef : undefined} to={nav.pathOf(i)} className={clsx('side-item', current && 'current')} aria-current={current ? 'true' : undefined} data-i={i} data-video={videoAttr(v.name, v.metadataId)} onClick={nav.markMoved}>
       <span className="queue-n">{current ? '▶' : n}</span>
       <div ref={thumb}>
-        <Thumb name={v.name} metadataId={v.metadataId} visible={visible && !held} hoverable extracts={card?.extracts ?? 0} durationSec={v.duration ?? card?.duration} />
+        <Thumb name={v.name} metadataId={v.metadataId} visible={visible && !held} hoverable extracts={card?.extracts ?? 0} clip={card?.clip} durationSec={v.duration ?? card?.duration} />
       </div>
       <div style={{ minWidth: 0 }}>
         <div className="t clamp-2">{entryTitle(v, card?.title)}</div>

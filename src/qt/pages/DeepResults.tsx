@@ -423,7 +423,7 @@ const VideoRow = memo(function VideoRow({ hit, words }: { hit: DeepVideoHit; wor
       onMouseLeave={() => clearTimeout(hoverTimer.current)}
     >
       <Link to={to} className="ds-thumb" tabIndex={-1} aria-hidden>
-        <Thumb name={v.name} metadataId={v.metadataId} durationSec={duration} visible={visible && !held} extracts={card?.extracts} />
+        <Thumb name={v.name} metadataId={v.metadataId} durationSec={duration} visible={visible && !held} extracts={card?.extracts} clip={card?.clip} />
       </Link>
       <div className="ds-body">
         <Link to={to} className="ds-title clamp-2" title={title}>

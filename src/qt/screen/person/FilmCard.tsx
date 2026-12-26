@@ -1,18 +1,17 @@
 import clsx from 'clsx';
 import { Film as FilmIcon, Play } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useMemo, useRef, type JSX } from 'react';
+import { HoverClip } from '../../components/HoverClip';
 import { useVisible } from '../../components/VideoCard';
 import { videoAttr } from '../../lib/longPress';
-import { useExtracts } from '../../lib/queries';
 import { Link } from '../../lib/router';
 import { CATEGORY_SERIES, screenTitlePath, type CatalogItem, type RatingSummary } from '../../lib/subscreen';
 import { formatQuality } from '../../lib/subscreen/utils/media';
+import { canHover, useHover } from '../../lib/useHover';
 import { PosterArt, PosterCardSkeleton, RatingChip } from '../shared';
 import { qtubeListing } from '../shared/cards';
 import { filmLength, useFilmPoster } from './films';
 import type { Film } from './personLoad';
-
-const canHover = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 
 const asItem = (f: Film, poster?: string | null): CatalogItem => ({ ref: f.ref, kind: f.category === CATEGORY_SERIES ? 'playlist' : 'video', title: f.title, description: '', category: f.category ?? 0, poster: poster ?? undefined });
 
@@ -49,20 +48,11 @@ export function FilmArt({ film, eager, size = 'sm' }: { film: Film; eager?: bool
  */
 export function FilmCard({ film, rating, progress, part }: { film: Film; rating?: RatingSummary; progress?: number | null; part?: string }): JSX.Element {
   const listing = film.state === 'read' ? qtubeListing(film.ref) : null;
-  // Preview frames on desktop hover, as on the Movies page.
-  const [hovering, setHovering] = useState(false);
-  const [tick, setTick] = useState(0);
-  const delay = useRef(0);
-  const { data: frames = [] } = useExtracts(listing?.name ?? '', listing?.metadataId ?? '', hovering && Boolean(listing));
-  useEffect(() => {
-    if (!hovering || frames.length < 2) return;
-    const t = window.setInterval(() => setTick((n) => n + 1), 650);
-    return () => clearInterval(t);
-  }, [hovering, frames.length]);
-  useEffect(() => () => clearTimeout(delay.current), []);
+  // A preview on desktop hover, as on the Movies page.
+  const art = useRef<HTMLDivElement>(null);
+  const hover = useHover(canHover);
 
   if (film.state === 'wait') return <PosterCardSkeleton />;
-  const frame = hovering && frames.length > 1 ? tick % frames.length : -1;
   const quality = formatQuality(film.quality);
   const meta = [film.year ? String(film.year) : '', filmLength(film, true)].filter(Boolean).join(' · ');
   return (
@@ -71,21 +61,11 @@ export function FilmCard({ film, rating, progress, part }: { film: Film; rating?
       className="scr-card"
       data-film={film.key}
       data-video={listing ? videoAttr(listing.name, listing.metadataId) : undefined}
-      onMouseEnter={() => {
-        if (!canHover()) return;
-        delay.current = window.setTimeout(() => {
-          setTick(0);
-          setHovering(true);
-        }, 350);
-      }}
-      onMouseLeave={() => {
-        clearTimeout(delay.current);
-        setHovering(false);
-      }}
+      {...hover.props}
     >
-      <div className="scr-card-art">
+      <div ref={art} className="scr-card-art">
         <FilmArt film={film} />
-        {frame >= 0 && frames.map((src, n) => <img key={n} src={src} alt="" aria-hidden="true" className={clsx('scr-card-frame', frame === n && 'show')} draggable={false} />)}
+        <HoverClip name={listing?.name} metadataId={listing?.metadataId} clip={film.clip} extracts={Boolean(listing)} hover={hover} box={art} look="card" />
         {quality && <span className="scr-badge scr-card-quality">{quality}</span>}
         {progress != null && progress > 0 && (
           <div className="scr-card-progress" aria-hidden="true">

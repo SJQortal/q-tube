@@ -10,6 +10,7 @@ import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
 import { installVideoActions, longPressActive } from './lib/longPress';
 import { startMissingDetails } from './lib/missingDetails';
+import { askStreams } from './lib/nodeStreams';
 import { startNotify } from './lib/notify';
 import { close as closePlayer, usePlayerHost } from './lib/playerHost';
 import { installTouchGestures } from './lib/touchGestures';
@@ -198,6 +199,9 @@ function useAppearance() {
     root.dataset.list = listMode;
   }, [ui, theme, accent, reduceMotion, host, listMode]);
 }
+
+// Before anything else: how a video that loads looks depends on it.
+void askStreams();
 
 // A download's save is tied to the page that asked for it (Up next waits there for the host's question).
 setSavePage(shownPage);

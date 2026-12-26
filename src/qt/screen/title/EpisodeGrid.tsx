@@ -52,7 +52,7 @@ const EpisodeCard = memo(function EpisodeCard({ item, index, ep, selected, playi
     >
       <div className="scr-ep-thumb">
         {listing ? (
-          <Thumb name={listing.name} metadataId={listing.metadataId} visible={visible && !held} durationSec={seconds} extracts={card?.extracts ?? 0} progress={progress ?? undefined} />
+          <Thumb name={listing.name} metadataId={listing.metadataId} visible={visible && !held} durationSec={seconds} extracts={card?.extracts ?? 0} clip={card?.clip} progress={progress ?? undefined} />
         ) : (
           <div className="vthumb scr-ep-blank">
             <Play aria-hidden="true" />
