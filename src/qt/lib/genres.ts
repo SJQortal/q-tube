@@ -819,12 +819,11 @@ export const filedWith = (
 export const kindWith = (id: number): 'music' | 'podcast' | null =>
   id === MUSIC || isMusicKind(id) ? 'music' : isTalk(id) ? 'podcast' : null;
 
-/** A title that has just become that kind, with the category it was chosen by. */
+/** A title that has just become that kind, with the category it was chosen by: that one is its main one. */
 export function filedBy(v: Filed, id: number): Filed {
   if (isTalk(id)) return filedAs('podcast', [...chosenGenres(v), id]);
   if (!isMusicKind(id)) return v;
-  const chosen = chosenGenres(v).filter((x) => x !== id);
-  return filedAs('music', [...chosen.slice(0, GENRES_MAX - 1), id]);
+  return filedAs('music', [id, ...chosenGenres(v).filter((x) => x !== id)]);
 }
 
 /**
