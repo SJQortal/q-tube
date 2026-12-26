@@ -234,6 +234,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const hideTimer = useRef<number | null>(null);
   const prefs = useRef(loadPrefs());
   const [started, setStarted] = useState(false);
+  /** It played at least once: `started` comes with its element, before anything of it is here. */
+  const [played, setPlayed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [time, setTime] = useState(0);
@@ -1582,24 +1584,24 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const metaArt = meta?.artwork ?? '';
   // The player's claim on them (lib/mediaKeys.ts): what opens over it (the Revs) takes them for a
   // while and gives them back as they were. Made before the effects below that use it, and only once
-  // the video starts: until then they stay with the music that plays.
+  // the video has played: until then they stay with the music that plays.
   const keys = useRef<MediaClaim | null>(null);
   useEffect(() => {
-    if (!started) return;
+    if (!played) return;
     const claim = claimMediaKeys(0);
     keys.current = claim;
     return () => {
       keys.current = null;
       claim.release();
     };
-  }, [started]);
+  }, [played]);
   // The card is cleared only once the player closes (its claim lets go).
   useEffect(() => {
-    if (!hasMeta || !started) return;
+    if (!hasMeta || !played) return;
     keys.current?.card({ title: metaTitle, artist: metaArtist, album: 'Q-Tube', artwork: metaArt || null, artSize: '512x288' });
-  }, [hasMeta, metaTitle, metaArtist, metaArt, started]);
+  }, [hasMeta, metaTitle, metaArtist, metaArt, played]);
   useEffect(() => {
-    if (!hasMeta || !started) return;
+    if (!hasMeta || !played) return;
     return mediaKeys(keys.current, {
       play: () => void v.current?.play().catch(() => undefined),
       pause: () => v.current?.pause(),
@@ -1609,16 +1611,16 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
         if (d.seekTime != null) jump(d.seekTime);
       },
     });
-  }, [hasMeta, started, step, seekBy, jump]);
+  }, [hasMeta, played, step, seekBy, jump]);
   // On their own: they come and go with what the page (or the mini player) has to play next.
   // Pressed in the floating window, the next video goes on there.
   useEffect(() => {
-    if (!hasMeta || !started) return;
+    if (!hasMeta || !played) return;
     return mediaKeys(keys.current, {
       nexttrack: hasNext ? () => playStep(upNext.current) : null,
       previoustrack: hasPrevious ? () => playStep(previous.current) : null,
     });
-  }, [hasMeta, started, hasNext, hasPrevious]);
+  }, [hasMeta, played, hasNext, hasPrevious]);
 
   const chapters = p.chapters ?? [];
   const chapterAt = (t: number) => {
@@ -1740,6 +1742,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           onPlay={() => {
             playOn.current = false;
             setPlaying(true);
+            setPlayed(true);
             setEnded(false);
             setCancelled(false);
             poke();
