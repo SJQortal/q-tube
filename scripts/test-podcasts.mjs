@@ -19,6 +19,7 @@ import {
   episodesWith,
   goesOn,
   heldOrder,
+  heldRow,
   howMany,
   isAbout,
   listedShows,
@@ -700,6 +701,18 @@ test('what is shown stays in its place while others come', () => {
     heldOrder(['f', 'd'], now, (x) => x, 2),
     now
   );
+});
+
+test('one that is gone leaves its row, and the others stay where they are', () => {
+  const held = (before, now) =>
+    heldRow([...before], [...now], (x) =>
+      now.includes(x) ? x : undefined
+    ).join('');
+  // A newer one that came meanwhile is not put before them.
+  assert.equal(held('fdb', 'gfdba'), 'fdb');
+  assert.equal(held('fdb', 'gfba'), 'fbg');
+  assert.equal(held('fdb', 'fb'), 'fb');
+  assert.equal(held('fdb', 'gca'), 'gca');
 });
 
 test('what is searched in is read a little at a time', () => {

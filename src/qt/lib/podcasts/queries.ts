@@ -22,6 +22,7 @@ import {
 } from './episodes.ts';
 import {
   heldOrder,
+  heldRow,
   isAbout,
   listedShows,
   readTexts,
@@ -386,21 +387,19 @@ export const homeRows = once((lib: PodcastLibrary) => ({
 }));
 
 type HomeRows = ReturnType<typeof homeRows>;
-/** The rows with the episodes as they are now; null when one of them is gone. */
-function rowsNow(rows: HomeRows, lib: PodcastLibrary): HomeRows | null {
-  let gone = !rows.newest.length;
-  const now = (list: readonly PodcastEpisode[]) =>
-    list.flatMap((e) => {
-      const same = lib.episodeOf.get(videoKeyOf(e.row.v));
-      if (!same) gone = true;
-      return same ?? [];
-    });
-  const next = {
-    newest: now(rows.newest),
-    interviews: now(rows.interviews),
-    topics: rows.topics.map((t) => ({ ...t, episodes: now(t.episodes) })),
+/** The rows as they stand, with the episodes as they are now. */
+function rowsNow(rows: HomeRows, lib: PodcastLibrary): HomeRows {
+  const next = homeRows(lib);
+  const find = (e: PodcastEpisode) => lib.episodeOf.get(videoKeyOf(e.row.v));
+  const topics = new Map(next.topics.map((t) => [t.topic, t.episodes]));
+  return {
+    newest: heldRow(rows.newest, next.newest, find),
+    interviews: heldRow(rows.interviews, next.interviews, find),
+    topics: rows.topics.map(({ topic, episodes }) => ({
+      topic,
+      episodes: heldRow(episodes, topics.get(topic) ?? [], find),
+    })),
   };
-  return gone ? null : next;
 }
 /**
  * The rows of the first page. Older episodes that come while it is open change the counts, not what
@@ -410,7 +409,9 @@ export function useHomeRows(lib: PodcastLibrary, fresh: number): HomeRows {
   const [held, setHeld] = useState(() => ({ lib, fresh, rows: homeRows(lib) }));
   if (held.lib === lib) return held.rows;
   const rows =
-    (held.fresh === fresh && rowsNow(held.rows, lib)) || homeRows(lib);
+    held.fresh === fresh && held.rows.newest.length
+      ? rowsNow(held.rows, lib)
+      : homeRows(lib);
   setHeld({ lib, fresh, rows });
   return rows;
 }

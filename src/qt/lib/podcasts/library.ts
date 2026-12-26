@@ -94,6 +94,21 @@ export function heldOrder<T>(
   return [...stay, ...now.filter((x) => !seen.has(keyOf(x)))];
 }
 
+/**
+ * A row that somebody looks at, with what it has now: one that is gone leaves it, and another one comes
+ * in at its end. `find`: the same one in the new list.
+ */
+export function heldRow<T extends object>(
+  before: readonly T[],
+  now: readonly T[],
+  find: (x: T) => T | undefined
+): T[] {
+  const stay = before.flatMap((x) => find(x) ?? []);
+  if (stay.length === before.length) return stay;
+  const seen = new Set(stay);
+  return [...stay, ...now.filter((x) => !seen.has(x))].slice(0, before.length);
+}
+
 /** The first `most` of a list, no more than `each` of one show: a daily show leaves room for others. */
 export function variedOf<R extends PodcastRow>(
   episodes: readonly Episode<R>[],
