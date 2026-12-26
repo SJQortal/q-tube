@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type PointerEvent as Press } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as Press } from 'react';
 import { Blocks, COLS, playOn, ROWS } from '../lib/blocks.ts';
 import { spacePresses } from '../lib/keyFocus';
 import { reducedMotion } from '../lib/motion';
@@ -150,11 +150,15 @@ export function BlocksGame({ still }: { still: boolean }) {
     if (Date.now() - game.closedAt > 300) game.isOn = false;
     if (game.isTaken && Date.now() - game.touchedAt > LEFT_MS) begin(false);
     redraw();
-    return () => {
+  }, []);
+  // As it goes, not after the next paint: a key in between would reach the video.
+  useLayoutEffect(
+    () => () => {
       game.closedAt = Date.now();
       if (isPlaying()) holdBack();
-    };
-  }, []);
+    },
+    [],
+  );
 
   const falls = !still && (isTaken ? isOn : !calm);
   const wait = stepMs();
