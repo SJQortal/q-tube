@@ -37,6 +37,15 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         ],
       },
       {
+        title: 'Podcasts',
+        notes: [
+          'Podcasts has a place of its own under Music: shows, new episodes and interviews, by topic, with a search in all of them.',
+          'Every show has a page with all of its episodes, the newest or the oldest first. Continue listening brings back the ones you have begun.',
+          'An episode opened there has a display of its own: its show, its guest, its chapters and the episodes that play after it.',
+          'Older videos are found by what their title and description say. One published as a Podcast or an Interview is always there.',
+        ],
+      },
+      {
         title: 'Revs',
         notes: [
           'Short vertical videos, shared with Torq: tap right or left for the next or the one before, swipe sideways for the next person, up for the replies, down to close.',
@@ -62,7 +71,8 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
       {
         title: 'Publishing',
         notes: [
-          'One Publish button for videos, Revs, movies and TV series. Choose Movie or TV Series at any time, also among the categories, and what you picked and typed goes along.',
+          'One Publish button for everything: Video, Rev, Movie, TV Series, Music and Podcast, each with categories of its own. Choose another one at any time, also among the categories, and what you picked and typed goes along.',
+          'Music asks what kind of music it is, from 24 kinds. Podcast asks whether it is a podcast or an interview, and what it is about.',
           'Several videos at once, pictures taken from the video, playlists, cast and crew and subtitle files, mostly with one approval. If something does not go through, Try again sends only what is missing.',
           'Your videos get a short silent clip of three moments, for whoever points at them. It is made on your device while you fill in the details.',
           'Mention people, Q-Apps and websites with @ in descriptions, comments, replies and Super Likes. Qortal links and web links can be pressed.',
