@@ -363,7 +363,10 @@ function MusicHome({ path, query }: { path: string; query: string }) {
               e.preventDefault();
               const to = musicSearchPath(text);
               input.current?.blur();
-              if (to !== path) navigate(to);
+              if (to === path) return;
+              // The words go to the page of the search: Back shows this one as it was before them.
+              left = null;
+              navigate(to);
             }}
           >
             <Search aria-hidden="true" />
