@@ -3,7 +3,7 @@ import { Clock, Heart, Image as ImageIcon, MessageSquare, PenLine, Reply, Rotate
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CommentThread, QComment, SuperLike, VideoRefInput } from '../lib/types';
+import type { CommentThread, LikeType, QComment, SuperLike, VideoRefInput } from '../lib/types';
 import { COMMENT_TEXT_MAX, fitsOnChain, unsentDraft, type CommentDraft } from '../lib/comments';
 import { voteState } from '../lib/commentVotes';
 import { rowKey, superLikeHost, withoutHiddenNames, withSuperLikes, type SuperLikeRow } from '../lib/commentTree.ts';
@@ -15,7 +15,7 @@ import { isHiddenName } from '../lib/hiddenNames.ts';
 import { useHold, useLikersCard } from '../lib/likers';
 import { useMasonry } from '../lib/useMasonry';
 import { activeTime } from '../lib/playerBus';
-import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useBalance, useComments, useCommentText, useCommentVotes, useLike, useLikes, useReadVotes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useVideo } from '../lib/queries';
+import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useBalance, useComments, useCommentText, useCommentVotes, useLike, useLikes, useReadVotes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useVideo, useVideoVoters, useVoteOnParent } from '../lib/queries';
 import { cameBack, channelPath, Link, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
 import { isMine, nameData, noNameText, sendSuperlike, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
@@ -651,6 +651,7 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
   const focusAt = focus && !isLoading ? items.findIndex((x) => x.row?.identifier === focus) : -1;
   const focusRef = useRef<HTMLDivElement>(null);
   const lit = useFocused(focusAt >= 0, focusRef);
+  const voters = useVideoVoters(v);
   if (isLoading || !items.length) return null;
   const counted = items.filter((x) => !x.muted);
   const tips = counted.some((x) => x.kind === 'tip');
@@ -693,7 +694,11 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
                 </span>
               </>
             )}
-            {s.row && t && <SuperLikeAnswers to={s.row} thread={t} answers={answers?.get(rowKey(s.row))} locked={Boolean(tree?.locked) || Boolean(s.muted)} />}
+            {s.row && t && (
+              <VideoVoters.Provider value={voters}>
+                <SuperLikeAnswers to={s.row} thread={t} answers={answers?.get(rowKey(s.row))} locked={Boolean(tree?.locked) || Boolean(s.muted)} />
+              </VideoVoters.Provider>
+            )}
           </div>
         ))}
       </div>
@@ -1048,10 +1053,37 @@ function CommentVotes({ c, thread }: { c: QComment; thread: CommentThread }) {
   );
 }
 
+/** How each commenter voted on the page's video. Read once per list, not per comment. */
+const VideoVoters = createContext<ReadonlyMap<string, LikeType>>(new Map());
+
+/** Beside a commenter's name: their vote on the video, and of an answer their vote on the comment it answers (`to`). */
+function VotedLabels({ c, to, thread }: { c: QComment; to?: QComment; thread: CommentThread }) {
+  const onVideo = useContext(VideoVoters).get(c.name.toLowerCase());
+  const onComment = useVoteOnParent(thread, to, c.name);
+  const label = (vote: LikeType | undefined, what: string, whole: string) => {
+    if (vote !== 'LIKE' && vote !== 'DISLIKE') return null;
+    const Icon = vote === 'LIKE' ? ThumbsUp : ThumbsDown;
+    const did = vote === 'LIKE' ? 'Liked' : 'Disliked';
+    return (
+      <span className="comment-voted" data-tip={`${did} ${whole}`}>
+        <Icon aria-hidden="true" />
+        <span className="sr-only">{did} the </span>
+        {what}
+      </span>
+    );
+  };
+  return (
+    <>
+      {label(onVideo, 'video', 'this video')}
+      {to && label(onComment, 'comment', `the comment of ${to.name} it answers`)}
+    </>
+  );
+}
+
 /** Answers are set in twice at most; further ones follow in the same column and say whom they answer. */
 const MAX_INDENT = 2;
 
-function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: CommentThread; locked: boolean; depth?: number }) {
+function CommentItem({ c, to, thread, locked, depth = 0 }: { c: QComment; to?: QComment; thread: CommentThread; locked: boolean; depth?: number }) {
   const session = useSession();
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -1070,7 +1102,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
   const folded = c.hidden && !shown;
   const gone = c.deleted || (c.legacy && body.data?.text === '');
   if ((gone || c.muted) && !c.replies.length) return null;
-  const replies = c.replies.map((r) => <CommentItem key={`${r.name}/${r.identifier}`} c={r} thread={thread} locked={locked} depth={Math.min(depth + 1, MAX_INDENT)} />);
+  const replies = c.replies.map((r) => <CommentItem key={`${r.name}/${r.identifier}`} c={r} to={gone || c.muted ? undefined : c} thread={thread} locked={locked} depth={Math.min(depth + 1, MAX_INDENT)} />);
   const flat = depth >= MAX_INDENT;
   // Yours, on its way or not published: it says so, and only what can be done about it shows under it.
   const unsent = c.state === 'failed' ? unsentDraft(c) : undefined;
@@ -1113,6 +1145,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
                     {c.app}
                   </span>
                 )}
+                {!c.state && <VotedLabels c={c} to={to} thread={thread} />}
               </div>
               {flat && c.parent && (
                 <p className="faint comment-to">
@@ -1272,6 +1305,7 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
   // A notification opened the page at one of them: none are left out.
   const shown = all || focus ? items : items.slice(0, SHOWN_AT_FIRST);
   const locked = Boolean(data?.locked);
+  const voters = useVideoVoters(sl);
   return (
     <section className="comments">
       <h3 className="row gap-8">
@@ -1309,9 +1343,11 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
       ) : (
         <div className="comment-list" ref={list}>
           <CommentFocus.Provider value={focus}>
-            {shown.map((c) => (
-              <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
-            ))}
+            <VideoVoters.Provider value={voters}>
+              {shown.map((c) => (
+                <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
+              ))}
+            </VideoVoters.Provider>
           </CommentFocus.Provider>
         </div>
       )}

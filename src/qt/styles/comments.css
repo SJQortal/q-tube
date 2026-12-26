@@ -35,6 +35,24 @@
   font-size: 10.5px;
   line-height: 16px;
 }
+/* How a commenter voted: on the video, and on the comment they answer. */
+.comment-voted {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.comment-voted svg {
+  width: 10px;
+  height: 10px;
+}
 /* The app a comment was written in, when it is not Q-Tube (Torq). */
 .comment-app {
   align-self: center;

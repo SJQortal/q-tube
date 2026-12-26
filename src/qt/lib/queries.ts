@@ -1,7 +1,6 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as cm from './comments';
-import { onVotes, readVotes, voteComment, visit, votesKnown, voteState, type VoteState } from './commentVotes';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
@@ -14,9 +13,10 @@ import { onePerChannel } from './onePerChannel.ts';
 import { keptPlaces } from './playlistOrder.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
+import { watchedOf } from './watched.ts';
+import { onVotes, readVotes, voteComment, visit, votesKnown, voteState, type VoteState } from './commentVotes';
 import { threadKey } from './tqc1.ts';
 import { votesToRead, voteTarget } from './voteFormat.ts';
-import { watchedOf } from './watched.ts';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -627,7 +627,9 @@ export function useLikes(v: VideoRefInput | null) {
 function reacted(d: LikeSummary, name: string, type: LikeType): LikeSummary {
   const likers = d.likers.filter((l) => l.name.toLowerCase() !== name.toLowerCase());
   if (type === 'LIKE') likers.unshift({ name, at: Date.now() });
-  return { ...d, mine: type, likers, likes: likers.length, dislikes: Math.max(0, d.dislikes - (d.mine === 'DISLIKE' ? 1 : 0) + (type === 'DISLIKE' ? 1 : 0)) };
+  const dislikers = d.dislikers.filter((n) => n.toLowerCase() !== name.toLowerCase());
+  if (type === 'DISLIKE') dislikers.push(name);
+  return { ...d, mine: type, likers, likes: likers.length, dislikers, dislikes: dislikers.length };
 }
 
 export function useLike(v: VideoRefInput | null) {
@@ -753,6 +755,23 @@ export function useCommentVotes(t: CommentThread, c: QComment): VoteState & { vo
   // Compared as text: a comment is drawn again only when its own votes change.
   const state = JSON.parse(useSyncExternalStore(onVotes, () => JSON.stringify(voteState(c, S, name)))) as VoteState;
   return { ...state, vote: (type) => void voteComment(c, S, type).catch((err) => toast.fail('Could not save your vote', err)) };
+}
+
+/** How the writer of an answer voted on the comment it answers (`to`; without one, NEUTRAL). Reads nothing itself. */
+export function useVoteOnParent(t: CommentThread, to: QComment | undefined, name: string): LikeType {
+  const S = threadKey(t.subject);
+  return useSyncExternalStore(onVotes, () => (to ? voteState(to, S, name).mine : 'NEUTRAL'));
+}
+
+/** How each name voted on a video, by name in lower case. The likes of the page's own like button, so nothing more is read. */
+export function useVideoVoters(v: VideoRefInput | null): ReadonlyMap<string, LikeType> {
+  const { data } = useLikes(v);
+  return useMemo(() => {
+    const by = new Map<string, LikeType>();
+    data?.likers.forEach((l) => by.set(l.name.toLowerCase(), 'LIKE'));
+    data?.dislikers.forEach((n) => by.set(n.toLowerCase(), 'DISLIKE'));
+    return by;
+  }, [data]);
 }
 
 // ---------------------------------------------------------------- Super Likes
