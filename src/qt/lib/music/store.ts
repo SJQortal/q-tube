@@ -363,6 +363,8 @@ async function fillIn(): Promise<void> {
 
 let albumTimer = 0;
 const fresh = new Map<string, AlbumTracks>();
+/** Everything in Music is put together again with them, which takes a moment: not more often than this. */
+const TOGETHER_MS = 2500;
 /** Several come at once while a page of albums is looked at: into use, and kept, together. */
 function bringIn(key: string, doc: AlbumTracks): void {
   fresh.set(key, doc);
@@ -378,7 +380,7 @@ function bringIn(key: string, doc: AlbumTracks): void {
     }
     useMusicLists.setState({ read });
     void idb.set(ALBUMS, { v: VERSION, read });
-  }, 800);
+  }, TOGETHER_MS);
 }
 
 /** An album's tracks and cover, from its document. Rejects when the node does not have it (yet). */
