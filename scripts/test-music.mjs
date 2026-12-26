@@ -380,6 +380,35 @@ test('repeats: the newest stays, with the genre another one has', () => {
   );
 });
 
+test('songs that only look like repeats', () => {
+  // Without details a title is the beginning of the real one.
+  assert.equal(
+    withoutRepeats([
+      song('Melodic techno progr', null, { bare: true, created: 1 }),
+      song('Melodic techno progr', null, { bare: true, created: 2 }),
+    ]).length,
+    2
+  );
+  // Parts of one album with the same title: their numbers tell them apart.
+  const part = (track, more) =>
+    song('Waking Up', 'A', { track, album: 'M', created: track, ...more });
+  assert.deepEqual(
+    withoutRepeats([part(1), part(2), part(2, { created: 9 })]).map(
+      (s) => s.title
+    ),
+    ['Waking Up (1)', 'Waking Up (2)']
+  );
+  // The same song with its number on another album, or without one.
+  assert.deepEqual(
+    withoutRepeats([
+      part(1),
+      part(7, { album: 'Best of' }),
+      song('Waking Up', 'A'),
+    ]).map((s) => s.title),
+    ['Waking Up']
+  );
+});
+
 test('hidden channels and speech are left out, and a repeat of a hidden one shows', () => {
   const lib = buildLibrary({
     songs: [

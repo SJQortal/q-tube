@@ -44,7 +44,7 @@ const BATCH = 250;
 
 /** Details the list came without are asked for one by one: this many at once, */
 const AT_ONCE = 3;
-/** at most this many in a visit where the node is not on this computer, */
+/** at most this many at a time where the node is not on this computer, */
 const ELSEWHERE_MAX = 60;
 /** not on after this many without an answer in a row, */
 const GIVE_UP = 8;
@@ -272,7 +272,11 @@ let timer = 0;
 async function look(): Promise<void> {
   clearTimeout(timer);
   await open();
-  if (!document.hidden && !isFresh()) await refreshMusic();
+  if (!document.hidden) {
+    if (!isFresh()) await refreshMusic();
+    // Read a moment ago, before the app was opened again: what was missing then still is.
+    else if (Math.abs(Date.now() - filledAt) >= FRESH) void fillIn();
+  }
   clearTimeout(timer);
   if (users)
     timer = window.setTimeout(
@@ -291,10 +295,12 @@ export function followMusic(): () => void {
 // ---------------------------------------------------------------- songs listed without details
 
 let filling = false;
+let filledAt = 0;
 /** Titles and artists the node's list left out (../missingDetails.ts), read from the songs themselves. */
 async function fillIn(): Promise<void> {
   if (filling) return;
   filling = true;
+  filledAt = Date.now();
   try {
     const due = [...state().qmusic, ...state().earbump].filter(
       (s) => s.bare && !(Math.abs(Date.now() - (none[s.key] ?? 0)) < NONE_FOR)

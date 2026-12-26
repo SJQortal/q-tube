@@ -31,44 +31,89 @@ export const EMPTY_LIBRARY: MusicLibrary = {
   albumsByKey: new Map(),
 };
 
+/** artistKey of each name, made once: they are all looked at again whenever a list changes. */
+const artistKeys = new Map<string, string>();
+function keyOfArtist(name: string): string {
+  let key = artistKeys.get(name);
+  if (key === undefined) artistKeys.set(name, (key = artistKey(name)));
+  return key;
+}
+
 /** Titles that many different songs of one artist have. */
 const COMMON =
   /^(intro|outro|interlude|skit|untitled|prelude|bonus|track|song)( \w{1,3})?$/;
 
 /** The same for a song published again; a song without an artist is only compared within its publisher. */
-function repeatKey(s: Song): string {
+function makeRepeatKey(s: Song): string {
+  // Its identifier has only the beginning of its title: it can be any song that begins like that.
+  if (s.bare) return s.key;
   const title = folded(s.title) || s.title;
-  const by = s.artist ? artistKey(s.artist) : `\n${s.name.toLowerCase()}`;
+  const by = s.artist ? keyOfArtist(s.artist) : `\n${s.name.toLowerCase()}`;
   return `${title}\n${by}${COMMON.test(title) ? `\n${s.size}` : ''}`;
 }
+/** Made once for each: all songs are compared again whenever a list changes. */
+const repeatKeys = new WeakMap<Song, string>();
+function repeatKey(s: Song): string {
+  let key = repeatKeys.get(s);
+  if (key === undefined) repeatKeys.set(s, (key = makeRepeatKey(s)));
+  return key;
+}
 
-/** Each song once: the first in the list stays, with the genres another one of them has. */
+/** Two numbers of one album are two songs, also with the same title. (A share counts its files: that says nothing.) */
+const areParts = (a: Song, b: Song): boolean =>
+  Boolean(a.track && b.track && a.track !== b.track) &&
+  !a.albumKey &&
+  !b.albumKey &&
+  folded(a.album ?? '') === folded(b.album ?? '');
+
+/**
+ * Each song once: the first in the list stays, with the genres another one of them has. Parts of an
+ * album that share a title have their number after it.
+ */
 export function withoutRepeats(songs: readonly Song[]): Song[] {
-  const at = new Map<string, number>();
+  /** The places in `out` of the songs with one key: more than one only for the parts of an album. */
+  const at = new Map<string, number[]>();
+  const parts = new Set<number[]>();
   const out: Song[] = [];
   for (const s of songs) {
     const key = repeatKey(s);
-    const i = at.get(key);
+    const same = at.get(key);
+    const i = same?.find((n) => !areParts(out[n], s));
     if (i === undefined) {
-      at.set(key, out.length);
+      if (same) {
+        same.push(out.length);
+        parts.add(same);
+      } else at.set(key, [out.length]);
       out.push(s);
     } else if (!out[i].genres.length && s.genres.length)
       out[i] = { ...out[i], genres: s.genres };
   }
+  for (const list of parts)
+    for (const n of list)
+      out[n] = { ...out[n], title: `${out[n].title} (${out[n].track})` };
   return out;
 }
 
 const newestFirst = (a: { created: number }, b: { created: number }) =>
   b.created - a.created;
 
+/** Albums with the artist their tracks gave, by their document: the same object as long as it is the same. */
+const named = new WeakMap<AlbumTracks, { of: Album; album: Album }>();
 /** The artist of an album whose title does not say, when all of its tracks are of one. */
 function withArtist(a: Album, tracks: AlbumTracks | undefined): Album {
   if (a.artist || !tracks?.tracks.length) return a;
+  const had = named.get(tracks);
+  if (had?.of === a) return had.album;
+  const album = artistFrom(a, tracks);
+  named.set(tracks, { of: a, album });
+  return album;
+}
+function artistFrom(a: Album, tracks: AlbumTracks): Album {
   const first = tracks.tracks[0].artist;
   if (
     !first ||
     tracks.tracks.some(
-      (t) => !t.artist || artistKey(t.artist) !== artistKey(first)
+      (t) => !t.artist || keyOfArtist(t.artist) !== keyOfArtist(first)
     )
   )
     return a;
@@ -87,7 +132,7 @@ function artistsOf(songs: readonly Song[], albums: readonly Album[]): Artist[] {
     }
   >();
   const of = (name: string) => {
-    const key = artistKey(name);
+    const key = keyOfArtist(name);
     let a = all.get(key);
     if (!a)
       all.set(
@@ -155,7 +200,7 @@ export function buildLibrary({
     // An archive, a video: nothing in it can be played here.
     if (doc && !doc.tracks.length) continue;
     const album = withArtist(a, doc);
-    const same = `${folded(album.title)}\n${album.artist ? artistKey(album.artist) : ''}\n${a.name.toLowerCase()}`;
+    const same = `${folded(album.title)}\n${album.artist ? keyOfArtist(album.artist) : ''}\n${a.name.toLowerCase()}`;
     if (seen.has(same)) continue;
     seen.add(same);
     albums.push(album);
@@ -190,11 +235,11 @@ export const albumsOfGenre = (lib: MusicLibrary, genre: MusicGenre): Album[] =>
 
 /** An artist's songs, the newest first, and then the tracks of albums that are none of them. */
 export function songsOfArtist(lib: MusicLibrary, key: string): Song[] {
-  const by = (s: Song) => s.artist !== null && artistKey(s.artist) === key;
+  const by = (s: Song) => s.artist !== null && keyOfArtist(s.artist) === key;
   return withoutRepeats([...lib.songs.filter(by), ...lib.tracks.filter(by)]);
 }
 export const albumsOfArtist = (lib: MusicLibrary, key: string): Album[] =>
-  lib.albums.filter((a) => a.artist !== null && artistKey(a.artist) === key);
+  lib.albums.filter((a) => a.artist !== null && keyOfArtist(a.artist) === key);
 
 // ---------------------------------------------------------------- search
 
