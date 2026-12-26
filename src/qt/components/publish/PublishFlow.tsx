@@ -33,7 +33,6 @@ import { MentionBox } from '../MentionBox';
 import { useKeepFocus } from './title/useKeepFocus';
 import {
   chosenGenres,
-  filedBy,
   filedWith,
   GENRE_WORDS,
   oldChoice,
@@ -106,6 +105,7 @@ import { clipsToPublish, useHoverClips } from './hoverClipMaker';
 import { ItemCard, type ItemPicks } from './ItemCard';
 import {
   changeFilings,
+  openFilings,
   isVideoKind,
   type Filings,
   type LeftForm,
@@ -220,12 +220,7 @@ export function PublishFlow({
   // The list of categories goes on after a change of kind, not again after a declined publish.
   const [openGenres, setOpenGenres] = useState(Boolean(forms?.openGenres));
   if (openGenres && phase !== 'edit') setOpenGenres(false);
-  const [filings, setFilings] = useState<Filings>(() => {
-    const before = forms?.video?.filings;
-    const own = before?.[kind];
-    const said = own && (chosenGenres(own, kind).length > 0 || oldChoice(own));
-    return { ...before, [kind]: said ? own : loadPrefs(kind) };
-  });
+  const [filings, setFilings] = useState<Filings>(() => openFilings(forms, kind, loadPrefs(kind)));
   const filed = filings[kind] ?? {};
   const setFiled = (next: Filed) => setFilings((f) => ({ ...f, [kind]: next }));
   const { category } = filed;
@@ -586,8 +581,7 @@ export function PublishFlow({
       return;
     }
     if (keeps && isVideoKind(t)) {
-      const next = changeFilings(filings, kind, t, loadPrefs(t));
-      setFilings(by === undefined ? next : { ...next, [t]: filedBy(next[t]!, by) });
+      setFilings(changeFilings(filings, kind, t, loadPrefs(t), by));
       onSwitchType?.(t);
       return;
     }

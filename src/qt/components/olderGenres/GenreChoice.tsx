@@ -2,7 +2,12 @@
 // the list of all of them.
 import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { genreName, GENRES_MAX, type GenreKind } from '../../lib/genres';
+import {
+  GENRE_WORDS,
+  genreName,
+  GENRES_MAX,
+  type FiledKind,
+} from '../../lib/genres';
 import { CategoryIcon } from '../CategoryIcon';
 import { GenrePicker } from '../GenrePicker';
 import { GenrePopup } from '../GenrePopup';
@@ -15,7 +20,8 @@ export function GenreChoice({
   what,
   disabled,
 }: {
-  kind: GenreKind;
+  /** What to pick from: `music` for the kinds of music. */
+  kind: FiledKind;
   /** Always there, picked or not, and first. */
   likely: readonly number[];
   value: readonly number[];
@@ -26,7 +32,7 @@ export function GenreChoice({
 }) {
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
-  const words = kind === 'video' ? 'categories' : 'genres';
+  const { title, many: words } = GENRE_WORDS[kind];
   const shown = [...likely, ...value.filter((g) => !likely.includes(g))];
   const close = (refocus = true) => {
     setOpen(false);
@@ -63,11 +69,7 @@ export function GenreChoice({
         <Plus aria-hidden="true" /> {shown.length ? 'More' : `Choose ${words}`}
       </button>
       {open && !disabled && (
-        <GenrePopup
-          anchor={more}
-          title={kind === 'video' ? 'Categories' : 'Genres'}
-          onClose={close}
-        >
+        <GenrePopup anchor={more} title={title} onClose={close}>
           {(focus) => (
             <GenrePicker
               kind={kind}

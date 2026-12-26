@@ -7,7 +7,7 @@
 // genres its owner picked elsewhere meanwhile.
 import { withGenres } from '../../components/playlist/playlistDoc';
 import { atMost, hasNoData, limiter } from '../core';
-import { exactGenres, filedAs, kindOf, type GenreKind } from '../genres';
+import { filedAs, isExact, kindOf, type GenreKind } from '../genres';
 import { genrePatch, listingPublished, listingResource } from '../metaDoc';
 import {
   PER_REQUEST,
@@ -64,8 +64,8 @@ function hasGenres(now: Now, kind: GenreKind, lately: boolean): boolean {
   const is = kindOf(now.own.category);
   if (is !== kind)
     throw new Moved(`It is ${A_KIND[is]} now. Load this page again.`);
-  if (now.listed && exactGenres(now.listed)) return true;
-  if (!exactGenres(now.own)) return false;
+  if (now.listed && isExact(now.listed)) return true;
+  if (!isExact(now.own)) return false;
   if (lately || Date.now() - now.at < HOUR) return true;
   if (!now.listed) throw new Error('Your node did not answer. Try again.');
   return false;
@@ -366,7 +366,7 @@ export async function publishGenres(
       last: !queue.length,
     });
     for (const { key, source } of batch)
-      if (!exactGenres(ownOf(source))) asked.add(`${name}/${key}`);
+      if (!isExact(ownOf(source))) asked.add(`${name}/${key}`);
     const reported = new Set<string>();
     const out = await publishResources(
       batch.map((p) => p.resource),

@@ -30,12 +30,10 @@ import {
   useHoverClips,
 } from '../../../qt/components/publish/hoverClipMaker.ts';
 import { framesBesideClip } from '../../../qt/components/publish/media.ts';
-import { genreForWrite } from '../../../qt/lib/categories.ts';
 import {
   filedFrom,
   filedKind,
   GENRE_WORDS,
-  genresKey,
   headerCodes,
   qdnDescription,
   type Filed,
@@ -45,6 +43,7 @@ import {
   documentSize,
   fitClip,
 } from '../../../qt/lib/hoverClip.ts';
+import { refiled } from '../../../qt/lib/metaDoc.ts';
 import { objectToBase64 } from '../../../utils/PublishFormatter.ts';
 import {
   getFileExtension,
@@ -309,12 +308,6 @@ export const EditVideo = () => {
         return;
       }
       const listOfPublishes: any[] = [];
-      // Written as classic Q-Tube and LinQ know it (116 → 199, 216 → 299), with the exact genres.
-      const filing = {
-        category: filed.category,
-        subcategory: genreForWrite(filed.subcategory) ?? '',
-        ...genresKey(filed.genres),
-      };
 
       const fullDescription = extractTextFromHTML(description);
       let fileExtension = 'mp4';
@@ -334,12 +327,11 @@ export const EditVideo = () => {
         user: _user,
         created: _c,
         updated: _u,
-        genres: _g,
         ...base
       } = editVideoProperties;
       /* eslint-enable @typescript-eslint/no-unused-vars */
       let videoObject: any = {
-        ...base,
+        ...refiled(base, filed),
         title,
         htmlDescription: description,
         fullDescription,
@@ -347,7 +339,6 @@ export const EditVideo = () => {
         videoReference: base.videoReference,
         extracts: file ? imageExtracts : base.extracts,
         commentsId: base.commentsId,
-        ...filing,
         code: base.code,
         videoType: file?.type || base.videoType || 'video/mp4',
         filename: `${alphanumericString.trim()}.${fileExtension}`,
@@ -393,7 +384,7 @@ export const EditVideo = () => {
       if (editing.current !== editVideoProperties) return;
       // The QDN description is plain text (the header and the first 150 characters).
       const metadescription = qdnDescription(
-        `${headerCodes(filing)}code:${base.code ?? ''}`,
+        `${headerCodes(videoObject)}code:${base.code ?? ''}`,
         fullDescription.slice(0, 150)
       );
 

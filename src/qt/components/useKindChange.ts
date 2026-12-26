@@ -1,6 +1,6 @@
 import { useRef } from 'react';
-import { filedBy, type Filed, type FiledKind } from '../lib/genres';
-import { filedOn } from './publish/kindChange';
+import type { Filed, FiledKind } from '../lib/genres';
+import { changeFilings, type Filings } from './publish/kindChange';
 
 /**
  * Makes a title another kind in the same form: what was picked for each kind is back when that one is
@@ -11,11 +11,11 @@ export function useKindChange(
   value: Filed,
   onChange: (next: Filed) => void
 ): (to: FiledKind, by?: number) => void {
-  const kept = useRef<Partial<Record<FiledKind, Filed>>>({});
+  const kept = useRef<Filings>({});
   return (to, by) => {
     if (to === kind) return;
-    kept.current[kind] = value;
-    const next = filedOn(to, value, kept.current[to]);
-    onChange(by === undefined ? next : filedBy(next, by));
+    const before = { ...kept.current, [kind]: value };
+    kept.current = changeFilings(before, kind, to, undefined, by);
+    onChange(kept.current[to]!);
   };
 }

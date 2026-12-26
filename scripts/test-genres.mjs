@@ -31,6 +31,7 @@ import {
   filedUnder,
   filedWith,
   findGenres,
+  findIn,
   genreKeywords,
   genreName,
   genreIcon,
@@ -568,6 +569,55 @@ test('how alike two titles are', () => {
   assert.ok(likeness(a, filed(SCI_FI, COMEDY)) > likeness(a, filed(COMEDY)));
   assert.ok(likeness(a, filed(COMEDY)) > likeness(a, filedAs('video', [12])));
   assert.equal(likeness(a, { category: null }), 0);
+});
+
+test('music that does not say its kind is as much like Rock as like any music', () => {
+  const rock = filedAs('music', [302]);
+  const plain = filedAs('music', []);
+  const before = { category: MUSIC, subcategory: null };
+  for (const one of [plain, before]) {
+    assert.equal(likeness(one, rock), 1);
+    assert.equal(likeness(rock, one), 1);
+    assert.equal(likeness(one, plain), 1);
+  }
+  assert.equal(likeness(rock, filedAs('music', [315])), 0.5, 'Blues is not');
+  assert.equal(likeness(rock, filedAs('music', [302])), 1);
+  assert.equal(likeness(plain, filedAs('video', [16])), 0);
+  // What else it is still counts.
+  assert.ok(likeness(plain, filedAs('music', [302, 402])) < 1);
+});
+
+test('a search in the categories of a video: its own first, and Enter picks one of them only', () => {
+  const others = MUSIC_VIDEO_GENRES.filter((x) => x.name !== 'Other');
+  const own = (x) => VIDEO_GENRES.includes(x);
+  for (const typed of [
+    'world',
+    'meditation',
+    'healing',
+    'country',
+    'folk',
+    'house',
+    'soul',
+    'yoga',
+    'techno',
+    'rock',
+    'music',
+    'film',
+    'a',
+  ]) {
+    const { found, first } = findIn(VIDEO_GENRES, others, typed);
+    assert.ok(found.length, typed);
+    assert.ok(!first || (own(first) && first === found[0]), typed);
+    const lastOwn = found.findLastIndex(own);
+    assert.ok(found.slice(0, lastOwn + 1).every(own), typed);
+    assert.equal(new Set(found).size, found.length, typed);
+  }
+  const enter = (typed) => findIn(VIDEO_GENRES, others, typed).first?.name;
+  assert.equal(enter('rock'), undefined, 'a kind of music is there to press');
+  assert.equal(enter('techno'), 'Technology');
+  assert.equal(enter('music'), 'Music');
+  // In Music itself its kinds are what Enter picks.
+  assert.equal(findIn(genresFor('music'), [], 'techno').first.name, 'Techno');
 });
 
 test('picking in the form: what is kept from before, and a change of kind', () => {

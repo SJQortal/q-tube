@@ -587,6 +587,22 @@ export interface Filed {
   category?: number | null;
   subcategory?: number | null;
   genres?: readonly number[] | null;
+  /** Genres in its document that only a later version of Q-Tube knows: nothing shows them. */
+  newer?: readonly number[];
+}
+
+/** Those of a list that this version knows nothing of. */
+function newerGenres(ids: unknown): { newer?: number[] } {
+  const newer = (Array.isArray(ids) ? ids.map(Number) : []).filter(
+    (id, i, all) =>
+      Number.isInteger(id) &&
+      id > SERIES &&
+      id < 1_000_000 &&
+      !BY_ID.has(id) &&
+      !OLD_GENRES.has(id) &&
+      all.indexOf(id) === i
+  );
+  return newer.length ? { newer: newer.slice(0, GENRES_MAX) } : {};
 }
 
 /** Only genres of that kind, each once, up to the most a title has. */
@@ -645,6 +661,10 @@ export function exactGenres(v: Filed): number[] | null {
     return null;
   return list;
 }
+
+/** Whether its owner picked its genres, in a later version of Q-Tube too. */
+export const isExact = (v: Filed): boolean =>
+  exactGenres(v) !== null || Boolean(v.newer?.length && !v.genres?.length);
 
 /**
  * What the old fields of a title stand for: a list for each thing they say. One of two genres in a
@@ -819,12 +839,11 @@ export const filedWith = (
 export const kindWith = (id: number): 'music' | 'podcast' | null =>
   id === MUSIC || isMusicKind(id) ? 'music' : isTalk(id) ? 'podcast' : null;
 
-/** A title that has just become that kind, with the category it was chosen by. */
+/** A title that has just become that kind, with the category it was chosen by: that one is its main one. */
 export function filedBy(v: Filed, id: number): Filed {
   if (isTalk(id)) return filedAs('podcast', [...chosenGenres(v), id]);
   if (!isMusicKind(id)) return v;
-  const chosen = chosenGenres(v).filter((x) => x !== id);
-  return filedAs('music', [...chosen.slice(0, GENRES_MAX - 1), id]);
+  return filedAs('music', [id, ...chosenGenres(v).filter((x) => x !== id)]);
 }
 
 /**
@@ -866,6 +885,7 @@ export function filedFrom(doc: {
     category,
     subcategory: digits(doc.subcategory),
     genres: cleanGenres(doc.genres, kindOf(category)),
+    ...newerGenres(doc.genres),
   };
 }
 
@@ -874,6 +894,7 @@ export function filedFromHeader(description: string | null | undefined): {
   category: number | null;
   subcategory: number | null;
   genres?: number[];
+  newer?: number[];
 } {
   const head = /\*\*(category:\d[^*]*)/.exec(description ?? '')?.[1];
   const m = /^category:(\d+);(?:subcategory:(\d*);?)?/.exec(head ?? '');
@@ -888,12 +909,13 @@ export function filedFromHeader(description: string | null | undefined): {
     category,
     subcategory: m[2] ? Number(m[2]) : null,
     ...(genres.length ? { genres } : {}),
+    ...newerGenres(exact),
   };
 }
 
 /**
  * The start of a title's QDN description, up to its codes: the old category and subcategory, those
- * of its further genres, and the exact ones.
+ * of its further genres, and the exact ones, with those of a later version in their places.
  */
 export function headerCodes(doc: {
   category?: unknown;
@@ -904,11 +926,16 @@ export function headerCodes(doc: {
   const pair = (c: number | null, s: number | null) =>
     `category:${c ?? ''};subcategory:${s ?? ''};`;
   const main = pair(v.category ?? null, v.subcategory ?? null);
-  const exact = exactGenres(v);
-  if (!exact) return main;
+  if (!isExact(v)) return main;
+  const wanted = [...(exactGenres(v) ?? []), ...(v.newer ?? [])];
+  const exact = [...new Set((doc.genres as unknown[]).map(Number))]
+    .filter((id) => wanted.includes(id))
+    .slice(0, GENRES_MAX);
   const more = new Set<string>();
   for (const id of exact) {
-    const { old, form } = BY_ID.get(id)!;
+    const known = BY_ID.get(id);
+    if (!known) continue;
+    const { old, form } = known;
     const [c, s] = old;
     if (s === null) {
       // A podcast is not also a Lifestyle video.
@@ -1105,8 +1132,17 @@ export function likeness(a: Filed, b: Filed): number {
   const same = a.category != null && a.category === b.category ? 1 : 0;
   // Of one of them no more is known than its category.
   if (!genresOf(a).length || !genresOf(b).length) return same;
-  return 0.5 * same + 0.5 * genreOverlap(a, b);
+  // Or than that it is music: of the other one its kind of music says no more then.
+  const plain = [a, b].some((v) => genresOf(v).includes(MUSIC));
+  const [x, y] = plain ? [asPlainMusic(a), asPlainMusic(b)] : [a, b];
+  return 0.5 * same + 0.5 * genreOverlap(x, y);
 }
+
+/** The same title without which kind of music it is. */
+const asPlainMusic = (v: Filed): Filed => ({
+  ...v,
+  genres: [...new Set(genresOf(v).map((id) => (isMusicKind(id) ? MUSIC : id)))],
+});
 
 // ---------------------------------------------------------------- looking one up
 
@@ -1115,6 +1151,19 @@ const plain = (s: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
+
+/**
+ * What a search in the list of a kind finds: that kind's own first, then those of `others`, which only
+ * a press picks. `first`: what Enter picks, so never another kind than the one that is open.
+ */
+export function findIn(
+  own: readonly Genre[],
+  others: readonly Genre[],
+  typed: string
+): { found: Genre[]; first?: Genre } {
+  const found = findGenres(own, typed);
+  return { found: [...found, ...findGenres(others, typed)], first: found[0] };
+}
 
 /** The genres a few typed letters may mean: by name first, then by the other words for them. */
 export function findGenres(list: readonly Genre[], typed: string): Genre[] {
