@@ -15,12 +15,17 @@ export const searchVideos = (
   kinds: ReadonlyMap<string, readonly MusicGenre[]> | null,
   words: string
 ): MusicVideo[] =>
-  foundIn(videos, words, ({ v, about }) => [
-    v.title,
-    v.name,
-    ...(kinds?.get(videoKeyOf(v)) ?? []).map(musicGenreName),
-    about.replace(/https?:\S+|<[^>]*>/g, ' '),
-  ]);
+  foundIn(
+    videos,
+    words,
+    ({ v, about }) => [
+      v.title,
+      v.name,
+      about.replace(/https?:\S+|<[^>]*>/g, ' '),
+    ],
+    // The kinds are read a moment after the list.
+    ({ v }) => (kinds?.get(videoKeyOf(v)) ?? []).map(musicGenreName).join(' ')
+  );
 
 /** So many go on after a video that was not opened from a list. */
 const MOST = 100;
@@ -56,6 +61,18 @@ export function likeThis(
     .slice(0, MOST)
     .map((x) => x.video);
 }
+
+/** A list with fewer others than this goes on with videos like the one that is open. */
+const FEW = 10;
+/** What plays after the videos of its list: those like it, when they are few. */
+export const goOnWith = (
+  after: readonly MusicVideo[],
+  like: () => readonly MusicVideo[]
+): MusicVideo[] => {
+  if (after.length >= FEW) return [];
+  const has = new Set(after.map(({ v }) => videoKeyOf(v)));
+  return like().filter(({ v }) => !has.has(videoKeyOf(v)));
+};
 
 /** What plays after `here`, round to the one before it. All of them when it is not in the list. */
 export function afterThis<T>(list: readonly T[], at: number): T[] {

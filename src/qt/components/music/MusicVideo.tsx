@@ -14,6 +14,7 @@ import {
 import { duration, timeAgo } from '../../lib/format';
 import {
   afterThis,
+  goOnWith,
   artistKey,
   artistPath,
   likeThis,
@@ -25,6 +26,7 @@ import {
   musicVideosPath,
   songsOfArtist,
   splitVideoTitle,
+  useKnowsArtist,
   useMusic,
   useMusicVideos,
   useVideoKinds,
@@ -41,20 +43,26 @@ import { markTransition } from '../../lib/transitions';
 import type { VideoCard, VideoDetail } from '../../lib/types';
 import { WatchPage } from '../../pages/Watch';
 import { ShelfLink } from '../ShelfLink';
-import { Avatar, Button, Switch } from '../ui';
+import { Avatar, Banner, Button, Skeleton, Switch } from '../ui';
 import { Thumb, useVisible } from '../VideoCard';
 import { GenreIcon } from './GenreIcon';
 import { MusicVideoRow } from './MusicVideoRow';
 import { SongRow } from './SongList';
 import { SONG_ROW } from './songRow';
+import { useListOf } from './useListOf';
 
 /** What the Watch page shows and plays for a music video. */
 export interface MusicVideoNav {
   /** The open one, as the node lists it; null when it is not in the category Music (any more). */
   here: MusicVideo | null;
   hereKey: string;
-  /** What plays after it, all the way round. */
+  /** What plays after it, all the way round its list. */
   after: readonly MusicVideo[];
+  /** Those like it, which go on after a short list. */
+  like: readonly MusicVideo[];
+  loading: boolean;
+  /** The list did not load: asks for it again. */
+  retry: (() => void) | null;
   next: VideoCard | null;
   previous: VideoCard | null;
   /** All music videos. */
@@ -67,6 +75,8 @@ export interface MusicVideoNav {
 const NONE: readonly MusicGenre[] = [];
 /** The heading of a queue that no list gave. */
 const LIKE_THIS = 'More like this';
+/** The kinds that the last of those was made with: they say more once the songs are there. */
+let madeWith: unknown = null;
 
 export function MusicVideoPage({
   name,
@@ -79,7 +89,7 @@ export function MusicVideoPage({
     ? identifier
     : `${identifier}_metadata`;
   const hereKey = videoKeyOf({ name, metadataId });
-  const { videos: all } = useMusicVideos();
+  const { videos: all, loading, error, refetch } = useMusicVideos();
   const kinds = useVideoKinds(all);
   const kindsOf = useCallback(
     (key: string) => kinds?.get(key) ?? NONE,
@@ -90,34 +100,57 @@ export function MusicVideoPage({
     [all]
   );
   const here = byKey.get(hereKey) ?? null;
-  const keys = useVideoList((s) => s.keys);
-  const listed = keys.includes(hereKey);
+  const { keys, listed } = useListOf(hereKey);
+  const like = useMemo(
+    () => () =>
+      likeThis(here?.v ?? { name, metadataId, title: '' }, all, kindsOf),
+    [here, name, metadataId, all, kindsOf]
+  );
   // Opened from a link or another page: what is most like it plays next.
   useEffect(() => {
-    if (listed || !kinds || !all.length) return;
+    if (!kinds || !all.length) return;
+    const list = useVideoList.getState();
+    // Nothing of it was played yet.
+    const isFirst =
+      list.title === LIKE_THIS && list.keys[0] === hereKey && !list.ordered;
+    if (list.keys.includes(hereKey) && !(isFirst && madeWith !== kinds)) return;
+    madeWith = kinds;
     const v = here?.v ?? { name, metadataId, title: '' };
-    listVideos(LIKE_THIS, null, [
-      { v: v as VideoCard, about: '' },
-      ...likeThis(v, all, kindsOf),
-    ]);
-  }, [listed, kinds, all, here, name, metadataId, kindsOf]);
+    listVideos(LIKE_THIS, null, [{ v: v as VideoCard, about: '' }, ...like()]);
+  }, [listed, kinds, all, here, hereKey, name, metadataId, like]);
   const nav = useMemo<MusicVideoNav>(() => {
     const list = listed
       ? keys.flatMap((k) => (k === hereKey ? [null] : (byKey.get(k) ?? [])))
       : [];
     const at = list.indexOf(null);
     const after = afterThis(list, at).filter((x) => x !== null);
+    const more = listed ? goOnWith(after, like) : [];
     return {
       here,
       hereKey,
       after,
-      next: after[0]?.v ?? null,
+      like: more,
+      loading,
+      retry: error ? () => void refetch() : null,
+      next: (after[0] ?? more[0])?.v ?? null,
       previous: (at > 0 && list[at - 1]?.v) || null,
       all,
       kindsOf,
       ui: UI,
     };
-  }, [listed, keys, byKey, here, hereKey, all, kindsOf]);
+  }, [
+    listed,
+    keys,
+    byKey,
+    here,
+    hereKey,
+    like,
+    loading,
+    error,
+    refetch,
+    all,
+    kindsOf,
+  ]);
   return <WatchPage name={name} identifier={identifier} music={nav} />;
 }
 
@@ -144,9 +177,10 @@ function Head({
   subscribe: ReactNode;
 }) {
   const { lib } = useMusic();
+  const knows = useKnowsArtist();
   const { artist, title } = useMemo(
-    () => splitVideoTitle(video.title, video.name),
-    [video.title, video.name]
+    () => splitVideoTitle(video.title, video.name, knows),
+    [video.title, video.name, knows]
   );
   const kinds = nav.kindsOf(nav.hereKey);
   const key = artist ? artistKey(artist) : '';
@@ -221,7 +255,12 @@ const QueueRow = memo(function QueueRow({
 }) {
   const [ref, visible] = useVisible<HTMLAnchorElement>('300px');
   const { data: card } = useCard(v.name, v.metadataId, visible);
-  const { artist, title } = splitVideoTitle(card?.title || v.title, v.name);
+  const knows = useKnowsArtist();
+  const { artist, title } = splitVideoTitle(
+    card?.title || v.title,
+    v.name,
+    knows
+  );
   const by = artist && artistKey(artist) !== artistKey(v.name) ? artist : null;
   return (
     <Link
@@ -264,8 +303,9 @@ function Queue({ nav }: { nav: MusicVideoNav }) {
   const autoplay = useSettings((s) => s.autoplayNext);
   const update = useSettings((s) => s.update);
   const [shown, setShown] = useState(STEP);
-  const { after, here } = nav;
+  const { after, like, here } = nav;
   const mixed = ordered !== null;
+  const empty = !after.length && !like.length;
   return (
     <section className="mv-queue" aria-label="Queue">
       {here && (
@@ -311,7 +351,42 @@ function Queue({ nav }: { nav: MusicVideoNav }) {
         {after.slice(0, shown).map(({ v }) => (
           <QueueRow key={videoKeyOf(v)} v={v} />
         ))}
+        {empty &&
+          nav.loading &&
+          Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="mv-row" aria-hidden="true">
+              <span className="mv-row-picture">
+                <Skeleton h="100%" r={8} />
+              </span>
+              <span className="mv-row-text">
+                <Skeleton w="80%" h={12} />
+                <Skeleton w="45%" h={10} style={{ marginTop: 7 }} />
+              </span>
+            </div>
+          ))}
       </div>
+      {empty && nav.retry && (
+        <Banner
+          tone="danger"
+          action={
+            <Button size="sm" onClick={nav.retry}>
+              Try again
+            </Button>
+          }
+        >
+          The music videos did not load.
+        </Banner>
+      )}
+      {like.length > 0 && shown >= after.length && (
+        <>
+          <h3 className="mv-queue-label">{LIKE_THIS}</h3>
+          <div className="mv-queue-list">
+            {like.slice(0, STEP).map(({ v }) => (
+              <QueueRow key={videoKeyOf(v)} v={v} />
+            ))}
+          </div>
+        </>
+      )}
       {shown < after.length && (
         <Button
           variant="ghost"
@@ -331,7 +406,8 @@ const SONGS = 5;
 /** Under the description: the artist's songs, and other videos to go on with. */
 function More({ nav, video }: { nav: MusicVideoNav; video: VideoDetail }) {
   const { lib } = useMusic();
-  const { artist } = splitVideoTitle(video.title, video.name);
+  const knows = useKnowsArtist();
+  const { artist } = splitVideoTitle(video.title, video.name, knows);
   const key = artistKey(artist ?? video.name);
   const songs = useMemo(() => songsOfArtist(lib, key), [lib, key]);
   const { all, hereKey, kindsOf } = nav;

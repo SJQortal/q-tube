@@ -301,18 +301,26 @@ function best<T extends object>(
   return found.sort((a, b) => b.fit - a.fit || a.i - b.i).map((f) => f.x);
 }
 
-/** Those of a list that have all of the words, the best first. `textsOf`: the title, and what else is searched in. */
+/**
+ * Those of a list that have all of the words, the best first. `textsOf`: the title, and what else is
+ * searched in, read once for each. `more`: what is known of it only later, or can change.
+ */
 export function foundIn<T extends object>(
   list: readonly T[],
   query: string,
-  textsOf: (x: T) => readonly [string, ...(string | null | undefined)[]]
+  textsOf: (x: T) => readonly [string, ...(string | null | undefined)[]],
+  more?: (x: T) => string
 ): T[] {
   const whole = folded(query.slice(0, 200));
   const words = [...new Set(whole.split(' ').filter(Boolean))];
   if (!words.length) return [];
   return best(
     list,
-    (x) => texts.get(x) ?? textOf(x, ...textsOf(x)),
+    (x) => {
+      const t = texts.get(x) ?? textOf(x, ...textsOf(x));
+      const now = more?.(x);
+      return now ? { title: t.title, all: `${t.all} ${folded(now)}` } : t;
+    },
     words,
     whole
   );

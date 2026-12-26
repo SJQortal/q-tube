@@ -34,6 +34,11 @@ import { Sentinel } from './Feed';
 
 /** What was typed when the page was left: Back finds it there again. */
 let left: { path: string; text: string } | null = null;
+const leftText = (path: string): string | null => {
+  // Opened anew, it has an empty field, also when Back comes to it later.
+  if (!cameBack()) left = null;
+  return left?.path === path ? left.text : null;
+};
 const PAGE = 48;
 
 export function MusicVideos({
@@ -48,9 +53,7 @@ export function MusicVideos({
   const { videos } = list;
   const kinds = useVideoKinds(videos);
   usePullRefresh(() => refetchShown('music-videos'));
-  const [text, setText] = useState(() =>
-    cameBack() && left?.path === path ? left.text : query
-  );
+  const [text, setText] = useState(() => leftText(path) ?? query);
   // Back, or a link to another search: its words are in the field.
   const [asked, setAsked] = useState(query);
   if (asked !== query) {
