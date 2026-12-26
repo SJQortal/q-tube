@@ -96,6 +96,14 @@ export function songFields(
   return out;
 }
 
+/** Those who publish readings of the Bible, podcasts and sermons as music. */
+const NOT_MUSIC = new Set([
+  'the bible',
+  'operation vineyard',
+  'what on earth is happening',
+  'äNDi'.toLowerCase(),
+]);
+
 /** The genres of older Ear-Bump songs (earbumpGenres.ts) by the end of their identifier. */
 export function readGenreList(
   list: Readonly<Record<string, string>>
@@ -136,11 +144,17 @@ export function songFromRow(
   const known =
     source === 'earbump' ? older?.get(r.identifier.slice(-8)) : undefined;
   const genres = readMusicGenres(said.genre);
-  // A genre its publisher gave decides over words that a song can hold too.
+  // A genre its publisher or the list of older songs gives decides over words that a song can
+  // hold too.
+  const isMusic = [...genres, known].some(
+    (g) => g !== 'other' && isMusicGenre(g)
+  );
   const talk =
     isSpeechGenre(said.genre) ||
-    (!genres.some((g) => g !== 'other') &&
-      (known === 'talk' || isTalk(named.title, named.artist, album)));
+    (!isMusic &&
+      (known === 'talk' ||
+        NOT_MUSIC.has(r.name.toLowerCase()) ||
+        isTalk(named.title, named.artist, album)));
   const file: MusicFile = {
     service: 'AUDIO',
     name: r.name,
@@ -166,14 +180,6 @@ export function songFromRow(
 }
 
 // ---------------------------------------------------------------- shares
-
-/** Those who file readings of the Bible, podcasts and sermons under Music in Q-Share. */
-const NOT_MUSIC = new Set([
-  'the bible',
-  'operation vineyard',
-  'what on earth is happening',
-  'äNDi'.toLowerCase(),
-]);
 
 /** Q-Share's codes at the start of a description, and the text after them. */
 export function shareHeader(
@@ -392,7 +398,8 @@ export function albumTracks(doc: unknown, album: Album): AlbumTracks | null {
       artist,
       album: title,
       albumKey: album.key,
-      track: read[i].track ?? i + 1,
+      // By their places when only some have a number: the two do not mix.
+      track: (counted ? read[i].track : undefined) ?? i + 1,
       genres: album.genres,
       cover,
       size: f.size,

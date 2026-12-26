@@ -87,6 +87,15 @@ test('a Q-Music song: encoded words, its album, a title that is a file of an alb
     [of.title, of.track, of.artist],
     ['Love Is Here', 15, 'Louis Armstrong']
   );
+  // The album's name was cut before the CD.
+  const cut = qm(
+    'Best Of (2003) — CD2 · 07 Louis Armstrong - Falling.mp3',
+    'author=Publisher;album=Best%20Of%20(2003)'
+  );
+  assert.deepEqual(
+    [cut.title, cut.track, cut.artist],
+    ['Falling', 7, 'Louis Armstrong']
+  );
 });
 
 test('a value that holds a ";", and descriptions cut in the middle', () => {
@@ -145,6 +154,10 @@ test('speech is told from music', () => {
   assert.equal(eb('X', 'author=Y;genre=podcast').talk, true);
   // A genre of music decides over a word in the title.
   assert.equal(eb('The Podcast', 'author=Y;genre=Hip-Hop').talk, undefined);
+  // A publisher of speech, unless it says that it is music.
+  const name = 'What On Earth Is Happening';
+  assert.equal(eb('Part III', 'author=Y', { name }).talk, true);
+  assert.equal(eb('A', 'author=Y;genre=Rock', { name }).talk, undefined);
 });
 
 test('the genres of older songs come from the list', () => {
@@ -154,6 +167,11 @@ test('the genres of older songs come from the list', () => {
   assert.deepEqual(one('BBBBBBBB').genres, ['metal']);
   assert.equal(one('CCCCCCCC').talk, true);
   assert.deepEqual(one('DDDDDDDD').genres, []);
+  // It decides over a word in the title.
+  const lecture = (id) =>
+    songFromRow(row(`earbump_song_x_${id}`, 'The Lecture'), 'earbump', list);
+  assert.equal(lecture('BBBBBBBB').talk, undefined);
+  assert.equal(lecture('DDDDDDDD').talk, true);
 });
 
 test('genres in many spellings', () => {
@@ -188,6 +206,9 @@ test('artists: the same one in other spellings, and those that are none', () => 
   assert.equal(cleanArtist('Various Artists'), null);
   assert.equal(cleanArtist('08_04_2018'), null);
   assert.equal(cleanArtist('10cc'), '10cc');
+  assert.equal(cleanArtist('02'), null);
+  assert.equal(cleanArtist('CD2'), null);
+  assert.equal(cleanArtist('311'), '311');
   assert.equal(cleanArtist('The Yopilax (Copyright 2025)'), 'The Yopilax');
 });
 
@@ -271,6 +292,16 @@ test('the tracks of a share: which side is the artist', () => {
     ),
     [['Her Peace', null]]
   );
+});
+
+test('numbers of tracks: their own when most have one, else their places', () => {
+  const numbers = (...names) =>
+    albumTracks(
+      { files: names.map((n) => file(n)) },
+      share('X', '**cat:3;sub:301**x')
+    ).tracks.map((t) => t.track);
+  assert.deepEqual(numbers('03 A.mp3', '04 B.mp3', '05 C.mp3'), [3, 4, 5]);
+  assert.deepEqual(numbers('05. A.mp3', 'B.mp3', 'C.mp3'), [1, 2, 3]);
 });
 
 test('only audio is a track; a picture is the cover; broken files are left out', () => {

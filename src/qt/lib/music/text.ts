@@ -70,7 +70,7 @@ export function nameOfFile(name: string): string {
 }
 
 const NO_ARTIST =
-  /^(n a|none|null|undefined|unknown( artists?)?|various( artists?)?|artists?|author|va|test|track \d+|\d+ \d+ \d+)?$/;
+  /^(n a|none|null|undefined|unknown( artists?)?|various( artists?)?|artists?|author|va|test|track \d+|\d{1,2}|0\d+|(cd|dis[ck]) ?\d+|\d+ \d+ \d+)?$/;
 
 /** An artist's name, or null when what is written is none. */
 export function cleanArtist(text: unknown): string | null {
@@ -130,7 +130,13 @@ export function cleanTitle(
   if (!/\s/.test(t)) t = t.replace(/_+/g, ' ');
   // "Album · 07 Title": the album can have been renamed since.
   const inAlbum =
-    after(t, of.album) ?? /^.{2,} · (?=\d{1,3} \S)(.+)$/.exec(t)?.[1] ?? null;
+    // (A set of several: "Album — CD2 · 07 Title".)
+    after(t, of.album)?.replace(
+      /^(cd|dis[ck]) ?\d+\s*[-–—~·:]\s*(?=\S)/i,
+      ''
+    ) ??
+    /^.{2,} · (?=\d{1,3} \S)(.+)$/.exec(t)?.[1] ??
+    null;
   const numbered = withoutNumber(inAlbum ?? t, inAlbum !== null);
   t = numbered.title;
   // Published as a whole album, by a publisher given as the artist: "Album · 3 Artist - Title".
@@ -168,7 +174,7 @@ const BOOKS =
   'genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|psalms?|proverbs|ecclesiastes|isaiah|jeremiah|ezekiel|daniel|hosea|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|hebrews|james|peter|jude|revelation';
 const TALK = new RegExp(
   // ("Podcas": Q-Share's titles are cut after 50 letters.)
-  `\\bpodcas(t|ts|ting)?\\b|\\baudio ?books?\\b|\\bh[oö]rb[uü]ch|\\bspoken word\\b|\\bbook chapter\\b|\\bsermons?\\b|\\baudio commentary\\b|\\bpimsleur\\b|\\bglossika\\b|\\blanguage (course|lessons?)\\b|\\baudio recording of chapter\\b|\\bbardsfm\\b|\\b(${BOOKS})( chapter)? \\d+( \\d+)?$|^(chapter|kapitel) \\d+\\b|\\binterview with\\b|\\bnews ?letter\\b|\\bwhat on earth is happening\\b|\\bfirst book\\b`
+  `\\bpodcas(t|ts|ting)?\\b|\\baudio ?books?\\b|\\bh[oö]rb[uü]ch|\\bspoken word\\b|\\bbook chapter\\b|\\bsermons?\\b|\\baudio commentary\\b|\\bpimsleur\\b|\\bglossika\\b|\\blanguage (course|lessons?)\\b|\\baudio recording of chapter\\b|\\bbardsfm\\b|\\bcorbett report\\b|\\b(${BOOKS})( chapter)? \\d+( \\d+)?$|^(chapter|kapitel) \\d+\\b|\\binterview with\\b|\\bnews ?letter\\b|\\bwhat on earth is happening\\b|\\bfirst book\\b`
 );
 /** Words that are said of speech and of radio shows with music alike. */
 const PERHAPS =
