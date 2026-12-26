@@ -3,7 +3,6 @@
 // watching and Super Likes. Subscriptions (also the main feed's Subs) and Watch later open their
 // own pages (Home.tsx, Library.tsx).
 import {
-  ArrowLeft,
   Clapperboard,
   EyeOff,
   Clock,
@@ -25,6 +24,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { SectionHead } from '../components/SectionHead';
 import { RevGrid, RevGridWait } from '../components/rev/RevGrid';
 import {
   SuperlikeCard,
@@ -84,53 +84,11 @@ import {
 import { gridRows, orderPeople } from '../lib/revGrid.ts';
 import { growStories } from '../lib/revStories.ts';
 import { pickRevs } from '../lib/revWindow';
-import { goBack, navigate, useIsShown } from '../lib/router';
+import { navigate, useIsShown } from '../lib/router';
 import { errorText } from '../lib/store';
 import { refetchShown, usePullRefresh } from '../lib/touchGestures';
 import { NoVideosIn } from '../components/NoVideosIn';
 import { FeedGrid, ForYouGrid, Sentinel, SubsFeed } from './Feed';
-
-// ---------------------------------------------------------------- the head of each page
-
-/**
- * The page's title with its row's icon. Its own Back is for wide screens with a mouse, where
- * the top bar has none (phones and tablets have the top bar's).
- */
-function SectionHead({
-  icon,
-  title,
-  sub,
-  actions,
-  iconClass = 'section-page-icon',
-}: {
-  icon: ReactNode;
-  title: string;
-  sub?: ReactNode;
-  actions?: ReactNode;
-  iconClass?: string;
-}) {
-  return (
-    <div className="page-head section-page-head">
-      <IconButton
-        className="section-back"
-        label="Back"
-        onClick={() => goBack()}
-      >
-        <ArrowLeft />
-      </IconButton>
-      <div className="titles">
-        <h1>
-          <span className={iconClass} aria-hidden="true">
-            {icon}
-          </span>
-          {title}
-        </h1>
-        {sub && <p>{sub}</p>}
-      </div>
-      {actions && <div className="actions">{actions}</div>}
-    </div>
-  );
-}
 
 /** "Loading more…" or "the end" under a long list. */
 function ListEnd({ busy, end }: { busy: ReactNode | null; end: ReactNode }) {

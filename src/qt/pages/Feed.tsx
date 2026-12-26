@@ -1,9 +1,9 @@
 import clsx from 'clsx';
-import { ChevronLeft, ChevronRight, ChevronUp, Compass, Eye, EyeOff, Heart, LayoutGrid, Search, Tv, X } from 'lucide-react';
+import { ChevronUp, Compass, Eye, EyeOff, Heart, LayoutGrid, Search, Tv, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { NoVideosIn } from '../components/NoVideosIn';
-import { ShelfLink } from '../components/ShelfLink';
+import { ShelfRow } from '../components/ShelfRow';
 import { VideoCard, VideoGridSkeleton, type CardInput } from '../components/VideoCard';
 import { Avatar, Banner, Button, EmptyState, IconButton, Spinner } from '../components/ui';
 import { useSubsRow } from '../lib/subsRow';
@@ -13,9 +13,7 @@ import { useEngagementKeys, useFeed, useFeedNames, useRecoContext, useSession } 
 import { rankForYou, setPool, videoKey } from '../lib/recommend';
 import { channelPath, Link, navigate } from '../lib/router';
 import { useSync } from '../lib/sync';
-import { useFirstInView, useRowSpot } from '../lib/rowSpot';
 import { errorText } from '../lib/store';
-import { scrollMotion } from '../lib/motion';
 import { refetchShown, usePullRefresh } from '../lib/touchGestures';
 import type { FeedQuery, VideoCard as Card } from '../lib/types';
 import { HIDDEN_CHANNELS_PATH, useHiddenNames } from '../lib/hidden';
@@ -187,7 +185,7 @@ export function Sentinel({ onVisible, active }: { onVisible: () => void; active:
  * Under a grid: reads the next videos as the end comes near, and says what is going on. When they do
  * not come, the ones above stay and only the next ones are asked for again.
  */
-function GridEnd({ feed, waiting = false }: { feed: ReturnType<typeof useFeed>; waiting?: boolean }) {
+export function GridEnd({ feed, waiting = false }: { feed: ReturnType<typeof useFeed>; waiting?: boolean }) {
   const next = () => void feed.fetchNextPage();
   const failed = feed.isFetchNextPageError;
   return (
@@ -404,63 +402,30 @@ export function Shelf({ title, icon, action, items, progress, onRemove, removeLa
   check?: boolean;
   end?: ReactNode;
 }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: false });
-  const measure = () => {
-    const el = track.current;
-    if (!el) return;
-    setEdges({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 8 });
-  };
-  // Back on Home: the row opens where it was scrolled sideways.
-  const spot = useRowSpot(to, track, loading ? 0 : items.length);
-  const more = Boolean(end);
-  useEffect(measure, [items.length, loading, more]);
-  useFirstInView(track, items[0] ? `${items[0].name}/${items[0].identifier}` : '', edges.start);
-  const scroll = (dir: number) => {
-    spot.leave();
-    track.current?.scrollBy({ left: dir * track.current.clientWidth * 0.85, behavior: scrollMotion() });
-  };
   if (!loading && !items.length && !end) return null;
   return (
-    <section className="shelf" data-continue={continued || undefined}>
-      <div className="shelf-head">
-        {icon}
-        <h2>{to ? <ShelfLink to={to}>{title}</ShelfLink> : title}</h2>
-        <span className="grow" />
-        {action}
-        <span className="shelf-arrows">
-          <IconButton label="Back" size="sm" disabled={edges.start} onClick={() => scroll(-1)}>
-            <ChevronLeft />
-          </IconButton>
-          <IconButton label="Forward" size="sm" disabled={edges.end} onClick={() => scroll(1)}>
-            <ChevronRight />
-          </IconButton>
-        </span>
-      </div>
-      <div
-        ref={track}
-        className={clsx('shelf-track', !edges.start && 'fade-start', !edges.end && 'fade-end')}
-        onScroll={() => {
-          measure();
-          spot.onScroll();
-        }}
-        onPointerDown={spot.leave}
-        onWheel={spot.leave}
-      >
-        {loading
-          ? Array.from({ length: 5 }, (_, i) => <div key={i} className="shelf-item skeleton-card" />)
-          : items.map((v, i) => (
-              <div key={`${v.name}/${v.identifier}`} className={clsx('shelf-item', onRemove && 'removable')}>
-                <VideoCard v={v} delay={i} progress={progress ? v.progress : undefined} check={check} />
-                {onRemove && (
-                  <IconButton label={removeLabel} size="sm" className="remove-btn" onClick={() => onRemove(v)}>
-                    <X />
-                  </IconButton>
-                )}
-              </div>
-            ))}
-        {end}
-      </div>
-    </section>
+    <ShelfRow
+      title={title}
+      icon={icon}
+      action={action}
+      to={to}
+      count={loading ? 0 : items.length + (end ? 1 : 0)}
+      first={items[0] ? `${items[0].name}/${items[0].identifier}` : ''}
+      continued={continued}
+    >
+      {loading
+        ? Array.from({ length: 5 }, (_, i) => <div key={i} className="shelf-item skeleton-card" />)
+        : items.map((v, i) => (
+            <div key={`${v.name}/${v.identifier}`} className={clsx('shelf-item', onRemove && 'removable')}>
+              <VideoCard v={v} delay={i} progress={progress ? v.progress : undefined} check={check} />
+              {onRemove && (
+                <IconButton label={removeLabel} size="sm" className="remove-btn" onClick={() => onRemove(v)}>
+                  <X />
+                </IconButton>
+              )}
+            </div>
+          ))}
+      {end}
+    </ShelfRow>
   );
 }
