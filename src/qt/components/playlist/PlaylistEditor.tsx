@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { ArrowDown, ArrowUp, ChevronsUp, GripVertical, ImagePlus, ListPlus, ListVideo, MoreHorizontal, PenLine, Plus, Trash2, Wand2, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { HOST } from '../../lib/core';
-import { sameFiling, type Filed } from '../../lib/genres';
+import { filedKind, GENRE_WORDS, sameFiling, type Filed } from '../../lib/genres';
 import { useIsGone } from '../../lib/gone';
 import { qort } from '../../lib/format';
 import { scrollMotion } from '../../lib/motion';
@@ -356,7 +356,7 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
           </div>
           <div className="col gap-8">
             <div className="field">
-              <label htmlFor={`${ids}-cat`}>Categories</label>
+              <label htmlFor={`${ids}-cat`}>{GENRE_WORDS[filedKind(filing)].title}</label>
               <GenreField id={`${ids}-cat`} value={filing} kinds invalid={Boolean(categoryError)} disabled={Boolean(busy)} onChange={setFiled} />
               {categoryError && <div className="hint" style={{ color: 'var(--danger)' }}>{categoryError}</div>}
             </div>

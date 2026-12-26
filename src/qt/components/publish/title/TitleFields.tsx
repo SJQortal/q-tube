@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { CalendarCheck } from 'lucide-react';
 import { useId } from 'react';
 import type { PublishDraft } from '../../../lib/subscreen/types/publish';
-import type { GenreKind } from '../../../lib/genres';
+import type { FiledKind } from '../../../lib/genres';
 import { MentionBox } from '../../MentionBox';
 import { draftFiling } from '../../../lib/titleDraft';
 import { GenreField } from '../../GenreField';
@@ -36,7 +36,7 @@ export function TitleFields({
   /** Adding episodes to this series: its title stays. */
   joining?: string;
   /** Video, Movie or TV Series chosen above the genres: that window opens. */
-  onKind?: (kind: GenreKind) => void;
+  onKind?: (kind: FiledKind) => void;
   /** The genres are open from the start: the kind was chosen there. */
   openGenres?: boolean;
 }) {

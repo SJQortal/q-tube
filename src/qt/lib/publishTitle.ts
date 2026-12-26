@@ -17,7 +17,7 @@
 import ShortUniqueId from 'short-unique-id';
 import { framesBesideClip, shrinkPicture } from '../components/publish/media';
 import { genreForWrite } from './categories';
-import { filedUnder, genresKey, headerCodes, qdnDescription } from './genres';
+import { filedUnder, genresKey, headerCodes, qdnDescription, type FiledKind } from './genres';
 import { HOST, isGo, toBase64 } from './core';
 import { CLIP_DOCUMENT_BUDGET, documentSize, type HoverClip } from './hoverClip';
 import type { WatchNextRef } from './metaDoc';
@@ -173,7 +173,7 @@ export interface TitleFormProps {
   /** Listing keys drawn when files are added; offered as "From this publish". */
   newVideoKeys: WatchNextRef[];
   /** Another kind chosen above the genres: that window opens. */
-  onKind?(kind: 'video' | 'movie' | 'series'): void;
+  onKind?(kind: FiledKind): void;
   /** The kind was chosen there: the genres are open from the start. */
   openGenres?: boolean;
 }

@@ -31,8 +31,19 @@ import {
 import { createPortal } from 'react-dom';
 import { MentionBox } from '../MentionBox';
 import { useKeepFocus } from './title/useKeepFocus';
-import { genreTags, oldChoice } from '../../lib/genres';
+import {
+  chosenGenres,
+  filedBy,
+  filedWith,
+  GENRE_WORDS,
+  oldChoice,
+  talkOf,
+  type Filed,
+  type FiledKind,
+  type VideoKind,
+} from '../../lib/genres';
 import { GenreField } from '../GenreField';
+import { TalkChoice } from '../TalkChoice';
 import { HOST, isGo } from '../../lib/core';
 import { qort } from '../../lib/format';
 import { markGone } from '../../lib/gone';
@@ -93,7 +104,13 @@ import {
 import { fitPlan } from './fitPlan';
 import { clipsToPublish, useHoverClips } from './hoverClipMaker';
 import { ItemCard, type ItemPicks } from './ItemCard';
-import type { LeftForm, PublishForms } from './kindChange';
+import {
+  changeFilings,
+  isVideoKind,
+  type Filings,
+  type LeftForm,
+  type PublishForms,
+} from './kindChange';
 import { linkOf, normalizeLink } from '../../lib/videoLinks';
 import {
   carriedVideos,
@@ -162,7 +179,14 @@ type Notice = {
   subtitles?: boolean;
 } | null;
 
+/** What a video published as Music or a podcast is for, under the button that picks it. */
+const KIND_HINT: Partial<Record<VideoKind, string>> = {
+  music: 'Music videos, concerts, live sets and mixes. You pick what kind of music it is.',
+  podcast: 'Podcasts and interviews. You pick what they are about.',
+};
+
 export function PublishFlow({
+  kind = 'video',
   onClose,
   onClassic,
   onNamePicked,
@@ -170,6 +194,8 @@ export function PublishFlow({
   forms,
   onSwitchType,
 }: {
+  /** What the videos are published as: Music and podcasts have categories of their own. */
+  kind?: VideoKind;
   onClose: () => void;
   onClassic?: () => void;
   /** Another name was picked: the one it was opened for no longer counts. */
@@ -178,24 +204,30 @@ export function PublishFlow({
   presetName?: string;
   /** It was a movie or a series before: what was picked and typed there. */
   forms?: PublishForms | null;
-  /** Movie or TV Series chosen: that window opens with what is here. */
-  onSwitchType?: (type: 'movie' | 'series', left: LeftForm) => void;
+  /**
+   * Another kind chosen. A movie or a series has a window of its own, that opens with what is here
+   * (`left`). Without it this one goes on as that kind.
+   */
+  onSwitchType?: (type: FiledKind, left?: LeftForm) => void;
 }) {
   const session = useSession();
   const names = session?.names ?? [];
   const activeName = useActiveName();
   const setActiveName = useSetActiveName();
   const recentNames = useRecentNames();
-  const [prefs] = useState(loadPrefs);
   const [items, dispatchItems] = useReducer(itemsReducer, forms, itemsOf);
   const [phase, setPhase] = useState<'edit' | 'publishing' | 'done'>('edit');
   // The list of categories goes on after a change of kind, not again after a declined publish.
   const [openGenres, setOpenGenres] = useState(Boolean(forms?.openGenres));
   if (openGenres && phase !== 'edit') setOpenGenres(false);
-  const [filed, setFiled] = useState(() => {
-    const before = forms?.video?.filed;
-    return before && genreTags(before).length ? before : prefs;
+  const [filings, setFilings] = useState<Filings>(() => {
+    const before = forms?.video?.filings;
+    const own = before?.[kind];
+    const said = own && (chosenGenres(own, kind).length > 0 || oldChoice(own));
+    return { ...before, [kind]: said ? own : loadPrefs(kind) };
   });
+  const filed = filings[kind] ?? {};
+  const setFiled = (next: Filed) => setFilings((f) => ({ ...f, [kind]: next }));
   const { category } = filed;
   const [chosenName, setChosenName] = useState<string | null>(
     presetName ?? null
@@ -294,7 +326,7 @@ export function PublishFlow({
     resourceCount > 0 &&
     balance.data < feeTotal;
   useBalanceWatch(lowBalance);
-  // One from before that is two categories now is no choice yet.
+  // One from before that is two categories now is no choice yet. Music and podcasts need none.
   const noCategory = category == null || Boolean(oldChoice(filed));
   const categoryError = showErrors && noCategory ? 'Choose a category.' : null;
   const playlistError =
@@ -491,11 +523,11 @@ export function PublishFlow({
 
   /** What goes along to the Movie or TV Series window. */
   const leaving = (openGenres: boolean): LeftForm => ({
-    kind: 'video',
+    kind,
     name,
     openGenres,
     videos: carriedVideos(items),
-    form: { items, filed, playlist: playlistSel, owner: name, plTitle, plDesc },
+    form: { items, filings, playlist: playlistSel, owner: name, plTitle, plDesc },
   });
 
   /** The one picked video, when a Rev can be this long and this big. */
@@ -508,10 +540,11 @@ export function PublishFlow({
   /**
    * Another kind of publish. A movie or a series takes along what is here, and a Rev the one video
    * that fits; anything else that would drop them, or a publish under way, asks first.
-   * `openGenres`: chosen above the categories, so that list goes on there.
+   * `openGenres`: chosen above the categories, so that list goes on there. `by`: the category it was
+   * chosen by.
    */
-  async function switchType(t: SwitchType, openGenres = false) {
-    if (t === 'video' || confirmOpen()) return;
+  async function switchType(t: SwitchType, openGenres = false, by?: number) {
+    if (t === kind || confirmOpen()) return;
     if (phase === 'publishing' || preparing) {
       const left = leftToWindow();
       const ok = await ask({
@@ -550,6 +583,12 @@ export function PublishFlow({
       onClose();
       const said = it ? [it.title === titleFromFileName(it.file.name) ? '' : it.title.trim(), it.description.trim()] : [];
       openQuickRev(it ? { file: it.file, caption: said.filter(Boolean).join('\n') } : undefined);
+      return;
+    }
+    if (keeps && isVideoKind(t)) {
+      const next = changeFilings(filings, kind, t, loadPrefs(t));
+      setFilings(by === undefined ? next : { ...next, [t]: filedBy(next[t]!, by) });
+      onSwitchType?.(t);
       return;
     }
     onSwitchType?.(t, keeps ? leaving(openGenres) : { kind: null, name, openGenres });
@@ -731,7 +770,7 @@ export function PublishFlow({
     commit({ ...s, sending: false, checking: false, preparing: false });
     setPhase('done');
     const sum = summaryOf(s);
-    if (sum.uploaded.length) savePrefs(filed);
+    if (sum.uploaded.length) savePrefs(kind, filed);
     if (sum.listed.length) {
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
       void queryClient.invalidateQueries({ queryKey: ['playlists'] });
@@ -1482,7 +1521,7 @@ export function PublishFlow({
             {headingText}
           </h2>
           {onSwitchType && (
-            <TypeSwitch value="video" onChange={(t) => void switchType(t)} />
+            <TypeSwitch value={kind} onChange={(t) => void switchType(t)} />
           )}
           <button
             type="button"
@@ -1525,6 +1564,7 @@ export function PublishFlow({
                   MP4 or WebM, up to 2 GB each. You can pick several at once,
                   and their subtitle files (SRT, VTT, ASS) with them.
                 </p>
+                {KIND_HINT[kind] && <p className="pub-hint">{KIND_HINT[kind]}</p>}
                 <button
                   ref={chooseBtn}
                   type="button"
@@ -1599,23 +1639,37 @@ export function PublishFlow({
                   <h3 id={`${ids}-shared`} className="sr-only">
                     {items.length > 1 ? 'For all videos' : 'More details'}
                   </h3>
+                  {kind === 'podcast' && (
+                    <div className="pub-field">
+                      <span className="pub-field-name">What it is</span>
+                      <TalkChoice
+                        value={talkOf(filed)}
+                        topics={chosenGenres(filed, kind).length}
+                        onChange={(talk) => setFiled(filedWith(filed, kind, chosenGenres(filed, kind), talk))}
+                      />
+                    </div>
+                  )}
                   <div className="pub-field">
                     <label htmlFor={`${ids}-cat`}>
-                      Categories
-                      {items.length > 1 && (
-                        <span className="pub-optional"> for all videos</span>
+                      {GENRE_WORDS[kind].title}
+                      {(items.length > 1 || kind !== 'video') && (
+                        <span className="pub-optional">
+                          {kind !== 'video' && ' optional'}
+                          {items.length > 1 && ' for all videos'}
+                        </span>
                       )}
                     </label>
                     <GenreField
                       id={`${ids}-cat`}
                       value={filed}
+                      kind={onSwitchType && kind}
                       kinds={!onSwitchType}
                       onKind={
                         onSwitchType &&
-                        ((k) => k !== 'video' && void switchType(k, true))
+                        ((k, by) => void switchType(k, true, by))
                       }
                       startOpen={openGenres}
-                      required
+                      required={kind === 'video'}
                       invalid={Boolean(categoryError)}
                       describedBy={
                         categoryError ? `${ids}-cat-err` : undefined

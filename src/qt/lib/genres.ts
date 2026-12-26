@@ -11,6 +11,12 @@
 // The old codes of the further genres follow the main ones: a search for any of them, as the older
 // apps make it, finds the title too. `g:` has the exact ones, each between dots.
 //
+// Music and podcasts are videos with categories of their own (FiledKind). A music video is filed
+// under Music (3) with its kinds of music as the exact ones, a podcast under its topic:
+//
+//   **category:3;subcategory:;g:.302.303.;code:abcde**…      Rock and Metal
+//   **category:12;subcategory:;g:.12.506.;code:abcde**…      a podcast about Science
+//
 // A title published before has no `g:`. It shows under every part of its old genre ("Fantasy" and
 // "Sci-Fi"), and by its old name, until its owner picks the ones that fit.
 //
@@ -32,6 +38,10 @@ export const INTERVIEW = 507;
 export const NO_GENRE = 0;
 
 export type GenreKind = 'video' | 'movie' | 'series';
+/** The kinds of videos that have categories of their own. */
+export type VideoKind = 'video' | 'music' | 'podcast';
+/** What a title is published as. */
+export type FiledKind = VideoKind | GenreKind;
 
 export interface Genre {
   id: number;
@@ -346,6 +356,48 @@ export const VIDEO_GENRES: readonly Genre[] = VIDEO_GROUPS.flatMap(
   (x) => x.genres
 );
 
+/**
+ * The kinds of music a music video has: those of Music's songs (lib/music/genres.ts, by the same
+ * names). Only its owner picks them; everywhere else they are the category Music.
+ */
+export const MUSIC_VIDEO_GENRES: readonly Genre[] = (
+  [
+    [301, 'Pop'],
+    [302, 'Rock', 'rock and roll'],
+    [303, 'Metal', 'heavy metalcore'],
+    [304, 'Punk', 'ska hardcore'],
+    [305, 'Alternative & Indie', 'grunge new wave shoegaze'],
+    [306, 'Electronic & Dance', 'edm dubstep drum and bass dnb synthwave'],
+    [307, 'House', 'deep house'],
+    [308, 'Techno'],
+    [309, 'Trance', 'psytrance goa'],
+    [310, 'Ambient & Chill', 'lofi lounge downtempo'],
+    [311, 'Hip-Hop', 'rap trap drill'],
+    [312, 'R&B & Soul', 'rnb motown'],
+    [313, 'Funk & Disco'],
+    [314, 'Jazz', 'swing big band'],
+    [315, 'Blues'],
+    [316, 'Classical', 'orchestra opera piano symphony'],
+    [317, 'Country', 'bluegrass western'],
+    [318, 'Folk & Songwriters', 'singer songwriter acoustic americana'],
+    [319, 'Reggae & Dub', 'dancehall'],
+    [320, 'Latin', 'salsa bachata reggaeton samba flamenco'],
+    [321, 'World', 'traditional ethnic celtic african indian'],
+    [322, 'Christian & Gospel', 'worship church hymns'],
+    [323, 'New Age & Meditation', 'mantra healing yoga'],
+    [324, 'Soundtracks', 'film score game musical'],
+    [399, 'Other', 'comedy children holiday instrumental'],
+  ] as const
+).map(([id, name, words]) =>
+  g(id, name, 'music', [MUSIC, null], words, { within: MUSIC })
+);
+const isMusicKind = (id: number): boolean =>
+  MUSIC_VIDEO_GENRES.some((x) => x.id === id);
+const isTalk = (id: number): boolean => id === PODCAST || id === INTERVIEW;
+/** Whether a title says that it is a podcast or an interview. */
+export const isTalkFiled = (v: Filed): boolean =>
+  (exactGenres(v) ?? []).some(isTalk);
+
 /** What podcasts and interviews are about: categories of videos, so that every app finds them there too. */
 export const PODCAST_TOPICS: readonly number[] = [
   901,
@@ -379,12 +431,35 @@ export const PODCAST_TOPICS: readonly number[] = [
   1904,
 ];
 
-export const genresFor = (kind: GenreKind): readonly Genre[] =>
+/** What to pick from for a title of this kind. */
+export const genresFor = (kind: FiledKind): readonly Genre[] =>
   kind === 'movie'
     ? MOVIE_GENRES
     : kind === 'series'
       ? SERIES_GENRES
-      : VIDEO_GENRES;
+      : kind === 'music'
+        ? MUSIC_VIDEO_GENRES
+        : kind === 'podcast'
+          ? TOPICS
+          : VIDEO_GENRES;
+const TOPICS = PODCAST_TOPICS.map((id) =>
+  VIDEO_GENRES.find((x) => x.id === id)!
+);
+
+/** What the genres of each kind are called. */
+export const GENRE_WORDS: Readonly<
+  Record<FiledKind, { title: string; one: string; many: string }>
+> = {
+  video: { title: 'Categories', one: 'category', many: 'categories' },
+  movie: { title: 'Genres', one: 'genre', many: 'genres' },
+  series: { title: 'Genres', one: 'genre', many: 'genres' },
+  music: {
+    title: 'Kinds of music',
+    one: 'kind of music',
+    many: 'kinds of music',
+  },
+  podcast: { title: 'Topics', one: 'topic', many: 'topics' },
+};
 
 export const kindOf = (category: number | null | undefined): GenreKind =>
   category === MOVIES ? 'movie' : category === SERIES ? 'series' : 'video';
@@ -428,7 +503,12 @@ const OLD_GENRES: ReadonlyMap<
 ]);
 
 const BY_ID = new Map(
-  [...MOVIE_GENRES, ...SERIES_GENRES, ...VIDEO_GENRES].map((x) => [x.id, x])
+  [
+    ...MOVIE_GENRES,
+    ...SERIES_GENRES,
+    ...VIDEO_GENRES,
+    ...MUSIC_VIDEO_GENRES,
+  ].map((x) => [x.id, x])
 );
 
 /** Q-Tube's own code from before, for one that always was one idea (Drama is still 103). */
@@ -451,6 +531,7 @@ export const genreIcon = (id: number): CategoryIconName | undefined =>
 /** A category of videos, one from before too: not a movie's or a series' genre. */
 export const isVideoCategory = (id: number): boolean =>
   VIDEO_GENRES.some((x) => x.id === id) ||
+  isMusicKind(id) ||
   (id > SERIES && id < 100 && OLD_GENRES.has(id));
 
 /**
@@ -515,7 +596,9 @@ export function cleanGenres(ids: unknown, kind: GenreKind): number[] {
   const out: number[] = [];
   for (const one of ids) {
     const id = Number(one);
-    if (known.some((x) => x.id === id) && !out.includes(id)) out.push(id);
+    const fits =
+      known.some((x) => x.id === id) || (kind === 'video' && isMusicKind(id));
+    if (fits && !out.includes(id)) out.push(id);
   }
   return out.slice(0, GENRES_MAX);
 }
@@ -660,26 +743,108 @@ export function pickedGenres(v: Filed): number[] {
   return exactGenres(v) ?? (oldChoice(v) ? [] : genresOf(v));
 }
 
-const KIND_CATEGORY = { video: null, movie: MOVIES, series: SERIES } as const;
+/** What a title is published as: Music when that is what a video is mostly about, a podcast when it says so. */
+export function filedKind(v: Filed): FiledKind {
+  const kind = kindOf(v.category);
+  if (kind !== 'video') return kind;
+  const genres = pickedGenres(v);
+  if (genres.some(isTalk)) return 'podcast';
+  const main = mainOf(genres);
+  return main && (main.id === MUSIC || isMusicKind(main.id))
+    ? 'music'
+    : 'video';
+}
+
+/** Whether a title of this kind says so by itself with this one: nobody has to pick it. */
+const saidByKind = (kind: FiledKind, id: number): boolean =>
+  kind === 'music' ? id === MUSIC : kind === 'podcast' && isTalk(id);
+
+/** The genres picked for a title: without Music for a music video, or that a podcast is one. */
+export const chosenGenres = (v: Filed, kind: FiledKind = filedKind(v)) =>
+  pickedGenres(v).filter((id) => !saidByKind(kind, id));
+
+/** Whether a podcast is one, an interview, or both. */
+export const talkOf = (v: Filed): number[] => {
+  const said = pickedGenres(v).filter(isTalk);
+  return said.length ? said : [PODCAST];
+};
+
+/** The genres of a title of this kind as they are published, with what the kind says by itself. */
+function withKind(kind: FiledKind, genres: readonly number[]): number[] {
+  if (kind === 'music') {
+    // A kind of music is Music already, and comes first: that is what the video is.
+    const kinds = genres.filter(isMusicKind);
+    const others = genres.filter((id) => id !== MUSIC && !isMusicKind(id));
+    return [...(kinds.length ? kinds : [MUSIC]), ...others].slice(
+      0,
+      GENRES_MAX
+    );
+  }
+  if (kind === 'podcast') {
+    const said = genres.filter(isTalk);
+    const forms = said.length ? said : [PODCAST];
+    const topics = genres.filter((id) => !isTalk(id));
+    return [...topics.slice(0, GENRES_MAX - forms.length), ...forms];
+  }
+  return [...genres];
+}
+
+const KIND_CATEGORY: Partial<Record<FiledKind, number>> = {
+  movie: MOVIES,
+  series: SERIES,
+};
 
 /** How a title of this kind with these genres is filed. */
-export const filedAs = (kind: GenreKind, genres: readonly number[]): Filed => ({
-  ...(filedUnder(genres) ?? {
-    category: KIND_CATEGORY[kind],
-    subcategory: null,
-  }),
-  genres: [...genres],
-});
+export const filedAs = (kind: FiledKind, picked: readonly number[]): Filed => {
+  const genres = withKind(kind, picked);
+  return {
+    ...(filedUnder(genres) ?? {
+      category: KIND_CATEGORY[kind] ?? null,
+      subcategory: null,
+    }),
+    genres,
+  };
+};
 
-/** The same for another kind: Comedy stays Comedy, and what the other kind has not is left out. */
-export function filedAsKind(v: Filed, kind: GenreKind): Filed {
-  const names = pickedGenres(v).map(genreName);
-  return filedAs(
-    kind,
-    names.flatMap(
-      (name) => genresFor(kind).find((x) => x.name === name)?.id ?? []
-    )
+/** The same title with other genres chosen for it. */
+export const filedWith = (
+  v: Filed,
+  kind: FiledKind,
+  chosen: readonly number[],
+  /** For a podcast: what it is now. */
+  talk: readonly number[] = talkOf(v)
+): Filed => filedAs(kind, kind === 'podcast' ? [...chosen, ...talk] : chosen);
+
+/** Another kind of video that has this category as its own: Music, a kind of music, Podcast, Interview. */
+export const kindWith = (id: number): 'music' | 'podcast' | null =>
+  id === MUSIC || isMusicKind(id) ? 'music' : isTalk(id) ? 'podcast' : null;
+
+/** A title that has just become that kind, with the category it was chosen by. */
+export function filedBy(v: Filed, id: number): Filed {
+  if (isTalk(id)) return filedAs('podcast', [...chosenGenres(v), id]);
+  if (!isMusicKind(id)) return v;
+  const chosen = chosenGenres(v).filter((x) => x !== id);
+  return filedAs('music', [...chosen.slice(0, GENRES_MAX - 1), id]);
+}
+
+/**
+ * The same for another kind: Comedy stays Comedy, and what the other kind has not is left out. A
+ * kind of music is Music for a movie or as the topic of a podcast.
+ */
+export function filedAsKind(v: Filed, kind: FiledKind): Filed {
+  if (filedKind(v) === kind) return filedAs(kind, pickedGenres(v));
+  // Nothing else says what music it is.
+  if (kind === 'music') return filedAs(kind, []);
+  const names = chosenGenres(v).map((id) =>
+    genreName(isMusicKind(id) ? MUSIC : id)
   );
+  const known = genresFor(kind).filter(
+    (x) => kind !== 'video' || !kindWith(x.id)
+  );
+  const ids = names.flatMap(
+    (name) => known.find((x) => x.name === name)?.id ?? []
+  );
+  return filedAs(kind, [...new Set(ids)]);
 }
 
 // ---------------------------------------------------------------- as published
@@ -792,8 +957,10 @@ export function genreKeywords(id: number): string[] {
   if (id === MOVIES || id === SERIES) return [`category:${id};`];
   const wanted = OLD_GENRES.get(id)?.now ?? [id];
   const out = new Set<string>();
-  for (const x of [...VIDEO_GENRES, ...MOVIE_GENRES, ...SERIES_GENRES])
-    if (says([x.id], id)) out.add(`.${x.id}.`);
+  // (All kinds of music have `category:3;` too: not one word for each.)
+  for (const x of BY_ID.values())
+    if (says([x.id], id) && !(id === MUSIC && isMusicKind(x.id)))
+      out.add(`.${x.id}.`);
   // Its old codes: a genre's has the category's number in front (104, 205), a category has none.
   const code = (one: number) =>
     one >= 100 && one < 300
@@ -823,7 +990,10 @@ export function genreSearches(
     .map((id) => {
       const all = genreKeywords(id);
       return {
-        exact: all.filter((w) => w.startsWith('.')),
+        exact:
+          id === MUSIC
+            ? [`category:${MUSIC};`]
+            : all.filter((w) => w.startsWith('.')),
         category: all.filter((w) => /^category:\d+;$/.test(w)),
         detail: all.filter((w) => w.includes('subcategory:')),
       };
@@ -918,7 +1088,9 @@ export function genresAlong(
 /** The one that says most about a video, to look for others like it. */
 export function mainGenre(v: Filed): number | null {
   const exact = exactGenres(v);
-  return exact ? (mainOf(exact)?.id ?? null) : (v.category ?? null);
+  const id = exact ? mainOf(exact)?.id : v.category;
+  // Few videos say what kind of music they are.
+  return id == null ? null : isMusicKind(id) ? MUSIC : id;
 }
 
 /** The share of the two titles' genres that both have, 0 to 1. */
@@ -953,8 +1125,11 @@ export function findGenres(list: readonly Genre[], typed: string): Genre[] {
   const byName = list.filter(
     (x) => starts(x.name) || plain(x.name).replace(/ /g, '').startsWith(joined)
   );
+  // "Techno" is Techno before it is Technology.
+  const exact = byName.filter((x) => plain(x.name) === t);
   return [
-    ...byName,
+    ...exact,
+    ...byName.filter((x) => !exact.includes(x)),
     ...list.filter((x) => !byName.includes(x) && starts(x.words ?? '')),
   ];
 }

@@ -33,9 +33,10 @@ import { framesBesideClip } from '../../../qt/components/publish/media.ts';
 import { genreForWrite } from '../../../qt/lib/categories.ts';
 import {
   filedFrom,
+  filedKind,
+  GENRE_WORDS,
   genresKey,
   headerCodes,
-  kindOf,
   qdnDescription,
   type Filed,
 } from '../../../qt/lib/genres.ts';
@@ -580,7 +581,7 @@ export const EditVideo = () => {
                 htmlFor="edit-video-categories"
                 sx={{ display: 'block', marginBottom: 1 }}
               >
-                {kindOf(filed.category) === 'video' ? 'Categories' : 'Genres'}
+                {GENRE_WORDS[filedKind(filed)].title}
               </Typography>
               <GenreField
                 id="edit-video-categories"

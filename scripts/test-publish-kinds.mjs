@@ -4,13 +4,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  changeFilings,
   changeKind,
   emptyDraft,
   filedOn,
   hasOwnDetails,
+  publishKindAt,
   typedOnly,
 } from '../src/qt/components/publish/kindChange.ts';
-import { filedAs, genresFor, pickedGenres } from '../src/qt/lib/genres.ts';
+import {
+  chosenGenres,
+  filedAs,
+  filedBy,
+  filedKind,
+  genresFor,
+  INTERVIEW,
+  isTalkFiled,
+  MUSIC,
+  pickedGenres,
+  PODCAST,
+} from '../src/qt/lib/genres.ts';
 
 const id = (kind, name) => genresFor(kind).find((g) => g.name === name).id;
 const file = (name) => ({ name, size: 10, lastModified: 1 });
@@ -29,10 +42,12 @@ const video = (files, names = [], more = {}) => ({
   })),
   form: {
     items: files.map((f) => ({ file: f })),
-    filed: filedAs(
-      'video',
-      names.map((n) => id('video', n))
-    ),
+    filings: {
+      video: filedAs(
+        'video',
+        names.map((n) => id('video', n))
+      ),
+    },
     playlist: 'none',
     owner: 'Me',
     plTitle: '',
@@ -85,24 +100,27 @@ test('and back: the title typed as a movie, the file, and the categories only vi
     back.videos.map((v) => [v.file, v.title]),
     [[A, 'Night Walk 2']]
   );
-  assert.deepEqual(back.video.filed.genres, start.form.filed.genres);
+  assert.deepEqual(
+    back.video.filings.video.genres,
+    start.form.filings.video.genres
+  );
   assert.equal(back.video.items[0].file, A);
 });
 
 test('genres picked in between go along instead', () => {
   const movie = changeKind(null, video([A], ['Qortal']), 'movie');
-  const music = id('movie', 'Music');
+  const comedy = id('movie', 'Comedy');
   const back = changeKind(
     movie,
-    title('movie', { ...movie.movie.draft, genres: [music] }),
+    title('movie', { ...movie.movie.draft, genres: [comedy] }),
     'video'
   );
   assert.deepEqual(
-    back.video.filed,
-    filedOn('video', filedAs('movie', [music]))
+    back.video.filings.video,
+    filedOn('video', filedAs('movie', [comedy]))
   );
   assert.equal(
-    pickedGenres(back.video.filed).includes(id('video', 'Qortal')),
+    pickedGenres(back.video.filings.video).includes(id('video', 'Qortal')),
     false
   );
 });
@@ -326,7 +344,7 @@ test('a title changed in the movie window counts as typed from then on', () => {
       ],
       form: {
         items: [],
-        filed: {},
+        filings: {},
         playlist: 'none',
         owner: 'me',
         plTitle: '',
@@ -415,4 +433,134 @@ test("only a title from a file's name may be shortened to its series", () => {
   });
   assert.equal(changeKind(null, film(false), 'series').series.fileTitle, false);
   assert.equal(changeKind(null, film(true), 'series').series.fileTitle, true);
+});
+
+// ------------------------------------------------------------ Music and Podcast
+
+const names = (v) => chosenGenres(v).map((x) => nameOf(filedKind(v), x));
+const nameOf = (kind, x) => genresFor(kind).find((g) => g.id === x)?.name;
+const as = (kind, ...picked) =>
+  filedAs(
+    kind,
+    picked.map((n) => id(kind, n))
+  );
+
+test('Video, Music and Podcast are one window: each has its own categories back', () => {
+  const start = { video: as('video', 'Qortal', 'Tutorial') };
+  const music = changeFilings(start, 'video', 'music');
+  assert.deepEqual(music.music.genres, [MUSIC], 'plain Music, nothing picked');
+  const rock = { ...music, music: as('music', 'Rock', 'Blues') };
+  const talk = changeFilings(rock, 'music', 'podcast');
+  assert.deepEqual(names(talk.podcast), ['Music'], 'a podcast about music');
+  const more = { ...talk, podcast: as('podcast', 'Music', 'History') };
+  const back = changeFilings(more, 'podcast', 'music');
+  assert.deepEqual(names(back.music), ['Rock', 'Blues']);
+  assert.deepEqual(names(changeFilings(back, 'music', 'podcast').podcast), [
+    'Music',
+    'History',
+  ]);
+  const first = changeFilings(back, 'music', 'video');
+  assert.deepEqual(names(first.video), ['Qortal', 'Tutorial']);
+});
+
+test('what a video is about goes along to a podcast, and back', () => {
+  const start = { video: as('video', 'Science', 'Tutorial') };
+  const talk = changeFilings(start, 'video', 'podcast');
+  assert.deepEqual(talk.podcast.genres, [id('video', 'Science'), PODCAST]);
+  assert.deepEqual(
+    changeFilings(talk, 'podcast', 'video').video,
+    start.video,
+    'the tutorial it was as well'
+  );
+  const other = {
+    ...talk,
+    podcast: filedAs('podcast', [id('video', 'Health'), INTERVIEW]),
+  };
+  assert.deepEqual(names(changeFilings(other, 'podcast', 'video').video), [
+    'Health',
+  ]);
+});
+
+test('nothing picked says nothing about another kind', () => {
+  const music = { music: filedAs('music', []) };
+  assert.deepEqual(changeFilings(music, 'music', 'video').video.genres, []);
+  assert.deepEqual(changeFilings(music, 'music', 'podcast').podcast.genres, [
+    PODCAST,
+  ]);
+  assert.deepEqual(filedOn('movie', music.music).genres, []);
+  assert.deepEqual(names(filedOn('movie', as('music', 'Rock', 'Punk'))), [
+    'Music',
+  ]);
+});
+
+test('what was picked for that kind the last time is there, unless something goes along', () => {
+  const last = filedAs('podcast', [id('video', 'News'), INTERVIEW]);
+  const none = { video: filedAs('video', []) };
+  assert.deepEqual(
+    changeFilings(none, 'video', 'podcast', last).podcast.genres,
+    last.genres
+  );
+  const comedy = { video: as('video', 'Comedy') };
+  assert.deepEqual(
+    changeFilings(comedy, 'video', 'podcast', last).podcast.genres,
+    [id('video', 'Comedy'), INTERVIEW]
+  );
+  const rock = as('music', 'Rock');
+  assert.deepEqual(
+    changeFilings(comedy, 'video', 'music', rock).music.genres,
+    rock.genres
+  );
+});
+
+test('chosen by a category of that kind: it has that one', () => {
+  const from = { video: as('video', 'Comedy') };
+  const by = (to, x) => filedBy(changeFilings(from, 'video', to)[to], x).genres;
+  const techno = id('music', 'Techno');
+  assert.deepEqual(by('music', techno), [techno]);
+  assert.deepEqual(by('music', MUSIC), [MUSIC]);
+  assert.deepEqual(by('podcast', INTERVIEW), [
+    id('video', 'Comedy'),
+    INTERVIEW,
+  ]);
+});
+
+test('a movie becomes music with its file, and music a movie with its title', () => {
+  const start = {
+    ...video([A]),
+    kind: 'music',
+  };
+  start.form.filings = { music: as('music', 'Rock') };
+  const movie = changeKind(null, start, 'movie');
+  assert.equal(movie.movie.draft.file, A);
+  assert.deepEqual(movie.movie.draft.genres, [id('movie', 'Music')]);
+  const back = changeKind(movie, title('movie', movie.movie.draft), 'music');
+  assert.deepEqual(back.video.filings.music, start.form.filings.music);
+  assert.deepEqual(
+    back.videos.map((v) => v.file),
+    [A]
+  );
+  const talk = changeKind(movie, title('movie', movie.movie.draft), 'podcast');
+  assert.equal(filedKind(talk.video.filings.podcast), 'podcast');
+  assert.deepEqual(talk.video.filings.music, start.form.filings.music);
+});
+
+test('Publish starts with what the page is about', () => {
+  for (const [path, kind] of [
+    ['/', 'video'],
+    ['/music', 'music'],
+    ['/music/videos/rock', 'music'],
+    ['/musicals', 'video'],
+    ['/podcasts', 'podcast'],
+    ['/podcasts/topic/12', 'podcast'],
+    ['/channel/music', 'video'],
+  ])
+    assert.equal(publishKindAt(path), kind, path);
+});
+
+test('a podcast about music is a talk, and a music video is none', () => {
+  const nothing = { category: null, subcategory: null, genres: null };
+  assert.ok(isTalkFiled(filedAs('podcast', [MUSIC, PODCAST])));
+  assert.ok(isTalkFiled(filedAs('podcast', [MUSIC, INTERVIEW])));
+  assert.ok(!isTalkFiled(filedAs('music', [302])));
+  assert.ok(!isTalkFiled({ ...nothing, category: MUSIC }));
 });

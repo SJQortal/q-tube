@@ -3,10 +3,12 @@ import {
   filedAs,
   filedAsKind,
   filedFrom,
+  filedKind,
   kindOf,
   oldChoice,
   pickedGenres,
   type Filed,
+  type VideoKind,
 } from '../../lib/genres';
 import type { WatchNextRef } from '../../lib/metaDoc';
 import {
@@ -235,28 +237,34 @@ export function videoFiles(list: FileList | File[] | null | undefined): {
   return { videos, skipped: all.length - videos.length };
 }
 
-/** Last choices, kept on this device for the next publish (the name is the app's active name). */
-export type Prefs = Filed;
+/**
+ * The last categories, kept on this device for the next publish: for each kind of video its own (the
+ * name is the app's active name). Those of Video have the key all of them had before.
+ */
+const prefsKey = (kind: VideoKind) =>
+  kind === 'video' ? 'qt.publish' : `qt.publish.${kind}`;
 
-const PREFS_KEY = 'qt.publish';
-
-export function loadPrefs(): Prefs {
-  try {
-    const p = filedFrom(
-      JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') as object
-    );
-    // Movies and series have windows of their own now.
-    if (kindOf(p.category) !== 'video') return filedAsKind(p, 'video');
-    // One from before that is two categories now stays, for the form to ask which.
-    return oldChoice(p) ? p : filedAs('video', pickedGenres(p));
-  } catch {
-    return filedAs('video', []);
-  }
+export function loadPrefs(kind: VideoKind): Filed {
+  for (const key of [prefsKey(kind), prefsKey('video')])
+    try {
+      const kept = localStorage.getItem(key);
+      const p = kept ? filedFrom(JSON.parse(kept) as object) : null;
+      if (!p) continue;
+      // Movies and series have windows of their own now, and so have Music and podcasts.
+      if (kind === 'video' && kindOf(p.category) !== 'video')
+        return filedAsKind(p, kind);
+      if (filedKind(p) !== kind) continue;
+      // One from before that is two categories now stays, for the form to ask which.
+      return oldChoice(p) ? p : filedAs(kind, pickedGenres(p));
+    } catch {
+      /* storage unavailable, or not ours */
+    }
+  return filedAs(kind, []);
 }
 
-export function savePrefs(p: Prefs): void {
+export function savePrefs(kind: VideoKind, p: Filed): void {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    localStorage.setItem(prefsKey(kind), JSON.stringify(p));
   } catch {
     /* storage unavailable */
   }

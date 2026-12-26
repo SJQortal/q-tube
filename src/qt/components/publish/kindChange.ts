@@ -1,19 +1,41 @@
-// A publish window that becomes another kind (Video, Movie, TV Series) takes along what was picked
-// and typed: the files, title, description, genres and picture, and between a movie and a series
-// also the year, trailer and cast & crew. What only the kind left behind has (a playlist, the
-// episodes' numbers, a collection) waits here and is back when that kind is chosen again.
+// A publish window that becomes another kind (Video, Movie, TV Series, Music, Podcast) takes along
+// what was picked and typed: the files, title, description, genres and picture, and between a movie
+// and a series also the year, trailer and cast & crew. What only the kind left behind has (a playlist,
+// the episodes' numbers, a collection) waits here and is back when that kind is chosen again.
+//
+// Music and Podcast are the Video window with categories of their own: between those three only the
+// categories change (changeFilings), and each has its own back when it is chosen again.
 // Pure (no page, no node), so scripts/test-publish-kinds.mjs tests it on its own.
 import {
+  chosenGenres,
   filedAs,
   filedAsKind,
-  kindOf,
+  filedKind,
   pickedGenres,
+  talkOf,
   type Filed,
+  type FiledKind,
+  type VideoKind,
 } from '../../lib/genres.ts';
 import type { PublishDraft } from '../../lib/subscreen/types/publish';
 import type { Item } from './items';
 
-export type PublishKind = 'video' | 'movie' | 'series';
+export type PublishKind = FiledKind;
+
+/** The kinds that are published in the Video window. */
+export const isVideoKind = (kind: string | null): kind is VideoKind =>
+  kind === 'video' || kind === 'music' || kind === 'podcast';
+
+/** What a page is about: Publish opened from Music starts with music. */
+export const publishKindAt = (path: string): VideoKind =>
+  /^\/music(\/|$)/.test(path)
+    ? 'music'
+    : /^\/podcasts?(\/|$)/.test(path)
+      ? 'podcast'
+      : 'video';
+
+/** The categories picked as each kind of video. */
+export type Filings = Partial<Record<VideoKind, Filed>>;
 
 /** A picked video as every kind of window knows it. */
 export interface CarriedVideo {
@@ -25,10 +47,10 @@ export interface CarriedVideo {
   made?: { title: boolean; cover: boolean };
 }
 
-/** What only the Video window has. */
+/** What only the Video window has (as Music and Podcast too). */
 export interface VideoForm {
   items: Item[];
-  filed: Filed;
+  filings: Filings;
   /** "Add to a playlist": none, new, or one of `owner`'s by its identifier. */
   playlist: string;
   owner: string | null;
@@ -62,7 +84,7 @@ export interface PublishForms {
 /** What the window says when it is left. */
 export type LeftForm = Pick<PublishForms, 'name' | 'openGenres'> &
   (
-    | { kind: 'video'; videos: CarriedVideo[]; form: VideoForm }
+    | { kind: VideoKind; videos: CarriedVideo[]; form: VideoForm }
     | {
         kind: 'movie' | 'series';
         form: TitleForm;
@@ -88,19 +110,41 @@ const draftFiled = (d: PublishDraft): Filed =>
     : { category: d.kind === 'movie' ? 1 : 2, subcategory: d.subcategory };
 
 const sameGenres = (a: Filed, b: Filed) =>
-  pickedGenres(a).join() === pickedGenres(b).join();
+  chosenGenres(a).join() === chosenGenres(b).join();
 
 /**
  * The genres for another kind. The ones it had before are back while the kind in between did not
  * change them: a video's "Qortal" is no movie genre, and is not lost on the way there and back.
  */
 export function filedOn(kind: PublishKind, left: Filed, before?: Filed): Filed {
-  if (before && sameGenres(filedAsKind(before, kindOf(left.category)), left))
+  if (before && sameGenres(filedAsKind(before, filedKind(left)), left))
     return before;
   const next = filedAsKind(left, kind);
+  if (!before) return next;
+  // Kinds of music say no more than Music elsewhere: no reason to lose what was picked there.
+  if (filedKind(left) === 'music' && chosenGenres(before).length) return before;
   // None of the new ones exists here: the ones chosen here stay, rather than nothing.
-  const lost = pickedGenres(left).length > 0 && !pickedGenres(next).length;
-  return before && lost ? before : next;
+  if (chosenGenres(left).length && !chosenGenres(next).length) return before;
+  // An interview stays one about something else.
+  return kind === 'podcast'
+    ? filedAs(kind, [...chosenGenres(next), ...talkOf(before)])
+    : next;
+}
+
+/**
+ * From one kind of video to another. `last`: what was picked for that one before this window, for
+ * when nothing goes along.
+ */
+export function changeFilings(
+  filings: Filings,
+  from: VideoKind,
+  to: VideoKind,
+  last?: Filed
+): Filings {
+  const kept = filings[to];
+  const next = filedOn(to, filings[from] ?? {}, kept ?? last);
+  const none = !kept && !chosenGenres(next).length;
+  return { ...filings, [to]: none && last ? last : next };
 }
 
 const plainTitle = (file: File) => file.name.replace(/\.[^.\s]{2,4}$/, '');
@@ -211,7 +255,7 @@ export function changeKind(
     movie: before?.movie,
     series: before?.series,
   });
-  if (left.kind === 'video') {
+  if ('videos' in left) {
     next.video = left.form;
     next.videos = left.videos;
   } else {
@@ -222,14 +266,19 @@ export function changeKind(
       : now;
   }
   const filed =
-    left.kind === 'video' ? left.form.filed : draftFiled(left.form.draft);
-  if (to === 'video') {
+    'videos' in left
+      ? (left.form.filings[left.kind] ?? {})
+      : draftFiled(left.form.draft);
+  if (isVideoKind(to)) {
     const v = next.video;
     // A playlist belongs to one name.
     const same = v && (v.playlist === 'new' || v.owner === left.name);
     next.video = {
       items: v?.items ?? [],
-      filed: filedOn('video', filed, v?.filed),
+      filings: {
+        ...v?.filings,
+        [to]: filedOn(to, filed, v?.filings[to]),
+      },
       playlist: same ? v.playlist : 'none',
       owner: left.name,
       plTitle: v?.plTitle ?? '',
@@ -237,7 +286,7 @@ export function changeKind(
     };
   } else {
     const kept = before?.[to];
-    const leftDraft = left.kind === 'video' ? null : left.form.draft;
+    const leftDraft = 'videos' in left ? null : left.form.draft;
     next[to] = {
       draft: draftOn(
         to,
@@ -287,7 +336,7 @@ export const hasOwnDetails = (
   typed = d
 ): boolean =>
   Boolean(
-    (to === 'video' &&
+    (isVideoKind(to ?? null) &&
       (d.kind === 'series' || !d.file) &&
       (typed.title.trim() ||
         (d.description.trim() &&

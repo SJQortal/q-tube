@@ -3,7 +3,7 @@
 // app (and LinQ / YT-LinQ) write them, so all of them show the same videos and conversations.
 import { parseCategoryHeader } from './categories';
 import { keepClip } from './clipStore';
-import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, MUSIC } from './genres';
+import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, isTalkFiled, MUSIC } from './genres';
 import { newestOlderComments, newestSharedComments } from './commentIndex';
 import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, mediaFormat } from './fileName';
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
@@ -432,7 +432,12 @@ export async function musicVideos(): Promise<{ v: VideoCard; about: string }[]> 
   );
   const rows = new Map(lists.flat().map((r) => [`${r.name}/${r.identifier}`, r]));
   return [...rows.values()]
-    .filter((r) => r.size > 64 && r.identifier.endsWith('_metadata') && inEveryGenre(filedFromHeader(r.metadata?.description), [MUSIC]))
+    .filter((r) => {
+      if (r.size <= 64 || !r.identifier.endsWith('_metadata')) return false;
+      // (A talk about music has a page of its own.)
+      const filed = filedFromHeader(r.metadata?.description);
+      return inEveryGenre(filed, [MUSIC]) && !isTalkFiled(filed);
+    })
     .sort((a, b) => b.created - a.created)
     .map((r) => ({ v: cardFromRow(r), about: (r.metadata?.description ?? '').replace(/^\s*\*\*category:[^*]*\*\*/, '').trim() }));
 }

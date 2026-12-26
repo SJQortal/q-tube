@@ -47,6 +47,11 @@
 .ci-flat {
   stroke: none;
 }
+/* The kinds of music: icons of lines only. */
+.cat-ico.cat-line {
+  stroke: var(--ci-line);
+  stroke-width: 1.8px;
+}
 .badge .cat-ico {
   width: 16px;
   height: 16px;
