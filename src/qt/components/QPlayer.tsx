@@ -21,7 +21,7 @@ import { href } from '../lib/router';
 import { startsFrom } from '../lib/startWait.ts';
 import { useNodeStreams } from '../lib/nodeStreams';
 import { greyParts } from '../lib/streaming.ts';
-import { layerOpen, useLayer, useUi, writingOnPage } from '../lib/store';
+import { isTextField, layerOpen, useLayer, useUi, writingOnPage } from '../lib/store';
 import { useLoadedParts } from '../lib/useStartWait.ts';
 import { heardNext, heardStart, type HeardVolume } from '../lib/volume.ts';
 import { openSubtitles, subtitlesWanted, useSubtitleRows } from '../lib/subtitles/find';
@@ -143,7 +143,8 @@ export interface QPlayerProps {
    * place of the "Up next in N" line. With `page` as well (the address that plays it), the mini
    * player's Next plays it there.
    */
-  upNext?: { title: string; play: () => void; name?: string; metadataId?: string; label?: string; page?: string } | null;
+  /** `mayChange`: the page still looks for a better one. */
+  upNext?: { title: string; play: () => void; name?: string; metadataId?: string; label?: string; page?: string; mayChange?: boolean } | null;
   /** What played before (a playlist): a Previous button beside Next and the media key. */
   previous?: { title: string; play: () => void; name?: string; metadataId?: string; page?: string } | null;
   /** The video being played, for features that need to know it (subtitles). */
@@ -170,8 +171,13 @@ const AHEAD_FROM = 5;
 const AHEAD_LEFT = 90;
 /** So long (s) the next video waits for a viewer who was busy at the end of this one. */
 const HOLD = 8;
-/** A window or a menu is open, or the host asks about a save: the next page would close it. */
-const isBusy = (): boolean => layerOpen() || Boolean(useUi.getState().studio) || hostSaving();
+/** Words are typed in a field, or the search has its list open. */
+const isTyping = (): boolean => {
+  const at = document.activeElement;
+  return (isTextField(at) && at.value.trim() !== '') || document.querySelector('.sbox-panel') !== null;
+};
+/** A window or a menu is open, somebody types, or the host asks about a save: the next page would close it. */
+const isBusy = (): boolean => layerOpen() || Boolean(useUi.getState().studio) || hostSaving() || isTyping();
 
 /**
  * Plays the next or previous video, however it was asked for (the buttons, Shift+N / Shift+P, the
@@ -1163,16 +1169,26 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const nextThumb = Boolean(nextName && nextId) && !(nextPoster.isFetched && !nextPoster.data);
   // It is fetched while this one plays, so that it follows at once. Not while the node still
   // downloads this one, up to near its end: they would share the line.
+  const playedFrom = useRef<number | null>(null);
   const fetchNext = (el: HTMLVideoElement) => {
-    if (!p.autoplayNext || !nextName || !nextId || el.paused) return;
-    const t = el.currentTime;
-    if (p.complete ? t > AHEAD_FROM : el.duration - t < AHEAD_LEFT) warmNext(nextName, nextId);
+    if (!p.autoplayNext || looping || !nextName || !nextId || el.paused) return;
+    // (Not the place in the video: it may go on from where it was left.)
+    playedFrom.current ??= Date.now();
+    const isSoon = p.complete && !p.upNext?.mayChange && Date.now() - playedFrom.current > AHEAD_FROM * 1000;
+    const isTime = isSoon || el.duration - el.currentTime < AHEAD_LEFT;
+    if (isTime) warmNext(nextName, nextId);
   };
+  const endedAt = useRef(0);
+  useLayoutEffect(() => {
+    if (ended) endedAt.current = Date.now();
+  }, [ended]);
   // (Before the first picture without it: the card would only flash.)
   useLayoutEffect(() => {
     if (!ended || slip || !hasNext || !p.autoplayNext || cancelled) return setCountdown(null);
-    // At once. The count is for a viewer who is at something that the next page would take away.
-    setCountdown(isBusy() || useRevViewer.getState().open || writingOnPage() ? HOLD : 0);
+    // At once. The count is for a viewer who is at something that the next page would take away, and
+    // for one who turns Autoplay on later.
+    const isNow = Date.now() - endedAt.current < 1000;
+    setCountdown(!isNow || isBusy() || useRevViewer.getState().open || writingOnPage() ? HOLD : 0);
   }, [ended, slip, hasNext, p.autoplayNext, cancelled]);
   // Revs opened over the page hold the count: the next video would change the page under the
   // viewer and close it. The count starts again from the top once the viewer closes.

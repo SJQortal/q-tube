@@ -95,7 +95,7 @@ test('words: a small song, from the first piece to the start', () => {
   assert.equal(texts[3], 'Starting…');
 });
 
-test('the next file: asked for until it is here, and no more then', () => {
+test('the next file: asked for until it is here, and seldom then', () => {
   const look = (status, more) => nextLook({ status, ...more });
   const first = look('PUBLISHED');
   assert.ok(first.fetch && !first.build && first.look <= 5000);
@@ -107,15 +107,21 @@ test('the next file: asked for until it is here, and no more then', () => {
     build: true,
     fetch: false,
   });
+  // One that streams does it by itself; asked twice, it can fail.
+  assert.ok(!look('DOWNLOADED', { streamable: true }).build);
   assert.ok(!look('BUILDING').fetch && !look('BUILDING').build);
   // It can start. The node goes on with the rest as long as somebody asks about it.
   const soon = look('DOWNLOADING', { streamable: true });
   assert.ok(soon.look > first.look && soon.look < 10 * 60_000);
-  for (const status of ['READY', 'NOT_PUBLISHED', 'BLOCKED', 'UNSUPPORTED'])
-    assert.deepEqual(look(status), {
-      look: Infinity,
-      build: false,
-      fetch: false,
-    });
-  assert.ok(look('BUILD_FAILED').look >= 60_000);
+  // What the node says once can be wrong, and it can delete a file again.
+  for (const status of [
+    'READY',
+    'NOT_PUBLISHED',
+    'BLOCKED',
+    'UNSUPPORTED',
+    'BUILD_FAILED',
+  ]) {
+    const { look: later, build, fetch } = look(status);
+    assert.ok(later >= 60_000 && Number.isFinite(later) && !build && !fetch);
+  }
 });

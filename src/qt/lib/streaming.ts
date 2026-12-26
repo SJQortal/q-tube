@@ -102,7 +102,7 @@ export function fileState(
 const LOOK_MS = 5000;
 /** It can start: only so that the node goes on with the rest. */
 const REST_MS = 30_000;
-/** The node cannot have the file now. */
+/** It is here, or the node cannot have it now. */
 const LATER_MS = 60_000;
 
 /** What to do about an answer of the node, and when to look again. */
@@ -112,13 +112,19 @@ export function nextLook(s: ResourceStatus): {
   build: boolean;
   fetch: boolean;
 } {
-  if (s.status === 'READY')
-    return { look: Infinity, build: false, fetch: false };
-  if (['NOT_PUBLISHED', 'BLOCKED', 'UNSUPPORTED'].includes(s.status))
-    return { look: Infinity, build: false, fetch: false };
-  if (s.status === 'BUILD_FAILED')
+  // (Also when it is here: a node can delete it again, and what it says once can be wrong.)
+  if (
+    [
+      'READY',
+      'NOT_PUBLISHED',
+      'BLOCKED',
+      'UNSUPPORTED',
+      'BUILD_FAILED',
+    ].includes(s.status)
+  )
     return { look: LATER_MS, build: false, fetch: false };
-  const build = s.status === 'DOWNLOADED';
+  // A node that streams puts it together by itself.
+  const build = s.status === 'DOWNLOADED' && s.streamable === undefined;
   return {
     look: canStart(s) ? REST_MS : LOOK_MS,
     build,

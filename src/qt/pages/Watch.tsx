@@ -428,12 +428,13 @@ export function WatchPage({ name, identifier, playlist, music }: { name: string;
       metadataId: nextItem.metadataId,
       label: nextItem.by ? `Picked by ${nextItem.by}` : undefined,
       page: (inMusic ? musicVideoPath : watchPath)(nextItem.name, nextItem.metadataId),
+      mayChange: !inMusic && !frozen,
       play: () => {
         goOnTo(videoKey(nextItem));
         playItem(nextItem);
       },
     };
-  }, [playlist, nextEntry, nextItem, playItem, inMusic]);
+  }, [playlist, nextEntry, nextItem, playItem, inMusic, frozen]);
   const before = music?.previous;
   const previous = useMemo(() => {
     if (before) return { title: before.title, name: before.name, metadataId: before.metadataId, page: musicVideoPath(before.name, before.metadataId), play: () => playItem(before) };

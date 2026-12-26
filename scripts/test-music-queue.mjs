@@ -17,6 +17,7 @@ import {
   withNext,
   without,
   withoutNext,
+  withRound,
   withShuffle,
 } from '../src/qt/lib/music/queue.ts';
 
@@ -187,6 +188,29 @@ test('the songs to ask the node for early', () => {
   assert.equal(list(at(1, mode(false, 'all'))), 'ca');
   assert.equal(list(at(2, mode(false, 'all'))), 'ab');
   assert.equal(list(at(0, mode(false, 'one'))), '');
+});
+
+test('shuffle with Repeat all: the next round is known when the last song plays', () => {
+  for (let i = 1; i < 30; i++) {
+    let q = queueOf(songs('abcd'), null, mode(true, 'all'), dice(i));
+    assert.equal(withRound(q), q);
+    q = { ...q, at: 3 };
+    assert.deepEqual(comingUp(q, 2), []);
+    q = withRound(q, dice(i));
+    assert.equal(withRound(q, dice(i + 1)), q);
+    const [next] = comingUp(q, 2);
+    assert.notEqual(next.title, now(q));
+    // It is what plays, and the list is whole.
+    const on = stepOn(q, true, dice(i + 2));
+    assert.equal(now(on), next.title);
+    assert.equal(sorted(names(on)), 'abcd');
+    assert.equal(on.round, undefined);
+    assert.deepEqual(comingUp({ ...q, repeat: 'off' }, 2), []);
+    // Songs added or taken away meanwhile: another round.
+    const less = without(q, (x) => x.song.title === next.title);
+    assert.ok(!names(stepOn(less, true, dice(i))).includes(next.title));
+    assert.equal('round' in toKeep(q), false);
+  }
 });
 
 test('kept on the device and read again', () => {

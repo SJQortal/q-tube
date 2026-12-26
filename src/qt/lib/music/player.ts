@@ -46,6 +46,7 @@ import {
   withNext,
   without,
   withoutNext,
+  withRound,
   withShuffle,
   type Queue,
   type Repeat,
@@ -163,6 +164,7 @@ let el: HTMLAudioElement | null = null;
 /** The next song's element, and the song in it. The two change places when its turn comes. */
 let spare: HTMLAudioElement | null = null;
 let spareKey: string | null = null;
+let spareAt = 0;
 /** The browser lets only the element play that a press started. */
 let onlyOne = false;
 /** The number of the queue's item that is in the element; null with none. */
@@ -248,8 +250,12 @@ function takeSpare(key: string): boolean {
 }
 /** Loads the next song into the other element. */
 function fillSpare(song: Song) {
-  if (!spare || onlyOne || spareKey === song.key) return;
+  if (!spare || onlyOne) return;
+  // It broke off (the node started anew): once more, after a while.
+  const again = spare.error !== null && Date.now() - spareAt >= AGAIN_MS;
+  if (spareKey === song.key && !again) return;
   spareKey = song.key;
+  spareAt = Date.now();
   spare.src = songSrc(song);
 }
 function dropSpare() {
@@ -321,9 +327,13 @@ export function attachMusic(audio: HTMLAudioElement): () => void {
   el = first = audio;
   el.volume = prefs.volume;
   el.muted = prefs.muted;
-  spare = document.createElement('audio');
-  spare.preload = 'auto';
-  const off = [listen(audio), listen(spare)];
+  // In the page as well: others look there for what plays.
+  const second = document.createElement('audio');
+  second.className = audio.className;
+  second.preload = 'auto';
+  audio.after(second);
+  spare = second;
+  const off = [listen(audio), listen(second)];
   document.addEventListener('play', onOther, true);
   document.addEventListener('volumechange', onOther, true);
   const offVideo = usePlayerHost.subscribe((s, was) => {
@@ -344,6 +354,7 @@ export function attachMusic(audio: HTMLAudioElement): () => void {
     setOn(false);
     unload();
     letKeysGo();
+    second.remove();
     el = first = spare = null;
   };
 }
@@ -502,7 +513,8 @@ async function lookUp(song: Song) {
   answers++;
   noteStatus(songSrc(song), s);
   if (!get().on) return;
-  if (NEVER[s.status]) return skip(NEVER[s.status]);
+  // (Not while it plays: what it has goes on, and the node may be wrong for a moment.)
+  if (NEVER[s.status] && (!sounded || broken)) return skip(NEVER[s.status]);
   const here = s.status === 'READY';
   const percent = here
     ? null
@@ -575,7 +587,9 @@ let earlyFor = '';
 let earlyAt = 0;
 /** Has the node fetch the next songs once this one plays, and loads the first of them. */
 function early() {
-  const songs = comingUp(get().queue, EARLY);
+  const queue = withRound(get().queue);
+  if (queue !== get().queue) set({ queue });
+  const songs = comingUp(queue, EARLY);
   const key = songs.map((s) => s.key).join();
   if (key !== earlyFor) {
     earlyFor = key;
@@ -591,10 +605,13 @@ function early() {
     !(duration && duration - time < EARLY_LEFT)
   )
     return;
-  songs.forEach((song, i) => {
-    if (i > 0 && !(song.size > 0 && song.size <= EARLY_MAX)) return;
-    if (canStart(getAhead(song)) && i === 0) fillSpare(song);
-  });
+  const [next, later] = songs;
+  if (!next) return;
+  const s = getAhead(next);
+  if (canStart(s)) fillSpare(next);
+  // One at a time: they would share the line.
+  if (s?.status === 'READY' && later?.size > 0 && later.size <= EARLY_MAX)
+    getAhead(later);
 }
 
 // ---------------------------------------------------------------- one sound at a time
@@ -841,6 +858,7 @@ export function seekMusic(to: number): void {
   const { duration } = useMusicTime.getState();
   const t = Math.max(0, duration ? Math.min(to, duration - 0.25) : to);
   if (!itemNow(get().queue)) return;
+  clearTimeout(jumpTimer);
   if (el && loaded !== null && el.readyState > 0 && !broken) {
     const hangs = el.seeking;
     el.currentTime = t;
@@ -854,7 +872,6 @@ export function seekMusic(to: number): void {
 let jumpTimer = 0;
 /** The browser still waits for the place of the jump before, which may be long in coming: the song is opened anew at this one. */
 function jumpAgain(to: number) {
-  clearTimeout(jumpTimer);
   const mine = turn;
   jumpTimer = window.setTimeout(() => {
     if (mine !== turn || !el?.seeking || broken) return;

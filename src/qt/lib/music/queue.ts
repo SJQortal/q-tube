@@ -21,6 +21,8 @@ export interface Queue {
   at: number;
   shuffle: boolean;
   repeat: Repeat;
+  /** The songs again in the order they go round in next, once the last one plays (withRound). */
+  round?: readonly QueueItem[];
 }
 
 /** More than this many songs of a list are not taken along. */
@@ -192,13 +194,34 @@ export function stepOn(
   if (q.at + 1 < q.items.length) return { ...q, at: q.at + 1 };
   if (q.repeat === 'off') return null;
   if (!q.shuffle || q.items.length < 3) return { ...q, at: 0 };
-  // Round again in another order, not with the song that has just played.
+  const { round, ...rest } = withRound(q, random);
+  return { ...rest, items: round!, at: 0 };
+}
+/** The last song plays, and after it they all come again in another order. */
+const isAtRound = (q: Queue): boolean =>
+  q.shuffle &&
+  q.repeat === 'all' &&
+  q.items.length >= 3 &&
+  q.at === q.items.length - 1;
+/** The next round, when it is known and still of the same songs. */
+function roundOf(q: Queue): readonly QueueItem[] | null {
+  if (!isAtRound(q) || q.round?.length !== q.items.length) return null;
+  const has = new Set(q.items);
+  return q.round.every((x) => has.has(x)) ? q.round : null;
+}
+/**
+ * With Shuffle and Repeat all, the last song knows the next round already, so that its first song can
+ * be fetched ahead. The same queue when it is not at its end, or knows it.
+ */
+export function withRound(q: Queue, random: Random = Math.random): Queue {
+  if (!isAtRound(q) || roundOf(q)) return q;
+  // Not first the song that plays now.
   const last = q.items[q.at];
   const [first, ...rest] = mixedReady(
     q.items.filter((x) => x !== last),
     random
   );
-  return { ...q, items: [first, ...mixed([...rest, last], random)], at: 0 };
+  return { ...q, round: [first, ...mixed([...rest, last], random)] };
 }
 /** One song back; null at the start (with Repeat all: the last one). */
 export function stepBack(q: Queue): Queue | null {
@@ -217,16 +240,20 @@ export const comingUp = (q: Queue, n: number): Song[] => {
   const next = q.items.slice(q.at + 1, q.at + 1 + n);
   if (next.length < n && q.repeat === 'all' && !q.shuffle)
     next.push(...q.items.slice(0, Math.min(q.at, n - next.length)));
+  // (The one that plays now can be the second of the next round.)
+  const round = roundOf(q);
+  if (round) next.push(...round.filter((x) => x !== q.items[q.at]).slice(0, n));
   return next.map((x) => x.song);
 };
 
 /** What is kept on the device: the songs around the one that plays. */
-export function toKeep(q: Queue): Omit<Queue, 'items'> & {
+export function toKeep(q: Queue): Omit<Queue, 'items' | 'round'> & {
   items: Omit<QueueItem, 'id'>[];
 } {
   const from = Math.max(0, q.at - KEEP_BEFORE);
   return {
-    ...q,
+    shuffle: q.shuffle,
+    repeat: q.repeat,
     at: q.at < 0 ? -1 : q.at - from,
     items: q.items
       .slice(from, q.at + 1 + KEEP_AFTER)
