@@ -15,10 +15,11 @@
 // the file. On a public node with a file it may refuse, the files go first and the listings of
 // those that landed follow in later requests (two steps).
 import ShortUniqueId from 'short-unique-id';
-import { shrinkPicture } from '../components/publish/media';
+import { framesBesideClip, shrinkPicture } from '../components/publish/media';
 import { genreForWrite } from './categories';
 import { filedUnder, genresKey, headerCodes, qdnDescription } from './genres';
 import { HOST, isGo, toBase64 } from './core';
+import { CLIP_DOCUMENT_BUDGET, documentSize, type HoverClip } from './hoverClip';
 import type { WatchNextRef } from './metaDoc';
 import {
   DOCUMENT_BUDGET,
@@ -135,6 +136,8 @@ export interface TitlePlan {
   playlistId?: string;
   /** draftKey(draft, name) of the draft this plan was made from. */
   draftKey?: string;
+  /** The hover clips it was given. */
+  clips?: ReadonlyMap<File, HoverClip>;
   /** The window size used (episodes per window). */
   windowSize?: number;
 }
@@ -191,6 +194,8 @@ export interface TitlePlanOptions {
   keys?: Map<string, TitleVideoKeys>;
   /** The new series playlist's id from an earlier plan. */
   playlistId?: string;
+  /** The hover clips made of the picked files (components/publish/hoverClipMaker.ts); a file without one is published as ever. */
+  clips?: ReadonlyMap<File, HoverClip>;
   /** Hover frames and posters being made: a line of text and how far, 0..1. */
   onProgress?(text: string, fraction: number): void;
   signal?: AbortSignal;
@@ -284,6 +289,9 @@ export function draftKey(draft: PublishDraft, publisher: string) {
   ]);
 }
 
+/** A hover clip came after this plan was made: a new one takes it along (one left out for its size does not count). */
+export const lacksClip = (plan: TitlePlan, clips: ReadonlyMap<File, HoverClip>): boolean => [...clips.keys()].some((f) => !plan.clips?.has(f));
+
 /** The listing keys the draft's videos will have (in draft order), for "From this publish". */
 export async function draftVideoKeys(draft: PublishDraft, name: string, keys: Map<string, TitleVideoKeys>): Promise<WatchNextRef[]> {
   const t = await loadTitleTools();
@@ -308,10 +316,6 @@ const asResource = (r: Record<string, unknown>) => ({ action: 'PUBLISH_QDN_RESOU
  * long series would hold hundreds of megabytes of base64, and take seconds to encode at once.
  */
 const bodies = new WeakMap<PublishResource, { doc: unknown; size?: number }>();
-const utf8 = new TextEncoder();
-
-/** How long a document's `data64` will be, without encoding it. */
-const encodedSize = (doc: unknown) => 4 * Math.ceil(utf8.encode(JSON.stringify(doc)).length / 3);
 
 function docResource(fields: Record<string, unknown>, doc: unknown, size?: number): PublishResource {
   const r = asResource(fields);
@@ -324,7 +328,7 @@ export function bodySize(r: PublishResource): number {
   if (r.file) return r.file.size;
   const body = bodies.get(r);
   if (!body) return r.data64?.length ?? 0;
-  return (body.size ??= encodedSize(body.doc));
+  return (body.size ??= documentSize(body.doc));
 }
 
 /** The page gets a turn (Back works, the bar moves) when the last one was a while ago. */
@@ -516,7 +520,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
     const code = k.code;
     const extension = s.file.name.split('.').pop() || 'mp4';
     const ownPicks = picks.filter((p) => !(p.name.toLowerCase() === name.toLowerCase() && p.identifier === metadataId));
-    const build = (extracts: string[], videoImage: string | undefined, watchNext: WatchNextRef[]) => ({
+    const build = (extracts: string[], videoImage: string | undefined, watchNext: WatchNextRef[], hoverClip?: HoverClip) => ({
       title: s.title,
       version: 1,
       fullDescription,
@@ -536,28 +540,39 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
       duration,
       quality,
       ...(kind === 'movie' && watchNext.length ? { watchNext: watchNext.map((p) => ({ service: 'DOCUMENT', name: p.name, identifier: p.identifier })) } : {}),
+      ...(hoverClip ? { hoverClip } : {}),
     });
     const taken = frames.length ? frames : t.extracts.fallbackExtracts(draft.coverImage);
     let extracts = taken;
     let videoImage = cover || extracts[0];
     let doc: Record<string, unknown> = build(extracts, videoImage, ownPicks);
-    let size = encodedSize(doc);
+    let size = documentSize(doc);
+    // Beside a clip the hover frames are smaller. Too large even so: without the clip, as below.
+    const made = o.clips?.get(s.file);
+    const beside = made && (await framesBesideClip(taken).catch(() => null));
+    let clip: HoverClip | undefined;
+    if (beside) {
+      const whole = build(beside, videoImage, ownPicks, made);
+      const weighs = documentSize(whole);
+      if (weighs <= CLIP_DOCUMENT_BUDGET) [clip, extracts, doc, size] = [made, beside, whole, weighs];
+    }
+    const budget = clip ? CLIP_DOCUMENT_BUDGET : DOCUMENT_BUDGET;
     // Every listing fits a public node's request: drop the hover frames, then a smaller poster.
-    if (size > DOCUMENT_BUDGET) {
+    if (size > budget) {
       extracts = [];
       doc = build(extracts, videoImage, ownPicks);
-      size = encodedSize(doc);
+      size = documentSize(doc);
     }
-    if (size > DOCUMENT_BUDGET && videoImage) {
+    if (size > budget && videoImage) {
       videoImage = await shrink(videoImage);
       // The poster alone was too big (a series' own can be): the hover frames may fit now.
       for (extracts of [taken, []]) {
         doc = build(extracts, videoImage, ownPicks);
-        size = encodedSize(doc);
-        if (size <= DOCUMENT_BUDGET) break;
+        size = documentSize(doc);
+        if (size <= budget) break;
       }
     }
-    if (size > DOCUMENT_BUDGET) tooBig.push(`The details of “${s.title}” are too large to publish. Choose a smaller poster.`);
+    if (size > budget) tooBig.push(`The details of “${s.title}” are too large to publish. Choose a smaller poster.`);
     const metadescription = qdnDescription(`${codes}code:${code}`, fullDescription.slice(0, 150));
     const video = asResource({
       name,
@@ -572,6 +587,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
     const finalImage = videoImage;
     const finalExtracts = extracts;
     const finalSize = size;
+    const finalClip = clip;
     const listing = (drop?: Set<string>) => {
       const kept = drop?.size ? ownPicks.filter((p) => !drop.has(`${p.name.toLowerCase()}/${p.identifier}`)) : ownPicks;
       const whole = kept.length === ownPicks.length;
@@ -586,7 +602,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
           tag1: QTUBE_VIDEO_BASE,
           code,
         },
-        whole ? doc : build(finalExtracts, finalImage, kept),
+        whole ? doc : build(finalExtracts, finalImage, kept, finalClip),
         whole ? finalSize : undefined
       );
     };
@@ -795,7 +811,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
     return groups;
   };
 
-  return finishPlan({ titleRef, kind, windows, final, fee, tooBig, publicNodeWarnings, labels, notices, keys, windowSize, draft, name, playlistId, replaced });
+  return finishPlan({ titleRef, kind, windows, final, fee, tooBig, publicNodeWarnings, labels, notices, keys, windowSize, draft, name, playlistId, replaced, clips: o.clips });
 }
 
 function trailerResource(t: Tools, name: string, titleRef: TitleRef, title: string, file: File) {
@@ -830,6 +846,7 @@ function finishPlan(p: {
   name: string;
   playlistId?: string;
   replaced?: Map<string, number>;
+  clips?: ReadonlyMap<File, HoverClip>;
 }): TitlePlan {
   // Two steps only when a public node may refuse one of the files.
   const twoSteps = p.publicNodeWarnings.length > 0;
@@ -855,6 +872,7 @@ function finishPlan(p: {
     keys: p.keys,
     playlistId: p.playlistId,
     draftKey: draftKey(p.draft, p.name),
+    clips: p.clips,
     windowSize: p.windowSize,
   };
   replacedBy.set(plan, p.replaced ?? new Map());

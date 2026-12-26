@@ -171,8 +171,8 @@
 .scr-stage-cover.is-none .scr-stage-shade {
   background: rgba(0, 0, 0, 0.6);
 }
-/* Pointing at the cover with a mouse plays the preview frames, as on video cards; the shade
-   lifts so they show, the button stays. */
+/* Pointing at the cover with a mouse plays its clip or its preview frames, as on video cards; the
+   shade lifts so they show, the button stays. */
 .scr-stage-frame {
   position: absolute;
   inset: 0;
@@ -189,7 +189,8 @@
 .scr-stage-shade {
   transition: opacity var(--t) var(--ease);
 }
-.scr-stage-cover.is-previewing .scr-stage-shade {
+.scr-stage-frame ~ .scr-stage-shade,
+.hover-clip.on ~ .scr-stage-shade {
   opacity: 0.45;
 }
 .scr-stage-bar {
@@ -201,6 +202,9 @@
   height: 4px;
   display: flex;
   gap: 2px;
+}
+.scr-stage-cover .clip-bar {
+  height: 4px;
 }
 .scr-stage-bar i {
   flex: 1;

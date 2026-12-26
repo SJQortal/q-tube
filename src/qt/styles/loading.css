@@ -1,4 +1,4 @@
-/* Loading: the player's "fetching from QDN" screen (components/QdnLoader.tsx)
+/* Loading: the player's screen until a video starts (components/QdnLoader.tsx)
    and the card placeholders, each in the current look's own style.
    Only transforms and opacity move, so it stays smooth on slow phones.
    With less motion (the app setting or the system one) everything holds
@@ -22,6 +22,10 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+}
+/* The seek bar shows as well while a video that starts early waits for its first picture: above it. */
+.qp-cover-loading:has(~ .qp-controls.show) .qdl {
+  bottom: 66px;
 }
 .qdl-scrim,
 .qdl-tiles,
@@ -61,13 +65,13 @@
 .qdl-num {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: center;
   line-height: 1;
 }
 .qdl-num small {
-  font-size: 0.46em;
-  margin: 0.14em 0 0 0.06em;
+  font-size: 0.5em;
+  margin-left: 0.14em;
 }
 .qdl-icon {
   width: 1em;
@@ -90,7 +94,7 @@
 
 /* ================================================================ Q-Tube Premium (hub30)
    The poster comes together tile by tile as pieces arrive (a 16 × 9
-   mosaic over the frame), around a glowing ring with the percentage. */
+   mosaic over the frame), around a glowing ring with the seconds left. */
 
 .qdl-hub30 {
   --qdl-hi: var(--accent);
@@ -111,7 +115,7 @@
   --qdl-ink: rgba(21, 26, 35, 0.94);
   --qdl-sub: #4a525e;
 }
-.qdl-hub30[data-phase='missing'] {
+.qdl-hub30[data-phase='stuck'] {
   --qdl-hi: var(--warning);
 }
 
@@ -163,7 +167,7 @@
     opacity: 0;
   }
 }
-.qdl-hub30[data-phase='missing'] .qdl-tiles i:not(.on) {
+.qdl-hub30[data-phase='stuck'] .qdl-tiles i:not(.on) {
   box-shadow: inset 0 0 0 0.5px
     color-mix(in srgb, var(--warning) 30%, transparent);
 }
@@ -306,12 +310,12 @@
 
 .qdl-hub20 {
   --qdl-hi: var(--accent);
-  --orb: clamp(44px, 22cqh, 60px);
+  --orb: clamp(56px, 26cqh, 84px);
 }
 :root[data-theme='light'] .qdl-hub20 {
   --qdl-hi: color-mix(in srgb, var(--accent) 55%, #fff);
 }
-:root .qdl-hub20[data-phase='missing'] {
+:root .qdl-hub20[data-phase='stuck'] {
   --qdl-hi: var(--warning);
 }
 .qdl-hub20 .qdl-scrim {
@@ -336,7 +340,7 @@
 }
 .qdl-hub20 .qdl-ring circle {
   fill: none;
-  stroke-width: 3.6;
+  stroke-width: 2.8;
 }
 .qdl-hub20 .qdl-ring .track {
   stroke: rgba(255, 255, 255, 0.16);
@@ -364,7 +368,7 @@
   }
 }
 .qdl-hub20 .qdl-num {
-  font-size: calc(var(--orb) * 0.24);
+  font-size: calc(var(--orb) * 0.36);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.87);
 }
@@ -406,14 +410,14 @@
 
 /* ================================================================ Black (OLED)
    Almost all black: a dial of hairline ticks that light up as pieces
-   arrive, the percentage in thin type. Few lit pixels. */
+   arrive, the seconds left in thin type. Few lit pixels. */
 
 .qdl-black {
   --qdl-hi: var(--accent);
   --dial: clamp(72px, 40cqh, 128px);
   color: var(--text-1, #e7e9ea);
 }
-.qdl-black[data-phase='missing'] {
+.qdl-black[data-phase='stuck'] {
   --qdl-hi: var(--warning);
 }
 .qdl-black .qdl-scrim {
@@ -450,7 +454,7 @@
     opacity: 0.15;
   }
 }
-.qdl-black[data-phase='missing'] .qdl-dial i:not(.on) {
+.qdl-black[data-phase='stuck'] .qdl-dial i:not(.on) {
   background: color-mix(in srgb, var(--warning) 35%, #000);
 }
 /* One bright tick running round while the wait is open-ended. */
@@ -559,7 +563,7 @@
     transform: scale(0);
   }
 }
-.qdl[data-phase='missing'] .qdl-grid i:not(.on) {
+.qdl[data-phase='stuck'] .qdl-grid i:not(.on) {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--qdl-missing);
 }
@@ -585,20 +589,106 @@
   background: var(--qdl-empty-wait);
 }
 :is(.qdl-white, .qdl-lite) .qdl-meta {
+  font-size: 12.5px;
+  color: var(--qdl-fg-2);
+}
+
+/* ================================================================ how much is here
+   On a node that does not stream: a percentage in place of the seconds. */
+
+.qdl-whole .qdl-num {
+  align-items: flex-start;
+}
+.qdl-whole .qdl-num small {
+  font-size: 0.46em;
+  margin: 0.14em 0 0 0.06em;
+}
+.qdl-hub20.qdl-whole {
+  --orb: clamp(44px, 22cqh, 60px);
+}
+.qdl-hub20.qdl-whole .qdl-ring circle {
+  stroke-width: 3.6;
+}
+.qdl-hub20.qdl-whole .qdl-num {
+  align-items: baseline;
+  font-size: calc(var(--orb) * 0.24);
+}
+.qdl-hub20.qdl-whole .qdl-num small {
+  font-size: 1em;
+  margin: 0;
+}
+:where(.qdl-white, .qdl-lite).qdl-whole .qdl-meta {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 0 6px;
-  font-size: 12.5px;
-  color: var(--qdl-fg-2);
 }
-:is(.qdl-white, .qdl-lite) .qdl-meta b {
+.qdl-whole .qdl-meta b {
   font-weight: 600;
   color: var(--qdl-fg);
 }
-:is(.qdl-white, .qdl-lite) .qdl-meta b + span::before {
+.qdl-whole .qdl-meta b + span::before {
   content: '·';
   margin-right: 6px;
+}
+
+/* ================================================================ Lite with the game
+   Turned on in Settings: the words, a small game (blocks.css) and its rows
+   side by side, over a line in red (the look's accent) that fills until the
+   video starts. */
+
+.qdl-game .qdl-scrim {
+  background: rgba(0, 0, 0, 0.78);
+}
+.qdl-game .qdl-center {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(8px, 2.6cqh, 14px) clamp(12px, 4cqw, 36px);
+  width: 100%;
+  max-width: 860px;
+}
+.qdl-game .qdl-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  text-align: right;
+}
+.qdl-game .qdl-status {
+  font-size: clamp(13.5px, 4.4cqh, 26px);
+  letter-spacing: -0.01em;
+}
+.qdl-game .qdl-meta {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+.qdl-game .qdl-peers {
+  white-space: nowrap;
+}
+.qdl-line {
+  position: relative;
+  grid-column: 2;
+  height: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.2);
+}
+.qdl-line i {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: 0 0;
+  transition: transform 0.6s var(--ease-out);
+}
+/* Nothing to count yet / putting the file together: a light pass over the line. */
+.qdl-game:is([data-known='false'], [data-phase='build']) .qdl-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 20%, #fff 50%, transparent 80%);
+  animation: qdl-pass 1.8s ease-in-out infinite;
+}
+.qdl-game[data-phase='stuck'] .qdl-line {
+  background: color-mix(in srgb, var(--warning) 70%, transparent);
 }
 
 /* ================================================================ small frames */
@@ -618,6 +708,21 @@
   .qdl-hub20 .qdl-dots,
   .qdl-grid {
     display: none;
+  }
+}
+/* The game still has room on a narrow phone while the seek bar shows. */
+@container (max-height: 110px) {
+  .qbl,
+  .qbl-side,
+  .qdl-line {
+    display: none;
+  }
+  .qdl-game .qdl-center {
+    grid-template-columns: 1fr;
+  }
+  .qdl-game .qdl-words {
+    align-items: center;
+    text-align: center;
   }
 }
 

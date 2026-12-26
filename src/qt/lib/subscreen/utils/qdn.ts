@@ -646,6 +646,15 @@ export function setGoneHooks(hooks: GoneHooks | null) {
   goneHooks = hooks;
 }
 
+/**
+ * Q-Tube: keeps the hover clip of a listing just read where the app keeps those of its own cards
+ * (lib/clipStore.ts), and says whether it has one. Set by the facade, like the above.
+ */
+let keepClip: ((name: string, identifier: string, document: unknown) => boolean) | null = null;
+export function setClipHook(hook: typeof keepClip) {
+  keepClip = hook;
+}
+
 /** Q-Tube: titles found deleted leave the lists kept here (a list Back shows again, the TV Series groups). */
 export function dropDeletedTitles() {
   const deleted = (item: CatalogItem) => isDeletedResource(item.ref);
@@ -971,7 +980,9 @@ export async function hydrateResourceResult(
   const data = parseVideoDocument(outcome.data);
   if (!data?.title) return { item: fallbackItem(meta, kind), status: 'invalid' };
   noteDocumentCategory(meta, Number(data.category));
-  return { item: withTitleOverride(fromVideoDocument(meta, data)), status: 'ok' };
+  const item = fromVideoDocument(meta, data);
+  if (keepClip) item.hoverClip = keepClip(source.name, source.identifier, outcome.data);
+  return { item: withTitleOverride(item), status: 'ok' };
 }
 
 /** Parsed title, a search-row fallback when the body is not readable, or null when deleted. */
@@ -2587,6 +2598,8 @@ async function hydrateCatalogItemNow(item: CatalogItem, key: string): Promise<Ca
           created: fromSources.created || hydrated.created,
           episodes: mergeEpisodeLists(fromSources.episodes, hydrated.episodes),
           sources: fromSources.sources,
+          // Q-Tube: the clip is asked for by the card's own listing, not by its poster's.
+          hoverClip: hydrated.hoverClip && sameTitleRef(target, item.ref),
         });
   return done(resolved);
 }
@@ -2722,6 +2735,7 @@ export type CatalogItemPatch = Partial<
     | 'movedTo'
     // A replaced video file:
     | 'extracts'
+    | 'hoverClip'
     | 'duration'
     | 'quality'
     | 'listedQuality'

@@ -1,6 +1,7 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as cm from './comments';
+import { dataUrlToObjectUrl } from './core';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
@@ -13,12 +14,21 @@ import { onePerChannel } from './onePerChannel.ts';
 import { keptPlaces } from './playlistOrder.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
+import { askAgainIn } from './streaming.ts';
+import { PeerWatch } from './peers.ts';
+import { forgetStatus, noteStatus } from './useStartWait.ts';
 import { watchedOf } from './watched.ts';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 60_000, gcTime: 15 * 60_000 },
   },
+});
+
+// Opened again after its status was dropped, a video starts from "Contacting your node…".
+queryClient.getQueryCache().subscribe(({ type, query }) => {
+  const [kind, service, name, identifier] = query.queryKey as string[];
+  if (type === 'removed' && kind === 'status' && identifier) forgetStatus(svc.videoSrc({ service, name, identifier }));
 });
 
 export const qk = {
@@ -151,6 +161,42 @@ export function usePoster(name: string, metadataId: string, enabled: boolean) {
 
 export function useExtracts(name: string, metadataId: string, enabled: boolean) {
   return useQuery({ queryKey: ['extracts', name, metadataId], queryFn: () => svc.extracts(name, metadataId), enabled, staleTime: Infinity });
+}
+
+/** A hover clip as a <video> plays it: `url` is an object URL (video/mp4, no sound), the parts are `len` seconds each and start at `at` in the video. */
+export interface ClipToPlay {
+  url: string;
+  at: number[];
+  len: number;
+}
+
+/**
+ * A video's hover clip, for the component that plays it: undefined while it is read, null when there
+ * is none (show the frames of useExtracts). It is read from this device; only a listing that was
+ * never read is asked for. Not kept with the other queries: its object URL is freed as soon as the
+ * component goes.
+ */
+export function useHoverClip(name: string, metadataId: string): ClipToPlay | null | undefined {
+  const key = `${name}/${metadataId}`;
+  const [read, setRead] = useState<{ key: string; clip: ClipToPlay | null } | null>(null);
+  useEffect(() => {
+    let on = true;
+    let url: string | null = null;
+    void svc
+      .hoverClip(name, metadataId)
+      .catch(() => null)
+      .then((clip) => {
+        if (!on) return;
+        url = dataUrlToObjectUrl(clip?.data);
+        setRead({ key, clip: clip && url ? { url, at: clip.at, len: clip.len } : null });
+      });
+    return () => {
+      on = false;
+      if (url) URL.revokeObjectURL(url);
+      setRead(null);
+    };
+  }, [name, metadataId, key]);
+  return read?.key === key ? read.clip : undefined;
 }
 
 export function prefetchVideo(name: string, identifier: string): void {
@@ -484,7 +530,7 @@ export function useTrending(enabled = true, limit = 12, soon = false) {
   return { items, loading: enabled && !recent.isError && (recent.isPending || !ready), error: recent.isError && !recent.data ? recent.error : null, fetching: recent.isFetching };
 }
 
-/** The node's progress with a file; polls until it is ready. */
+/** The node's progress with a file; polls until all of it is there (it can start before: lib/streaming.ts). */
 export function useResourceStatus(ref: { service: string; name: string; identifier: string } | null) {
   const q = useQuery({
     queryKey: ['status', ref?.service, ref?.name, ref?.identifier],
@@ -492,29 +538,51 @@ export function useResourceStatus(ref: { service: string; name: string; identifi
       const r = ref!;
       const key = ['status', r.service, r.name, r.identifier];
       const s = await svc.status(r.service, r.name, r.identifier, false);
+      noteStatus(svc.videoSrc(r), s);
       if (s.status === 'READY' || s.status === 'NOT_PUBLISHED') return s;
-      svc.startDownload(r.service, r.name, r.identifier);
+      svc.startDownload(r.service, r.name, r.identifier, s);
+      // Streaming it, the node puts it together by itself.
+      if (s.streamable !== undefined) return s;
       // The build runs on the side; when it reports READY the player starts without waiting for the next poll.
       void svc
         .buildStatus(r.service, r.name, r.identifier)
         .then((b) => {
-          if (b.status === 'READY') queryClient.setQueryData(key, b);
+          if (b.status !== 'READY') return;
+          noteStatus(svc.videoSrc(r), b);
+          queryClient.setQueryData(key, b);
         })
         .catch(() => undefined);
       return s;
     },
     enabled: Boolean(ref),
-    refetchInterval: (query) => {
-      const s = query.state.data?.status;
-      if (s === 'READY' || s === 'NOT_PUBLISHED') return false;
-      return query.state.dataUpdateCount > 20 ? 3000 : 1500;
-    },
+    refetchInterval: (query) => askAgainIn(query.state.data, query.state.dataUpdateCount),
     // Keeps waiting for the file while the app is in the background (the next video in a queue).
     refetchIntervalInBackground: true,
     staleTime: 0,
     gcTime: 60_000,
   });
   return q;
+}
+
+const peerWatches = new Map<string, PeerWatch>();
+/** The peers that the node has for the video at this address, while it downloads it. */
+export function usePeers(src: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['peers', src],
+    queryFn: async () => {
+      const watch = peerWatches.get(src!) ?? new PeerWatch();
+      peerWatches.set(src!, watch);
+      if (peerWatches.size > 12) peerWatches.delete(peerWatches.keys().next().value!);
+      watch.note(await svc.peersOf(src!), Date.now());
+      return watch.peers;
+    },
+    enabled: Boolean(src) && enabled,
+    refetchInterval: 1500,
+    staleTime: 0,
+    // Opened again later: nobody from the last time
+    gcTime: 3000,
+    retry: false,
+  });
 }
 
 // ---------------------------------------------------------------- channels, follows, subscriptions

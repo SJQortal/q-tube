@@ -46,6 +46,58 @@
 .vcard:hover .vthumb img {
   transform: scale(1.035);
 }
+/* A video's short silent clip (components/HoverClip.tsx), over its picture or a title's: it comes
+   in once it plays. It never takes the mouse or a finger. */
+.hover-clip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 200ms var(--ease);
+  pointer-events: none;
+}
+.hover-clip.on {
+  opacity: 1;
+}
+/* An upright video in a 16:9 frame: whole, over what is behind it blurred, as an upright poster. */
+:is(.vthumb, .scr-stage-cover) .hover-clip.tall {
+  object-fit: contain;
+  backdrop-filter: blur(14px) brightness(0.55);
+}
+/* Which of its parts plays: a line as under the preview pictures, also where nothing points at it. */
+.clip-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  height: 3px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--t);
+  pointer-events: none;
+}
+.hover-clip.on + .clip-bar {
+  opacity: 1;
+}
+/* Above the line that says how far you got. */
+.clip-bar:has(~ :is(.watched, .scr-card-progress, .scr-stage-progress)) {
+  bottom: 5px;
+}
+.clip-bar i {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.35);
+}
+.clip-bar i.on {
+  background: var(--accent);
+}
+/* Its accent is almost black, which a dark clip hides. */
+:root[data-ui-theme='white'] .clip-bar i.on {
+  background: #fff;
+}
 /* A vertical poster (2:3 and the like): drawn whole over a blurred, dimmed copy that fills the
    16:9 frame, instead of a cropped strip of its middle. */
 .vthumb.portrait img.poster {

@@ -266,6 +266,8 @@ export interface Settings {
   autoplay: boolean;
   autoplayNext: boolean;
   theater: boolean;
+  /** A small game on Lite's loading screen, until the video starts. */
+  waitGame: boolean;
   reduceMotion: boolean;
   /** Hide videos from these names everywhere (on top of the node's block list). */
   hidden: string[];
@@ -305,6 +307,7 @@ const DEFAULTS: Settings = {
   autoplay: true,
   autoplayNext: true,
   theater: false,
+  waitGame: false,
   reduceMotion: false,
   hidden: [],
   seekStep: 10,

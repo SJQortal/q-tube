@@ -39,6 +39,10 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         notes: [
           'The video goes on in a small player while you browse, and in the background on a phone with the screen off. Picture in picture floats it over other apps.',
           'The player has seek previews, speed up to 4×, chapters, theater mode, gestures, keys (Shift+? lists them) and it remembers where you stopped, on every card too.',
+          'With streaming turned on in your node, a video can start while the rest of it still downloads. The player counts down the seconds until then, and the grey part of the timeline is what your node already has: you can jump there at once.',
+          'With streaming you also see from how many peers the video comes. Click the number to see how much of it each one has.',
+          'In Q-Tube Lite you can turn on a small game of falling blocks for the time a video loads, in Settings under Video and audio.',
+          'Point at a video published with this version and a short silent clip of it plays. On a phone, the one in the middle of the screen plays its clip by itself. Older videos show their pictures.',
           'Subtitles with clear language names, your own size, colours and timing, and a transcript you can search and tap.',
           'Downloads carry on after a lost connection, show in the bell with their progress, and can bring the subtitles along.',
           'Watch next: publishers choose what plays after a video, and Autoplay follows that first.',
@@ -49,6 +53,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         notes: [
           'One Publish button for videos, Revs, movies and TV series. Choose Movie or TV Series at any time, also among the categories, and what you picked and typed goes along.',
           'Several videos at once, pictures taken from the video, playlists, cast and crew and subtitle files, mostly with one approval. If something does not go through, Try again sends only what is missing.',
+          'Your videos get a short silent clip of three moments, for whoever points at them. It is made on your device while you fill in the details.',
           'Mention people, Q-Apps and websites with @ in descriptions, comments, replies and Super Likes. Qortal links and web links can be pressed.',
           'Add a button to your video that opens a Q-App, a website, a group or a web page.',
           'New genres for many of your older titles in one go, 20 for each approval.',

@@ -6,6 +6,8 @@ import { saveProgress, useAccountKnown, useExtracts, useHistory, usePlaceState, 
 import { videoSrc } from '../../lib/service';
 import { goOnTo, startPlace, wentOnTo } from '../../lib/startPlace.ts';
 import { errorText, useSettings } from '../../lib/store';
+import { NOT_ON_NETWORK } from '../../lib/startWait.ts';
+import { canStart } from '../../lib/streaming.ts';
 import type { VideoDetail } from '../../lib/types';
 
 /** What the stage plays: a Q-Tube listing (nearly every title), or a bare VIDEO file without one. */
@@ -26,8 +28,11 @@ export interface StagePlayback {
   frames: string[];
   src: string | null;
   ready: boolean;
+  /** The node has all of it (it can be ready before). */
+  complete: boolean;
   failed: boolean;
-  status: string;
+  /** What to say then. */
+  problem: string;
   progress: number;
   /** Where you stopped last time (seconds) and how long it is, from your history. */
   resume: { position: number; duration: number | null } | null;
@@ -35,6 +40,8 @@ export interface StagePlayback {
   startAt: number;
   /** `startAt` is a moment pressed in a text. */
   startExact: boolean;
+  /** Seconds, as published. */
+  length: number | null;
   /** The place you stopped at last time is still being read: `startAt` may change. */
   startUnread: boolean;
   /** Start by itself. Not after a trailer that was opened while the video was paused. */
@@ -73,17 +80,6 @@ export function useStagePlayback(target: StageTarget | null, o: { active: boolea
   const src = o.active && videoRef ? videoSrc(videoRef) : null;
   const st = status.data?.status;
   const notPublished = st === 'NOT_PUBLISHED';
-  const statusText = video.error
-    ? errorText(video.error)
-    : !status.data
-      ? 'Contacting your node…'
-      : notPublished
-        ? 'This video is not on the network (it may have been removed).'
-        : st === 'BUILDING' || st === 'DOWNLOADED' || st === 'BUILT' || st === 'READY'
-          ? 'Preparing the video…'
-          : st === 'MISSING_DATA'
-            ? 'Some pieces are missing on the network — still trying…'
-            : `Fetching from the Qortal network${status.data.totalChunkCount ? ` · ${status.data.localChunkCount ?? 0}/${status.data.totalChunkCount} pieces` : ''}`;
 
   const resume = useMemo(() => {
     if (!listing) return null;
@@ -107,7 +103,7 @@ export function useStagePlayback(target: StageTarget | null, o: { active: boolea
     else if (captured.unread && !unread) setCaptured({ ...captured, at: live, unread });
   } else if (captured) setCaptured(null);
   const from = o.active && captured?.key === key ? captured : { at: live, auto: true, unread };
-  const ready = st === 'READY' && !(from.unread && place === 'wait');
+  const ready = canStart(status.data) && !(from.unread && place === 'wait');
   const taken = captured?.key === key;
   useEffect(() => {
     if (taken && !unread) goOnTo('');
@@ -149,12 +145,14 @@ export function useStagePlayback(target: StageTarget | null, o: { active: boolea
     frames: frames ?? [],
     src,
     ready,
+    complete: st === 'READY',
     failed: notPublished || Boolean(video.error && listing),
-    status: statusText,
+    problem: video.error ? errorText(video.error) : NOT_ON_NETWORK,
     progress: (status.data?.percentLoaded ?? 0) / 100,
     resume,
     startAt: from.at,
     startExact: Boolean(captured?.exact && taken),
+    length: detail?.duration ?? null,
     startUnread: Boolean(from.unread),
     autoPlay: from.auto,
     phase: o.active && seen?.key === key ? seen.phase : null,

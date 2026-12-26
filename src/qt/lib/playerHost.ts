@@ -5,6 +5,7 @@ import { href, match } from './router';
 import { accountKnown, currentSession } from './service';
 import { splitTail } from './startAt';
 import { goOnTo } from './startPlace.ts';
+import { fileState, type FileState } from './streaming.ts';
 import { setKeepsPlayer } from './transitions';
 import { queueKey, useWatchQueue } from './watchQueue';
 
@@ -35,6 +36,8 @@ export interface Session {
   player: PlayerData;
   /** Not to start by itself: paused in the bar while it was loading, or never started. */
   hold: boolean;
+  /** It broke off while the node was still downloading it: it goes on from there once all of it is here, if it was playing. */
+  cut?: 'playing' | 'paused';
   /** The addresses that showed it (addressOf): opening one of them is opening this video. */
   pages: string[];
 }
@@ -56,6 +59,20 @@ export const livePlayer: { current: QPlayerHandle | null } = { current: null };
 // ---------------------------------------------------------------- the element that moves
 export const hostEl = document.createElement('div');
 hostEl.className = 'player-host';
+/** The <video> that is loaded began before the node had all of the file (lib/streaming.ts). */
+let early = false;
+export const beganEarly = (): boolean => early;
+/** It has been told to play. */
+let begun = false;
+/** One that began early and is still to start by itself. (One that was started and is paused stays so.) */
+const toStart = (v: HTMLVideoElement) => early && !begun && v.autoplay;
+/**
+ * Starts one that began early. autoPlay alone waits until the browser expects to reach the end
+ * without a break: while the node still downloads the video, that can take until all of it is there.
+ */
+export function startEarly(v: HTMLVideoElement) {
+  if (toStart(v)) void v.play().catch(() => undefined);
+}
 // Between two places for a moment: never out of the document, or the browser pauses the video.
 const garage = document.createElement('div');
 garage.className = 'player-garage';
@@ -69,12 +86,37 @@ hostEl.addEventListener(
     // A video that cannot play leaves the floating window while it is still here (its player shows
     // Try again in its place, without it).
     if (e.target === document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined);
-    set({ broken: true });
+    // One that began early only waits for the rest (cutOff).
+    if (!early) set({ broken: true });
     if (isCarried()) endCarry();
   },
   true,
 );
-hostEl.addEventListener('loadstart', () => get().broken && set({ broken: false }), true);
+hostEl.addEventListener(
+  'loadstart',
+  () => {
+    const { session, broken } = get();
+    early = Boolean(session && !session.player.complete);
+    begun = false;
+    if (broken) set({ broken: false });
+  },
+  true,
+);
+hostEl.addEventListener('play', () => (begun = true), true);
+// Loaded anew (QPlayer.tsx), it tells of a time before it knows the file again: nobody's place.
+hostEl.addEventListener('timeupdate', (e) => e.target instanceof HTMLVideoElement && !e.target.readyState && e.stopImmediatePropagation(), true);
+/**
+ * The player's <video> gave an error. False: the node cannot play it. True: it began before the
+ * node had all of it and has broken off, so it is as before its start again, and goes on from
+ * where it was once the rest is here.
+ */
+export function cutOff(v: HTMLVideoElement): boolean {
+  const s = get().session;
+  if (!early || !s) return false;
+  const paused = v.paused && !toStart(v);
+  set({ session: { ...s, hold: paused, cut: paused ? 'paused' : 'playing', player: { ...s.player, ready: Boolean(s.player.complete), autoPlay: !paused } } });
+  return true;
+}
 
 function put(into: HTMLElement) {
   if (hostEl.parentNode !== into) into.appendChild(hostEl); // one task: the <video> does not notice
@@ -153,7 +195,9 @@ hostEl.addEventListener(
 /** Still being fetched, and to play once it is here: Back takes it along as well. */
 const awaited = () => {
   const { session, broken } = get();
-  return Boolean(session && !broken && !session.player.ready && !session.player.failed && session.player.autoPlay);
+  if (!session || broken || session.player.failed) return false;
+  const v = video();
+  return v ? toStart(v) : !session.player.ready && Boolean(session.player.autoPlay);
 };
 
 // ---------------------------------------------------------------- addresses
@@ -259,12 +303,11 @@ export function publish(owner: object, item: PlayItem, player: PlayerData, h: Pa
     // Once the saved place was read, it is known for good.
     startUnread: was.startUnread && player.startUnread,
     src: player.src ?? was.src,
-    ready: player.ready || was.ready,
-    failed: player.failed && !was.ready,
+    ...fileState(was, player, Boolean(cur.cut)),
     poster: player.poster || was.poster,
     video: player.video ?? was.video,
     meta: player.meta && (player.meta.artwork || !was.meta?.artwork) ? player.meta : was.meta,
-    autoPlay: player.autoPlay && !hold,
+    autoPlay: (player.autoPlay || cur.cut === 'playing') && !hold,
   };
   const known: PlayItem = { ...item, title: item.title || cur.item.title, created: item.created ?? cur.item.created, category: item.category ?? cur.item.category, videoRef: item.videoRef ?? cur.item.videoRef };
   const at = pageAddress(item.page);
@@ -278,6 +321,11 @@ export function patch(player: Partial<PlayerData>, item?: Partial<PlayItem>) {
   const s = get().session;
   if (s && (item || !same({ ...s.player, ...player }, s.player))) set({ session: { ...s, item: { ...s.item, ...item }, player: { ...s.player, ...player } } });
   if (player.failed && isCarried()) endCarry();
+}
+/** While in the bar: what the node says of the file. */
+export function patchFile(now: FileState, more: Pick<PlayerData, 'src' | 'progress'>) {
+  const s = get().session;
+  if (s) patch({ ...more, ...fileState(s.player, now, Boolean(s.cut)) });
 }
 /** Play or pause before there is a video: whether it starts by itself once it can. */
 export function holdBack(hold: boolean) {

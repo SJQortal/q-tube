@@ -315,7 +315,7 @@ export function SettingsPage() {
             ))}
           </div>
         </Row>
-        <Row title="Reduce motion" hint="No page animations or growing thumbnails.">
+        <Row title="Reduce motion" hint="No page animations or growing thumbnails. Videos show pictures instead of moving clips.">
           <Switch checked={s.reduceMotion} onChange={(reduceMotion) => s.update({ reduceMotion })} label="Reduce motion" />
         </Row>
       </section>
@@ -324,7 +324,7 @@ export function SettingsPage() {
         <h3>
           <PlayCircle /> Video and audio
         </h3>
-        <Row title="Start videos automatically" hint="As soon as your node has them.">
+        <Row title="Start videos automatically" hint="As soon as your node can play them.">
           <Switch checked={s.autoplay} onChange={(autoplay) => s.update({ autoplay })} label="Autoplay" />
         </Row>
         <Row title="Play the next video" hint="When a video ends, the next one starts after a short countdown.">
@@ -342,6 +342,9 @@ export function SettingsPage() {
         </Row>
         <Row title="Theater mode" hint="Wide player on big screens (t).">
           <Switch checked={s.theater} onChange={(theater) => s.update({ theater })} label="Theater mode" />
+        </Row>
+        <Row title="A game while a video loads" hint="Falling blocks until it starts: arrow keys, or tap and swipe. In the Q-Tube Lite look.">
+          <Switch checked={s.waitGame} onChange={(waitGame) => s.update({ waitGame })} label="A game while a video loads" />
         </Row>
         <PlayerKeysRow step={s.seekStep} />
       </section>

@@ -10,6 +10,7 @@ import { detailsOf, enc, HttpError, request, search, toBase64, type SearchRow } 
 import { GoneError, markGone } from './gone';
 import { headerCodes, pickedGenres, qdnDescription, type Filed } from './genres';
 import { isGoneDoc, isGoneText } from './goneRules';
+import { CLIP_DOCUMENT_BUDGET, fitClip } from './hoverClip';
 import type { PublishResource } from './publishVideo';
 import { forgetPictures, loadMeta, publish } from './service';
 
@@ -99,15 +100,16 @@ export interface ListingChange {
 /**
  * The resource that replaces a listing (same identifier; QDN title/description reused from its row, with
  * new codes when its genres change; filename video_metadata.json). `rowOf`: how QDN lists it, asked when
- * needed. Refuses data64 > DOCUMENT_BUDGET when IS_USING_PUBLIC_NODE is true.
+ * needed. Too large with its hover clip, it goes without; still too large (DOCUMENT_BUDGET), it is
+ * refused when IS_USING_PUBLIC_NODE is true.
  */
 export async function listingResource(v: ListingChange, rowOf = () => listingRow(v.name, v.metadataId)): Promise<PublishResource & { data64: string }> {
   const { name, metadataId } = v;
-  const doc = patchVideoDocument(v.raw, v.patch);
+  const doc: Record<string, unknown> = fitClip(patchVideoDocument(v.raw, v.patch));
   // The publishing helpers live with the publish window (a chunk of its own).
   const { cut, DOCUMENT_BUDGET, plainDescription, usesPublicNode } = await import('./publishVideo');
   const data64 = toBase64(JSON.stringify(doc));
-  if (data64.length > DOCUMENT_BUDGET && (await usesPublicNode()) === true)
+  if (data64.length > ('hoverClip' in doc ? CLIP_DOCUMENT_BUDGET : DOCUMENT_BUDGET) && (await usesPublicNode()) === true)
     throw new Error('This listing is too big for a public node to take (its poster and preview frames). Publish it through your own Qortal node.');
   const row = await rowOf();
   const s = (x: unknown) => (x === undefined || x === null ? '' : String(x));

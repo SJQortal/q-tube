@@ -116,6 +116,9 @@
 .scr-card-frame.show {
   opacity: 1;
 }
+.scr-card-art :is(.hover-clip, .clip-bar) {
+  z-index: 2;
+}
 .scr-badge {
   display: inline-flex;
   align-items: center;

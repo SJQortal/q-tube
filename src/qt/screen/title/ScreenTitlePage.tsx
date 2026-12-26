@@ -6,12 +6,14 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Check, Clock, Copy, Download, Film, Layers, Loader2, Pause, Pencil, Play, RotateCcw, RotateCw, Tags, Tv, Video, X } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { HoverClip } from '../../components/HoverClip';
 import { QdnLoader } from '../../components/QdnLoader';
 import { LikersLine } from '../../components/Likers';
 import { PagePlayer } from '../../components/PagePlayer';
 import type { QPlayerHandle } from '../../components/QPlayer';
 import { Comments, LikeBar, SuperLikeButton, SuperLikes, type SupportItem } from '../../components/QSocial';
 import { RichText } from '../../components/RichText';
+import { canHover, useHover } from '../../lib/useHover';
 import { useRunsPast } from '../../lib/useRunsPast';
 import { openPlaylistEditor } from '../../components/playlist/actions';
 import { Avatar, Banner, Button, Skeleton } from '../../components/ui';
@@ -23,7 +25,7 @@ import { scrollMotion } from '../../lib/motion';
 import { fetchRawVideoDocument } from '../../lib/metaDoc';
 import { leaveWatch, useMinimizeGesture } from '../../lib/minimize';
 import { setActivePlayer } from '../../lib/playerBus';
-import { keepInBar, usePlayerHost } from '../../lib/playerHost';
+import { holdBack, keepInBar, usePlayerHost } from '../../lib/playerHost';
 import { useCard, useResourceStatus, useSession, useToggleSaved, useWatchLater } from '../../lib/queries';
 import { useKeep } from '../../lib/gone';
 import { letGoRef } from '../../lib/letGo';
@@ -32,6 +34,7 @@ import { useTitleTips, useTrailer } from '../../lib/screenQueries';
 import type { SaveStage } from '../../lib/saveNotes';
 import { isMine, videoSrc } from '../../lib/service';
 import { errorText, toast, useSettings, useUi } from '../../lib/store';
+import { canStart } from '../../lib/streaming.ts';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, isScreenCategory, peekGroupedSeries, screenTitlePath, seriesForEpisode, titleKey, videoTitleRef, type CatalogItem, type TitleRef, type VideoRef } from '../../lib/subscreen';
 import { genreTags } from '../../lib/genres';
 import { formatDuration, formatQuality, formatTimeLeft, resolveCatalogQuality, titleRuntime } from '../../lib/subscreen/utils/media';
@@ -70,46 +73,22 @@ function timeLeftOf(resume: { position: number; duration: number | null }): stri
 
 // ---------------------------------------------------------------- the stage (player and backdrop)
 
-const canHover = () => Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
-
 /**
  * The picture behind the play button: the poster when it is wider than tall; else the first
  * preview frame; else the poster blurred and dimmed. A tall poster is never stretched over 16:9.
- * With a mouse, pointing at it plays the preview frames, as on video cards (they are read with
- * the listing already: nothing more is fetched).
+ * Its preview is as on video cards: the clip of `listing`, or the preview frames when it is pointed
+ * at (they are read with the listing already: nothing more is fetched).
  */
-function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStartOver }: { poster: string | null; frame: string | null; frames: string[]; label: string; busy: boolean; resume: { ratio: number; caption: string } | null; onPlay(): void; onStartOver?: () => void }) {
+function StageCover({ poster, frame, frames, listing, clip, label, busy, resume, onPlay, onStartOver }: { poster: string | null; frame: string | null; frames: string[]; listing: { name: string; metadataId: string } | null; clip: boolean; label: string; busy: boolean; resume: { ratio: number; caption: string } | null; onPlay(): void; onStartOver?: () => void }) {
   const shape = useImageShape(poster);
   const mode = poster && shape === 'landscape' ? 'poster' : poster && shape === undefined ? 'wait' : frame ? 'frame' : poster ? 'blur' : 'none';
   const src = mode === 'poster' || mode === 'blur' ? poster : mode === 'frame' ? frame : null;
-  const [hovering, setHovering] = useState(false);
-  const [tick, setTick] = useState(0);
-  const delay = useRef<number | null>(null);
-  useEffect(() => {
-    if (!hovering || frames.length < 2) return;
-    const t = window.setInterval(() => setTick((n) => n + 1), 650);
-    return () => clearInterval(t);
-  }, [hovering, frames.length]);
-  useEffect(() => () => void (delay.current && clearTimeout(delay.current)), []);
-  const shown = hovering && frames.length > 1 ? tick % frames.length : -1;
+  const box = useRef<HTMLDivElement>(null);
+  const hover = useHover(canHover);
   return (
-    <div
-      className={clsx('scr-stage-cover', `is-${mode}`, shown >= 0 && 'is-previewing')}
-      data-backdrop={mode}
-      onMouseEnter={() => {
-        if (!canHover()) return;
-        delay.current = window.setTimeout(() => {
-          setTick(0);
-          setHovering(true);
-        }, 350);
-      }}
-      onMouseLeave={() => {
-        if (delay.current) clearTimeout(delay.current);
-        setHovering(false);
-      }}
-    >
+    <div ref={box} className={clsx('scr-stage-cover', `is-${mode}`)} data-backdrop={mode} {...hover.props}>
       {src && <img className="scr-stage-img" src={src} alt="" aria-hidden="true" decoding="async" draggable={false} />}
-      {shown >= 0 && frames.map((f, n) => <img key={n} className={clsx('scr-stage-frame', shown === n && 'show')} src={f} alt="" aria-hidden="true" draggable={false} />)}
+      <HoverClip name={listing?.name} metadataId={listing?.metadataId} clip={clip} frames={frames} hover={hover} box={box} look="stage" />
       <div className="scr-stage-shade" aria-hidden="true" />
       <div className="scr-stage-center">
         <button type="button" className="scr-stage-play" onClick={onPlay} disabled={busy} aria-label={label}>
@@ -128,13 +107,6 @@ function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStar
           <i style={{ width: `${Math.round(Math.min(1, resume.ratio) * 100)}%` }} />
         </div>
       )}
-      {shown >= 0 && (
-        <div className="scr-stage-bar" aria-hidden="true">
-          {frames.map((_, n) => (
-            <i key={n} className={shown === n ? 'on' : undefined} />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -143,15 +115,56 @@ function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStar
 function TrailerStage({ video, onClose }: { video: { name: string; identifier: string; service: string }; onClose(): void }) {
   const status = useResourceStatus(video);
   const st = status.data?.status;
-  const ready = st === 'READY';
-  const text = !status.data ? 'Contacting your node…' : st === 'NOT_PUBLISHED' ? 'This trailer is not on the network.' : 'Fetching the trailer…';
+  const complete = st === 'READY';
+  // It can start before the node has all of it, and stays then, whatever the node says next. If it
+  // breaks off, it goes on from there once the rest is here.
+  const [began, setBegan] = useState<'early' | 'whole' | null>(null);
+  if (!began && canStart(status.data)) setBegan(complete ? 'whole' : 'early');
+  const [cut, setCut] = useState<Pick<HTMLVideoElement, 'currentTime' | 'muted' | 'volume' | 'playbackRate'> & { paused: boolean } | null>(null);
+  const begun = useRef(false);
+  const ready = cut ? complete : Boolean(began);
+  const early = began === 'early' && !cut;
   return (
     <div className="scr-stage-trailer">
       {ready ? (
-        <video ref={letGoRef} src={videoSrc(video)} muted autoPlay playsInline controls aria-label="Trailer (muted)" />
+        <video
+          key={cut ? 'rest' : 'start'}
+          ref={letGoRef}
+          src={videoSrc(video)}
+          muted
+          autoPlay={!cut?.paused}
+          playsInline
+          controls
+          aria-label="Trailer (muted)"
+          onPlay={() => {
+            begun.current = true;
+          }}
+          // autoPlay alone waits until the browser expects to reach the end without a break.
+          onCanPlay={(e) => {
+            if (early && !begun.current) void e.currentTarget.play().catch(() => undefined);
+          }}
+          onLoadedMetadata={(e) => {
+            if (!cut) return;
+            const { currentTime, muted, volume, playbackRate } = cut;
+            Object.assign(e.currentTarget, { currentTime, muted, volume, playbackRate });
+          }}
+          onError={(e) => {
+            if (!early) return;
+            const { currentTime, muted, volume, playbackRate, paused } = e.currentTarget;
+            setCut({ currentTime, muted, volume, playbackRate, paused: paused && begun.current });
+          }}
+        />
+      ) : st === 'NOT_PUBLISHED' ? (
+        <div className="qp-cover">
+          <div className="qp-cover-inner">
+            <div className="qp-cover-text" role="status">
+              This trailer is not on the network.
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="qp-cover qp-cover-loading">
-          <QdnLoader status={text} progress={(status.data?.percentLoaded ?? 0) / 100} />
+          <QdnLoader src={videoSrc(video)} whole={Boolean(cut)} fetching="Fetching the trailer…" />
         </div>
       )}
       <button type="button" className="qp-chip scr-stage-close" onClick={onClose}>
@@ -571,6 +584,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   };
   const canPlay = Boolean(target?.listing || target?.direct);
   const broken = usePlayerHost((s) => s.broken) && active && !trailerOn;
+  // Once it can play it stays so, unless it breaks off before the node has all of it (lib/playerHost.ts).
+  const playerReady = usePlayerHost((s) => Boolean(s.session?.player.ready));
   const toggleTrailer = () => {
     if (!trailerOn) stage.hold();
     setTrailer(!trailerOn);
@@ -580,10 +595,15 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
     if (!active || trailerOn) return start(false);
     if (broken) return player.current?.retry();
     const el = player.current?.video;
-    if (el && !el.paused && !el.ended) return el.pause();
+    // Not while it waits for its first picture: the button still says Play then.
+    if (el && !el.paused && !el.ended) return stage.phase ? el.pause() : undefined;
     if (el?.ended) player.current?.seek(0);
     else if (el) void el.play().catch(() => undefined);
-    else stage.play();
+    else {
+      stage.play();
+      // Paused in the small player, or before it broke off: that is over now.
+      if (player.current) holdBack(false);
+    }
     stageBox.current?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   };
   const selectEpisode = useCallback(
@@ -748,7 +768,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const coverResume = resumable && resume ? { ratio: resume.duration ? resume.position / resume.duration : 0, caption: timeLeftOf(resume) } : null;
   const phase = trailerOn || broken ? null : stage.phase;
   const pressLabel = broken ? 'Try again' : phase === 'playing' ? 'Pause' : phase === 'paused' ? (code ? `Continue ${code}` : 'Resume') : phase === 'ended' ? (code ? `Watch ${code} again` : 'Watch again') : playLabel;
-  const fetching = active && !trailerOn && !stage.ready && !stage.failed;
+  const fetching = active && !trailerOn && !playerReady && !stage.failed;
   const v = detail ? { name: detail.rowName, identifier: detail.metadataId.replace(/_metadata$/, ''), metadataId: detail.metadataId, title: detail.title, created: detail.created } : null;
   const link = titleQortalLink(ownRef ?? titleRef, isSeries ? { episode: selected, series: item } : undefined);
   const description = isSeries ? item.description : detail?.description || item.description;
@@ -776,7 +796,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
         <div className="scr-title-stage" ref={stageBox} data-title-stage="">
           <div className="scr-stage">
             {trailerOn && trailer ? (
-              <TrailerStage video={trailer.video} onClose={() => setTrailer(false)} />
+              <TrailerStage key={`${trailer.video.name}/${trailer.video.identifier}`} video={trailer.video} onClose={() => setTrailer(false)} />
             ) : active && canPlay ? (
               <PagePlayer
                 item={{
@@ -794,12 +814,14 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
                 src={stage.src}
                 poster={stage.poster ?? ''}
                 ready={stage.ready}
+                complete={stage.complete}
                 failed={stage.failed}
-                status={stage.status}
+                problem={stage.problem}
                 progress={stage.progress}
                 frames={stage.frames}
                 startAt={stage.startAt}
                 startExact={stage.startExact}
+                length={stage.length}
                 startUnread={stage.startUnread}
                 autoPlay={stage.autoPlay}
                 theater={settings.theater}
@@ -820,6 +842,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
                 poster={stage.poster}
                 frame={frame}
                 frames={coverFrames}
+                listing={target?.listing ?? null}
+                clip={detail ? detail.clip : !isSeries && Boolean(item.hoverClip)}
                 label={canPlay ? playLabel : 'Not playable'}
                 busy={resolving && play}
                 resume={coverResume}
