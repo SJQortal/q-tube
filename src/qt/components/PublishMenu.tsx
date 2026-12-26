@@ -1,23 +1,28 @@
-// The Publish button's menu: Video, Rev, Movie and TV Series as four tiles with an icon of their
-// own. A popover under the top bar's button; on phones a panel above the bottom bar, over a shade.
-import { Clapperboard, Film, Tv, Video } from 'lucide-react';
+// The Publish button's menu: Video, Rev, Movie, TV Series, Music and Podcast as tiles with an icon of
+// their own. A popover under the top bar's button; on phones a panel above the bottom bar, over a shade.
+import { Clapperboard, Film, Mic, Music, Tv, Video } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import type { FiledKind } from '../lib/genres';
 import { openQuickRev } from '../lib/rev';
+import { useRoute } from '../lib/router';
 import { useUi } from '../lib/store';
 import '../styles/publish-menu.css';
+import { publishKindAt } from './publish/kindChange';
 import { Menu } from './ui';
 
-type Kind = 'video' | 'rev' | 'movie' | 'series';
+type Kind = 'rev' | FiledKind;
 
 const KINDS: { id: Kind; label: string; hint: string; icon: typeof Video }[] = [
   { id: 'video', label: 'Video', hint: 'For your channel', icon: Video },
   { id: 'rev', label: 'Rev', hint: 'Short and vertical', icon: Clapperboard },
   { id: 'movie', label: 'Movie', hint: 'With poster and genre', icon: Film },
   { id: 'series', label: 'TV Series', hint: 'Seasons and episodes', icon: Tv },
+  { id: 'music', label: 'Music', hint: 'Music videos and concerts', icon: Music },
+  { id: 'podcast', label: 'Podcast', hint: 'Talks and interviews', icon: Mic },
 ];
-const COLS = 2;
+const COLS = 3;
 
-/** Arrow keys move over the tiles as they lie (two in a row); Home, End and Tab are the menu's. */
+/** Arrow keys move over the tiles as they lie (three in a row); Home, End and Tab are the menu's. */
 function onGridKey(e: KeyboardEvent<HTMLDivElement>) {
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[e.key];
   if (!step) return;
@@ -30,6 +35,9 @@ function onGridKey(e: KeyboardEvent<HTMLDivElement>) {
 
 export function PublishMenu({ trigger, up }: { trigger: (toggle: () => void, open: boolean) => ReactNode; up?: boolean }) {
   const openStudio = useUi((s) => s.openStudio);
+  // On Music's pages Music comes first.
+  const here = publishKindAt(useRoute().path);
+  const kinds = [...KINDS].sort((a, b) => Number(b.id === here) - Number(a.id === here));
   const pick = (kind: Kind) => {
     if (kind === 'rev') openQuickRev();
     else openStudio({ kind: 'upload', type: kind });
@@ -45,7 +53,7 @@ export function PublishMenu({ trigger, up }: { trigger: (toggle: () => void, ope
               What do you want to publish?
             </div>
             <div className="publish-tiles" role="none" onKeyDown={onGridKey}>
-              {KINDS.map(({ id, label, hint, icon: Icon }) => (
+              {kinds.map(({ id, label, hint, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
