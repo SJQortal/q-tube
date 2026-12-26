@@ -8,7 +8,7 @@
 import { genreForWrite } from './categories';
 import { detailsOf, enc, HttpError, request, search, toBase64, type SearchRow } from './core';
 import { GoneError, markGone } from './gone';
-import { headerCodes, pickedGenres, qdnDescription, type Filed } from './genres';
+import { filedFrom, headerCodes, pickedGenres, qdnDescription, sameFiling, type Filed } from './genres';
 import { isGoneDoc, isGoneText } from './goneRules';
 import { CLIP_DOCUMENT_BUDGET, fitClip } from './hoverClip';
 import type { PublishResource } from './publishVideo';
@@ -78,6 +78,9 @@ export function genrePatch(v: Filed): Record<string, unknown> {
   const picks = pickedGenres(v);
   return { category: v.category, subcategory: genreForWrite(v.subcategory) ?? '', genres: picks.length ? picks : undefined };
 }
+
+/** The same listing filed like this. When that is what it says already it stays word for word, with genres in it that only a later version knows. */
+export const refiled = (raw: Record<string, unknown>, v: Filed): Record<string, unknown> => (sameFiling(filedFrom(raw), v) ? raw : patchVideoDocument(raw, genrePatch(v)));
 
 /** How QDN lists it now (undefined: it does not), with the title and description it has now: a search may still have those from before an edit, or none. */
 export async function listingRow(name: string, metadataId: string): Promise<SearchRow | undefined> {

@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  findGenres,
+  findIn,
   GENRE_WORDS,
   genreName,
   GENRES_MAX,
@@ -68,19 +68,18 @@ export function GenrePicker({
     else if (to) onKind?.(to, id);
     else if (!full) onChange([...value, id]);
   };
-  const all =
+  const kindsOfMusic =
     onKind && kind === 'video'
-      ? [
-          ...genresFor(kind),
-          ...MUSIC_VIDEO_GENRES.filter((g) => g.name !== 'Other'),
-        ]
-      : genresFor(kind);
-  const found = typed.trim() ? findGenres(all, typed) : null;
+      ? MUSIC_VIDEO_GENRES.filter((g) => g.name !== 'Other')
+      : [];
+  const { found, first } = typed.trim()
+    ? findIn(genresFor(kind), kindsOfMusic, typed)
+    : {};
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (!found?.length) return;
-      toggle(found[0].id);
+      if (!first) return;
+      toggle(first.id);
       setTyped('');
     } else if (e.key === 'Backspace' && !typed && value.length)
       onChange(value.slice(0, -1));

@@ -9,20 +9,31 @@ import {
   emptyDraft,
   filedOn,
   hasOwnDetails,
+  isVideoKind,
+  openFilings,
   publishKindAt,
   typedOnly,
 } from '../src/qt/components/publish/kindChange.ts';
 import {
   chosenGenres,
+  exactGenres,
   filedAs,
   filedBy,
+  filedFromHeader,
   filedKind,
+  filedWith,
+  GENRES_MAX,
   genresFor,
+  headerCodes,
   INTERVIEW,
   isTalkFiled,
+  kindWith,
   MUSIC,
   pickedGenres,
   PODCAST,
+  qdnDescription,
+  sameFiling,
+  talkOf,
 } from '../src/qt/lib/genres.ts';
 
 const id = (kind, name) => genresFor(kind).find((g) => g.name === name).id;
@@ -563,4 +574,251 @@ test('a podcast about music is a talk, and a music video is none', () => {
   assert.ok(isTalkFiled(filedAs('podcast', [MUSIC, INTERVIEW])));
   assert.ok(!isTalkFiled(filedAs('music', [302])));
   assert.ok(!isTalkFiled({ ...nothing, category: MUSIC }));
+});
+
+// ------------------------------------------------------------ one window from its opening to Publish
+
+/**
+ * A publish window as the user goes through it. `last`: what was picked for each kind of video before
+ * this window. `v` is how it would be published now.
+ */
+function openWindow(kind, last = {}) {
+  let forms = null;
+  let filings = openFilings(null, kind, last[kind] ?? filedAs(kind, []));
+  let draft = null;
+  const w = {
+    get kind() {
+      return kind;
+    },
+    get v() {
+      if (isVideoKind(kind)) return filings[kind];
+      return filedAs(kind, draft.genres ?? []);
+    },
+    /** Everything there, by its name: what it is about, and Interview or Podcast. */
+    get says() {
+      const talk = kind === 'podcast' ? talkOf(w.v) : [];
+      return [
+        ...names(w.v),
+        ...talk.map((x) => (x === INTERVIEW ? 'Interview' : 'Podcast')),
+      ].join(' ');
+    },
+    pick(genres, talk) {
+      if (isVideoKind(kind))
+        filings = { ...filings, [kind]: filedWith(w.v, kind, genres, talk) };
+      else draft = { ...draft, genres: [...genres] };
+      return w;
+    },
+    choose: (...list) => w.pick(list.map((n) => id(kind, n))),
+    /** `by`: picked in the list of a video. */
+    to(next, by) {
+      if (next === kind) return w;
+      const prefs = last[next] ?? filedAs(next, []);
+      if (isVideoKind(kind) && isVideoKind(next)) {
+        filings = changeFilings(filings, kind, next, prefs, by);
+        kind = next;
+        return w;
+      }
+      const more = { items: [], playlist: 'none', owner: 'Me' };
+      const form = isVideoKind(kind)
+        ? { filings, plTitle: '', plDesc: '', ...more }
+        : { draft, answered: true };
+      const left = { kind, name: 'Me', openGenres: false, videos: [], form };
+      if (!isVideoKind(kind)) delete left.videos;
+      forms = changeKind(forms, left, next);
+      kind = next;
+      if (isVideoKind(kind)) filings = openFilings(forms, kind, prefs);
+      else draft = forms[kind].draft;
+      return w;
+    },
+  };
+  return w;
+}
+
+test('a look at another kind changes nothing: an Interview is still one, plain Music still plain', () => {
+  const last = {
+    podcast: filedAs('podcast', [id('video', 'Science'), PODCAST]),
+    music: as('music', 'Techno'),
+  };
+  for (const other of ['series', 'movie', 'video', 'music']) {
+    const talk = openWindow('podcast', last).pick([], [INTERVIEW]);
+    assert.equal(talk.to(other).to('podcast').says, 'Interview', other);
+  }
+  for (const other of ['movie', 'series', 'video', 'podcast']) {
+    const music = openWindow('music', last);
+    assert.equal(music.says, 'Techno');
+    assert.deepEqual(music.pick([]).to(other).to('music').v.genres, [MUSIC]);
+  }
+  const none = openWindow('video', { video: as('video', 'Comedy') }).pick([]);
+  assert.equal(none.to('movie').to('video').says, '');
+});
+
+test('what was picked the last time fills a kind that nothing was picked for, after a movie too', () => {
+  const last = {
+    video: as('video', 'Gaming'),
+    podcast: filedAs('podcast', [id('video', 'Science'), INTERVIEW]),
+    music: as('music', 'Techno'),
+  };
+  const w = openWindow('video');
+  assert.equal(w.to('movie').to('podcast').says, 'Podcast');
+  const v = openWindow('video', last).pick([]);
+  assert.equal(v.to('movie').to('podcast').says, 'Science Interview');
+  assert.equal(v.to('series').to('music').says, 'Techno');
+  // Something picked in this window counts for more, however far back.
+  const talk = openWindow('podcast', last).choose('Politics');
+  assert.equal(talk.to('music').says, 'Techno');
+  assert.equal(talk.to('video').says, 'Politics');
+  // And the last time never takes the place of what was picked here.
+  const vlog = openWindow('video', last).choose('Vlog');
+  assert.equal(vlog.to('podcast').says, 'Science Interview');
+  assert.equal(vlog.to('video').says, 'Vlog');
+});
+
+test('picked in the list of a video: that one, and nothing from the last time', () => {
+  const last = {
+    music: as('music', 'Rock', 'Blues'),
+    podcast: filedAs('podcast', [id('video', 'Science'), PODCAST]),
+  };
+  const techno = id('music', 'Techno');
+  const w = () => openWindow('video', last);
+  assert.equal(w().to('music', techno).says, 'Techno');
+  assert.equal(w().to('music', MUSIC).says, '');
+  assert.equal(w().to('podcast', INTERVIEW).says, 'Interview');
+  assert.equal(w().choose('News').to('podcast', PODCAST).says, 'News Podcast');
+  // Seen before, but not picked.
+  assert.equal(w().to('music').to('video').to('music', techno).says, 'Techno');
+  // What was picked in this window stays, behind it.
+  const jazz = w().to('music').choose('Jazz', 'Folk & Songwriters');
+  assert.equal(
+    jazz.to('video').to('music', techno).says,
+    'Techno Jazz Folk & Songwriters'
+  );
+  const full = w().to('music').choose('Jazz', 'Rock', 'Punk', 'Pop');
+  assert.equal(
+    full.to('video').to('music', techno).says,
+    'Techno Jazz Rock Punk'
+  );
+});
+
+test('a kind without genres on the way loses none, one where they were taken off does', () => {
+  const talk = openWindow('podcast').choose('Politics');
+  assert.equal(talk.to('movie').says, '');
+  assert.equal(talk.to('video').says, 'Politics');
+  assert.equal(talk.to('podcast').says, 'Politics Podcast');
+  const video = openWindow('video').choose('Politics');
+  assert.equal(video.to('movie').to('podcast').says, 'Politics Podcast');
+  assert.equal(video.to('video').says, 'Politics');
+  const show = openWindow('video').choose('Comedy').to('series');
+  assert.equal(show.says, 'Comedy');
+  assert.equal(show.pick([]).to('video').says, '');
+  // Changed there, it goes along; what stands there from before does not.
+  const more = openWindow('video').choose('Science', 'Tutorial').to('podcast');
+  assert.equal(more.says, 'Science Podcast');
+  assert.equal(
+    more.choose('Science', 'Health').to('video').says,
+    'Science Health'
+  );
+});
+
+test('a draft with a genre from before that is two now still asks which after a look elsewhere', () => {
+  const draft = { ...emptyDraft('movie'), subcategory: 104 };
+  const talk = changeKind(null, title('movie', draft), 'podcast');
+  const left = { ...video([]), kind: 'podcast' };
+  left.form.filings = openFilings(talk, 'podcast', filedAs('podcast', []));
+  assert.equal(changeKind(talk, left, 'movie').movie.draft.subcategory, 104);
+});
+
+test('the genres of a series that episodes join are not picked for the videos', () => {
+  const start = openFilings(null, 'video', as('video', 'Qortal'));
+  const from = { ...video([A]), form: { ...video([A]).form, filings: start } };
+  const series = changeKind(null, from, 'series');
+  const joined = {
+    ...series.series.draft,
+    addTo: { ref: { name: 'Me', identifier: 'i' }, title: 'Dark' },
+    genres: [id('series', 'Comedy')],
+  };
+  const back = changeKind(series, title('series', joined), 'video');
+  assert.deepEqual(names(back.video.filings.video), ['Qortal']);
+});
+
+test('1500 ways through the window: never a wrong kind, nothing nobody picked, nothing lost by looking', () => {
+  // The same ones each time.
+  let seed = 20261226;
+  const below = (n) => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return (seed >> 8) % n;
+  };
+  const any = (list) => list[below(list.length)];
+  const KINDS = ['video', 'movie', 'series', 'music', 'podcast'];
+  const some = (kind) =>
+    Array.from({ length: below(4) }, () => any(genresFor(kind)).id);
+  const own = (kind) => {
+    const v = filedAs(kind, [...new Set(some(kind))]);
+    return filedKind(v) === kind ? v : filedAs(kind, []);
+  };
+  for (let run = 0; run < 1500; run++) {
+    const last = Object.fromEntries(
+      ['video', 'music', 'podcast'].map((k) => [
+        k,
+        below(2) ? own(k) : filedAs(k, []),
+      ])
+    );
+    const w = openWindow(any(['video', 'music', 'podcast']), last);
+    const path = [w.kind];
+    /** By name: what was picked here, and what the last time says. */
+    const picked = new Set();
+    const known = Object.values(last).flatMap(names);
+    for (let i = 0; i < 8; i++) {
+      const at = () => `${JSON.stringify(last)} ${path.join(' > ')}`;
+      const max = GENRES_MAX - (w.kind === 'podcast' ? talkOf(w.v).length : 0);
+      const now = chosenGenres(w.v, w.kind);
+      const act = below(5);
+      if (act < 2) {
+        const g = any(genresFor(w.kind)).id;
+        const by = w.kind === 'video' && kindWith(g);
+        if (now.includes(g)) w.pick(now.filter((x) => x !== g));
+        else if (by) {
+          w.to(by, g);
+          assert.ok(pickedGenres(w.v).includes(g), at());
+        } else if (now.length < max) {
+          w.pick([...now, g]);
+          picked.add(nameOf(w.kind, g));
+        }
+        path.push(`pick ${g}`);
+      } else if (act === 2 && w.kind === 'podcast') {
+        w.pick(now, [any([PODCAST, INTERVIEW])]);
+        path.push('talk');
+      } else {
+        // A look at one or two others, and back.
+        const before = { v: w.v, kind: w.kind };
+        const others = [any(KINDS), any(KINDS)].slice(below(2));
+        others.forEach((k) => w.to(k));
+        path.push(...others);
+        if (below(2)) {
+          w.to(before.kind);
+          path.push(before.kind);
+          assert.ok(sameFiling(w.v, before.v), `${at()}: ${w.says}`);
+        }
+      }
+      // What is published, and how QDN lists it.
+      const { v, kind } = w;
+      if (v.category == null) assert.equal(kind, 'video', at());
+      else assert.equal(filedKind(v), kind, at());
+      assert.ok((v.genres?.length ?? 0) <= GENRES_MAX, at());
+      for (const name of names(v))
+        assert.ok(
+          picked.has(name) || known.includes(name) || name === 'Music',
+          `${at()}: ${name}`
+        );
+      const listed = qdnDescription(
+        `${headerCodes(v)}code:Ab1cD`,
+        'words '.repeat(9)
+      );
+      assert.ok(listed.length <= 240, at());
+      assert.deepEqual(
+        filedFromHeader(listed).genres ?? [],
+        exactGenres(v) ?? [],
+        at()
+      );
+    }
+  }
 });

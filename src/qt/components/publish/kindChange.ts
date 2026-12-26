@@ -4,13 +4,18 @@
 // the episodes' numbers, a collection) waits here and is back when that kind is chosen again.
 //
 // Music and Podcast are the Video window with categories of their own: between those three only the
-// categories change (changeFilings), and each has its own back when it is chosen again.
+// categories change (changeFilings), and each has its own back when it is chosen again. What is there
+// is what was picked in this window; what was picked the last time only fills a kind that nothing was
+// picked for.
 // Pure (no page, no node), so scripts/test-publish-kinds.mjs tests it on its own.
 import {
   chosenGenres,
   filedAs,
   filedAsKind,
+  filedBy,
   filedKind,
+  filedWith,
+  oldChoice,
   pickedGenres,
   talkOf,
   type Filed,
@@ -34,8 +39,14 @@ export const publishKindAt = (path: string): VideoKind =>
       ? 'podcast'
       : 'video';
 
-/** The categories picked as each kind of video. */
-export type Filings = Partial<Record<VideoKind, Filed>>;
+/** What was picked last, as whatever kind that was, and what the kind that is open now began with. */
+interface Trip {
+  picked?: Filed;
+  began?: Filed;
+}
+
+/** The categories or genres of each kind it has been so far. */
+export interface Filings extends Partial<Record<FiledKind, Filed>>, Trip {}
 
 /** A picked video as every kind of window knows it. */
 export interface CarriedVideo {
@@ -70,7 +81,7 @@ export interface TitleForm {
 }
 
 /** What a window opens with after a change of kind. */
-export interface PublishForms {
+export interface PublishForms extends Trip {
   /** The name to publish as. */
   name: string | null;
   /** The kind was chosen among the genres: their list opens again. */
@@ -131,20 +142,86 @@ export function filedOn(kind: PublishKind, left: Filed, before?: Filed): Filed {
     : next;
 }
 
+/** What a filing says, without what its kind says by itself. */
+const told = (v: Filed): string => oldChoice(v)?.name ?? chosenGenres(v).join();
+
 /**
- * From one kind of video to another. `last`: what was picked for that one before this window, for
- * when nothing goes along.
+ * What was picked last, now that a kind is left with these. One that nothing was changed in does not
+ * count: what it has is from another kind, or from the last time.
+ */
+function pickedLast(left: Filed, { picked, began }: Trip): Filed | undefined {
+  if (told(left) === told(began ?? {})) return picked;
+  // Plain Music is what every music video is: it says nothing about another kind.
+  if (filedKind(left) === 'music' && !chosenGenres(left).length)
+    return picked && filedKind(picked) !== 'music' ? picked : undefined;
+  return left;
+}
+
+/**
+ * What a kind has when it is chosen. Its own from before (`own`) stays, unless the last pick of all
+ * was made in the kind that is left. One that was not open yet has what goes along, else `last`: what
+ * was picked for it before this window. Undefined when there is nothing.
+ */
+function filingFor(
+  kind: PublishKind,
+  left: Filed,
+  picked: Filed | undefined,
+  own?: Filed,
+  last?: Filed
+): Filed | undefined {
+  if (own)
+    return picked && filedKind(picked) === filedKind(left)
+      ? filedOn(kind, left, own)
+      : own;
+  // Nothing was picked at all: the last time's for this kind, or else what the one that is left shows.
+  const from = picked ?? left;
+  if (last && told(last) && (!picked || filedKind(picked) === 'music'))
+    return last;
+  const next = filedAsKind(from, kind);
+  const chosen = chosenGenres(next);
+  if (!chosen.length) return last;
+  return kind === 'podcast' && last
+    ? filedWith(next, kind, chosen, talkOf(last))
+    : next;
+}
+
+/** What the Video window opens with. `last`: what was picked for that kind before this window. */
+export function openFilings(
+  forms: PublishForms | null | undefined,
+  kind: VideoKind,
+  last: Filed
+): Filings {
+  const before = forms?.video?.filings;
+  const now = before?.[kind] ?? last;
+  return { ...before, [kind]: now, began: now, picked: forms?.picked };
+}
+
+/**
+ * From one kind to another in the same form. `last`: what was picked for that one before this window.
+ * `by`: the category it was chosen by, in the list of a video.
  */
 export function changeFilings(
   filings: Filings,
-  from: VideoKind,
-  to: VideoKind,
-  last?: Filed
+  from: FiledKind,
+  to: FiledKind,
+  last?: Filed,
+  by?: number
 ): Filings {
-  const kept = filings[to];
-  const next = filedOn(to, filings[from] ?? {}, kept ?? last);
-  const none = !kept && !chosenGenres(next).length;
-  return { ...filings, [to]: none && last ? last : next };
+  const left = filings[from] ?? {};
+  const picked = pickedLast(left, filings);
+  let own = filings[to];
+  // What only the last time says does not go with the one picked now.
+  if (by !== undefined && own && last && told(own) === told(last))
+    own = undefined;
+  const now =
+    filingFor(to, left, picked, own, by === undefined ? last : undefined) ??
+    filedAs(to, []);
+  return {
+    ...filings,
+    [to]: by === undefined ? now : filedBy(now, by),
+    began: now,
+    picked,
+  };
 }
 
 const plainTitle = (file: File) => file.name.replace(/\.[^.\s]{2,4}$/, '');
@@ -186,7 +263,8 @@ function draftOn(
   kind: 'movie' | 'series',
   kept: PublishDraft | undefined,
   left: PublishDraft | null,
-  filed: Filed,
+  /** Its genres, unless they are the ones it has. */
+  filed: Filed | null,
   videos: CarriedVideo[],
   before: CarriedVideo[]
 ): PublishDraft {
@@ -203,7 +281,7 @@ function draftOn(
       )
       .find((f) => f?.status === 'done');
   const next: PublishDraft = { ...base };
-  if (!base.addTo) {
+  if (!base.addTo && filed) {
     const genres = pickedGenres(filed);
     next.genres = genres.length ? genres : undefined;
     next.subcategory = undefined;
@@ -269,15 +347,23 @@ export function changeKind(
     'videos' in left
       ? (left.form.filings[left.kind] ?? {})
       : draftFiled(left.form.draft);
+  const trip = 'videos' in left ? left.form.filings : (before ?? {});
+  // The genres of a series that episodes join are that series' own.
+  const isJoined = !('videos' in left) && Boolean(left.form.draft.addTo);
+  const picked = isJoined ? trip.picked : pickedLast(filed, trip);
+  next.picked = picked;
   if (isVideoKind(to)) {
     const v = next.video;
     // A playlist belongs to one name.
     const same = v && (v.playlist === 'new' || v.owner === left.name);
     next.video = {
       items: v?.items ?? [],
+      // Without one for this kind nothing was picked for it, and the last time's fill it (openFilings).
       filings: {
         ...v?.filings,
-        [to]: filedOn(to, filed, v?.filings[to]),
+        [to]: picked
+          ? filingFor(to, filed, picked, v?.filings[to])
+          : v?.filings[to],
       },
       playlist: same ? v.playlist : 'none',
       owner: left.name,
@@ -287,12 +373,14 @@ export function changeKind(
   } else {
     const kept = before?.[to];
     const leftDraft = 'videos' in left ? null : left.form.draft;
+    const own = kept && draftFiled(kept.draft);
+    const genres = filingFor(to, filed, picked, own) ?? {};
     next[to] = {
       draft: draftOn(
         to,
         kept?.draft,
         leftDraft,
-        filedOn(to, filed, kept && draftFiled(kept.draft)),
+        genres === own ? null : genres,
         next.videos,
         known
       ),
@@ -304,6 +392,7 @@ export function changeKind(
         left.kind === 'movie' &&
         Boolean(left.form.fileTitle),
     };
+    next.began = draftFiled(next[to].draft);
   }
   return next;
 }

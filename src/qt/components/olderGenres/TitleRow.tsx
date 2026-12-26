@@ -4,8 +4,9 @@ import clsx from 'clsx';
 import { AlertTriangle, Clock, Lightbulb } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { HOST } from '../../lib/core';
-import { genreName } from '../../lib/genres';
+import { filedAs, genreName, MUSIC } from '../../lib/genres';
 import { genreSaid } from '../../lib/olderGenres/hint';
+import { isKindOfMusic } from '../../lib/olderGenres/picks';
 import type { OlderTitle } from '../../lib/olderGenres/titles';
 import { useCard, usePlaylistSummary } from '../../lib/queries';
 import { Link, watchPath } from '../../lib/router';
@@ -30,6 +31,7 @@ function partsNote({ playlist, parts, kind }: OlderTitle): string {
 export const TitleRow = memo(function TitleRow({
   name,
   title: t,
+  music,
   picks,
   taken,
   asked,
@@ -39,6 +41,8 @@ export const TitleRow = memo(function TitleRow({
 }: {
   name: string;
   title: OlderTitle;
+  /** Its kinds of music are what to pick. */
+  music?: boolean;
   picks: readonly number[];
   /** A Stop in GO deleted what was sent of it. */
   taken: boolean;
@@ -77,6 +81,9 @@ export const TitleRow = memo(function TitleRow({
             ? playlistTitleRef(name, playlist.identifier)
             : videoTitleRef(name, part.identifier)
         );
+  // Rock says that it is music too.
+  const without = (list: readonly number[]) => list.filter((g) => g !== MUSIC);
+  const likely = t.halves.length ? t.halves : t.has;
   const note = problem
     ? `Not published: ${problem}`
     : taken &&
@@ -135,10 +142,12 @@ export const TitleRow = memo(function TitleRow({
         )}
       </div>
       <GenreChoice
-        kind={t.kind}
-        likely={t.halves.length ? t.halves : t.has}
-        value={picks}
-        onChange={(next) => onPick(t, next)}
+        kind={music ? 'music' : t.kind}
+        likely={music || picks.some(isKindOfMusic) ? without(likely) : likely}
+        value={music ? without(picks) : picks}
+        onChange={(next) =>
+          onPick(t, music ? (filedAs('music', next).genres ?? []) : next)
+        }
         what={title}
         disabled={disabled}
       />

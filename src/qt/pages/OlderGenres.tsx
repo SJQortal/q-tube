@@ -22,13 +22,18 @@ import { loadKept, setPicks } from '../lib/olderGenres/kept';
 import {
   asPick,
   isAsked,
+  isKindOfMusic,
   jobsOf,
   picksOf,
   wasTaken,
 } from '../lib/olderGenres/picks';
 import { endSeen, pageOpen, useGenreRun } from '../lib/olderGenres/run';
 import { isWaiting, settle } from '../lib/olderGenres/settle';
-import { needsPick, type OlderTitle } from '../lib/olderGenres/titles';
+import {
+  isPlainMusic,
+  needsPick,
+  type OlderTitle,
+} from '../lib/olderGenres/titles';
 import { useOlderTitles } from '../lib/olderGenres/useOlderTitles';
 import { useAccountKnown, useSession } from '../lib/queries';
 import {
@@ -47,9 +52,13 @@ const KINDS = ['movie', 'series', 'video'] as const;
 const LABELS = { movie: 'Movies', series: 'TV Series', video: 'Videos' };
 const WORDS = { movie: 'movies', series: 'series', video: 'videos' };
 
-/** The filters: what needs a pick, what had one clear genre already, or the name of an old genre ('' for none). */
+/**
+ * The filters: what needs a pick, what had one clear genre already, music that does not say which kind,
+ * or the name of an old genre ('' for none).
+ */
 const TODO = 'todo';
 const CLEAR = 'clear';
+const PLAIN_MUSIC = 'plain-music';
 const ROWS = 40;
 
 interface View {
@@ -72,9 +81,11 @@ const START: View = {
 const views = new Map<string, View>();
 
 const inFilter = (t: OlderTitle, was: string): boolean =>
-  was === CLEAR
-    ? !needsPick(t)
-    : needsPick(t) && (was === TODO || t.old === was);
+  was === PLAIN_MUSIC
+    ? isPlainMusic(t)
+    : was === CLEAR
+      ? !needsPick(t)
+      : needsPick(t) && (was === TODO || t.old === was);
 
 /** The old genres among titles, the most frequent first, and those without one last. */
 function oldGenres(titles: readonly OlderTitle[]): [string, number][] {
@@ -180,10 +191,16 @@ function OwnTitles({ name }: { name: string }) {
   const old = oldGenres(titles[kind]);
   const todo = count(kind);
   const clear = titles[kind].length - todo;
+  const music = titles[kind].filter(isPlainMusic).length;
   // The last title of an old genre may have got its new ones.
   const still =
-    view.was === CLEAR ? clear > 0 : old.some(([o]) => o === view.was);
+    view.was === PLAIN_MUSIC
+      ? music > 0
+      : view.was === CLEAR
+        ? clear > 0
+        : old.some(([o]) => o === view.was);
   const was = still ? view.was : TODO;
+  const byMusic = !only && was === PLAIN_MUSIC;
   const words = tokens(view.search);
   const listed = only
     ? all.filter((t) => only.ids.has(t.id))
@@ -298,6 +315,7 @@ function OwnTitles({ name }: { name: string }) {
             {chip(TODO, 'All', todo)}
             {old.map(([o, n]) => chip(o, o || `No ${word}`, n))}
             {clear > 0 && chip(CLEAR, `One ${word} already`, clear)}
+            {music > 0 && chip(PLAIN_MUSIC, 'Kind of music', music)}
           </div>
         )
       )}
@@ -335,7 +353,7 @@ function OwnTitles({ name }: { name: string }) {
             <ForAll
               key={`${kind}/${was}/${words.join(' ')}`}
               name={name}
-              kind={kind}
+              kind={byMusic ? 'music' : kind}
               titles={list}
               kept={kept}
               busy={running}
@@ -343,9 +361,11 @@ function OwnTitles({ name }: { name: string }) {
               hint={
                 was === CLEAR
                   ? `Added to the ${word} each has`
-                  : was === TODO && !words.length && old.length > 1
-                    ? `Narrow the list first: by old ${word}, or with a search`
-                    : undefined
+                  : byMusic && !words.length
+                    ? 'Narrow the list with a search first'
+                    : was === TODO && !words.length && old.length > 1
+                      ? `Narrow the list first: by old ${word}, or with a search`
+                      : undefined
               }
             />
           )}
@@ -355,6 +375,10 @@ function OwnTitles({ name }: { name: string }) {
                 key={t.id}
                 name={name}
                 title={t}
+                music={
+                  byMusic ||
+                  (only !== null && picksOf(t, kept).some(isKindOfMusic))
+                }
                 picks={picksOf(t, kept)}
                 taken={wasTaken(t, kept)}
                 asked={asked.includes(t)}
@@ -422,7 +446,7 @@ export function OlderGenresPage({ name }: { name: string }) {
           <p>
             Every genre stands alone now, and a title can have up to 4. Pick
             what fits. Until you do, a title shows under both halves of its old
-            genre.
+            genre. A music video can say which kind of music it is.
           </p>
         </div>
         {session && own && (
