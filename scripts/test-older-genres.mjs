@@ -95,7 +95,7 @@ globalThis.DOMParser = class {
 // ---------------------------------------------------------------- the node
 
 /** A channel of its own for each test: the answer to a search is shared for a few seconds. */
-const NAMES = Array.from({ length: 60 }, (_, i) => `Tester ${i + 1}`);
+const NAMES = Array.from({ length: 80 }, (_, i) => `Tester ${i + 1}`);
 let NAME = NAMES[0];
 /**
  * What it holds, by service/identifier. `data` null: listed, but it has no copy. `busy`: it fails.
@@ -791,6 +791,92 @@ test('how often Hub asks: 20 a request, a series with several playlists never sp
     ['t1', 't1'],
     'a title is paid for whole or not at all, and one too dear holds up no other'
   );
+});
+
+// ---------------------------------------------------------------- genres of a later version
+
+/** 398 is none that this version knows. */
+const LATER = 398;
+const listed = (slug, genres) => {
+  const row = listing(slug, 3, '', { genres });
+  const { description } = row.metadata;
+  const codes = `g:.${genres.join('.')}.;code:`;
+  row.metadata.description = description.replace('code:', codes);
+  return row;
+};
+
+test('a title with genres of a later version is no older one, and they are never written over', async () => {
+  const rows = [listed('both', [302, LATER]), listed('later', [LATER])];
+  assert.deepEqual((await page()).titles, []);
+  // Picked while its owner used a later version elsewhere.
+  const song = listing('song', 3, '');
+  await pick([song], [302]);
+  later(6000);
+  const { jobs } = await page();
+  assert.equal(jobs.length, 1);
+  node.set(keyOf(song), { ...rows[1], identifier: id(song) });
+  later(6000);
+  const end = await publish(jobs);
+  assert.deepEqual([end.published, end.already], [0, 1]);
+  assert.deepEqual(asked, []);
+});
+
+test('only another title or description: the genres stay as they are, those of a later version too', () => {
+  for (const genres of [
+    [302, LATER],
+    [LATER, 302],
+    [LATER],
+    [12, LATER, 506],
+  ]) {
+    const raw = {
+      title: 'A song',
+      category: genres.includes(12) ? 12 : 3,
+      subcategory: '',
+      genres,
+    };
+    const same = M.refiled(raw, G.filedFrom(raw));
+    assert.deepEqual(same, raw);
+    assert.ok(
+      G.headerCodes(same).endsWith(`g:.${genres.join('.')}.;`),
+      G.headerCodes(same)
+    );
+  }
+  // A code from before is no reason to write another one.
+  const old = { category: 1, subcategory: 116 };
+  assert.deepEqual(M.refiled(old, G.filedFrom(old)), old);
+  // Picked anew, or all taken off: what the owner sees is what is written.
+  const raw = {
+    title: 'A song',
+    category: 3,
+    subcategory: '',
+    genres: [302, LATER],
+  };
+  const now = (...picks) => M.refiled(raw, G.filedAs('music', picks)).genres;
+  assert.deepEqual(now(302, 315), [302, 315]);
+  assert.deepEqual(now(), [3]);
+  const movie = M.refiled(raw, G.filedAs('movie', []));
+  assert.deepEqual(movie, { title: 'A song', category: 1, subcategory: '' });
+});
+
+test('a playlist keeps them as well while something else of it is changed', async () => {
+  const row = playlist('songs', 'My songs', '', [], 3);
+  row.data = JSON.stringify({ ...JSON.parse(row.data), genres: [302, LATER] });
+  const src = await S.playlistSource(NAME, id(row));
+  const loaded = D.fieldsOf(src);
+  const body = (fields) =>
+    D.buildBody({
+      doc: src.doc,
+      loaded,
+      fields: { ...loaded, ...fields },
+      videos: [],
+    });
+  const renamed = body({ title: 'Our songs' });
+  assert.deepEqual(renamed.genres, [302, LATER]);
+  assert.match(
+    D.headerOf(renamed),
+    /^\*\*category:3;subcategory:;g:\.302\.398\.;/
+  );
+  assert.deepEqual(body(G.filedAs('music', [315])).genres, [315]);
 });
 
 // ---------------------------------------------------------------- what is written

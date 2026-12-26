@@ -13,10 +13,10 @@ import {
 } from '../core';
 import {
   cleanGenres,
-  exactGenres,
   filedFromHeader,
   genresOf,
   genreTags,
+  isExact,
   kindOf,
   oldChoice,
   pickedGenres,
@@ -73,7 +73,7 @@ function halvesOf(v: Filed): number[] {
   return now.length > 1 ? now : [];
 }
 export const wasOf = (v: Filed): Was | null =>
-  exactGenres(v)
+  isExact(v)
     ? null
     : halvesOf(v).length
       ? 'double'

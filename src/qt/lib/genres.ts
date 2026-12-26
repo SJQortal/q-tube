@@ -587,6 +587,22 @@ export interface Filed {
   category?: number | null;
   subcategory?: number | null;
   genres?: readonly number[] | null;
+  /** Genres in its document that only a later version of Q-Tube knows: nothing shows them. */
+  newer?: readonly number[];
+}
+
+/** Those of a list that this version knows nothing of. */
+function newerGenres(ids: unknown): { newer?: number[] } {
+  const newer = (Array.isArray(ids) ? ids.map(Number) : []).filter(
+    (id, i, all) =>
+      Number.isInteger(id) &&
+      id > SERIES &&
+      id < 1_000_000 &&
+      !BY_ID.has(id) &&
+      !OLD_GENRES.has(id) &&
+      all.indexOf(id) === i
+  );
+  return newer.length ? { newer: newer.slice(0, GENRES_MAX) } : {};
 }
 
 /** Only genres of that kind, each once, up to the most a title has. */
@@ -645,6 +661,10 @@ export function exactGenres(v: Filed): number[] | null {
     return null;
   return list;
 }
+
+/** Whether its owner picked its genres, in a later version of Q-Tube too. */
+export const isExact = (v: Filed): boolean =>
+  exactGenres(v) !== null || Boolean(v.newer?.length && !v.genres?.length);
 
 /**
  * What the old fields of a title stand for: a list for each thing they say. One of two genres in a
@@ -865,6 +885,7 @@ export function filedFrom(doc: {
     category,
     subcategory: digits(doc.subcategory),
     genres: cleanGenres(doc.genres, kindOf(category)),
+    ...newerGenres(doc.genres),
   };
 }
 
@@ -873,6 +894,7 @@ export function filedFromHeader(description: string | null | undefined): {
   category: number | null;
   subcategory: number | null;
   genres?: number[];
+  newer?: number[];
 } {
   const head = /\*\*(category:\d[^*]*)/.exec(description ?? '')?.[1];
   const m = /^category:(\d+);(?:subcategory:(\d*);?)?/.exec(head ?? '');
@@ -887,12 +909,13 @@ export function filedFromHeader(description: string | null | undefined): {
     category,
     subcategory: m[2] ? Number(m[2]) : null,
     ...(genres.length ? { genres } : {}),
+    ...newerGenres(exact),
   };
 }
 
 /**
  * The start of a title's QDN description, up to its codes: the old category and subcategory, those
- * of its further genres, and the exact ones.
+ * of its further genres, and the exact ones, with those of a later version in their places.
  */
 export function headerCodes(doc: {
   category?: unknown;
@@ -903,11 +926,16 @@ export function headerCodes(doc: {
   const pair = (c: number | null, s: number | null) =>
     `category:${c ?? ''};subcategory:${s ?? ''};`;
   const main = pair(v.category ?? null, v.subcategory ?? null);
-  const exact = exactGenres(v);
-  if (!exact) return main;
+  if (!isExact(v)) return main;
+  const wanted = [...(exactGenres(v) ?? []), ...(v.newer ?? [])];
+  const exact = [...new Set((doc.genres as unknown[]).map(Number))]
+    .filter((id) => wanted.includes(id))
+    .slice(0, GENRES_MAX);
   const more = new Set<string>();
   for (const id of exact) {
-    const { old, form } = BY_ID.get(id)!;
+    const known = BY_ID.get(id);
+    if (!known) continue;
+    const { old, form } = known;
     const [c, s] = old;
     if (s === null) {
       // A podcast is not also a Lifestyle video.
