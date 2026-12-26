@@ -263,11 +263,14 @@ export function attachMusic(audio: HTMLAudioElement): () => void {
   el.volume = prefs.volume;
   el.muted = prefs.muted;
   const on: Partial<Record<keyof HTMLMediaElementEventMap, () => void>> = {
-    // Also when something else starts it again (the Revs as they close).
+    // Also when something else starts it: the song of the queue may have changed since it paused.
     play: () => {
       if (audio.paused) return;
+      const item = itemNow(get().queue);
+      if (!item) return audio.pause();
       if (!get().on) begin();
-      if (audio.error) ask();
+      if (loaded !== item.id) load(useMusicTime.getState().time);
+      else if (audio.error) ask();
     },
     // Not by its own end, nor by the next song: paused by a button, or by the Revs.
     pause: () => {

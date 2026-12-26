@@ -34,6 +34,7 @@ import { hasQortal, isGo, qr } from '../../lib/core';
 import { hideChannel, hiddenNamesNow } from '../../lib/hidden';
 import { hiddenKeys, isHiddenName } from '../../lib/hiddenNames.ts';
 import { claimMediaKeys, type MediaClaim } from '../../lib/mediaKeys';
+import { pauseMusic, playMusic, useMusicPlayer } from '../../lib/music/player';
 import { leavePip, usePlayerHost } from '../../lib/playerHost';
 import { useActiveName } from '../../lib/queries';
 import {
@@ -1364,6 +1365,9 @@ export default function RevViewer() {
   // go to the media controls, which are the Revs' while they are open.
   useEffect(() => {
     leavePip();
+    // Asked of the player: a song that is still being fetched has a paused element.
+    const music = useMusicPlayer.getState().on;
+    pauseMusic();
     const outside = (el: EventTarget | null) =>
       el instanceof HTMLMediaElement && !root.current?.contains(el);
     const held: HTMLMediaElement[] = [];
@@ -1379,8 +1383,7 @@ export default function RevViewer() {
     document.addEventListener('play', onPlay, true);
     return () => {
       document.removeEventListener('play', onPlay, true);
-      const music = held.find((m) => m.classList.contains('music-audio'));
-      if (music) return void music.play().catch(() => undefined);
+      if (music) return playMusic();
       const watch = held.find((m) => m.closest('.qplayer'));
       const of = usePlayerHost.getState().session?.item.name;
       if (isHiddenName(hiddenKeys(hiddenNamesNow()), of)) return;
