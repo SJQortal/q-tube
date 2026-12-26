@@ -1,8 +1,10 @@
 // The podcasts in their order: what they are about, found by words, and the rows of the first page.
 // Pure, so it can be tested on its own.
 import { genreName, inGenre, PODCAST_TOPICS, type Filed } from '../genres.ts';
+import { num } from '../format.ts';
 import { foundIn } from '../music/library.ts';
 import { afterThis, videoKeyOf } from '../music/videoQueue.ts';
+import { count } from '../music/words.ts';
 import {
   partKeyOf,
   type Episode,
@@ -11,6 +13,7 @@ import {
   type Show,
 } from './episodes.ts';
 import type { PodcastTopic } from './paths.ts';
+import { guestKeyOf, guestsOf } from './title.ts';
 
 /** Two topics that were one category: podcasts from before do not say which of them they are. */
 const TOGETHER: Readonly<Record<number, number>> = {
@@ -25,24 +28,71 @@ export const TOPICS: readonly number[] = [
 ];
 
 export const isAbout = (e: Episode, topic: PodcastTopic): boolean =>
-  topic === 'interviews' ? e.interview : inGenre(e.row.v, topic);
-export const topicsOf = (v: Filed): number[] =>
-  TOPICS.filter((id) => inGenre(v, id));
+  topic === 'interviews'
+    ? e.interview
+    : TOPICS.includes(topic)
+      ? topicsOf(e.row.v).includes(topic)
+      : inGenre(e.row.v, topic);
+const topicsRead = new WeakMap<Filed, readonly number[]>();
+export function topicsOf(v: Filed): readonly number[] {
+  let topics = topicsRead.get(v);
+  if (!topics)
+    topicsRead.set(v, (topics = TOPICS.filter((id) => inGenre(v, id))));
+  return topics;
+}
 export const topicName = (topic: PodcastTopic): string =>
   topic === 'interviews' ? 'Interviews' : genreName(topic);
+
+/**
+ * How many there are, where older ones may still be missing (`whole`: none is). On a node of one's
+ * own (`comes`) they are on their way; from another one only the newest are asked for.
+ */
+export const howMany = (
+  n: number,
+  what: string,
+  whole: boolean,
+  comes: boolean
+): string =>
+  whole
+    ? count(n, what)
+    : !n
+      ? `No ${what}s yet`
+      : comes
+        ? `${num(n)}+ ${what}s`
+        : `The newest ${count(n, what)}`;
 
 export interface TopicCount {
   topic: number;
   episodes: number;
 }
 /** The topics that have some, the ones with the most first. */
-export const topicCounts = (episodes: readonly Episode[]): TopicCount[] =>
-  TOPICS.map((topic) => ({
-    topic,
-    episodes: episodes.filter((e) => isAbout(e, topic)).length,
-  }))
-    .filter((x) => x.episodes > 0)
-    .sort((a, b) => b.episodes - a.episodes);
+export function topicCounts(episodes: readonly Episode[]): TopicCount[] {
+  const times = new Map<number, number>();
+  for (const e of episodes)
+    for (const t of topicsOf(e.row.v)) times.set(t, (times.get(t) ?? 0) + 1);
+  return TOPICS.flatMap((topic) => {
+    const n = times.get(topic);
+    return n ? [{ topic, episodes: n }] : [];
+  }).sort((a, b) => b.episodes - a.episodes);
+}
+
+/**
+ * A list to which others came, while somebody looks at it: its first `shown` stay where they are, the
+ * new ones are after them. The next time it is opened it is in its order.
+ */
+export function heldOrder<T>(
+  before: readonly T[],
+  now: readonly T[],
+  keyOf: (x: T) => string,
+  shown: number
+): readonly T[] {
+  const first = before.slice(0, shown).map(keyOf);
+  if (first.every((k, i) => i < now.length && keyOf(now[i]) === k)) return now;
+  const all = new Map(now.map((x) => [keyOf(x), x]));
+  const stay = first.flatMap((k) => all.get(k) ?? []);
+  const seen = new Set(first);
+  return [...stay, ...now.filter((x) => !seen.has(keyOf(x)))];
+}
 
 /** The first `most` of a list, no more than `each` of one show: a daily show leaves room for others. */
 export function variedOf<R extends PodcastRow>(
@@ -62,13 +112,18 @@ export function variedOf<R extends PodcastRow>(
   return out;
 }
 
-/** The part of a long list around one of it: a queue is kept for Back, and thousands are too many for that. */
-export function around<T>(
-  list: readonly T[],
-  at: number,
+/**
+ * The part of a long list around the one that is opened: a queue is kept for Back, and thousands are
+ * too many for that. (The same episode can be another object, made for its show.)
+ */
+export function around<E extends Episode>(
+  list: readonly E[],
+  opened: Episode,
   most = 400
-): readonly T[] {
+): readonly E[] {
   if (list.length <= most) return list;
+  const key = videoKeyOf(opened.row.v);
+  const at = list.findIndex((e) => videoKeyOf(e.row.v) === key);
   const from = Math.min(Math.max(0, at - 50), list.length - most);
   return list.slice(from, from + most);
 }
@@ -130,7 +185,7 @@ export function aboutLine(about: string): string {
  * `shows` has theirs: what is searched in is kept for each episode.
  */
 export const searchEpisodes = <R extends PodcastRow>(
-  { episodes, shows }: Podcasts<R>,
+  { episodes, shows }: Pick<Podcasts<R>, 'episodes' | 'shows'>,
   words: string
 ): Episode<R>[] => {
   const titles = new Map(shows.map((s) => [s.key, s.title]));
@@ -143,6 +198,30 @@ export const searchEpisodes = <R extends PodcastRow>(
     aboutText(e.row.about),
   ]);
 };
+
+/** Reads what is searched in for `ms` milliseconds, from one of the episodes on; returns where to go on. */
+export function readTexts<R extends PodcastRow>(
+  { episodes, shows }: Pick<Podcasts<R>, 'episodes' | 'shows'>,
+  from: number,
+  ms: number
+): number {
+  const until = performance.now() + ms;
+  let i = from;
+  do searchEpisodes({ episodes: episodes.slice(i, (i += 50)), shows }, 'a');
+  while (i < episodes.length && performance.now() < until);
+  return i;
+}
+
+/** The episodes with this guest, however their titles write the name. */
+export function episodesWith<R extends PodcastRow>(
+  { episodes }: Pick<Podcasts<R>, 'episodes'>,
+  guest: string
+): Episode<R>[] {
+  const key = guestKeyOf(guest);
+  return episodes.filter(
+    (e) => e.guest && guestsOf(e.guest).some((g) => guestKeyOf(g) === key)
+  );
+}
 
 /** The shows whose name, or whose channel's, has all of the words. */
 export const searchShows = <R extends PodcastRow>(

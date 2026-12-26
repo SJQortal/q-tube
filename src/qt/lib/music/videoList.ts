@@ -104,6 +104,22 @@ export function keepList(here: string): void {
   }
 }
 
+/** `here` is opened anew, and not from a list: the one it had is over. */
+export function forgetList(here: string): void {
+  listVideos('', null, []);
+  const kept = readKept();
+  const opened = kept.opened.filter(([key]) => key !== here);
+  if (opened.length === kept.opened.length) return;
+  try {
+    sessionStorage.setItem(
+      KEPT,
+      JSON.stringify({ ...kept, opened } satisfies Kept)
+    );
+  } catch {
+    /* None here: nothing was kept. */
+  }
+}
+
 /**
  * `here` opens. After a Back it has the list it had before; so it has when no list has it now (a
  * reload, a link).

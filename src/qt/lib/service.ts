@@ -15,7 +15,8 @@ import { parseWatchNext } from './metaDoc';
 import { askAgainIn, firstNames, ownNames, sameNames, type OwnNames } from './ownNames.ts';
 import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
-import { PODCAST_SEARCHES } from './podcasts/searches.ts';
+import type { RowPage } from './podcasts/rows.ts';
+import { isAskedFor, type RowSearch } from './podcasts/searches.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
 import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
@@ -434,10 +435,15 @@ async function videosFound(searches: readonly Record<string, string | number | b
   const lists = await Promise.all(searches.map((one) => search({ service: 'DOCUMENT', identifier: VIDEO_PREFIX, ...one, includemetadata: true, reverse: true })));
   const rows = new Map(lists.flat().map((r) => [`${r.name}/${r.identifier}`, r]));
   return [...rows.values()]
-    .filter((r) => r.size > 64 && r.identifier.endsWith('_metadata') && (!wanted || wanted(r)))
+    .filter((r) => isVideoRow(r) && (!wanted || wanted(r)))
     .sort((a, b) => b.created - a.created)
-    .map((r) => ({ v: cardFromRow(r), about: (r.metadata?.description ?? '').replace(/^\s*\*\*category:[^*]*\*\*/, '').trim() }));
+    .map((r) => withAbout(r));
 }
+const isVideoRow = (r: SearchRow): boolean => r.size > 64 && r.identifier.endsWith('_metadata');
+const withAbout = (r: SearchRow, card = cardFromRow): VideoWithAbout => ({
+  v: card(r),
+  about: (r.metadata?.description ?? '').replace(/^\s*\*\*category:[^*]*\*\*/, '').trim(),
+});
 
 /** More than there are: these are read whole, so that they can be searched and sorted. */
 const LISTED_MAX = 5000;
@@ -451,21 +457,35 @@ export const musicVideos = () =>
       return inEveryGenre(filed, [MUSIC]) && !isTalkFiled(filed);
     },
   );
-/** The videos that may be podcasts or interviews (lib/podcasts/episodes.ts knows which of them are). */
-export const podcastVideos = () => videosFound(PODCAST_SEARCHES);
+/**
+ * Videos that may be podcasts or interviews (lib/podcasts/episodes.ts knows which of them are), the
+ * newest first. `later`: older ones, behind everything that a page asks for.
+ */
+export async function podcastPage(one: RowSearch, later: boolean): Promise<RowPage<VideoWithAbout>> {
+  const rows = await search({ service: 'DOCUMENT', identifier: VIDEO_PREFIX, ...one, includemetadata: true, reverse: true }, { lane: later ? 'background' : 'page' });
+  return {
+    // (Thousands of older ones would push the titles of the pages that were open out of the hints.)
+    rows: rows.filter((r) => isVideoRow(r) && isAskedFor(r)).map((r) => withAbout(r, later ? cardOf : cardFromRow)),
+    last: rows.at(-1)?.created ?? null,
+    more: rows.length >= one.limit,
+  };
+}
 /** Every video of a channel, or those with `title` in their titles. */
 export const videosOfChannel = (name: string, title?: string) => videosFound([{ name, exactmatchnames: true, title, limit: LISTED_MAX }]);
 
 export function cardFromRow(r: SearchRow): VideoCard {
-  const metadataId = r.identifier;
-  const title = r.metadata?.title?.trim() || prettyTitle(metadataId);
+  const v = cardOf(r);
   // Remember the listing's title: history and Watch later show it before the card loads.
-  titleHints.set(`${r.name}/${metadataId}`, title);
+  titleHints.set(`${v.name}/${v.metadataId}`, v.title);
+  return v;
+}
+function cardOf(r: SearchRow): VideoCard {
+  const metadataId = r.identifier;
   return {
     name: r.name,
     identifier: videoIdOf(metadataId),
     metadataId,
-    title,
+    title: r.metadata?.title?.trim() || prettyTitle(metadataId),
     created: r.created,
     updated: r.updated,
     ...parseCategoryHeader(r.metadata?.description),
