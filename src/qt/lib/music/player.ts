@@ -182,6 +182,8 @@ const QUIET_MS = 600;
 /** At the end of a song without word that it ended. */
 const END_MS = 3000;
 const END_NEAR = 1.5;
+/** So near its end (s) there is no use in asking for the song again: it was heard. */
+const OVER = 3;
 const TICK_MS = 500;
 /** A tick can come late (the app in the background, the device asleep): it counts for this much at most. */
 const TICK_MAX = 20_000;
@@ -280,7 +282,8 @@ export function attachMusic(audio: HTMLAudioElement): () => void {
     loadedmetadata: () => {
       audio.playbackRate = 1;
       const d = seconds(audio.duration);
-      if (startAt > 0 && (!d || startAt < d - 3)) audio.currentTime = startAt;
+      if (startAt > 0 && (!d || startAt < d - OVER))
+        audio.currentTime = startAt;
       startAt = 0;
       moved();
     },
@@ -371,8 +374,13 @@ function tick() {
   } else if (quiet >= QUIET_MS && !get().getting && !el.ended)
     set({ getting: true });
 
-  const d = seconds(el.duration);
-  if (sounded && !broken && d && d - t < END_NEAR && quiet >= END_MS)
+  const left = seconds(el.duration) - t;
+  if (
+    sounded &&
+    seconds(el.duration) &&
+    left < OVER &&
+    (broken || quiet >= (left < END_NEAR ? END_MS : STUCK_MS))
+  )
     return ended();
 
   const got = el.buffered.length ? el.buffered.end(el.buffered.length - 1) : 0;
