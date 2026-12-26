@@ -91,8 +91,9 @@ function fromHref(a: HTMLAnchorElement): VideoTarget | null {
   }
   const base = href('/').slice(0, -1);
   if (base && !path.startsWith(`${base}/`)) return null;
-  // /video/<name>/<id>, or /video/<name>/<id>/<comment> (a link to a comment).
+  // /video/<name>/<id>, /video/<name>/<id>/<comment> (a link to a comment), or /music/video/<name>/<id>.
   const s = path.slice(base.length).split('/').filter(Boolean);
+  if (s[0] === 'music' && s.length === 4) s.shift();
   if (s[0] !== 'video' || (s.length !== 3 && s.length !== 4)) return null;
   const p = pair(s[1], s[2]);
   return p ? { kind: 'video', ...p } : null;

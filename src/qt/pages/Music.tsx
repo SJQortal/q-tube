@@ -13,13 +13,11 @@ import {
   Music,
   Pause,
   Play,
-  PlaySquare,
   Search,
   Shuffle,
   SearchX,
   Sparkles,
   Trash2,
-  X,
 } from 'lucide-react';
 import {
   useDeferredValue,
@@ -43,6 +41,8 @@ import { SongCover } from '../components/music/SongCover';
 import { SongList, SongRow } from '../components/music/SongList';
 import { SongMenu } from '../components/music/SongMenu';
 import { SONG_ROW } from '../components/music/songRow';
+import { MusicSearch } from '../components/music/MusicSearch';
+import { MusicVideoRow } from '../components/music/MusicVideoRow';
 import { SectionHead } from '../components/SectionHead';
 import { ShelfRow } from '../components/ShelfRow';
 import {
@@ -52,7 +52,6 @@ import {
   IconButton,
   Skeleton,
 } from '../components/ui';
-import { VideoCard, VideoGridSkeleton } from '../components/VideoCard';
 import { bytes } from '../lib/format';
 import { showChannel, useChannelHidden } from '../lib/hidden';
 import {
@@ -60,6 +59,7 @@ import {
   albumsOfGenre,
   artistKey,
   artistLabel,
+  artistOfTitle,
   artistPath,
   clearPlayed,
   forgetPlayed,
@@ -69,7 +69,9 @@ import {
   musicPageOf,
   musicPath,
   musicSearchPath,
+  musicVideosPath,
   searchMusic,
+  searchVideos,
   songsOfArtist,
   songsOfGenre,
   SOURCE_NAMES,
@@ -77,6 +79,8 @@ import {
   useLikedSongs,
   useMusic,
   useMusicVideos,
+  useVideoKinds,
+  videoKeyOf,
   useRecentSongs,
   type Album,
   type Artist,
@@ -96,14 +100,16 @@ import { refreshMusic, useMusicLists } from '../lib/music/store';
 import { count } from '../lib/music/words';
 import { cameBack, channelPath, goBack, Link, navigate } from '../lib/router';
 import { scrollerOf } from '../lib/scroller';
-import { confirmDialog, errorText, useSettings } from '../lib/store';
-import { refetchShown, usePullRefresh } from '../lib/touchGestures';
-import { GridEnd, Sentinel, Shelf } from './Feed';
+import { confirmDialog, useSettings } from '../lib/store';
+import { usePullRefresh } from '../lib/touchGestures';
+import { Sentinel } from './Feed';
+import { MusicVideos } from './MusicVideos';
 
 export function MusicPage({ path }: { path: string }) {
   const page = useMemo(() => musicPageOf(path), [path]);
   usePullRefresh(refreshMusic);
-  return <Shown key={path} page={page} />;
+  // The kinds and words of the videos are one page: its field keeps the focus, its chips their place.
+  return <Shown key={page?.page === 'videos' ? 'videos' : path} page={page} />;
 }
 
 function Shown({ page }: { page: Page | null }) {
@@ -123,7 +129,7 @@ function Shown({ page }: { page: Page | null }) {
     case 'artists':
       return <Artists />;
     case 'videos':
-      return <Videos />;
+      return <MusicVideos genre={page.genre} query={page.query} />;
     case 'liked':
       return <Liked />;
     case 'recent':
@@ -337,7 +343,6 @@ function MusicHome({ path, query }: { path: string; query: string }) {
   const [text, setText] = useState(() =>
     cameBack() && left?.path === path ? left.text : query
   );
-  const input = useRef<HTMLInputElement>(null);
   const change = (t: string) => {
     left = { path, text: t };
     setText(t);
@@ -356,54 +361,19 @@ function MusicHome({ path, query }: { path: string; query: string }) {
         }
         back={Boolean(query)}
         actions={
-          <form
-            className="input-wrap mu-search"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const to = musicSearchPath(text);
-              input.current?.blur();
+          <MusicSearch
+            text={text}
+            onChange={change}
+            onSubmit={(t) => {
+              const to = musicSearchPath(t);
               if (to === path) return;
               // The words go to the page of the search: Back shows this one as it was before them.
               left = null;
               navigate(to);
             }}
-          >
-            <Search aria-hidden="true" />
-            <input
-              ref={input}
-              className="input"
-              type="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={200}
-              placeholder="Songs, artists, albums"
-              aria-label="Search in Music"
-              value={text}
-              onChange={(e) => change(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Escape' || !text) return;
-                e.preventDefault();
-                e.stopPropagation();
-                change('');
-              }}
-            />
-            {text && (
-              <span className="input-trail">
-                <IconButton
-                  label="Clear"
-                  size="sm"
-                  onClick={() => {
-                    change('');
-                    input.current?.focus();
-                  }}
-                >
-                  <X />
-                </IconButton>
-              </span>
-            )}
-          </form>
+            placeholder="Songs, artists, albums, videos"
+            label="Search in Music"
+          />
         }
       />
       {music.failed ? (
@@ -448,6 +418,12 @@ function Rows({ music }: { music: MusicData }) {
           Recently played
         </Link>
       </div>
+      <MusicVideoRow
+        title="Music videos"
+        to={musicPath('videos')}
+        videos={videos.videos}
+        loading={videos.loading}
+      />
       <Missing />
       {played.length > 0 && (
         <ShelfRow
@@ -530,13 +506,6 @@ function Rows({ music }: { music: MusicData }) {
           to={musicPath('artists')}
         />
       )}
-      <Shelf
-        title="Music videos"
-        to={musicPath('videos')}
-        icon={<PlaySquare />}
-        items={videos.items.slice(0, 16)}
-        loading={videos.isLoading}
-      />
     </>
   );
 }
@@ -574,6 +543,12 @@ function Found({
     () => searchMusic(lib, words),
     [lib, words]
   );
+  const { videos: all } = useMusicVideos();
+  const kinds = useVideoKinds(all);
+  const videos = useMemo(
+    () => searchVideos(all, kinds, words),
+    [all, kinds, words]
+  );
   if (loading) return <SongsWait />;
   const everywhere = (
     <Button
@@ -584,7 +559,7 @@ function Found({
       Search all of Q-Tube
     </Button>
   );
-  if (!songs.length && !albums.length && !artists.length)
+  if (!songs.length && !albums.length && !artists.length && !videos.length)
     return (
       <EmptyState
         icon={<SearchX />}
@@ -596,6 +571,11 @@ function Found({
     );
   return (
     <>
+      <MusicVideoRow
+        title="Music videos"
+        to={musicVideosPath(null, words)}
+        videos={videos}
+      />
       <ArtistShelf artists={artists.slice(0, HOME_ARTISTS)} />
       <AlbumShelf albums={albums.slice(0, 40)} />
       {songs.length > 0 && (
@@ -712,50 +692,6 @@ function Artists() {
   );
 }
 
-function Videos() {
-  const videos = useMusicVideos();
-  usePullRefresh(() => refetchShown('feed'));
-  const { items } = videos;
-  return (
-    <>
-      <SectionHead
-        icon={<PlaySquare />}
-        title="Music videos"
-        sub="Videos published in the category Music. They pause your songs while they play."
-      />
-      {videos.isLoading ? (
-        <VideoGridSkeleton />
-      ) : videos.isError && !items.length ? (
-        <Banner
-          tone="danger"
-          action={
-            <Button size="sm" onClick={() => void videos.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {errorText(videos.error)}
-        </Banner>
-      ) : !items.length && !videos.hasNextPage ? (
-        <EmptyState icon={<PlaySquare />} title="No music videos found" />
-      ) : (
-        <>
-          <div className="video-grid">
-            {items.map((v, i) => (
-              <VideoCard
-                key={`${v.name}/${v.identifier}`}
-                v={v}
-                delay={i % 24}
-              />
-            ))}
-          </div>
-          <GridEnd feed={videos} />
-        </>
-      )}
-    </>
-  );
-}
-
 function Liked() {
   const music = useMusic();
   const { songs, ready } = useLikedSongs(music);
@@ -856,9 +792,20 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
   const { lib, loading, failed, retry } = useMusic();
   const songs = useMemo(() => songsOfGenre(lib, genre), [lib, genre]);
   const albums = useMemo(() => albumsOfGenre(lib, genre), [lib, genre]);
+  const { videos: all } = useMusicVideos();
+  const kinds = useVideoKinds(all);
+  const videos = useMemo(
+    () =>
+      // (Songs of another genre than these, and videos that do not say, have nothing in common.)
+      genre === 'other' || !kinds
+        ? []
+        : all.filter(({ v }) => kinds.get(videoKeyOf(v))?.includes(genre)),
+    [all, kinds, genre]
+  );
   const has = [
     songs.length && count(songs.length, 'song'),
     albums.length && count(albums.length, 'album'),
+    videos.length && count(videos.length, 'video'),
   ].filter(Boolean);
   return (
     <>
@@ -884,10 +831,15 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
         />
       ) : (
         <>
+          <MusicVideoRow
+            title="Music videos"
+            to={musicVideosPath(genre)}
+            videos={videos}
+          />
           <AlbumShelf albums={albums} />
           {songs.length > 0 && (
             <>
-              {albums.length > 0 && <SongsHead n={0} />}
+              {albums.length + videos.length > 0 && <SongsHead n={0} />}
               <SongList
                 songs={songs}
                 label={`${musicGenreName(genre)} songs`}
@@ -1011,6 +963,14 @@ function ArtistPage({ artist: key }: { artist: string }) {
   const artist = lib.artists.find((a) => a.key === key);
   const songs = useMemo(() => songsOfArtist(lib, key), [lib, key]);
   const albums = useMemo(() => albumsOfArtist(lib, key), [lib, key]);
+  const { videos: all } = useMusicVideos();
+  const videos = useMemo(
+    () =>
+      all.filter(
+        ({ v }) => (artistOfTitle(v.title, v.name) ?? artistKey(v.name)) === key
+      ),
+    [all, key]
+  );
   if (failed) return <NotLoaded retry={retry} />;
   if (loading)
     return (
@@ -1032,15 +992,21 @@ function ArtistPage({ artist: key }: { artist: string }) {
           {[
             songs.length && count(songs.length, 'song'),
             albums.length && count(albums.length, 'album'),
+            videos.length && count(videos.length, 'video'),
           ]
             .filter(Boolean)
             .join(' · ')}
         </p>
       </Hero>
+      <MusicVideoRow
+        title="Music videos"
+        to={musicVideosPath(null, artist.name)}
+        videos={videos}
+      />
       <AlbumShelf albums={albums} />
       {songs.length > 0 && (
         <>
-          {albums.length > 0 && <SongsHead n={0} />}
+          {albums.length + videos.length > 0 && <SongsHead n={0} />}
           <SongList songs={songs} label={`Songs by ${artist.name}`} />
         </>
       )}

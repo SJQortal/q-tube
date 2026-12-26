@@ -7,7 +7,7 @@ import { useActiveName, useBalance, useFeedNames, useRecentNames, useSession, us
 import { isHomeSection } from '../lib/homeSections';
 import { scrollToTop } from '../lib/motion';
 import { isMusicPath, MUSIC_PATH } from '../lib/music/paths';
-import { channelPath, goBack, isRootPath, KeptContext, Link, navigate, pageScroll, settleScroll, useRoute, useShownRoute, type KeptPage } from '../lib/router';
+import { channelPath, goBack, isRootPath, isWatch, KeptContext, Link, navigate, pageScroll, settleScroll, useRoute, useShownRoute, type KeptPage } from '../lib/router';
 import { noNameText, signIn } from '../lib/service';
 import { isTextField, shownMode, useHostTheme, useLayer, useSettings, useUi } from '../lib/store';
 import { refreshPage } from '../lib/touchGestures';
@@ -671,8 +671,7 @@ function useKeyboardOpen() {
 
 function PageBox({ children }: { children: ReactNode }) {
   const { path } = useRoute();
-  const full = path.startsWith('/video/') || path.startsWith('/playlist/');
-  return <div className={clsx('page', full && 'full')}>{children}</div>;
+  return <div className={clsx('page', isWatch(path) && 'full')}>{children}</div>;
 }
 
 const MOUSE = matchMedia('(any-pointer: fine)');

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { QPlayerHandle, QPlayerProps } from '../components/QPlayer';
 import { saveProgress } from './queries';
-import { href, match } from './router';
+import { href, isWatch, match } from './router';
 import { accountKnown, currentSession } from './service';
 import { splitTail } from './startAt';
 import { goOnTo } from './startPlace.ts';
@@ -184,14 +184,14 @@ function here(): { path: string; q: URLSearchParams } {
 const isTitle = (path: string) => path.startsWith('/title/');
 const bare = (id: string) => id.replace(/_metadata$/, '');
 /** Pages that play a video as they open: the watch pages, and a movie's or series' page opened to play. */
-export const playsVideo = (path: string, q: URLSearchParams): boolean => /^\/(video|playlist)\//.test(path) || (isTitle(path) && q.get('play') === '1');
+export const playsVideo = (path: string, q: URLSearchParams): boolean => isWatch(path) || (isTitle(path) && q.get('play') === '1');
 /** Does it play the video that is on now? */
 function opensSame(path: string, q: URLSearchParams): boolean {
   const s = get().session;
   if (!s || !playsVideo(path, q)) return false;
   if (s.pages.includes(addressOf(path, q))) return true;
   try {
-    const m = match('/video/:name/:id', path) ?? match('/video/:name/:id/:comment', path) ?? match('/title/DOCUMENT/:name/:id', path);
+    const m = match('/video/:name/:id', path) ?? match('/video/:name/:id/:comment', path) ?? match('/music/video/:name/:id', path) ?? match('/title/DOCUMENT/:name/:id', path);
     return Boolean(m && s.item.metadataId && m.name.toLowerCase() === s.item.name.toLowerCase() && bare(m.id) === bare(s.item.metadataId));
   } catch {
     return false; // a stray % in the address

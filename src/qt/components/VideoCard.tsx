@@ -181,9 +181,10 @@ function CardChannel({ name }: { name: string }) {
 /**
  * A video's card. `check`: it is of a list made on this device (history, saved lists, Trending's
  * week), which no search answer brought: near the screen it asks whether its publisher deleted it,
- * and shows its picture and title once that is answered (at most a moment).
+ * and shows its picture and title once that is answered (at most a moment). `to`: its page, when
+ * that is not the usual one.
  */
-export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay = 0, progress, onClick, check = false }: { v: CardInput; showChannel?: boolean; delay?: number; progress?: number; onClick?: () => void; check?: boolean }) {
+export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay = 0, progress, onClick, check = false, to }: { v: CardInput; showChannel?: boolean; delay?: number; progress?: number; onClick?: () => void; check?: boolean; to?: string }) {
   const [ref, visible] = useVisible<HTMLAnchorElement>();
   const held = useHold(v.name, v.metadataId, visible && check);
   const { data: card } = useCard(v.name, v.metadataId, visible, check);
@@ -211,7 +212,7 @@ export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay 
   return (
     <Link
       ref={ref}
-      to={watchPath(v.name, v.metadataId)}
+      to={to ?? watchPath(v.name, v.metadataId)}
       className="vcard"
       style={{ animationDelay: `${Math.min(delay, 12) * 25}ms` }}
       onMouseEnter={() => (hoverTimer.current = window.setTimeout(() => prefetchVideo(v.name, v.identifier), 160))}

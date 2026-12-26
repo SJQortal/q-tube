@@ -21,6 +21,7 @@ import type { CategoryIconName } from './categoryArt';
 export const GENRES_MAX = 4;
 
 export const MOVIES = 1;
+export const MUSIC = 3;
 export const SERIES = 2;
 export const QORTAL = 26;
 

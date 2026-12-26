@@ -1,4 +1,5 @@
 // Shapes of Music: songs, albums and artists as its pages and its player use them.
+import type { VideoCard } from '../types';
 import type { MusicGenre } from './genres.ts';
 
 /** Where a song was published: Ear-Bump, Q-Music, or a file of a share in Q-Share. */
@@ -9,6 +10,12 @@ export interface MusicFile {
   service: string;
   name: string;
   identifier: string;
+}
+
+/** A video in Q-Tube's category Music, with the beginning of its description. */
+export interface MusicVideo {
+  v: VideoCard;
+  about: string;
 }
 
 export interface Song extends MusicFile {

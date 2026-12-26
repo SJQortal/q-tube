@@ -31,6 +31,7 @@ import './styles/search-page.css';
 import './styles/notify.css';
 import './styles/older-genres.css';
 import './styles/music.css';
+import './styles/music-video.css';
 
 const ChannelPage = lazyPage(() => import('./pages/Channel'), (m) => m.ChannelPage);
 const OlderGenresPage = lazyPage(() => import('./pages/OlderGenres'), (m) => m.OlderGenresPage);

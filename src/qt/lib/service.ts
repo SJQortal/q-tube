@@ -2,7 +2,7 @@
 // the signed-in account and the local library. Reads Q-Tube's QDN formats exactly as the original
 // app (and LinQ / YT-LinQ) write them, so all of them show the same videos and conversations.
 import { parseCategoryHeader } from './categories';
-import { filedFrom, filedFromHeader, genreSearches, inEveryGenre } from './genres';
+import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, MUSIC } from './genres';
 import { newestOlderComments, newestSharedComments } from './commentIndex';
 import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, mediaFormat } from './fileName';
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
@@ -416,6 +416,20 @@ export async function feed(q: FeedQuery): Promise<FeedPage> {
   }
   // None here yet, with more to look through: the next page goes on from the last row.
   return { items: out, nextBefore: exhausted ? null : (before ?? null) };
+}
+
+/** More than there are: the music videos are read whole, so that they can be searched and sorted by kind. */
+const MUSIC_VIDEOS_MAX = 5000;
+/** Every video in the category Music, the newest first, with the beginning of its description. */
+export async function musicVideos(): Promise<{ v: VideoCard; about: string }[]> {
+  const lists = await Promise.all(
+    genreSearches([MUSIC]).map((one) => search({ service: 'DOCUMENT', identifier: VIDEO_PREFIX, ...one, includemetadata: true, reverse: true, limit: MUSIC_VIDEOS_MAX })),
+  );
+  const rows = new Map(lists.flat().map((r) => [`${r.name}/${r.identifier}`, r]));
+  return [...rows.values()]
+    .filter((r) => r.size > 64 && r.identifier.endsWith('_metadata') && inEveryGenre(filedFromHeader(r.metadata?.description), [MUSIC]))
+    .sort((a, b) => b.created - a.created)
+    .map((r) => ({ v: cardFromRow(r), about: (r.metadata?.description ?? '').replace(/^\s*\*\*category:[^*]*\*\*/, '').trim() }));
 }
 
 export function cardFromRow(r: SearchRow): VideoCard {

@@ -12,3 +12,7 @@ export { albumKey, artistLabel, fileKey } from './music/keys';
 export { songSrc } from './music/song';
 export { artistKey } from './music/text';
 export type * from './music/types';
+export * from './music/videoKinds';
+export * from './music/videoList';
+export * from './music/videoQueue';
+export * from './music/videoTitle';

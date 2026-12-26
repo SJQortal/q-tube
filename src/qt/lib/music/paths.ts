@@ -10,15 +10,17 @@ const PLAIN = [
   'genres',
   'albums',
   'artists',
-  'videos',
   'liked',
   'recent',
 ] as const;
-export type MusicSection = (typeof PLAIN)[number];
+export type MusicSection = (typeof PLAIN)[number] | 'videos';
 
 export type MusicPage =
   | { page: 'home' }
-  | { page: MusicSection }
+  | { page: (typeof PLAIN)[number] }
+  /** Music videos: of a kind, with some words, or all of them. */
+  | { page: 'videos'; genre?: MusicGenre; query?: string }
+  | { page: 'video'; name: string; identifier: string }
   | { page: 'genre'; genre: MusicGenre }
   /** `artist`: its artistKey. */
   | { page: 'artist'; artist: string }
@@ -37,6 +39,15 @@ export const isMusicPath = (path: string): boolean =>
   /^\/music(\/|$)/.test(path);
 export const musicPath = (section: MusicSection): string => `/music/${section}`;
 export const genrePath = (genre: MusicGenre): string => `/music/genre/${genre}`;
+/** The music videos of a kind (null: of all) that have these words. */
+export function musicVideosPath(genre: MusicGenre | null, query = ''): string {
+  const words = query.trim();
+  if (!words) return `/music/videos${genre ? `/${genre}` : ''}`;
+  return `/music/videos/${genre ?? 'all'}/${part(words)}`;
+}
+/** A music video in its display for music. `/video/…` is the same video as any other. */
+export const musicVideoPath = (name: string, identifier: string): string =>
+  `/music/video/${enc(name)}/${enc(identifier)}`;
 /** An artist's page, from a name in any spelling or from its key. */
 export const artistPath = (artist: string): string =>
   `/music/artist/${part(artistKey(artist))}`;
@@ -66,9 +77,22 @@ export function musicPageOf(path: string): MusicPage | null {
   const [page, a, b, c] = p;
   if (p.length === 0) return { page: 'home' };
   if (p.length === 1)
-    return PLAIN.includes(page as MusicSection)
-      ? { page: page as MusicSection }
-      : null;
+    return page === 'videos'
+      ? { page }
+      : PLAIN.includes(page as (typeof PLAIN)[number])
+        ? { page: page as (typeof PLAIN)[number] }
+        : null;
+  if (page === 'videos' && p.length <= 3) {
+    if (a !== 'all' && !isMusicGenre(a)) return null;
+    const query = (b ?? '').trim().slice(0, 200);
+    return {
+      page,
+      ...(a === 'all' ? {} : { genre: a }),
+      ...(query ? { query } : {}),
+    };
+  }
+  if (page === 'video' && p.length === 3 && a && b)
+    return { page, name: a, identifier: b };
   if (page === 'genre' && p.length === 2)
     return isMusicGenre(a) ? { page, genre: a } : null;
   if (page === 'artist' && p.length === 2)

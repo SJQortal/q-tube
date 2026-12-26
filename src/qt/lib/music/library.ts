@@ -301,6 +301,23 @@ function best<T extends object>(
   return found.sort((a, b) => b.fit - a.fit || a.i - b.i).map((f) => f.x);
 }
 
+/** Those of a list that have all of the words, the best first. `textsOf`: the title, and what else is searched in. */
+export function foundIn<T extends object>(
+  list: readonly T[],
+  query: string,
+  textsOf: (x: T) => readonly [string, ...(string | null | undefined)[]]
+): T[] {
+  const whole = folded(query.slice(0, 200));
+  const words = [...new Set(whole.split(' ').filter(Boolean))];
+  if (!words.length) return [];
+  return best(
+    list,
+    (x) => texts.get(x) ?? textOf(x, ...textsOf(x)),
+    words,
+    whole
+  );
+}
+
 /** Songs (with the tracks of albums read so far), albums and artists that have all of the words. */
 export function searchMusic(lib: MusicLibrary, query: string): MusicFound {
   const whole = folded(query.slice(0, 200));

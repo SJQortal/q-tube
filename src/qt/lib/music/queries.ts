@@ -1,10 +1,12 @@
 // Music for its pages: hooks over the lists (store.ts), as the account and the hidden channels
 // have them now.
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useHiddenKeys } from '../hidden';
 import { isHiddenName } from '../hiddenNames.ts';
-import { useFeed } from '../queries';
+import { useKeep } from '../gone';
+import { musicVideos } from '../service';
+import type { MusicGenre } from './genres.ts';
 import { useKept } from './kept';
 import { stampOf } from './keys.ts';
 import { buildLibrary, EMPTY_LIBRARY, type MusicLibrary } from './library.ts';
@@ -16,7 +18,9 @@ import {
   type MusicState,
 } from './store';
 import { isTalk } from './text.ts';
-import type { Album, AlbumTracks, Song } from './types.ts';
+import type { Album, AlbumTracks, MusicVideo, Song } from './types.ts';
+import { genresOfArtists, kindsOfVideos, readKinds } from './videoKinds.ts';
+import { videoKeyOf } from './videoQueue.ts';
 
 type From = [
   MusicState['earbump'],
@@ -165,13 +169,82 @@ export const useLikedSongs = (music: MusicData) => useKeptSongs('liked', music);
 export const useRecentSongs = (music: MusicData) =>
   useKeptSongs('recent', music);
 
-const VIDEOS = { categories: [3] };
-/** Q-Tube's videos in its category Music, the newest first, page by page (as useFeed), without the ones that are talk by their title. */
-export function useMusicVideos(on = true) {
-  const q = useFeed(VIDEOS, on);
-  const items = useMemo(
-    () => q.items.filter((v) => !isTalk(v.title)),
-    [q.items]
+const NO_VIDEOS: readonly MusicVideo[] = [];
+
+/**
+ * Q-Tube's videos in its category Music, the newest first, without hidden channels and those that
+ * are talk by their title. The same list until something in it changes.
+ */
+export function useMusicVideos() {
+  const hidden = useHiddenKeys();
+  const keep = useKeep();
+  const q = useQuery({
+    queryKey: ['music-videos'],
+    queryFn: musicVideos,
+    staleTime: 2 * 60_000,
+    gcTime: 30 * 60_000,
+  });
+  const { data } = q;
+  const videos = useMemo(
+    () =>
+      data?.filter(
+        ({ v }) =>
+          !isTalk(v.title) &&
+          !isHiddenName(hidden, v.name) &&
+          keep(v.name, v.metadataId)
+      ) ?? NO_VIDEOS,
+    [data, hidden, keep]
   );
-  return { ...q, items };
+  return {
+    videos,
+    loading: q.isLoading,
+    error: videos.length ? null : q.error,
+    refetch: q.refetch,
+  };
+}
+
+/** What kind of music each video has, by its videoKeyOf. */
+export type VideoKinds = ReadonlyMap<string, readonly MusicGenre[]>;
+
+/** Made once for all that show them. */
+let sorted: { from: readonly unknown[]; kinds: VideoKinds } | null = null;
+function kindsFrom(
+  videos: readonly MusicVideo[],
+  lib: MusicLibrary
+): VideoKinds {
+  const from = [videos, lib.songs, lib.tracks];
+  if (!sorted || sorted.from.some((x, i) => x !== from[i])) {
+    const kinds = kindsOfVideos(
+      videos,
+      genresOfArtists([...lib.songs, ...lib.tracks])
+    );
+    sorted = {
+      from,
+      kinds: new Map(videos.map(({ v }, i) => [videoKeyOf(v), kinds[i]])),
+    };
+  }
+  return sorted.kinds;
+}
+
+/** What kind of music these have; null while it is being read, a little at a time. */
+export function useVideoKinds(
+  videos: readonly MusicVideo[]
+): VideoKinds | null {
+  const { lib } = useMusic();
+  const [done, setDone] = useState<readonly MusicVideo[] | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    const read = () => {
+      if (readKinds(videos, 8)) setDone(videos);
+      else timer = window.setTimeout(read);
+    };
+    read();
+    return () => clearTimeout(timer);
+  }, [videos]);
+  // Another list has mostly the same videos: what is known of them stays until it is read as well.
+  const { songs, tracks } = lib;
+  return useMemo(
+    () => (done ? kindsFrom(done, { ...EMPTY_LIBRARY, songs, tracks }) : null),
+    [done, songs, tracks]
+  );
 }
