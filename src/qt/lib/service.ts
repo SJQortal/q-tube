@@ -15,6 +15,7 @@ import { parseWatchNext } from './metaDoc';
 import { askAgainIn, firstNames, ownNames, sameNames, type OwnNames } from './ownNames.ts';
 import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
+import { PODCAST_SEARCHES } from './podcasts/searches.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
 import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
@@ -423,19 +424,33 @@ export async function feed(q: FeedQuery): Promise<FeedPage> {
   return { items: out, nextBefore: exhausted ? null : (before ?? null) };
 }
 
-/** More than there are: the music videos are read whole, so that they can be searched and sorted by kind. */
-const MUSIC_VIDEOS_MAX = 5000;
-/** Every video in the category Music, the newest first, with the beginning of its description. */
-export async function musicVideos(): Promise<{ v: VideoCard; about: string }[]> {
-  const lists = await Promise.all(
-    genreSearches([MUSIC]).map((one) => search({ service: 'DOCUMENT', identifier: VIDEO_PREFIX, ...one, includemetadata: true, reverse: true, limit: MUSIC_VIDEOS_MAX })),
-  );
+/** A video as the node lists it, with the beginning of its description. */
+export interface VideoWithAbout {
+  v: VideoCard;
+  about: string;
+}
+/** The videos that these searches find, each once, the newest first. */
+async function videosFound(searches: readonly Record<string, string | number | boolean | string[] | undefined>[], wanted?: (r: SearchRow) => boolean): Promise<VideoWithAbout[]> {
+  const lists = await Promise.all(searches.map((one) => search({ service: 'DOCUMENT', identifier: VIDEO_PREFIX, ...one, includemetadata: true, reverse: true })));
   const rows = new Map(lists.flat().map((r) => [`${r.name}/${r.identifier}`, r]));
   return [...rows.values()]
-    .filter((r) => r.size > 64 && r.identifier.endsWith('_metadata') && inEveryGenre(filedFromHeader(r.metadata?.description), [MUSIC]))
+    .filter((r) => r.size > 64 && r.identifier.endsWith('_metadata') && (!wanted || wanted(r)))
     .sort((a, b) => b.created - a.created)
     .map((r) => ({ v: cardFromRow(r), about: (r.metadata?.description ?? '').replace(/^\s*\*\*category:[^*]*\*\*/, '').trim() }));
 }
+
+/** More than there are: these are read whole, so that they can be searched and sorted. */
+const LISTED_MAX = 5000;
+/** Every video in the category Music. */
+export const musicVideos = () =>
+  videosFound(
+    genreSearches([MUSIC]).map((one) => ({ ...one, limit: LISTED_MAX })),
+    (r) => inEveryGenre(filedFromHeader(r.metadata?.description), [MUSIC]),
+  );
+/** The videos that may be podcasts or interviews (lib/podcasts/episodes.ts knows which of them are). */
+export const podcastVideos = () => videosFound(PODCAST_SEARCHES);
+/** Every video of a channel, or those with `title` in their titles. */
+export const videosOfChannel = (name: string, title?: string) => videosFound([{ name, exactmatchnames: true, title, limit: LISTED_MAX }]);
 
 export function cardFromRow(r: SearchRow): VideoCard {
   const metadataId = r.identifier;
