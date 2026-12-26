@@ -16,6 +16,7 @@ import { useRevViewer } from '../lib/rev';
 import '../styles/player-taps.css';
 import '../styles/player-skip.css';
 import '../styles/player-keys.css';
+import { keyed, spacePresses, watchFocus } from '../lib/keyFocus';
 import { href } from '../lib/router';
 import { startsFrom } from '../lib/startWait.ts';
 import { greyParts } from '../lib/streaming.ts';
@@ -42,31 +43,6 @@ const PREFS_KEY = 'qt.player';
 /** A press held this long on the picture plays at 2× until it lets go; moving this far first makes it no hold. */
 const HOLD_MS = 500;
 const HOLD_SLOP = 8;
-/** Space presses these when the keyboard reached them; anywhere else it plays or pauses (a link is not pressed by Space). */
-const PRESSABLE = 'button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], summary';
-
-// Whether the focus came with the keyboard (Tab) or with a click. :focus-visible cannot tell in a
-// key's own event: Chromium turns it on for any key pressed. Three listeners for the whole app.
-let keyed = false;
-let focusByKey = false;
-let focusWatched = false;
-function watchFocus(): void {
-  if (focusWatched) return;
-  focusWatched = true;
-  const opts = { capture: true, passive: true };
-  window.addEventListener('keydown', () => (keyed = true), opts);
-  window.addEventListener(
-    'pointerdown',
-    (e) => {
-      keyed = false;
-      // A click on what has the focus: Space is no longer its key.
-      if (e.target instanceof Node && document.activeElement?.contains(e.target)) focusByKey = false;
-    },
-    opts,
-  );
-  window.addEventListener('focusin', () => (focusByKey = keyed), opts);
-}
-
 // Full screen goes on the page host (the Shell's .page), not on this player: the host stays
 // mounted while autoplay next, Next and playlists swap one player for the next, so full screen
 // (and the phone's landscape full-screen view in GO) carries on. Only the player shows in it
@@ -995,7 +971,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     // The subtitle menu has its own keys.
     if (t?.closest?.('.qp-subs-menu, .qp-subs-sheet, .qdl-panel')) return;
     // Space presses a button reached with the keyboard; after a click it plays or pauses.
-    if (k === ' ' && focusByKey && t?.closest?.(PRESSABLE)) return;
+    if (k === ' ' && spacePresses(t)) return;
     const el = v.current;
     const known = Boolean(el && Number.isFinite(el.duration) && el.readyState >= 1);
     const handled = (() => {

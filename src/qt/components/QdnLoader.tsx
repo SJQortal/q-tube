@@ -5,12 +5,13 @@ import { waitWords } from '../lib/startWait.ts';
 import { useSettings, type UiTheme } from '../lib/store';
 import { useStartWait } from '../lib/useStartWait.ts';
 import { usePeerList } from '../lib/usePeerList';
+import { BlocksGame } from './BlocksGame';
 import { PeerPanel } from './PeerPanel';
 
 /**
  * What the player shows until a video starts, drawn in the current look's own style
  * (styles/loading.css): how many seconds are left, and cells that fill in until then. A video that
- * needs all of its pieces first counts these (lib/startWait.ts).
+ * needs all of its pieces first counts these (lib/startWait.ts). Lite has a small game instead.
  */
 export interface QdnLoaderProps {
   /** The address of the video; null while its page still looks for it. */
@@ -30,7 +31,7 @@ const LAYOUT: Record<
   UiTheme,
   { min: number; max: number; order: 'line' | 'scatter' }
 > = {
-  lite: { min: 1, max: 96, order: 'scatter' }, // a grid of red squares
+  lite: { min: 0, max: 0, order: 'line' }, // none: a small game (BlocksGame.tsx) over a red line
   hub30: { min: 144, max: 144, order: 'scatter' }, // 16 × 9 tiles over the frame
   hub20: { min: 1, max: 32, order: 'line' }, // two rows of dots
   black: { min: 12, max: 60, order: 'line' }, // ticks round a dial
@@ -168,7 +169,7 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
       className={`qdl qdl-${look}`}
       data-phase={here ? 'build' : w.phase}
       data-known={known}
-      style={{ ['--cols' as string]: Math.min(n, look === 'white' || look === 'lite' ? 24 : 16) }}
+      style={{ ['--cols' as string]: Math.min(n, look === 'white' ? 24 : 16) }}
     >
       {look === 'hub30' && (
         <>
@@ -245,7 +246,23 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
         </>
       )}
 
-      {(look === 'white' || look === 'lite') && (
+      {look === 'lite' && (
+        <>
+          <div className="qdl-scrim" />
+          <div className="qdl-center">
+            <div className="qdl-words">
+              {line(words.sentence)}
+              {more}
+            </div>
+            <BlocksGame still={peers.isOpen} />
+            <div className="qdl-line" {...meter}>
+              <i style={{ transform: `scaleX(${frac})` }} />
+            </div>
+          </div>
+        </>
+      )}
+
+      {look === 'white' && (
         <>
           <div className="qdl-scrim" />
           <div className="qdl-center">
