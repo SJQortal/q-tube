@@ -123,6 +123,14 @@ async function missing(f: MusicFile): Promise<boolean> {
   }
 }
 
+/** What only passes by while a list is scrolled is not asked for. */
+const REST = 120;
+let resting = 0;
+function soon(): void {
+  clearTimeout(resting);
+  resting = window.setTimeout(pump, REST);
+}
+
 /** Something on screen shows it, until the returned function is called. */
 function show(file: MusicFile): () => void {
   const key = fileKey(file);
@@ -147,8 +155,7 @@ function show(file: MusicFile): () => void {
   }
   const mine = c;
   if (!mine.users++ && mine.at === Infinity) mine.at = mine.tries = 0;
-  // After all that came on screen with it.
-  queueMicrotask(pump);
+  soon();
   return () => {
     mine.users--;
     if (covers.size > SPARE * 1.2) tidy();

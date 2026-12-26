@@ -102,11 +102,13 @@ export function shortAddress(a: string | null | undefined): string {
   return a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-5)}` : a;
 }
 
+// Made once: making one is slow, and long lists have a date in every row.
+const moment = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
 export function dateTime(input: string | number | null | undefined): string {
   if (input == null || input === '') return '—';
   const d = new Date(typeof input === 'number' ? input : Date.parse(input));
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+  return moment.format(d);
 }
 
 export function greeting(): string {

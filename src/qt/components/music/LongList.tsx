@@ -6,6 +6,7 @@ import {
   type Key,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { scrollerOf } from '../../lib/scroller';
 
 /** Rows kept ready above and below what shows. */
@@ -57,7 +58,8 @@ export function LongList({
       setShown((s) => (s[0] === a && s[1] === b ? s : [a, b]));
     };
     const later = () => {
-      frame ||= requestAnimationFrame(look);
+      // In the same frame, or a fast scroll shows the empty place first.
+      frame ||= requestAnimationFrame(() => flushSync(look));
     };
     look();
     const target: HTMLElement | Window =
