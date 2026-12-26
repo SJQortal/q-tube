@@ -42,7 +42,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
           'With streaming turned on in your node, a video can start while the rest of it still downloads. The player counts down the seconds until then, and the grey part of the timeline is what your node already has: you can jump there at once.',
           'With streaming you also see from how many peers the video comes. Click the number to see how much of it each one has.',
           'In Q-Tube Lite you can turn on a small game of falling blocks for the time a video loads, in Settings under Video and audio.',
-          'Point at a video and a short silent clip of it plays. On a phone, the video in the middle of the screen plays its clip by itself.',
+          'Point at a video published with this version and a short silent clip of it plays. On a phone, the one in the middle of the screen plays its clip by itself. Older videos show their pictures.',
           'Subtitles with clear language names, your own size, colours and timing, and a transcript you can search and tap.',
           'Downloads carry on after a lost connection, show in the bell with their progress, and can bring the subtitles along.',
           'Watch next: publishers choose what plays after a video, and Autoplay follows that first.',
