@@ -186,6 +186,8 @@ test('artists: the same one in other spellings, and those that are none', () => 
   assert.equal(artistKey('!!!'), '!!!');
   assert.equal(cleanArtist('unknown'), null);
   assert.equal(cleanArtist('Various Artists'), null);
+  assert.equal(cleanArtist('08_04_2018'), null);
+  assert.equal(cleanArtist('10cc'), '10cc');
   assert.equal(cleanArtist('The Yopilax (Copyright 2025)'), 'The Yopilax');
 });
 
@@ -362,6 +364,22 @@ test('hidden channels and speech are left out, and a repeat of a hidden one show
     lib.songs.map((s) => s.name),
     ['P']
   );
+});
+
+test("an artist's picture: the newest of its own songs, an album's only without one", () => {
+  const pic = (key) => ({ key });
+  const cover = (...songs) =>
+    buildLibrary({ songs, albums: [], read: new Map(), hidden: new Set() })
+      .artists[0].cover?.key;
+  const own = song('A', 'X', { created: 1, cover: pic('own') });
+  const newer = song('B', 'X', { created: 2, cover: pic('newer') });
+  const track = song('C', 'X', {
+    created: 3,
+    cover: pic('album'),
+    albumKey: 'DOCUMENT/P/a',
+  });
+  assert.equal(cover(own, newer, track), 'newer');
+  assert.equal(cover(track), 'album');
 });
 
 test('search: all words, accents or not, the title first; tracks of read albums too', () => {

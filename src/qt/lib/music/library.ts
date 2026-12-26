@@ -101,9 +101,11 @@ function artistsOf(songs: readonly Song[], albums: readonly Album[]): Artist[] {
     if (!s.artist) continue;
     const a = of(s.artist);
     a.songs++;
-    if (s.cover && s.created > a.at) {
+    // A track's picture is its album's, often with others on it: only when there is no other.
+    const at = s.albumKey ? 0 : s.created;
+    if (s.cover && (!a.cover || at > a.at)) {
       a.cover = s.cover;
-      a.at = s.created;
+      a.at = at;
     }
   }
   for (const album of albums) if (album.artist) of(album.artist).albums++;

@@ -70,7 +70,7 @@ export function nameOfFile(name: string): string {
 }
 
 const NO_ARTIST =
-  /^(n a|none|null|undefined|unknown( artists?)?|various( artists?)?|artists?|author|va|test|track \d+)?$/;
+  /^(n a|none|null|undefined|unknown( artists?)?|various( artists?)?|artists?|author|va|test|track \d+|\d+ \d+ \d+)?$/;
 
 /** An artist's name, or null when what is written is none. */
 export function cleanArtist(text: unknown): string | null {
