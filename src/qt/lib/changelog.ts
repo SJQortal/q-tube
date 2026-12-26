@@ -26,6 +26,15 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         ],
       },
       {
+        title: 'Music',
+        notes: [
+          'Music has a place of its own under TV Series: thousands of songs published with Ear-Bump and Q-Music, the music shared in Q-Share as albums, and Q-Tube’s music videos.',
+          'Browse new songs, 25 genres, albums and artists, or search in all of them. Every song shows its artist and who published it.',
+          'Songs play on while you browse, with a queue you can change, shuffle and repeat, and with the media keys and lock screen of your device. A video pauses them.',
+          'Your liked songs, the ones played last and the queue stay on this device.',
+        ],
+      },
+      {
         title: 'Revs',
         notes: [
           'Short vertical videos, shared with Torq: tap right or left for the next or the one before, swipe sideways for the next person, up for the replies, down to close.',
