@@ -1580,10 +1580,12 @@ export async function likes(v: VideoRefInput): Promise<LikeSummary> {
   }
   const mine = myName()?.toLowerCase();
   const likers = all.filter((r) => r.type === 'LIKE').sort((a, b) => b.at - a.at).map(({ name, at }) => ({ name, at }));
+  const dislikers = all.filter((r) => r.type === 'DISLIKE').map((r) => r.name);
   return {
     likes: likers.length,
     likers,
-    dislikes: all.filter((r) => r.type === 'DISLIKE').length,
+    dislikes: dislikers.length,
+    dislikers,
     mine: (mine && all.find((r) => r.name.toLowerCase() === mine)?.type) || 'NEUTRAL',
   };
 }
