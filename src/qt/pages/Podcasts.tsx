@@ -10,7 +10,7 @@ import {
   Radio,
   SearchX,
 } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { MusicSearch } from '../components/music/MusicSearch';
 import {
@@ -38,12 +38,15 @@ import { useDismissed } from '../lib/continueDismissed';
 import { showChannel, useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames';
 import { continueItems } from '../lib/homeSections';
-import { listVideos } from '../lib/music/videoList';
+import { ownNode } from '../lib/missingDetails';
+import { forgetList } from '../lib/music/videoList';
 import { videoKeyOf } from '../lib/music/videoQueue';
+import { num } from '../lib/format';
 import { count } from '../lib/music/words';
 import { withTitle } from '../lib/podcasts/episodes';
 import {
   aboutLine,
+  howMany,
   isAbout,
   sameShows,
   searchEpisodes,
@@ -63,12 +66,16 @@ import {
 } from '../lib/podcasts/paths';
 import {
   episodesAbout,
-  homeRows,
   IN_ROW,
   showsIn,
   topicsIn,
+  useHeld,
+  useHomeRows,
+  useLookBack,
+  useOlder,
   usePodcasts,
   useShow,
+  useWithWords,
   type PodcastEpisode,
   type PodcastLibrary,
   type PodcastShow,
@@ -158,17 +165,42 @@ function RowsWait() {
 const TopicIcon = ({ topic }: { topic: PodcastTopic }) =>
   topic === 'interviews' ? <MicVocal /> : <CategoryIcon id={topic} />;
 
+/** "123", and "123+" while older ones are missing. */
+const atLeast = (n: number, whole: boolean): string =>
+  `${num(n)}${whole ? '' : '+'}`;
+
+/** After the last one that is known, where the older ones do not come by themselves. */
+function LookBack({ whole, n }: { whole: boolean; n: number }) {
+  const { lookBack, looking, error } = useLookBack(n);
+  if (whole || ownNode) return null;
+  return (
+    <div className="pod-older">
+      {error ? <p className="faint">{errorText(error)}</p> : null}
+      <Button loading={looking} onClick={lookBack}>
+        Look for older ones
+      </Button>
+    </div>
+  );
+}
+
+const keyOfTopic = (t: { topic: PodcastTopic }): string => String(t.topic);
 /** The topics that have some, and the interviews. `onPick`: they choose what the page shows; without it they are links. */
 function Topics({
   lib,
+  whole,
+  fresh,
   topic = null,
   onPick,
 }: {
   lib: PodcastLibrary;
+  /** No older ones are missing. */
+  whole: boolean;
+  fresh: number;
   topic?: PodcastTopic | null;
   onPick?: (topic: PodcastTopic | null) => void;
 }) {
-  const counts = topicsIn(lib);
+  // The counts go up while older ones come; the topics stay where they are.
+  const counts = useHeld(topicsIn(lib), keyOfTopic, Infinity, fresh);
   const row = useRef<HTMLDivElement>(null);
   useShowChosen(row, `${topic} ${counts.length}`);
   return (
@@ -196,10 +228,10 @@ function Topics({
         const inner = (
           <>
             <TopicIcon topic={t} /> {topicName(t)}
-            <span className="mv-count">{n}</span>
+            <span className="mv-count">{atLeast(n, whole)}</span>
           </>
         );
-        const label = `${topicName(t)}, ${count(n, 'episode')}`;
+        const label = `${topicName(t)}, ${howMany(n, 'episode', whole, true)}`;
         return onPick ? (
           <button
             key={t}
@@ -254,11 +286,13 @@ function ShowShelf({
 
 const SHOWS_IN_ROW = 24;
 const TOPICS_AT_ONCE = 2;
+const keyOfShow = (s: PodcastShow): string => s.key;
 
 function Home() {
-  const { lib, loading, error, refetch } = usePodcasts();
+  const { lib, loading, whole, fresh, error, refetch } = usePodcasts();
   const { text, change, words, forget } = useSearchText(PODCASTS_PATH, '');
-  const shows = showsIn(lib);
+  useOlder(words !== '');
+  const shows = useHeld(showsIn(lib), keyOfShow, SHOWS_IN_ROW, fresh);
   return (
     <>
       <SectionHead
@@ -267,7 +301,7 @@ function Home() {
         back={false}
         sub={
           lib.episodes.length
-            ? `${count(lib.episodes.length, 'episode')} of ${count(shows.length, 'show')}, and interviews`
+            ? `${howMany(lib.episodes.length, 'episode', whole, ownNode)} of ${count(shows.length, 'show')}, and interviews`
             : 'Shows, episodes and interviews'
         }
         actions={
@@ -291,9 +325,15 @@ function Home() {
           Your node may still be learning what is published.
         </EmptyState>
       ) : words ? (
-        <Found lib={lib} words={words} />
+        <Found lib={lib} words={words} fresh={fresh} />
       ) : (
-        <Rows lib={lib} shows={shows} loading={loading} />
+        <Rows
+          lib={lib}
+          shows={shows}
+          loading={loading}
+          whole={whole}
+          fresh={fresh}
+        />
       )}
     </>
   );
@@ -303,17 +343,21 @@ function Rows({
   lib,
   shows,
   loading,
+  whole,
+  fresh,
 }: {
   lib: PodcastLibrary;
   shows: readonly PodcastShow[];
   loading: boolean;
+  whole: boolean;
+  fresh: number;
 }) {
-  const { newest, interviews, topics } = homeRows(lib);
+  const { newest, interviews, topics } = useHomeRows(lib, fresh);
   // Hundreds of cards at once would hold the page up: the lower rows come as they are near.
   const [shown, setShown] = useState(TOPICS_AT_ONCE);
   return (
     <>
-      <Topics lib={lib} />
+      <Topics lib={lib} whole={whole} fresh={fresh} />
       {newest[0] ? (
         <Feature
           e={newest[0]}
@@ -410,6 +454,9 @@ function Feature({
   );
 }
 
+/** What goes on after it is its own show: not the other ones that were left, nor the list it was opened from before. */
+const openAlone = (e: PodcastEpisode): void => forgetList(videoKeyOf(e.row.v));
+
 /** Episodes that were begun and are not finished. */
 function Continue({ lib }: { lib: PodcastLibrary }) {
   const { data: history } = useHistory();
@@ -439,8 +486,7 @@ function Continue({ lib }: { lib: PodcastLibrary }) {
             show={lib.showOf.get(e.show) ?? null}
             delay={i}
             progress={progress}
-            // What goes on after it is its own show, not the other ones that were left.
-            onOpen={() => listVideos('', null, [])}
+            onOpen={openAlone}
           />
         </div>
       ))}
@@ -449,29 +495,88 @@ function Continue({ lib }: { lib: PodcastLibrary }) {
 }
 
 /** What has the words: the shows first, then the episodes. */
-function Found({ lib, words }: { lib: PodcastLibrary; words: string }) {
+function Found({
+  lib,
+  words,
+  fresh,
+}: {
+  lib: PodcastLibrary;
+  words: string;
+  fresh: number;
+}) {
   const shows = useMemo(() => searchShows(showsIn(lib), words), [lib, words]);
   const episodes = useMemo(() => searchEpisodes(lib, words), [lib, words]);
-  if (!lib.episodes.length) return <RowsWait />;
-  if (!shows.length && !episodes.length)
-    return (
-      <EmptyState
-        icon={<SearchX />}
-        title={`Nothing in Podcasts for “${words}”`}
-      />
-    );
+  const node = useWithWords(words);
   return (
     <>
-      <ShowShelf shows={shows.slice(0, SHOWS_IN_ROW)} to={showsPath(words)} />
+      {node.error ? (
+        <NotLoaded error={node.error} retry={node.refetch} />
+      ) : null}
+      {shows.length || episodes.length ? (
+        <FoundList
+          key={words}
+          lib={lib}
+          words={words}
+          shows={shows}
+          episodes={episodes}
+          whole={node.whole}
+          fresh={fresh}
+          head
+        />
+      ) : !lib.episodes.length || node.asking ? (
+        <RowsWait />
+      ) : (
+        !node.error && (
+          <EmptyState
+            icon={<SearchX />}
+            title={`Nothing in Podcasts for “${words}”`}
+          />
+        )
+      )}
+    </>
+  );
+}
+
+/** Shows and episodes with the words. Shows that are found only later do not push the episodes down. */
+function FoundList({
+  lib,
+  words,
+  topic = null,
+  shows: all,
+  episodes,
+  whole,
+  fresh,
+  head = false,
+}: {
+  lib: PodcastLibrary;
+  words: string;
+  topic?: PodcastTopic | null;
+  shows: readonly PodcastShow[];
+  episodes: readonly PodcastEpisode[];
+  whole: boolean;
+  fresh: number;
+  head?: boolean;
+}) {
+  const [above] = useState(all.length > 0 || !episodes.length);
+  const shows = useHeld(all, keyOfShow, SHOWS_IN_ROW, fresh);
+  const shelf = (
+    <ShowShelf shows={shows.slice(0, SHOWS_IN_ROW)} to={showsPath(words)} />
+  );
+  return (
+    <>
+      {above && shelf}
       {episodes.length > 0 && (
         <>
-          <ListHead n={episodes.length} />
+          {head && <ListHead n={atLeast(episodes.length, whole)} />}
           <EpisodeList
-            key={words}
             episodes={episodes}
             lib={lib}
-            title={`“${words}”`}
-            to={podcastsPath(null, words)}
+            title={[topic === null ? '' : topicName(topic), `“${words}”`]
+              .filter(Boolean)
+              .join(' · ')}
+            to={podcastsPath(topic, words)}
+            fresh={fresh}
+            end={!above && shelf}
           />
         </>
       )}
@@ -479,13 +584,11 @@ function Found({ lib, words }: { lib: PodcastLibrary; words: string }) {
   );
 }
 
-const ListHead = ({ n, action }: { n: number; action?: ReactNode }) => (
+const ListHead = ({ n }: { n: string }) => (
   <div className="shelf-head pod-list-head">
     <Mic />
     <h2>Episodes</h2>
     <span className="faint">{n}</span>
-    <span className="grow" />
-    {action}
   </div>
 );
 
@@ -499,8 +602,11 @@ function AllEpisodes({
   query?: string;
 }) {
   const path = podcastsPath(topic, query);
-  const { lib, loading, error, refetch } = usePodcasts();
+  const { lib, loading, whole: all, fresh, error, refetch } = usePodcasts();
   const { text, change, words } = useSearchText(path, query);
+  useOlder(true);
+  const node = useWithWords(words);
+  const whole = all || (words !== '' && node.whole);
   const found = useMemo(() => {
     if (!words) return topic ? episodesAbout(lib, topic) : lib.episodes;
     const some = searchEpisodes(lib, words);
@@ -521,7 +627,9 @@ function AllEpisodes({
         sub={
           loading
             ? 'Podcasts and interviews'
-            : `${count(found.length, 'episode')}${words ? ` for “${words}”` : ', the newest first'}`
+            : words
+              ? `${howMany(found.length, 'episode', whole, true)} for “${words}”`
+              : `${howMany(found.length, 'episode', whole, ownNode)}${whole || ownNode ? ', the newest first' : ''}`
         }
         actions={
           <MusicSearch
@@ -536,37 +644,65 @@ function AllEpisodes({
           />
         }
       />
-      {!error && <Topics lib={lib} topic={topic} onPick={open} />}
-      <ShowShelf shows={shows.slice(0, SHOWS_IN_ROW)} to={showsPath(words)} />
+      {!error && (
+        <Topics
+          lib={lib}
+          whole={all}
+          fresh={fresh}
+          topic={topic}
+          onPick={open}
+        />
+      )}
+      {!error && node.error ? (
+        <NotLoaded error={node.error} retry={node.refetch} />
+      ) : null}
       {error ? (
         <NotLoaded error={error} retry={refetch} />
-      ) : loading ? (
+      ) : loading ||
+        // Nothing yet, and more to come: the words are looked for, or the older ones are on their way.
+        (!found.length &&
+          !shows.length &&
+          (words ? node.asking : ownNode && !all)) ? (
         <RowsWait />
-      ) : !found.length ? (
-        <EmptyState
-          icon={<SearchX />}
-          title={
-            words
-              ? `No episodes for “${words}”${name ? ` in ${name}` : ''}`
-              : `No episodes in ${name ?? 'Podcasts'} yet`
-          }
-          action={
-            topic !== null && (
-              <Button onClick={() => open(null)}>
-                {words ? 'Look in all topics' : 'All episodes'}
-              </Button>
-            )
-          }
+      ) : !found.length && !shows.length ? (
+        <>
+          <EmptyState
+            icon={<SearchX />}
+            title={
+              words
+                ? `No episodes for “${words}”${name ? ` in ${name}` : ''}`
+                : `No episodes in ${name ?? 'Podcasts'} yet`
+            }
+            action={
+              topic !== null && (
+                <Button onClick={() => open(null)}>
+                  {words ? 'Look in all topics' : 'All episodes'}
+                </Button>
+              )
+            }
+          />
+          {!words && <LookBack whole={all} n={0} />}
+        </>
+      ) : words ? (
+        <FoundList
+          key={`${topic} ${words}`}
+          lib={lib}
+          words={words}
+          topic={topic}
+          shows={shows}
+          episodes={found}
+          whole={whole}
+          fresh={fresh}
         />
       ) : (
         <EpisodeList
-          key={`${topic} ${words}`}
+          key={topic}
           episodes={found}
           lib={lib}
-          title={[name ?? 'Episodes', words && `“${words}”`]
-            .filter(Boolean)
-            .join(' · ')}
-          to={podcastsPath(topic, words)}
+          title={name ?? 'Episodes'}
+          to={podcastsPath(topic)}
+          fresh={fresh}
+          end={<LookBack whole={all} n={found.length} />}
         />
       )}
     </>
@@ -575,14 +711,14 @@ function AllEpisodes({
 
 function Shows({ query = '' }: { query?: string }) {
   const path = showsPath(query);
-  const { lib, loading, error, refetch } = usePodcasts();
+  const { lib, loading, whole, fresh, error, refetch } = usePodcasts();
   const { text, change, words } = useSearchText(path, query);
+  useOlder(true);
   const shows = showsIn(lib);
   const found = useMemo(
     () => (words ? searchShows(shows, words) : shows),
     [shows, words]
   );
-  const [shown, setShown] = useState(60);
   return (
     <>
       <SectionHead
@@ -590,7 +726,7 @@ function Shows({ query = '' }: { query?: string }) {
         title="Shows"
         sub={
           shows.length
-            ? `${count(shows.length, 'show')}, the ones with new episodes first`
+            ? `${atLeast(shows.length, whole)} shows, the ones with new episodes first`
             : 'Podcasts with several episodes'
         }
         actions={
@@ -608,7 +744,7 @@ function Shows({ query = '' }: { query?: string }) {
       />
       {error ? (
         <NotLoaded error={error} retry={refetch} />
-      ) : loading ? (
+      ) : loading || (!found.length && ownNode && !whole) ? (
         <div className="pod-shows" role="status" aria-label="Loading shows">
           {Array.from({ length: 18 }, (_, i) => (
             <div key={i} className="pod-show">
@@ -630,18 +766,36 @@ function Shows({ query = '' }: { query?: string }) {
           }
         />
       ) : (
-        <>
-          <div className="pod-shows">
-            {found.slice(0, shown).map((s) => (
-              <ShowCard key={s.key} show={s} />
-            ))}
-          </div>
-          <Sentinel
-            active={shown < found.length}
-            onVisible={() => setShown((n) => n + 60)}
-          />
-        </>
+        <ShowGrid key={words} shows={found} whole={whole} fresh={fresh} />
       )}
+    </>
+  );
+}
+
+const SHOWS_AT_ONCE = 60;
+function ShowGrid({
+  shows: all,
+  whole,
+  fresh,
+}: {
+  shows: readonly PodcastShow[];
+  whole: boolean;
+  fresh: number;
+}) {
+  const [shown, setShown] = useState(SHOWS_AT_ONCE);
+  const shows = useHeld(all, keyOfShow, shown, fresh);
+  return (
+    <>
+      <div className="pod-shows">
+        {shows.slice(0, shown).map((s) => (
+          <ShowCard key={s.key} show={s} />
+        ))}
+      </div>
+      <Sentinel
+        active={shown < shows.length}
+        onVisible={() => setShown((n) => n + SHOWS_AT_ONCE)}
+      />
+      {shown >= shows.length && <LookBack whole={whole} n={shows.length} />}
     </>
   );
 }
@@ -659,6 +813,7 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
   const hidden = isHiddenName(useHiddenKeys(), channel);
   const { lib } = usePodcasts();
   const { show, loading, complete, error, refetch } = useShow(channel, part);
+  useOlder(false);
   const { data: about } = useChannelDescription(channel);
   const { text, change, words } = useSearchText(path, '');
   const [order, setOrder] = useState<Order>(() => orders.get(path) ?? 'new');
@@ -695,7 +850,7 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
         Its episodes do not show while it is hidden.
       </EmptyState>
     );
-  if (error) return <NotLoaded error={error} retry={refetch} />;
+  if (error && !show) return <NotLoaded error={error} retry={refetch} />;
   if (!show)
     return loading ? (
       <>
@@ -727,6 +882,9 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
       </EmptyState>
     );
   const newest = show.episodes[0].row.v;
+  // Its older episodes are on their way: the first of them is not known yet.
+  const waits = !complete && !error;
+  const fromFirst = order === 'old' && !words;
   const play = () => {
     listEpisodes(show.title, path, episodes, episodes[0]);
     const { name, metadataId } = episodes[0].row.v;
@@ -752,7 +910,7 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
             <span className="mu-fact">
               {complete
                 ? count(show.episodes.length, 'episode')
-                : `${show.episodes.length}+ episodes`}
+                : `${atLeast(show.episodes.length, false)} episodes`}
             </span>
             <span className="mu-fact">
               Newest <Ago at={newest.created} />
@@ -790,10 +948,10 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
           variant="primary"
           size="sm"
           icon={<Play fill="currentColor" />}
-          disabled={!episodes.length}
+          disabled={!episodes.length || (waits && fromFirst)}
           onClick={play}
         >
-          {order === 'old' && !words ? 'Play from the first' : 'Play'}
+          {fromFirst && !error ? 'Play from the first' : 'Play'}
         </Button>
         <Segmented<Order>
           value={order}
@@ -815,7 +973,10 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
           label={`Search in ${show.title}`}
         />
       </div>
-      {episodes.length ? (
+      {error && !complete ? <NotLoaded error={error} retry={refetch} /> : null}
+      {waits && (fromFirst || !episodes.length) ? (
+        <RowsWait />
+      ) : episodes.length ? (
         <EpisodeList
           key={`${order} ${words}`}
           episodes={episodes}

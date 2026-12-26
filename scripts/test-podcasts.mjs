@@ -18,8 +18,11 @@ import {
   around,
   episodesWith,
   goesOn,
+  heldOrder,
+  howMany,
   isAbout,
   listedShows,
+  readTexts,
   sameShows,
   searchEpisodes,
   searchShows,
@@ -38,7 +41,13 @@ import {
   showPath,
   showsPath,
 } from '../src/qt/lib/podcasts/paths.ts';
-import { PODCAST_SEARCHES } from '../src/qt/lib/podcasts/searches.ts';
+import { podcastRows } from '../src/qt/lib/podcasts/rows.ts';
+import {
+  isAskedFor,
+  MORE_SEARCHES,
+  PODCAST_SEARCHES,
+  searchesFor,
+} from '../src/qt/lib/podcasts/searches.ts';
 import {
   guestKeyOf,
   guestsOf,
@@ -649,13 +658,61 @@ test('a short list goes on with its show, then with others about the same, each 
 });
 
 test('the part of a long list around the one that is opened', () => {
-  const list = Array.from({ length: 1000 }, (_, i) => i);
-  const ends = (at) => [around(list, at, 100)[0], around(list, at, 100).at(-1)];
+  const { episodes: list } = readPodcasts(
+    Array.from({ length: 1000 }, (_, i) => video(`Some Show #${i} | Something`))
+  );
+  // (Another object for the same episode, as its show's page has.)
+  const ends = (at) => {
+    const part = around(list, { ...list[at] }, 100);
+    return [list.indexOf(part[0]), list.indexOf(part.at(-1))];
+  };
   assert.deepEqual(ends(0), [0, 99]);
   assert.deepEqual(ends(500), [450, 549]);
   assert.deepEqual(ends(999), [900, 999]);
-  assert.deepEqual(ends(-1), [0, 99]);
-  assert.equal(around(list, 5, 1000), list);
+  const [other] = readPodcasts([video('Other Podcast #1')]).episodes;
+  assert.equal(around(list, other, 100)[0], list[0]);
+  assert.equal(around(list, list[5], 1000), list);
+});
+
+test('how many there are, while older ones are missing', () => {
+  assert.equal(howMany(3339, 'episode', true, true), '3,339 episodes');
+  assert.equal(howMany(1, 'episode', true, true), '1 episode');
+  assert.equal(howMany(3339, 'episode', false, true), '3,339+ episodes');
+  assert.equal(howMany(0, 'episode', false, true), 'No episodes yet');
+  assert.equal(
+    howMany(3339, 'episode', false, false),
+    'The newest 3,339 episodes'
+  );
+});
+
+test('what is shown stays in its place while others come', () => {
+  const held = (before, now, shown) =>
+    heldOrder([...before], [...now], (x) => x, shown).join('');
+  // Older ones: they are below anyway.
+  assert.equal(held('fdb', 'fdba', 3), 'fdba');
+  // One between those on the page goes behind them, one between the others to its place.
+  assert.equal(held('fdb', 'fedb', 3), 'fdbe');
+  assert.equal(held('fdba', 'fdcba', 2), 'fdcba');
+  // One that is gone leaves no hole.
+  assert.equal(held('fdb', 'feb', 3), 'fbe');
+  const now = ['f', 'd', 'b', 'a'];
+  assert.equal(
+    heldOrder(['f', 'd'], now, (x) => x, 2),
+    now
+  );
+});
+
+test('what is searched in is read a little at a time', () => {
+  const lib = readPodcasts(
+    Array.from({ length: 120 }, (_, i) => video(`Some Show #${i} - Something`))
+  );
+  let i = 0;
+  let steps = 0;
+  while (i < lib.episodes.length && steps < 10) {
+    i = readTexts(lib, i, 0);
+    steps += 1;
+  }
+  assert.equal(steps, 3);
 });
 
 // ------------------------------------------------------------ addresses
@@ -711,11 +768,194 @@ test('what is no page of Podcasts', () => {
 // ------------------------------------------------------------ what the node is asked
 
 test('the searches are few, each with a limit', () => {
-  assert.ok(PODCAST_SEARCHES.length <= 6);
-  for (const one of PODCAST_SEARCHES) {
+  assert.ok(PODCAST_SEARCHES.length <= 7);
+  for (const one of [...PODCAST_SEARCHES, ...MORE_SEARCHES]) {
     assert.ok(one.limit > 0 && one.limit <= 5000);
     assert.ok(one.query || one.title || one.keywords?.length);
   }
   const { keywords } = PODCAST_SEARCHES.find((s) => s.keywords && !s.title);
   assert.ok(keywords.includes('.506.') && keywords.includes('.507.'));
+});
+
+/** A row as the node lists it. */
+const listed = (title, description = '', name = 'Publisher') => ({
+  name,
+  identifier: 'qtube_vid_x_metadata',
+  metadata: { title, description },
+});
+test('what a search for words finds goes by the rules of the searches', () => {
+  for (const [title, description] of [
+    ['Some Podcast'],
+    ['Something', 'In this episode'],
+    ['Some Show | Something', '**category:9;**'],
+    ['Some Show #12', '**category:9;**'],
+  ])
+    assert.ok(isAskedFor(listed(title, description)), title);
+  assert.ok(isAskedFor(listed('Something', '', 'Some Podcast')));
+  for (const [title, description] of [
+    ['Something'],
+    ['Some Series #12', '**category:2;**'],
+    ['Some Film | Something', '**category:1;**'],
+  ])
+    assert.ok(!isAskedFor(listed(title, description)), title);
+  assert.ok(!isAskedFor({ name: 'Somebody', identifier: 'x' }));
+});
+
+test('words are looked for by the longest one, and as they stand', () => {
+  assert.deepEqual(
+    searchesFor(' Ann  Known: ').map((s) => s.query),
+    ['known', 'ann known']
+  );
+  assert.deepEqual(
+    searchesFor('known').map((s) => s.query),
+    ['known']
+  );
+  assert.deepEqual(searchesFor('a b'), []);
+});
+
+/** A node with these rows ({ v, about }, and `in`: the searches that find it), as rows.ts asks it. */
+const nodeWith = (rows) => {
+  const asked = [];
+  const ask = async (search, later) => {
+    asked.push({ ...search, later });
+    const all = rows
+      .filter(
+        (r) =>
+          (!search.before || r.v.created < search.before) &&
+          (!search.after || r.v.created > search.after) &&
+          (search.title
+            ? r.v.title.toLowerCase().includes(search.title)
+            : search.query
+              ? r.v.title.toLowerCase().includes(search.query)
+              : !search.keywords)
+      )
+      .sort((a, b) => b.v.created - a.v.created);
+    const page = all.slice(0, search.limit);
+    return {
+      rows: page.map((r) => ({ ...r, v: { ...r.v } })),
+      last: page.at(-1)?.v.created ?? null,
+      more: page.length >= search.limit,
+    };
+  };
+  return { ask, asked };
+};
+const many = (n, title) =>
+  Array.from({ length: n }, (_, i) => ({
+    v: {
+      name: 'Publisher',
+      metadataId: `m${i}_metadata`,
+      title: title(i),
+      created: 1000 + i,
+      size: 100,
+    },
+    about: '',
+  }));
+
+test('the newest come first, then the older ones page by page, each once', async () => {
+  const all = many(5000, (i) => `Some Show | Something ${i}`);
+  const { ask, asked } = nodeWith(all);
+  const rows = podcastRows(ask);
+  assert.deepEqual(await rows.older(), {
+    rows: [],
+    whole: false,
+    fresh: 0,
+  });
+  const first = await rows.newest();
+  assert.equal(first.rows.length, 1200);
+  assert.equal(first.rows[0].v.created, 5999);
+  assert.equal(first.whole, false);
+  assert.ok(asked.every((s) => !s.later));
+  asked.length = 0;
+  let known = first;
+  let pages = 0;
+  while (!known.whole && pages < 50) {
+    const before = known;
+    known = await rows.older();
+    pages += 1;
+    // The ones that are there stay the same, and before the others.
+    assert.ok(before.rows.every((row, i) => row === known.rows[i]));
+    assert.equal(known.fresh, first.fresh);
+  }
+  assert.equal(known.whole, true);
+  assert.equal(known.rows.length, 5000);
+  assert.ok(asked.every((s) => s.later && s.limit <= 2000));
+  // The whole list is not asked for again.
+  const n = asked.length;
+  assert.equal(await rows.older(), known);
+  assert.equal(asked.length, n);
+});
+
+test('many of the same moment are not lost, nor asked for without end', async () => {
+  const all = many(4000, (i) => `Some Show | Something ${i}`);
+  for (const r of all.slice(0, 2700)) r.v.created = 1000;
+  const { ask } = nodeWith(all);
+  const rows = podcastRows(ask);
+  let known = await rows.newest();
+  let pages = 0;
+  while (!known.whole && pages < 50) {
+    known = await rows.older();
+    pages += 1;
+  }
+  assert.ok(known.whole && pages < 20);
+});
+
+test('two that ask for older ones get the same page, and a page that failed comes again', async () => {
+  const node = nodeWith(many(3000, (i) => `Some Show | Something ${i}`));
+  let fails = false;
+  const rows = podcastRows(async (search, later) => {
+    if (fails) throw new Error('No answer');
+    return node.ask(search, later);
+  });
+  await rows.newest();
+  node.asked.length = 0;
+  await Promise.all([rows.older(), rows.older()]);
+  assert.equal(node.asked.length, 1);
+  const before = rows.now();
+  fails = true;
+  await assert.rejects(rows.older());
+  assert.equal(rows.now(), before);
+  fails = false;
+  let known = before;
+  for (let i = 0; i < 20 && !known.whole; i += 1) known = await rows.older();
+  assert.equal(known.rows.length, 3000);
+});
+
+test('after the first time only what came since is asked for', async () => {
+  const day = 24 * 3600_000;
+  const all = many(100, (i) => `Some Show | Something ${i}`);
+  all.forEach((r, i) => {
+    r.v.created = (100 + i) * day;
+  });
+  const { ask, asked } = nodeWith(all);
+  const rows = podcastRows(ask);
+  const first = await rows.newest();
+  asked.length = 0;
+  const same = await rows.newest();
+  assert.equal(same, first);
+  assert.ok(asked.length <= 2);
+  assert.ok(asked.some((s) => s.after > 190 * day));
+  all.push({
+    v: { ...all[0].v, metadataId: 'new_metadata', created: 200 * day },
+    about: '',
+  });
+  const now = await rows.newest();
+  assert.equal(now.rows[0].v.metadataId, 'new_metadata');
+  assert.equal(now.rows.length, 101);
+  assert.notEqual(now.fresh, first.fresh);
+});
+
+test('words find old ones before the rest is there', async () => {
+  const all = many(5000, (i) =>
+    i === 3 ? 'Some Show | Ann Known: Something' : `Some Show | Something ${i}`
+  );
+  const { ask } = nodeWith(all);
+  const rows = podcastRows(ask);
+  await rows.newest();
+  const has = () => rows.now().rows.some((r) => /Ann Known/.test(r.v.title));
+  assert.equal(has(), false);
+  assert.equal(await rows.withWords('ann known'), true);
+  assert.equal(has(), true);
+  assert.equal(rows.now().whole, false);
+  // Too many for one answer.
+  assert.equal(await rows.withWords('something'), false);
 });

@@ -12,5 +12,5 @@ export const listEpisodes = (
   listVideos(
     title,
     to,
-    around(episodes, episodes.indexOf(opened)).map((e) => e.row)
+    around(episodes, opened).map((e) => e.row)
   );

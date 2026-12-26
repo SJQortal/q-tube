@@ -2,16 +2,24 @@
 // what it is about in the longer lists.
 import clsx from 'clsx';
 import { CheckCheck, MicVocal } from 'lucide-react';
-import { memo, useCallback, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { duration } from '../../lib/format';
 import { videoKeyOf } from '../../lib/music/videoQueue';
 import { withTitle } from '../../lib/podcasts/episodes';
 import { aboutLine } from '../../lib/podcasts/library';
 import { podcastVideoPath, showPath } from '../../lib/podcasts/paths';
-import type {
-  PodcastEpisode,
-  PodcastLibrary,
-  PodcastShow,
+import {
+  useHeld,
+  type PodcastEpisode,
+  type PodcastLibrary,
+  type PodcastShow,
 } from '../../lib/podcasts/queries';
 import { useCard, useWatched } from '../../lib/queries';
 import { Link } from '../../lib/router';
@@ -56,18 +64,22 @@ export const EpisodeCard = memo(function EpisodeCard({
   show: PodcastShow | null;
   delay?: number;
   progress?: number;
-  onOpen: () => void;
+  onOpen: (e: PodcastEpisode) => void;
 }) {
   const { v } = e.row;
+  const open = useCallback(() => onOpen(e), [onOpen, e]);
   const text = useCallback(
-    (whole: string) => (
-      <>
-        <Kicker e={e} show={show} />
-        <div className="vtitle clamp-2" title={whole}>
-          {withTitle(e, whole).title}
-        </div>
-      </>
-    ),
+    (whole: string) => {
+      const now = withTitle(e, whole);
+      return (
+        <>
+          <Kicker e={now} show={show} />
+          <div className="vtitle clamp-2" title={whole}>
+            {now.title}
+          </div>
+        </>
+      );
+    },
     [e, show]
   );
   return (
@@ -77,7 +89,7 @@ export const EpisodeCard = memo(function EpisodeCard({
       progress={progress}
       showChannel={false}
       to={podcastVideoPath(v.name, v.metadataId)}
-      onClick={onOpen}
+      onClick={open}
       text={text}
     />
   );
@@ -176,14 +188,33 @@ export const EpisodeRow = memo(function EpisodeRow({
   );
 });
 
+/** What opens an episode of a list. It stays the same when the list grows, so that its cards are not drawn again. */
+function useOpens(
+  title: string,
+  to: string,
+  list: readonly PodcastEpisode[]
+): (e: PodcastEpisode) => void {
+  const now = useRef({ title, to, list });
+  useEffect(() => {
+    now.current = { title, to, list };
+  }, [title, to, list]);
+  return useCallback((e) => {
+    const { title, to, list } = now.current;
+    listEpisodes(title, to, list, e);
+  }, []);
+}
+
+const keyOfEpisode = (e: PodcastEpisode): string => videoKeyOf(e.row.v);
 const STEP = 30;
 /** Episodes under each other, more of them as the end comes near. The one that is opened goes on with the others. */
 export function EpisodeList({
-  episodes,
+  episodes: all,
   lib,
   title,
   to,
   own = false,
+  fresh = null,
+  end,
 }: {
   episodes: readonly PodcastEpisode[];
   lib: Pick<PodcastLibrary, 'showOf'>;
@@ -191,12 +222,14 @@ export function EpisodeList({
   title: string;
   to: string;
   own?: boolean;
+  /** Older ones may come while it is shown (usePodcasts' `fresh`): then those that are on the page stay where they are. */
+  fresh?: number | null;
+  /** After the last one. */
+  end?: ReactNode;
 }) {
   const [shown, setShown] = useState(STEP);
-  const onOpen = useCallback(
-    (e: PodcastEpisode) => listEpisodes(title, to, episodes, e),
-    [title, to, episodes]
-  );
+  const episodes = useHeld(all, keyOfEpisode, shown, fresh);
+  const onOpen = useOpens(title, to, episodes);
   return (
     <>
       <div className={clsx('pod-list', own && 'own')}>
@@ -214,6 +247,7 @@ export function EpisodeList({
         active={shown < episodes.length}
         onVisible={() => setShown((n) => n + STEP)}
       />
+      {shown >= episodes.length && end}
     </>
   );
 }
@@ -236,6 +270,7 @@ export function EpisodeShelf({
   lib: Pick<PodcastLibrary, 'showOf'>;
   loading?: boolean;
 }) {
+  const onOpen = useOpens(title, to, queue);
   if (!episodes.length && !loading) return null;
   return (
     <ShelfRow
@@ -255,7 +290,7 @@ export function EpisodeShelf({
                 e={e}
                 show={lib.showOf.get(e.show) ?? null}
                 delay={i}
-                onOpen={() => listEpisodes(title, to, queue, e)}
+                onOpen={onOpen}
               />
             </div>
           ))}

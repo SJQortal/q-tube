@@ -1,17 +1,17 @@
 // Podcasts for their pages: hooks over what the node lists, without hidden channels and the videos
-// that were deleted.
-import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
-import { useKeep } from '../gone';
-import { useHiddenKeys } from '../hidden';
-import { isHiddenName } from '../hiddenNames.ts';
+// that were deleted. The first page needs only the newest; the older ones come behind it.
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { isGone, useGoneStore } from '../gone';
+import { hiddenNamesNow, useHiddenNames } from '../hidden';
+import { hiddenKeys, isHiddenName } from '../hiddenNames.ts';
+import { ownNode } from '../missingDetails';
 import { videoKeyOf } from '../music/videoQueue.ts';
+import { queryClient } from '../queries';
+import { useIsShown } from '../router';
+import { podcastPage, videosOfChannel, type VideoWithAbout } from '../service';
 import {
-  podcastVideos,
-  videosOfChannel,
-  type VideoWithAbout,
-} from '../service';
-import {
+  readingPodcasts,
   readPodcasts,
   readSome,
   showKeyOf,
@@ -20,9 +20,18 @@ import {
   type Podcasts,
   type Show,
 } from './episodes.ts';
-import { isAbout, listedShows, topicCounts, variedOf } from './library.ts';
+import {
+  heldOrder,
+  isAbout,
+  listedShows,
+  readTexts,
+  topicCounts,
+  topicsOf,
+  variedOf,
+} from './library.ts';
 import type { PodcastTopic } from './paths.ts';
 import { shortName } from './title.ts';
+import { podcastRows, type KnownRows } from './rows.ts';
 
 export type PodcastEpisode = Episode<VideoWithAbout>;
 export type PodcastShow = Show<VideoWithAbout>;
@@ -35,28 +44,6 @@ export interface PodcastLibrary extends Podcasts<VideoWithAbout> {
 
 const NONE: readonly VideoWithAbout[] = [];
 
-/** The rows of the last time: a video that did not change stays the same object, and is not read again. */
-let before = new Map<string, VideoWithAbout>();
-async function listedPodcasts(): Promise<VideoWithAbout[]> {
-  const rows = (await podcastVideos()).map((row) => {
-    const old = before.get(videoKeyOf(row.v));
-    return old &&
-      old.v.created === row.v.created &&
-      old.v.size === row.v.size &&
-      old.v.title === row.v.title &&
-      old.about === row.about
-      ? old
-      : row;
-  });
-  before = new Map(rows.map((row) => [videoKeyOf(row.v), row]));
-  // A little at a time: the page stays quick while thousands of titles are read.
-  for (let i = 0; i < rows.length;) {
-    i = readSome(rows, i, 8);
-    await new Promise((r) => setTimeout(r));
-  }
-  return rows;
-}
-
 /** What was made of a list the last time, for all that show it. */
 function once<From extends object, Made>(make: (from: From) => Made) {
   const made = new WeakMap<From, Made>();
@@ -67,36 +54,261 @@ function once<From extends object, Made>(make: (from: From) => Made) {
   };
 }
 
-const shown = new WeakMap<object, readonly VideoWithAbout[]>();
+interface ShownRows {
+  /** The hidden channels and how many were found deleted, when it was made. */
+  by: string;
+  list: readonly VideoWithAbout[];
+}
+const shownRows = new WeakMap<object, ShownRows>();
 /** The rows without those that are not to be shown: the same list until one more goes or comes back. */
+function shownOf(
+  rows: readonly VideoWithAbout[],
+  names: readonly string[],
+  gone: number
+): readonly VideoWithAbout[] {
+  const by = `${gone} ${names.join('\n')}`;
+  const old = shownRows.get(rows);
+  if (old?.by === by) return old.list;
+  const hidden = hiddenKeys(names);
+  const now = rows.filter(
+    ({ v }) => !isHiddenName(hidden, v.name) && !isGone(v.name, v.metadataId)
+  );
+  const same =
+    old?.list.length === now.length && old.list.every((x, i) => x === now[i]);
+  const list = same ? old.list : now;
+  shownRows.set(rows, { by, list });
+  return list;
+}
 function useShown(
   rows: readonly VideoWithAbout[] | undefined
 ): readonly VideoWithAbout[] {
-  const hidden = useHiddenKeys();
-  const keep = useKeep();
-  return useMemo(() => {
-    if (!rows) return NONE;
-    const now = rows.filter(
-      ({ v }) => !isHiddenName(hidden, v.name) && keep(v.name, v.metadataId)
-    );
-    const old = shown.get(rows);
-    if (old?.length === now.length && old.every((row, i) => row === now[i]))
-      return old;
-    shown.set(rows, now);
-    return now;
-  }, [rows, hidden, keep]);
+  const names = useHiddenNames();
+  const gone = useGoneStore((s) => s.v);
+  return useMemo(
+    () => (rows ? shownOf(rows, names, gone) : NONE),
+    [rows, names, gone]
+  );
 }
 
-const libraryOf = once((rows: readonly VideoWithAbout[]): PodcastLibrary => {
-  const { episodes, shows, people } = readPodcasts(rows);
-  return {
-    episodes,
-    shows,
-    people,
-    showOf: new Map(shows.map((s) => [s.key, s])),
-    episodeOf: new Map(episodes.map((e) => [videoKeyOf(e.row.v), e])),
+const libraries = new WeakMap<readonly VideoWithAbout[], PodcastLibrary>();
+function libraryOf(
+  rows: readonly VideoWithAbout[],
+  found?: Podcasts<VideoWithAbout>
+): PodcastLibrary {
+  let lib = libraries.get(rows);
+  if (!lib) {
+    const made = found ?? readPodcasts(rows);
+    lib = {
+      ...made,
+      showOf: new Map(made.shows.map((s) => [s.key, s])),
+      episodeOf: new Map(made.episodes.map((e) => [videoKeyOf(e.row.v), e])),
+    };
+    libraries.set(rows, lib);
+  }
+  return lib;
+}
+
+// ---------------------------------------------------------------- what the node was asked for
+
+/** So long at a time (ms): the page stays quick while thousands of titles are read. */
+const SLICE = 8;
+const pause = () => new Promise((r) => setTimeout(r));
+const store = podcastRows(podcastPage);
+
+/** Reads what came in small pieces, before a page shows it: then it is there at once. */
+async function prepared(
+  known: KnownRows<VideoWithAbout>
+): Promise<KnownRows<VideoWithAbout>> {
+  const { rows } = known;
+  for (let i = 0; i < rows.length;) {
+    i = readSome(rows, i, SLICE);
+    await pause();
+  }
+  const list = shownOf(rows, hiddenNamesNow(), useGoneStore.getState().v);
+  if (libraries.has(list)) return known;
+  const steps = readingPodcasts(list);
+  let step = steps.next();
+  for (let until = performance.now() + SLICE; !step.done; step = steps.next()) {
+    if (performance.now() < until) continue;
+    await pause();
+    until = performance.now() + SLICE;
+  }
+  await pause();
+  const lib = libraryOf(list, step.value);
+  const about = new Map<PodcastTopic, PodcastEpisode[]>();
+  const add = (topic: PodcastTopic, e: PodcastEpisode) => {
+    const some = about.get(topic);
+    if (some) some.push(e);
+    else about.set(topic, [e]);
   };
-});
+  for (let i = 0; i < lib.episodes.length; i += 400) {
+    await pause();
+    for (const e of lib.episodes.slice(i, i + 400)) {
+      if (e.interview) add('interviews', e);
+      for (const topic of topicsOf(e.row.v)) add(topic, e);
+    }
+  }
+  for (const [topic, some] of about) byTopic(lib).set(topic, some);
+  await pause();
+  topicsIn(lib);
+  homeRows(lib);
+  return known;
+}
+
+let reading: Promise<KnownRows<VideoWithAbout>> | null = null;
+/** What is known now, read: once for all that ask at the same time. (More can come while it is being read.) */
+const readNow = (): Promise<KnownRows<VideoWithAbout>> =>
+  (reading ??= (async () => {
+    try {
+      let known = store.now();
+      while ((await prepared(known)) !== store.now()) known = store.now();
+      return known;
+    } finally {
+      reading = null;
+    }
+  })());
+
+/** The same for every hook that shows them: 26,000 rows are not to be compared one by one. */
+const ROWS = {
+  queryKey: ['podcasts'],
+  queryFn: async () => {
+    await store.newest();
+    return readNow();
+  },
+  structuralSharing: false,
+  staleTime: 2 * 60_000,
+  gcTime: Infinity,
+};
+/** More rows are known: the pages show them. */
+async function publish(): Promise<void> {
+  const known = await readNow();
+  queryClient.setQueryData(ROWS.queryKey, known, {
+    // (The newest are asked for again as if nothing had come.)
+    updatedAt: queryClient.getQueryState(ROWS.queryKey)?.dataUpdatedAt,
+  });
+}
+
+/** After the page is there; and after a node that did not answer. */
+const BEGIN = 1500;
+const AGAIN = 15_000;
+const TRIES = 3;
+/** When the browser has nothing else to do. */
+const idle = () =>
+  new Promise<void>((r) => {
+    if (typeof requestIdleCallback === 'function')
+      requestIdleCallback(() => r(), { timeout: 1000 });
+    else setTimeout(r, 50);
+  });
+
+/**
+ * The older ones, a page after the other, while a page of Podcasts is shown on a node of one's own:
+ * from another one they would be ten megabytes over the network. `atOnce`: this page is for all of them.
+ */
+export function useOlder(atOnce: boolean): void {
+  const shown = useIsShown();
+  const { data } = useQuery(ROWS);
+  const on = ownNode && shown && data !== undefined && !data.whole;
+  useEffect(() => {
+    if (!on) return;
+    let stopped = false;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    void (async () => {
+      if (!atOnce) await wait(BEGIN);
+      for (let tries = 0; !stopped && tries < TRIES;) {
+        await idle();
+        if (stopped) return;
+        try {
+          await store.older();
+          await publish();
+          tries = 0;
+        } catch {
+          tries += 1;
+          await wait(AGAIN);
+        }
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [on, atOnce]);
+  // All are there: the search answers the first letter at once, too.
+  const all = shown && data?.whole ? data.rows : null;
+  useEffect(() => {
+    const list = all && shownRows.get(all)?.list;
+    const lib = list && libraries.get(list);
+    if (!lib) return;
+    let stopped = false;
+    void (async () => {
+      for (let i = 0; !stopped && i < lib.episodes.length;) {
+        await idle();
+        i = readTexts(lib, i, SLICE);
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [all]);
+}
+
+/** So many pages at most for one press. */
+const LOOK_BACK = 4;
+/** Older ones where they do not come by themselves: until a list with `n` of them has more. */
+export function useLookBack(n: number) {
+  const now = useRef(n);
+  useEffect(() => {
+    now.current = n;
+  }, [n]);
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: async () => {
+      const before = now.current;
+      for (let i = 0; i < LOOK_BACK && now.current === before; i += 1) {
+        await store.older();
+        await publish();
+        if (store.now().whole) return;
+        await pause();
+      }
+    },
+  });
+  return { lookBack: () => mutate(), looking: isPending, error };
+}
+
+/** The words somebody typed are asked for after a moment without another letter. */
+const TYPED = 350;
+/**
+ * The node looks for the words, too, while not all episodes are here: then they are found however
+ * old they are.
+ */
+export function useWithWords(words: string) {
+  const { data } = useQuery(ROWS);
+  const text = words.trim().toLowerCase();
+  const [typed, setTyped] = useState('');
+  useEffect(() => {
+    const t = window.setTimeout(() => setTyped(text), TYPED);
+    return () => window.clearTimeout(t);
+  }, [text]);
+  const needed = text !== '' && data !== undefined && !data.whole;
+  const q = useQuery({
+    queryKey: ['podcasts-with', typed],
+    queryFn: async () => {
+      const found = await store.withWords(typed);
+      await publish();
+      return { whole: found };
+    },
+    enabled: needed && typed !== '' && typed === text,
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+  });
+  const is = typed === text;
+  return {
+    /** The node is still looking for them. */
+    asking: needed && !(is && (q.data || q.error)),
+    /** Everything that has them is here. */
+    whole: !needed || (!ownNode && is && q.data?.whole === true),
+    error: needed && is ? q.error : null,
+    refetch: q.refetch,
+  };
+}
+
 /** The podcasts of a channel, by all of its videos. */
 const channelOf = once((rows: readonly VideoWithAbout[]) =>
   readPodcasts(rows, new Set([rows[0]?.v.name.toLowerCase()]))
@@ -162,33 +374,81 @@ const TOPIC_ROWS = 8;
 export const homeRows = once((lib: PodcastLibrary) => ({
   newest: variedOf(lib.episodes, IN_ROW + 1),
   interviews: variedOf(episodesAbout(lib, 'interviews'), IN_ROW, 2),
-  topics: topicCounts(lib.episodes)
-    .filter((t) => t.episodes >= TOPIC_HAS)
+  topics: topicsIn(lib)
+    .flatMap(({ topic, episodes }) =>
+      topic !== 'interviews' && episodes >= TOPIC_HAS ? topic : []
+    )
     .slice(0, TOPIC_ROWS)
-    .map(({ topic }) => ({
+    .map((topic) => ({
       topic,
       episodes: variedOf(episodesAbout(lib, topic), IN_ROW, 3),
     })),
 }));
 
+type HomeRows = ReturnType<typeof homeRows>;
+/** The rows with the episodes as they are now; null when one of them is gone. */
+function rowsNow(rows: HomeRows, lib: PodcastLibrary): HomeRows | null {
+  let gone = !rows.newest.length;
+  const now = (list: readonly PodcastEpisode[]) =>
+    list.flatMap((e) => {
+      const same = lib.episodeOf.get(videoKeyOf(e.row.v));
+      if (!same) gone = true;
+      return same ?? [];
+    });
+  const next = {
+    newest: now(rows.newest),
+    interviews: now(rows.interviews),
+    topics: rows.topics.map((t) => ({ ...t, episodes: now(t.episodes) })),
+  };
+  return gone ? null : next;
+}
+/**
+ * The rows of the first page. Older episodes that come while it is open change the counts, not what
+ * stands in the rows; they are there the next time.
+ */
+export function useHomeRows(lib: PodcastLibrary, fresh: number): HomeRows {
+  const [held, setHeld] = useState(() => ({ lib, fresh, rows: homeRows(lib) }));
+  if (held.lib === lib) return held.rows;
+  const rows =
+    (held.fresh === fresh && rowsNow(held.rows, lib)) || homeRows(lib);
+  setHeld({ lib, fresh, rows });
+  return rows;
+}
+
 const FRESH = { staleTime: 2 * 60_000, gcTime: 30 * 60_000 };
 
 /** All podcasts and interviews that are known, and their shows. The same object until something in it changes. */
 export function usePodcasts() {
-  const q = useQuery({
-    queryKey: ['podcasts'],
-    queryFn: listedPodcasts,
-    structuralSharing: false,
-    ...FRESH,
-  });
-  const rows = useShown(q.data);
+  const q = useQuery(ROWS);
+  const rows = useShown(q.data?.rows);
   const lib = libraryOf(rows);
   return {
     lib,
     loading: q.isLoading,
+    /** These are all; otherwise there are older ones. */
+    whole: q.data?.whole ?? false,
+    /** Another number when newer ones came. */
+    fresh: q.data?.fresh ?? 0,
     error: rows.length ? null : q.error,
     refetch: q.refetch,
   };
+}
+
+/** A list whose first `shown` stay in their place while older ones come to it; `fresh`: usePodcasts', null: they need not. */
+export function useHeld<T>(
+  list: readonly T[],
+  keyOf: (x: T) => string,
+  shown: number,
+  fresh: number | null
+): readonly T[] {
+  const [held, setHeld] = useState({ of: list, list, fresh });
+  if (held.of === list) return held.list;
+  const now =
+    fresh !== null && held.fresh === fresh
+      ? heldOrder(held.list, list, keyOf, shown)
+      : list;
+  setHeld({ of: list, list: now, fresh });
+  return now;
 }
 
 /** A channel's videos, whole or those with a show's name in their titles; null: not yet. */
@@ -207,14 +467,24 @@ function useChannelRows(
   return { ...q, rows: useShown(q.data) };
 }
 
+/** How the title of a show was asked for the first time: found again, it may be written differently. */
+const askedAs = new Map<string, string>();
+function titleOf(key: string, title: string): string {
+  let short = askedAs.get(key);
+  if (short === undefined) askedAs.set(key, (short = shortName(title)));
+  return short;
+}
+
 /** A show with all of its episodes: the ones that are known at once, the rest a moment later. */
 export function useShow(channel: string, part: string, on = true) {
   const { lib, loading } = usePodcasts();
-  const known = lib.showOf.get(showKeyOf(channel, part)) ?? null;
+  const key = showKeyOf(channel, part);
+  const known = lib.showOf.get(key) ?? null;
+  const asks = on && !loading;
   const q = useChannelRows(
     channel,
-    part ? shortName(known?.title ?? part) : undefined,
-    on && !loading
+    part && asks ? titleOf(key, known?.title ?? part) : undefined,
+    asks
   );
   const { rows } = q;
   const show = wholeOf(rows, channel, part, known, lib.people);
@@ -224,7 +494,8 @@ export function useShow(channel: string, part: string, on = true) {
     loading: !show && (loading || q.isLoading),
     /** All of its episodes are there. */
     complete: q.data !== undefined,
-    error: show ? null : q.error,
+    /** They did not come; the ones that are known are there. */
+    error: q.error,
     refetch: q.refetch,
   };
 }
