@@ -24,6 +24,9 @@ export const MOVIES = 1;
 export const MUSIC = 3;
 export const SERIES = 2;
 export const QORTAL = 26;
+/** Forms of a video: a podcast is about something too, one of PODCAST_TOPICS. */
+export const PODCAST = 506;
+export const INTERVIEW = 507;
 
 /** The filter for titles published without a genre. */
 export const NO_GENRE = 0;
@@ -318,10 +321,10 @@ export const VIDEO_GROUPS: readonly {
       g(402, 'Documentary', 'documentary', [4, 402], 'docu documentaries', {
         form: true,
       }),
-      g(506, 'Podcast', 'podcast', [5, null], 'talk radio episode', {
+      g(PODCAST, 'Podcast', 'podcast', [5, null], 'talk radio episode', {
         form: true,
       }),
-      g(507, 'Interview', 'interview', [5, null], 'conversation guest', {
+      g(INTERVIEW, 'Interview', 'interview', [5, null], 'conversation guest', {
         form: true,
       }),
       g(400, 'Tutorial', 'tutorial', [4, 400], 'how to guide course', {
@@ -342,6 +345,39 @@ export const VIDEO_GROUPS: readonly {
 export const VIDEO_GENRES: readonly Genre[] = VIDEO_GROUPS.flatMap(
   (x) => x.genres
 );
+
+/** What podcasts and interviews are about: categories of videos, so that every app finds them there too. */
+export const PODCAST_TOPICS: readonly number[] = [
+  901,
+  902,
+  903,
+  904,
+  2001,
+  2002,
+  2003,
+  QORTAL,
+  29,
+  7,
+  701,
+  12,
+  4,
+  23,
+  403,
+  13,
+  21,
+  22,
+  28,
+  27,
+  905,
+  16,
+  504,
+  3,
+  8,
+  6,
+  5,
+  1502,
+  1904,
+];
 
 export const genresFor = (kind: GenreKind): readonly Genre[] =>
   kind === 'movie'
