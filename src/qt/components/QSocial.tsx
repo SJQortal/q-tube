@@ -590,7 +590,7 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
   const answerable = Boolean(talk && data?.length);
   // A series' page shows the series' comments, but a Super Like is for one video: its answers are in that video's.
   const t = useVideoThread(v.name, v.metadataId, thread?.primary === v.metadataId ? thread : null, answerable);
-  const { data: tree } = useComments(t);
+  const { data: tree, dataUpdatedAt } = useComments(t);
   // Channels you hid: their Super Likes, tips and answers are left out.
   const hide = useHiddenKeys();
   const answers = useMemo(() => {
@@ -605,7 +605,7 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
     return kept;
   }, [tree, data, hide]);
   const answered = useMemo(() => [...(answers?.values() ?? [])].flat(), [answers]);
-  useReadVotes(t, answered, ANSWERS_AT_FIRST);
+  useReadVotes(t, answered, ANSWERS_AT_FIRST, dataUpdatedAt);
   // All of them, open; only past a hundred the rest wait for "Show more", a hundred at a time.
   const [limit, setLimit] = useState(SUPERLIKES_AT_ONCE);
   const list = useMasonry<HTMLDivElement>();
@@ -1196,6 +1196,8 @@ function useVoteOrder(t: CommentThread | null, items: QComment[], ready: boolean
   const waits = !scores && items.length > 0;
   /** When the list of `subject` came, and whether you scrolled or used it since. */
   const seen = useRef({ subject: '', at: 0, used: false });
+  // Opened again after another one in the same place, it gets a new order.
+  useEffect(() => () => setMade((m) => (m?.subject === subject ? null : m)), [subject]);
   useLayoutEffect(() => {
     const el = list.current;
     if (!waits || !ready || !el) return;
@@ -1248,7 +1250,7 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
   const created = video.data?.created ?? null;
   const own = video.data && t?.primary === video.data.metadataId && video.data.metadataId === metadataId;
   const sl = useMemo<VideoRefInput | null>(() => (superlike !== undefined ? superlike : own ? { name: owner, metadataId, created } : null), [superlike, own, owner, metadataId, created]);
-  const { data, isPending, isError, isFetching, refetch } = useComments(t);
+  const { data, isPending, isError, isFetching, dataUpdatedAt, refetch } = useComments(t);
   // Answers to Super Likes show with the Super Likes; until those are here, nowhere.
   const likes = useSuperlikes(sl, false);
   const waiting = likes.isLoading || superlikesComing(likes);
@@ -1264,9 +1266,9 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
   const [all, setAll] = useState(false);
   const focus = useFocusParam();
   const inTime = talk?.items ?? NO_COMMENTS;
-  const counted = useReadVotes(t, inTime, SHOWN_AT_FIRST);
-  // (Comments that did not load yet would all come later as new ones.)
-  const { list, items } = useVoteOrder(t, inTime, counted && !data?.partial);
+  const counted = useReadVotes(t, inTime, SHOWN_AT_FIRST, dataUpdatedAt);
+  // (Comments that did not load yet, or are being read again, would come later as new ones.)
+  const { list, items } = useVoteOrder(t, inTime, counted && !data?.partial && !isFetching);
   // A notification opened the page at one of them: none are left out.
   const shown = all || focus ? items : items.slice(0, SHOWN_AT_FIRST);
   const locked = Boolean(data?.locked);

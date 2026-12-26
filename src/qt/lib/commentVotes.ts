@@ -12,8 +12,8 @@ import { dislikePrefix, parseDislikeIdentifier, tally, voteResources, voteTarget
 
 /** Read again after this, when the comments are. */
 const TTL = 2 * 60_000;
-/** After a search that failed, while the comments still show. */
-const RETRY_MS = [4_000, 15_000];
+/** After a search that failed, while the comments still show; the last one again and again. */
+const RETRY_MS = [4_000, 15_000, 60_000, 5 * 60_000];
 /** The newest dislikes of a thread that are read. */
 const DISLIKES_MOST = 500;
 /** One of the page's searches is always left for the rest of the page. */
@@ -30,6 +30,8 @@ interface Dislikes {
   at: number;
 }
 const dislikeReads = new Lru<string, Dislikes>(60);
+/** When a search failed last, by thread or like identifier. */
+const failedAt = new Lru<string, number>(2000);
 const recent = (r?: { at: number }) => Boolean(r && Date.now() - r.at < TTL);
 const fresh = (r?: { at: number; missing?: boolean }) => recent(r) && !r?.missing;
 
@@ -78,16 +80,36 @@ async function readDislikes(S: string): Promise<void> {
 
 /** Reads the dislikes of these threads and then the likes of these comments, in this order; what is known and recent is not asked for again. */
 export async function readVotes(threads: string[], comments: VoteTarget[], signal: AbortSignal): Promise<void> {
-  const jobs = [...threads.map((S) => () => readDislikes(S)), ...comments.map((t) => () => readLikes(t.likeId))];
-  for (const wait of [...RETRY_MS, null]) {
+  const noted = (key: string, read: (key: string) => Promise<void>) => () =>
+    read(key).catch((err) => {
+      failedAt.set(key, Date.now());
+      changed();
+      throw err;
+    });
+  let jobs = [...threads.map((S) => noted(S, readDislikes)), ...comments.map((t) => noted(t.likeId, readLikes))];
+  for (let n = 0; ; n++) {
     const done = await Promise.allSettled(jobs.map((job) => slot(async () => (signal.aborted ? undefined : job()))));
-    if (wait === null || signal.aborted || done.every((r) => r.status === 'fulfilled')) return;
-    await new Promise((r) => setTimeout(r, wait));
+    jobs = jobs.filter((_, i) => done[i].status === 'rejected');
+    if (signal.aborted || !jobs.length) return;
+    await new Promise((r) => setTimeout(r, RETRY_MS[Math.min(n, RETRY_MS.length - 1)]));
   }
 }
 
-/** Whether all votes of these are known, so that they can be put in order. */
-export const votesKnown = (threads: string[], comments: VoteTarget[]): boolean => threads.every((S) => dislikeReads.get(S)?.unread.size === 0) && comments.every((t) => likeReads.has(t.likeId));
+/** A thread as it is opened now (for votesKnown). */
+export interface Visit {
+  S: string;
+  at: number;
+}
+export const visit = (S: string): Visit => ({ S, at: Date.now() });
+
+/**
+ * Whether all votes of these are known, so that they can be put in order. Those of an earlier visit
+ * count only where they could not be read again since the thread was `opened`.
+ */
+export function votesKnown(threads: string[], comments: VoteTarget[], opened: Visit): boolean {
+  const good = (key: string, r?: { at: number }) => Boolean(r && (r.at > opened.at - TTL || (failedAt.get(key) ?? 0) >= opened.at));
+  return threads.every((S) => dislikeReads.get(S)?.unread.size === 0 && good(S, dislikeReads.get(S))) && comments.every((t) => good(t.likeId, likeReads.get(t.likeId)));
+}
 
 // ---------------------------------------------------------------- sent from here
 

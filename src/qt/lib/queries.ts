@@ -1,7 +1,7 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as cm from './comments';
-import { onVotes, readVotes, voteComment, votesKnown, voteState, type VoteState } from './commentVotes';
+import { onVotes, readVotes, voteComment, visit, votesKnown, voteState, type VoteState } from './commentVotes';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
@@ -723,11 +723,13 @@ export async function deleteCommentFlow(t: CommentThread, c: QComment): Promise<
 const VOTES_READ_MOST = 150;
 
 /**
- * Reads the votes of a list of comments and their answers, once the comments are there. `first`: how many of the
- * list show at once. True when all votes that decide its order are known (never after a failed search).
+ * Reads the votes of a list of comments and their answers, once the comments are there, and again when the comments
+ * were (`readAt`). `first`: how many of the list show at once. True when all votes that decide its order are known;
+ * after a failed search only if they were known before.
  */
-export function useReadVotes(t: CommentThread | null, items: QComment[], first: number): boolean {
+export function useReadVotes(t: CommentThread | null, items: QComment[], first: number, readAt: number): boolean {
   const S = t ? threadKey(t.subject) : '';
+  const opened = useMemo(() => visit(S), [S]);
   const { threads, top, rest } = useMemo(() => {
     const read = votesToRead(items, first, VOTES_READ_MOST);
     const top = read.top.map((c) => voteTarget(c, S));
@@ -740,8 +742,8 @@ export function useReadVotes(t: CommentThread | null, items: QComment[], first: 
     const left = new AbortController();
     void readVotes(threads, [...top, ...rest], left.signal);
     return () => left.abort();
-  }, [threads, top, rest]);
-  return useSyncExternalStore(onVotes, () => votesKnown(threads, top));
+  }, [threads, top, rest, readAt]);
+  return useSyncExternalStore(onVotes, () => votesKnown(threads, top, opened));
 }
 
 /** A comment's votes as they show now, and voting on it as the active name. */
