@@ -1,7 +1,8 @@
 // How long until a video can start: what the loading screen counts down (components/QdnLoader.tsx).
 // A node that streams says how many of the pieces that a player needs first are there (Qortal Core,
-// localStartChunkCount); any other node starts a video only when it has all of it. From the pace of
-// the pieces follows how long that takes. Pure, so it can be tested on its own.
+// localStartChunkCount). From the pace of the pieces follows how long that takes. Any other node
+// starts a video only when it has all of it: there it is how much of the file is here (wholeWait).
+// Pure, so it can be tested on its own.
 import { canStart, TOGETHER } from './streaming.ts';
 import type { ResourceStatus } from './types';
 
@@ -130,7 +131,8 @@ export interface StartWait {
    * `connect`: the node has not answered yet. `search`: nobody has sent a piece since. `found`:
    * pieces come, but not the first one, which tells how many it needs. `start`: the first seconds
    * come (without `seconds` while none of their pieces do). `whole`: it only starts with all of it,
-   * or from a place further in. `stuck`: pieces are missing and none come. `build`: all are there.
+   * or from a place further in. `fetch`: the same on a node that does not stream (wholeWait).
+   * `stuck`: pieces are missing and none come. `build`: all are there.
    * `broken`: the node could not put it together. `blocked`: nor does it want to. `ready`: it opens.
    */
   phase:
@@ -139,6 +141,7 @@ export interface StartWait {
     | 'found'
     | 'start'
     | 'whole'
+    | 'fetch'
     | 'stuck'
     | 'build'
     | 'broken'
@@ -148,6 +151,8 @@ export interface StartWait {
   progress: number | null;
   /** Seconds to the start, 0 once it is due; null when nobody can tell. */
   seconds: number | null;
+  /** How much of the file is here, instead of the seconds: on a node that does not stream. */
+  percent: number | null;
   /** Pieces, when all of them are needed, or while those for the start are awaited. */
   have: number | null;
   need: number | null;
@@ -170,11 +175,34 @@ const wait = (
   phase,
   progress: null,
   seconds: null,
+  percent: null,
   have: null,
   need: null,
   unusual: false,
   ...more,
 });
+
+/** The wait on a node that does not stream, from its last answer. */
+export function wholeWait(s: ResourceStatus | null): StartWait {
+  if (!s) return wait('connect');
+  if (s.status === 'READY' || TOGETHER.includes(s.status))
+    return wait('build', { progress: 1 });
+  const need = s.totalChunkCount || null;
+  // Pieces that nobody has: how many there are says little then.
+  const isStuck = s.status === 'MISSING_DATA';
+  const have = need && !isStuck ? Math.min(s.localChunkCount ?? 0, need) : null;
+  const progress =
+    have != null
+      ? have / need!
+      : s.percentLoaded
+        ? Math.min(1, s.percentLoaded / 100)
+        : null;
+  return wait(isStuck ? 'stuck' : 'fetch', {
+    progress,
+    percent: progress != null ? Math.floor(progress * 100) : null,
+    ...(have != null && { have, need }),
+  });
+}
 
 /** `from` (WaitFor) of a player: a saved place counts from 5 s in, a link's moment always. */
 export function startsFrom(p: {
@@ -244,6 +272,11 @@ export class StartClock {
     if (some === undefined || !enough) return;
     this.toStart ??= new Countdown(this.emptyAt, true);
     this.toStart.note(some, enough, now, StartClock.pace);
+  }
+
+  /** The node's last answer. */
+  get last(): ResourceStatus | null {
+    return this.s;
   }
 
   /** How many pieces of the whole file are not here yet; null while the node has not said. */
@@ -341,12 +374,13 @@ export function inTime(seconds: number): [string, string] {
 
 const count = (n: number) => n.toLocaleString();
 
-/** The wait in words. `auto`: it plays by itself then. */
+/** The wait in words. `auto`: it plays by itself then. `fetching`: the words for that on a node that does not stream. */
 export function waitWords(
   w: StartWait,
-  auto = true
+  auto = true,
+  fetching = 'Fetching from the Qortal network'
 ): {
-  /** The time in two parts, null when there is none. */
+  /** The time in two parts (or how much is here: "45", "%"), null when there is none. */
   time: [string, string] | null;
   /** The line below that time. */
   line: string;
@@ -361,8 +395,11 @@ export function waitWords(
     w.have != null && w.need != null
       ? `${count(Math.min(w.have, w.need))} of ${count(w.need)} pieces`
       : null;
-  const say = (line: string, more: string | null = pieces) => ({
-    time: null,
+  const say = (
+    line: string,
+    more: string | null = pieces
+  ): ReturnType<typeof waitWords> => ({
+    time: w.percent != null ? [String(w.percent), '%'] : null,
     line,
     sentence: line,
     more,
@@ -382,8 +419,10 @@ export function waitWords(
             'Nobody has sent its first piece yet'
           )
         : say('Found it, the video is coming…');
+    case 'fetch':
+      return say(fetching);
     case 'stuck':
-      return say('Some pieces are missing on the network. Still trying…');
+      return say('Some pieces are missing on the network — still trying…');
     case 'build':
       return say('Preparing the video…');
     case 'broken':

@@ -16,13 +16,19 @@ import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
 import { askAgainIn } from './streaming.ts';
 import { PeerWatch } from './peers.ts';
-import { noteStatus } from './useStartWait.ts';
+import { forgetStatus, noteStatus } from './useStartWait.ts';
 import { watchedOf } from './watched.ts';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 60_000, gcTime: 15 * 60_000 },
   },
+});
+
+// Opened again after its status was dropped, a video starts from "Contacting your node…".
+queryClient.getQueryCache().subscribe(({ type, query }) => {
+  const [kind, service, name, identifier] = query.queryKey as string[];
+  if (type === 'removed' && kind === 'status' && identifier) forgetStatus(svc.videoSrc({ service, name, identifier }));
 });
 
 export const qk = {

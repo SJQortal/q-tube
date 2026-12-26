@@ -7,6 +7,7 @@ import {
   StartClock,
   startsFrom,
   waitWords,
+  wholeWait,
 } from '../src/qt/lib/startWait.ts';
 
 beforeEach(() => StartClock.forgetPace());
@@ -427,6 +428,58 @@ test('one that does not play by itself is ready then, it does not start', () => 
     waitWords(clock.read(T + 700), false).sentence,
     /^Ready in about/
   );
+});
+
+test('a node that does not stream: how much of the file is here, no seconds', () => {
+  const words = (s) => {
+    const { time, line, more } = waitWords(wholeWait(s));
+    return [time?.join('') ?? null, line, more];
+  };
+  assert.deepEqual(words(null), [null, 'Contacting your node…', null]);
+  assert.deepEqual(words(plain(0, 461, 'PUBLISHED')), [
+    '0%',
+    'Fetching from the Qortal network',
+    '0 of 461 pieces',
+  ]);
+  assert.deepEqual(words(plain(230, 461)), [
+    '49%',
+    'Fetching from the Qortal network',
+    '230 of 461 pieces',
+  ]);
+  // It does not know yet of how many pieces it is
+  assert.deepEqual(words({ status: 'PUBLISHED' }), [
+    null,
+    'Fetching from the Qortal network',
+    null,
+  ]);
+  for (const status of ['DOWNLOADED', 'BUILDING', 'BUILT', 'READY']) {
+    assert.deepEqual(words(plain(461, 461, status)), [
+      null,
+      'Preparing the video…',
+      null,
+    ]);
+    assert.equal(wholeWait(plain(461, 461, status)).progress, 1);
+  }
+});
+
+test('a node that does not stream, and pieces that nobody has', () => {
+  const w = wholeWait({ ...plain(300, 461, 'MISSING_DATA'), percentLoaded: 65.1 });
+  assert.equal(w.phase, 'stuck');
+  assert.equal(w.percent, 65);
+  assert.equal(waitWords(w).more, null);
+  assert.equal(wholeWait(plain(0, 0, 'MISSING_DATA')).percent, null);
+  // Only a share, and no pieces
+  const share = wholeWait({ status: 'DOWNLOADING', percentLoaded: 12.9 });
+  assert.deepEqual([share.phase, share.percent, share.need], ['fetch', 12, null]);
+  assert.equal(waitWords(share, true, 'Fetching the trailer…').line, 'Fetching the trailer…');
+});
+
+test('a node that streams tells no share of the file', () => {
+  const clock = new StartClock();
+  clock.note(streamed(3, 14), T);
+  clock.note(streamed(5, 14), T + 700);
+  assert.equal(clock.read(T + 700).percent, null);
+  assert.equal(clock.last.localStartChunkCount, 5);
 });
 
 test('times in words', () => {

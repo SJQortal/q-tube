@@ -324,7 +324,7 @@ export function SettingsPage() {
         <h3>
           <PlayCircle /> Video and audio
         </h3>
-        <Row title="Start videos automatically" hint="As soon as your node has them.">
+        <Row title="Start videos automatically" hint="As soon as your node can play them.">
           <Switch checked={s.autoplay} onChange={(autoplay) => s.update({ autoplay })} label="Autoplay" />
         </Row>
         <Row title="Play the next video" hint="When a video ends, the next one starts after a short countdown.">

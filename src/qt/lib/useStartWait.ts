@@ -2,7 +2,8 @@
 // and the loading screens read it from here, as the page, the player and the small player follow
 // each other.
 import { useSyncExternalStore } from 'react';
-import { StartClock, type StartWait, type WaitFor } from './startWait.ts';
+import { nodeStreams } from './nodeStreams';
+import { StartClock, wholeWait, type StartWait, type WaitFor } from './startWait.ts';
 import { loadedParts, type Part } from './streaming.ts';
 import type { ResourceStatus } from './types';
 
@@ -22,6 +23,9 @@ export function noteStatus(src: string, s: ResourceStatus) {
   clock.note(s, Date.now());
   noteParts(src, loadedParts(s));
 }
+
+/** Nobody looked at it for a while: what the node said then is old. */
+export const forgetStatus = (src: string) => void clocks.delete(src);
 
 /** By address: which parts the node has. The same list while nothing changed. */
 const loaded = new Map<string, Part[]>();
@@ -49,8 +53,9 @@ const NO_CLOCK = new StartClock();
 
 function read(src: string | null, whole: boolean, from: number): StartWait {
   const clock = (src && clocks.get(src)) || NO_CLOCK;
-  const now = clock.read(Date.now(), { whole, from });
-  if (now.progress != null) now.progress = Math.round(now.progress * 200) / 200;
+  const streams = nodeStreams();
+  const now = streams ? clock.read(Date.now(), { whole, from }) : wholeWait(clock.last);
+  if (streams && now.progress != null) now.progress = Math.round(now.progress * 200) / 200;
   const key = `${whole} ${from} ${src}`;
   const last = reads.get(key);
   if (last && JSON.stringify(last) === JSON.stringify(now)) return last;

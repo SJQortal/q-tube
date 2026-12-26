@@ -164,7 +164,7 @@ function TrailerStage({ video, onClose }: { video: { name: string; identifier: s
         </div>
       ) : (
         <div className="qp-cover qp-cover-loading">
-          <QdnLoader src={videoSrc(video)} whole={Boolean(cut)} />
+          <QdnLoader src={videoSrc(video)} whole={Boolean(cut)} fetching="Fetching the trailer…" />
         </div>
       )}
       <button type="button" className="qp-chip scr-stage-close" onClick={onClose}>

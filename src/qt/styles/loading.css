@@ -593,6 +593,45 @@
   color: var(--qdl-fg-2);
 }
 
+/* ================================================================ how much is here
+   On a node that does not stream: a percentage in place of the seconds. */
+
+.qdl-whole .qdl-num {
+  align-items: flex-start;
+}
+.qdl-whole .qdl-num small {
+  font-size: 0.46em;
+  margin: 0.14em 0 0 0.06em;
+}
+.qdl-hub20.qdl-whole {
+  --orb: clamp(44px, 22cqh, 60px);
+}
+.qdl-hub20.qdl-whole .qdl-ring circle {
+  stroke-width: 3.6;
+}
+.qdl-hub20.qdl-whole .qdl-num {
+  align-items: baseline;
+  font-size: calc(var(--orb) * 0.24);
+}
+.qdl-hub20.qdl-whole .qdl-num small {
+  font-size: 1em;
+  margin: 0;
+}
+:where(.qdl-white, .qdl-lite).qdl-whole .qdl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 6px;
+}
+.qdl-whole .qdl-meta b {
+  font-weight: 600;
+  color: var(--qdl-fg);
+}
+.qdl-whole .qdl-meta b + span::before {
+  content: '·';
+  margin-right: 6px;
+}
+
 /* ================================================================ Lite with the game
    Turned on in Settings: the words, a small game (blocks.css) and its rows
    side by side, over a line in red (the look's accent) that fills until the

@@ -1,5 +1,7 @@
+import clsx from 'clsx';
 import { Film, RadioTower } from 'lucide-react';
 import { useMemo, useState, type CSSProperties } from 'react';
+import { useNodeStreams } from '../lib/nodeStreams';
 import { peersLine } from '../lib/peers.ts';
 import { waitWords } from '../lib/startWait.ts';
 import { useSettings, type UiTheme } from '../lib/store';
@@ -11,7 +13,8 @@ import { PeerPanel } from './PeerPanel';
 /**
  * What the player shows until a video starts, drawn in the current look's own style
  * (styles/loading.css): how many seconds are left, and cells that fill in until then. A video that
- * needs all of its pieces first counts these (lib/startWait.ts). Lite can have a small game instead.
+ * needs all of its pieces first counts these (lib/startWait.ts), and a node that does not stream
+ * shows how much of the file is here. Lite can have a small game instead of the cells.
  */
 export interface QdnLoaderProps {
   /** The address of the video; null while its page still looks for it. */
@@ -22,7 +25,9 @@ export interface QdnLoaderProps {
   from?: number;
   /** It plays by itself once it can. */
   auto?: boolean;
-  /** With the number of peers it comes from. Not in the small player, which hides this screen. */
+  /** What to say on a node that does not stream, all along and with nothing but how much is here. */
+  fetching?: string;
+  /** With the number of peers it comes from, on a node that streams. Not in the small player, which hides this screen. */
   withPeers?: boolean;
 }
 
@@ -60,14 +65,19 @@ function scatter(n: number): number[] {
 /** At most this many cells animate in at a time. */
 const ANIMATED = 24;
 
-export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: QdnLoaderProps) {
+export function QdnLoader({ src, whole, from, auto = true, fetching, withPeers = true }: QdnLoaderProps) {
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
   // The game (Settings) over a red line takes the place of the squares.
   const hasGame = useSettings((s) => s.waitGame) && look === 'lite';
-  const w = useStartWait(src, { whole, from });
-  const words = waitWords(w, auto);
+  const streams = useNodeStreams();
+  let w = useStartWait(src, { whole, from });
+  if (!streams && fetching && w.phase !== 'connect') {
+    const progress = w.progress || null;
+    w = { ...w, phase: 'fetch', progress, percent: progress && Math.floor(progress * 100), have: null, need: null };
+  }
+  const words = waitWords(w, auto, fetching);
   const known = w.progress != null;
   const frac = w.progress ?? 0;
   // The icon in place of the seconds: a mast while the node looks and fetches, a film once it is here.
@@ -75,7 +85,7 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
 
   const peers = usePeerList(
     src,
-    withPeers && !here && w.phase !== 'connect' && w.phase !== 'blocked'
+    streams && withPeers && !here && w.phase !== 'connect' && w.phase !== 'blocked'
   );
 
   // A cell for each piece when all of them are needed.
@@ -119,13 +129,14 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
   const pct = known ? Math.floor(frac * 100) : null;
   const meter = {
     role: 'progressbar',
-    'aria-label': 'Until the video starts',
+    'aria-label': streams ? 'Until the video starts' : 'Video download',
     'aria-valuemin': 0,
     'aria-valuemax': 100,
     'aria-valuenow': pct ?? undefined,
     'aria-valuetext':
-      [words.time && words.sentence, words.more].filter(Boolean).join(', ') ||
-      undefined,
+      [w.percent != null ? `${w.percent}%` : words.time && words.sentence, words.more]
+        .filter(Boolean)
+        .join(', ') || undefined,
   } as const;
 
   const line = (text: string) => (
@@ -148,11 +159,14 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
       {here ? <Film className="qdl-icon" /> : <RadioTower className="qdl-icon" />}
     </span>
   );
+  // These looks have no number of their own to put it in.
+  const share = !streams && (look === 'white' || look === 'lite') && known ? <b>{pct}%</b> : null;
   const more = (
     <>
-      {words.more && (
+      {(share || words.more) && (
         <p className="qdl-meta" aria-hidden>
-          {words.more}
+          {share}
+          {words.more && <span>{words.more}</span>}
         </p>
       )}
       {peers.list && (
@@ -171,7 +185,7 @@ export function QdnLoader({ src, whole, from, auto = true, withPeers = true }: Q
 
   return (
     <div
-      className={`qdl qdl-${look}${hasGame ? ' qdl-game' : ''}`}
+      className={clsx('qdl', `qdl-${look}`, hasGame && 'qdl-game', !streams && 'qdl-whole')}
       data-phase={here ? 'build' : w.phase}
       data-known={known}
       style={{ ['--cols' as string]: Math.min(n, look === 'white' || look === 'lite' ? 24 : 16) }}

@@ -22,6 +22,7 @@ import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
 import type { PeerAnswer } from './peers.ts';
+import { noteStreams } from './nodeStreams';
 import { askAnew } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
 import {
@@ -730,7 +731,10 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
 let streams = false; // this node said of a file that it streams it (lib/streaming.ts)
 export async function status(service: string, name: string, identifier: string, build = true, lane: Lane = 'page'): Promise<ResourceStatus> {
   const s = await getJson<ResourceStatus>(`/arbitrary/resource/status/${service}/${enc(name)}/${enc(identifier)}${build ? '?build=true' : ''}`, 15_000, lane);
-  if (s.streamable !== undefined) streams = true;
+  if (s.streamable !== undefined) {
+    streams = true;
+    noteStreams();
+  }
   return s;
 }
 

@@ -39,10 +39,9 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         notes: [
           'The video goes on in a small player while you browse, and in the background on a phone with the screen off. Picture in picture floats it over other apps.',
           'The player has seek previews, speed up to 4×, chapters, theater mode, gestures, keys (Shift+? lists them) and it remembers where you stopped, on every card too.',
-          'With streaming turned on in your node, a video can start while the rest of it still downloads.',
-          'While you wait for a video, the player counts down the seconds until it starts. In Q-Tube Lite you can turn on a small game of falling blocks for that time, in Settings under Video and audio.',
-          'The grey part of the timeline is what your node already has of the video: you can jump there at once.',
-          'Under the seconds you see from how many peers the video comes. Click the number to see how much of it each one has.',
+          'With streaming turned on in your node, a video can start while the rest of it still downloads. The player counts down the seconds until then, and the grey part of the timeline is what your node already has: you can jump there at once.',
+          'With streaming you also see from how many peers the video comes. Click the number to see how much of it each one has.',
+          'In Q-Tube Lite you can turn on a small game of falling blocks for the time a video loads, in Settings under Video and audio.',
           'Point at a video and a short silent clip of it plays. On a phone, the video in the middle of the screen plays its clip by itself.',
           'Subtitles with clear language names, your own size, colours and timing, and a transcript you can search and tap.',
           'Downloads carry on after a lost connection, show in the bell with their progress, and can bring the subtitles along.',

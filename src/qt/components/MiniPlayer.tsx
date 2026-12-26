@@ -5,6 +5,7 @@ import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
 import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
+import { useNodeStreams } from '../lib/nodeStreams';
 import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
 import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
@@ -328,6 +329,8 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   const failed = player.failed || broken;
   // Also while one that starts before the node has all of it waits for its first picture.
   const loading = !failed && (!player.ready || (!player.complete && !able && Boolean(v || player.autoPlay)));
+  // How much of it is here; until it starts only on a node that does not stream, which cannot tell the seconds.
+  const streams = useNodeStreams();
   const pct = !player.complete && player.progress ? Math.round(player.progress * 100) : null;
   const next = failed ? null : player.upNext;
   const playLabel = broken ? 'Try again' : on ? 'Pause' : 'Play';
@@ -371,7 +374,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           (loading || (waiting && on)) && (
             <div className="mini-loading" role="status" aria-label="Loading the video">
               <Loader2 aria-hidden />
-              {loading ? <SecondsLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
+              {loading && streams ? <SecondsLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
           )
         )}

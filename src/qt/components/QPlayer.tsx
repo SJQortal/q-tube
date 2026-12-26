@@ -19,6 +19,7 @@ import '../styles/player-keys.css';
 import { keyed, spacePresses, watchFocus } from '../lib/keyFocus';
 import { href } from '../lib/router';
 import { startsFrom } from '../lib/startWait.ts';
+import { useNodeStreams } from '../lib/nodeStreams';
 import { greyParts } from '../lib/streaming.ts';
 import { layerOpen, useLayer, useUi, writingOnPage } from '../lib/store';
 import { useLoadedParts } from '../lib/useStartWait.ts';
@@ -1685,7 +1686,11 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // A length the file does not give (a recording's WebM) is Infinity: no end to count to.
   const known = Number.isFinite(dur) && dur > 0;
   const hoverChap = hover && known ? chapterSpan(chapters, hover.t, dur) : null;
-  const grey = greyParts(useLoadedParts(p.src), known ? { from: inBrowser.from / dur, to: inBrowser.to / dur } : null);
+  const streams = useNodeStreams();
+  const browser = known ? { from: inBrowser.from / dur, to: inBrowser.to / dur } : null;
+  // What the node has. One that does not stream has all of it by now: there it is what the browser loaded.
+  const loaded = useLoadedParts(p.src);
+  const grey = streams ? greyParts(loaded, browser) : browser ? [{ from: 0, to: browser.to }] : [];
   const silent = muted || volume === 0;
   const VolIcon = silent ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   const menuOpen = openMenu !== null;
@@ -1700,8 +1705,9 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   }, [menuOpen, poke]);
   // Not playable yet: the look's own loading screen over the poster.
   const fetching = !error && !p.failed && !p.ready;
-  // The lists of the page step back until the video has what it waits for.
-  const isWanting = fetching || (started && p.ready && !error && (waiting || able !== p.src));
+  // The lists of the page step back until the video has what it waits for. Not while a node that
+  // does not stream downloads all of it, which takes long.
+  const isWanting = (streams && fetching) || (started && p.ready && !error && (waiting || able !== p.src));
   useEffect(() => (isWanting ? videoFirst() : undefined), [isWanting]);
   const cut = usePlayerHost((s) => Boolean(s.session?.cut));
 
@@ -2135,7 +2141,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {hoverChap && <i className="qp-chap-on" style={{ left: `${(hoverChap.chapter.start / dur) * 100}%`, width: `${((hoverChap.end - hoverChap.chapter.start) / dur) * 100}%` }} />}
               <div className="qp-track">
                 {grey.map((part) => (
-                  <div key={part.from} className="qp-buffer" style={{ left: `${part.from * 100}%`, width: `${(part.to - part.from) * 100}%` }} />
+                  <div key={part.from} className={clsx('qp-buffer', streams && 'on-node')} style={{ left: `${part.from * 100}%`, width: `${(part.to - part.from) * 100}%` }} />
                 ))}
                 <div className="qp-played" style={{ width: `${pct}%` }} />
                 {hover && <div className="qp-hoverfill" style={{ width: `${(hover.t / (dur || 1)) * 100}%` }} />}
