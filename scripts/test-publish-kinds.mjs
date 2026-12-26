@@ -91,15 +91,15 @@ test('and back: the title typed as a movie, the file, and the categories only vi
 
 test('genres picked in between go along instead', () => {
   const movie = changeKind(null, video([A], ['Qortal']), 'movie');
-  const music = id('movie', 'Music');
+  const comedy = id('movie', 'Comedy');
   const back = changeKind(
     movie,
-    title('movie', { ...movie.movie.draft, genres: [music] }),
+    title('movie', { ...movie.movie.draft, genres: [comedy] }),
     'video'
   );
   assert.deepEqual(
     back.video.filed,
-    filedOn('video', filedAs('movie', [music]))
+    filedOn('video', filedAs('movie', [comedy]))
   );
   assert.equal(
     pickedGenres(back.video.filed).includes(id('video', 'Qortal')),

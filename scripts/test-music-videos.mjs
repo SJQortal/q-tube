@@ -132,6 +132,37 @@ test('kind: the songs of the artist tell it', () => {
   assert.equal(a[0], 'blues');
 });
 
+test('kind: what its owner picked comes before anything it says', () => {
+  const picked = (title, genres, name) => {
+    const one = video(title, name);
+    return { ...one, v: { ...one.v, category: 3, genres } };
+  };
+  assert.deepEqual(
+    kinds([
+      picked('Techno Mix', [302, 315]),
+      picked('Techno Mix', [3]),
+      picked('Techno Mix', [399]),
+      picked('A Song', [316, 26]),
+      // Moved to another category since by an older app: the list no longer counts.
+      {
+        ...picked('Techno Mix', [302]),
+        v: { ...video('Techno Mix').v, category: 12, genres: [302] },
+      },
+    ]),
+    [['rock', 'blues'], ['techno'], [], ['classical'], ['techno']]
+  );
+  // "Other" is no guess from the channel's other videos, and they learn from what is picked.
+  const channel = [302, 302, 302, 302].map((g, i) =>
+    picked(`Song ${i}`, [g], 'Somebody')
+  );
+  const all = kinds([
+    ...channel,
+    picked('Song 5', [399], 'Somebody'),
+    video('Song 6', 'Somebody'),
+  ]);
+  assert.deepEqual(all.slice(4), [[], ['rock']]);
+});
+
 test('kind: read in slices is the same as read at once', () => {
   const videos = Array.from({ length: 3000 }, (_, i) =>
     video(`Song ${i} ${['Techno', 'Blues guitar', 'Nothing'][i % 3]}`, `P${i}`)

@@ -25,6 +25,7 @@ import { deleteVideoFlow, qk, queryClient, saveProgress, warmNext, useAccountKno
 import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { musicVideoPath } from '../lib/music/paths';
+import { categoryPath } from '../lib/music/videoGenres';
 import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
@@ -835,7 +836,7 @@ export function WatchPage({ name, identifier, playlist, music }: { name: string;
               chips={
                 <div className="row gap-8 wrap" style={{ marginBottom: 8, fontSize: 12.5 }}>
                   {genreTags(video).map((g) => (
-                    <Link key={g.id} className="badge genre-link" to={isScreenCategory(video.category) ? `/?cat=${video.category}&genre=${g.id}` : `/?cat=${g.id}`}>
+                    <Link key={g.id} className="badge genre-link" to={isScreenCategory(video.category) ? `/?cat=${video.category}&genre=${g.id}` : categoryPath(g.id)}>
                       <CategoryIcon id={g.id} /> {g.name}
                     </Link>
                   ))}

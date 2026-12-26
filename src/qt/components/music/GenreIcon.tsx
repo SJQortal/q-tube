@@ -56,7 +56,13 @@ const ICONS: Record<MusicGenre, LucideIcon> = {
   other: AudioLines,
 };
 
-export function GenreIcon({ genre }: { genre: MusicGenre }) {
+export function GenreIcon({
+  genre,
+  className,
+}: {
+  genre: MusicGenre;
+  className?: string;
+}) {
   const Icon = ICONS[genre];
-  return <Icon aria-hidden="true" />;
+  return <Icon className={className} aria-hidden="true" />;
 }

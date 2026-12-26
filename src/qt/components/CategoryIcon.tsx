@@ -1,7 +1,9 @@
 import clsx from 'clsx';
 import { CATEGORY_ART, type IconPart } from '../lib/categoryArt';
 import { genreIcon } from '../lib/genres';
+import { musicGenreOf } from '../lib/music/videoGenres';
 import '../styles/category-icons.css';
+import { GenreIcon } from './music/GenreIcon';
 
 const PART: Record<IconPart[0], string> = {
   B: 'ci-b',
@@ -24,6 +26,15 @@ export function CategoryIcon({
   id: number;
   className?: string;
 }) {
+  // A kind of music has the icon it has in Music.
+  const music = musicGenreOf(id);
+  if (music)
+    return (
+      <GenreIcon
+        genre={music}
+        className={clsx('cat-ico', 'cat-line', className)}
+      />
+    );
   const icon = genreIcon(id);
   return icon ? (
     <svg

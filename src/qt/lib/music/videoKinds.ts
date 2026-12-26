@@ -1,13 +1,16 @@
-// What kind of music a video in the category Music has. Q-Tube has no field for it, so it is read from
-// what its publisher wrote, from the artist (whose songs have genres) and from the channel's other
-// videos. One that says nothing has none, rather than a guess. Pure, so it can be tested on its own.
+// What kind of music a video in the category Music has. Its owner may have picked it (videoGenres.ts).
+// Most did not, so it is read from what its publisher wrote, from the artist (whose songs have genres)
+// and from the channel's other videos. One that says nothing has none, rather than a guess. Pure, so it
+// can be tested on its own.
+import type { Filed } from '../genres.ts';
 import { MUSIC_GENRES, readMusicGenres, type MusicGenre } from './genres.ts';
 import { artistKey, folded } from './text.ts';
+import { musicFiled } from './videoGenres.ts';
 import { artistOfTitle } from './videoTitle.ts';
 
 /** What is read of a video (MusicVideo). */
 interface Read {
-  v: { name: string; title: string };
+  v: { name: string; title: string } & Filed;
   about: string;
 }
 
@@ -267,12 +270,18 @@ const CHANNEL_SAME = 0.6;
 /** nearly all of them, for a video that names another artist. */
 const CHANNEL_SAME_OTHER = 0.85;
 
-/** The kinds of each video, in the order of `videos`. */
+/** The kinds of each video, in the order of `videos`: those its owner picked, else what else says it. */
 export function kindsOfVideos(
   videos: readonly Read[],
   artists: ReadonlyMap<string, readonly MusicGenre[]>
 ): (readonly MusicGenre[])[] {
-  const kinds = videos.map((video) => {
+  // ("Other" is the one of those that say nothing: isOfKind.)
+  const filed = videos.map(({ v }) => {
+    const picked = musicFiled(v);
+    return picked && picked.filter((g) => g !== 'other');
+  });
+  const kinds = videos.map((video, i) => {
+    if (filed[i]) return filed[i];
     const { v } = video;
     const own = saidBy(video);
     // The artist says more than a word that stands for many kinds.
@@ -307,7 +316,7 @@ export function kindsOfVideos(
     for (const g of kinds[i]) c.of.set(g, (c.of.get(g) ?? 0) + 1);
   });
   return kinds.map((k, i) => {
-    if (k.length) return k;
+    if (k.length || filed[i]) return k;
     const { name, title } = videos[i].v;
     const c = channels.get(name.toLowerCase())!;
     const artist = artistOfTitle(title, name);
