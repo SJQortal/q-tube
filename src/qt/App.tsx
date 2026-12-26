@@ -10,8 +10,6 @@ import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
 import { installVideoActions, longPressActive } from './lib/longPress';
 import { startMissingDetails } from './lib/missingDetails';
-import { isMusicPath } from './lib/music/paths';
-import { pauseMusic, useMusicPlayer } from './lib/music/player';
 import { startNotify } from './lib/notify';
 import { close as closePlayer, usePlayerHost } from './lib/playerHost';
 import { installTouchGestures } from './lib/touchGestures';
@@ -23,6 +21,8 @@ import { closeSubtitles, useManagedSubtitles } from './lib/subtitles/find';
 import { closeTopLayer, setHostTheme, shownMode, useHostTheme, useSettings, useUi } from './lib/store';
 import { titleKey, type TitleRef } from './lib/subscreen';
 import { TITLE_SERVICES } from './lib/appLink';
+import { isMusicPath } from './lib/music/paths';
+import { pauseMusic, useMusicPlayer } from './lib/music/player';
 import { HomePage, SubscriptionsPage } from './pages/Home';
 import { PlaylistPage, WatchPage } from './pages/Watch';
 // The styles of the pages below stay in the main file: loaded later, they would go over the looks' own rules.
