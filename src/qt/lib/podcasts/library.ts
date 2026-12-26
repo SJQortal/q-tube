@@ -62,6 +62,17 @@ export function variedOf<R extends PodcastRow>(
   return out;
 }
 
+/** The part of a long list around one of it: a queue is kept for Back, and thousands are too many for that. */
+export function around<T>(
+  list: readonly T[],
+  at: number,
+  most = 400
+): readonly T[] {
+  if (list.length <= most) return list;
+  const from = Math.min(Math.max(0, at - 50), list.length - most);
+  return list.slice(from, from + most);
+}
+
 /** A list with fewer than this goes on with others. */
 const FEW = 10;
 /** So many of the show, and so many in all. */

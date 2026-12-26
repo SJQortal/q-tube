@@ -14,6 +14,7 @@ import {
 import {
   aboutLine,
   aboutText,
+  around,
   goesOn,
   isAbout,
   listedShows,
@@ -413,6 +414,16 @@ test('a short list goes on with its show, then with others about the same, each 
   assert.deepEqual(numbers([], 7, null).length, 4);
   // A list that is long enough is left as it is.
   assert.deepEqual(numbers(Array.from({ length: 10 }, () => of('104'))), []);
+});
+
+test('the part of a long list around the one that is opened', () => {
+  const list = Array.from({ length: 1000 }, (_, i) => i);
+  const ends = (at) => [around(list, at, 100)[0], around(list, at, 100).at(-1)];
+  assert.deepEqual(ends(0), [0, 99]);
+  assert.deepEqual(ends(500), [450, 549]);
+  assert.deepEqual(ends(999), [900, 999]);
+  assert.deepEqual(ends(-1), [0, 99]);
+  assert.equal(around(list, 5, 1000), list);
 });
 
 // ------------------------------------------------------------ addresses

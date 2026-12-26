@@ -574,10 +574,6 @@ a.pod-show:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .pod-queue-none {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   margin: 0;
   padding: 4px 8px 10px;
   color: var(--text-2);

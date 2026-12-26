@@ -4,7 +4,6 @@ import clsx from 'clsx';
 import { CheckCheck, MicVocal } from 'lucide-react';
 import { memo, useCallback, useState, type ReactNode } from 'react';
 import { duration } from '../../lib/format';
-import { listVideos } from '../../lib/music/videoList';
 import { videoKeyOf } from '../../lib/music/videoQueue';
 import { withTitle } from '../../lib/podcasts/episodes';
 import { aboutLine } from '../../lib/podcasts/library';
@@ -21,6 +20,7 @@ import { Sentinel } from '../../pages/Feed';
 import { Ago } from '../Ago';
 import { ShelfRow } from '../ShelfRow';
 import { Thumb, useVisible, VideoCard } from '../VideoCard';
+import { listEpisodes } from './listEpisodes';
 import { ShowArt } from './ShowArt';
 
 /** The show and the number over an episode's title. `show`: false on the show's own page. */
@@ -118,7 +118,7 @@ export const EpisodeRow = memo(function EpisodeRow({
   show: PodcastShow | null;
   /** On the show's own page. */
   own?: boolean;
-  onOpen: () => void;
+  onOpen: (e: PodcastEpisode) => void;
 }) {
   const [ref, visible] = useVisible<HTMLDivElement>();
   const { v, about } = listed.row;
@@ -134,7 +134,7 @@ export const EpisodeRow = memo(function EpisodeRow({
         className="pod-ep-main"
         title={card?.title || v.title}
         onClick={(ev) => {
-          onOpen();
+          onOpen(listed);
           markTransition(ev.currentTarget.querySelector('.vthumb'));
         }}
       >
@@ -194,12 +194,7 @@ export function EpisodeList({
 }) {
   const [shown, setShown] = useState(STEP);
   const onOpen = useCallback(
-    () =>
-      listVideos(
-        title,
-        to,
-        episodes.map((e) => e.row)
-      ),
+    (e: PodcastEpisode) => listEpisodes(title, to, episodes, e),
     [title, to, episodes]
   );
   return (
@@ -260,13 +255,7 @@ export function EpisodeShelf({
                 e={e}
                 show={lib.showOf.get(e.show) ?? null}
                 delay={i}
-                onOpen={() =>
-                  listVideos(
-                    title,
-                    to,
-                    queue.map((x) => x.row)
-                  )
-                }
+                onOpen={() => listEpisodes(title, to, queue, e)}
               />
             </div>
           ))}

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { duration, type Chapter } from '../../lib/format';
-import { listVideos, useVideoList } from '../../lib/music/videoList';
+import { useVideoList } from '../../lib/music/videoList';
 import { afterThis, videoKeyOf } from '../../lib/music/videoQueue';
 import { scrollMotion } from '../../lib/motion';
 import { withTitle } from '../../lib/podcasts/episodes';
@@ -44,10 +44,12 @@ import { WatchPage } from '../../pages/Watch';
 import { Ago } from '../Ago';
 import { CategoryIcon } from '../CategoryIcon';
 import { ShelfLink } from '../ShelfLink';
-import { Avatar, Button, Skeleton, Switch } from '../ui';
+import { Avatar, Banner, Button, Skeleton, Switch } from '../ui';
 import { Thumb, useVisible } from '../VideoCard';
 import type { HeadProps, PartProps, WatchDisplay } from '../watchDisplay';
+import { useListOf } from '../music/useListOf';
 import { EpisodeShelf } from './Episodes';
+import { listEpisodes } from './listEpisodes';
 import { ShowArt } from './ShowArt';
 import { Waves } from './Waves';
 
@@ -81,10 +83,13 @@ export function PodcastVideoPage({
   const hereKey = videoKeyOf({ name, metadataId });
   const { lib, error, refetch } = usePodcasts();
   const { episode: here, show: some, loading } = useEpisode(name, metadataId);
-  const { show: all } = useShow(name, some?.part ?? '', some !== null);
+  const { show: all, complete } = useShow(
+    name,
+    some?.part ?? '',
+    some !== null
+  );
   const show = all ?? some;
-  const keys = useVideoList((s) => s.keys);
-  const listed = keys.includes(hereKey);
+  const { keys, listed } = useListOf(hereKey);
   const nav = useMemo<PodcastNav>(() => {
     const ofShow = show?.episodes ?? [];
     const own = new Map(ofShow.map((e) => [videoKeyOf(e.row.v), e]));
@@ -121,13 +126,10 @@ export function PodcastVideoPage({
   }, [listed, keys, hereKey, here, show, lib, loading, error, refetch]);
   // Opened from a link or another page: its show is what goes on, also when a later one is open.
   useEffect(() => {
-    if (!listed && all && here)
-      listVideos(
-        all.title,
-        showPath(all),
-        all.episodes.map((e) => e.row)
-      );
-  }, [listed, all, here]);
+    if (!all || !complete || !here) return;
+    if (useVideoList.getState().keys.includes(hereKey)) return;
+    listEpisodes(all.title, showPath(all), all.episodes, here);
+  }, [listed, all, complete, here, hereKey]);
   return <WatchPage name={name} identifier={identifier} display={nav} />;
 }
 
@@ -385,12 +387,16 @@ function Queue({ nav }: { nav: PodcastNav }) {
         </span>
       </div>
       {none && nav.retry ? (
-        <div className="pod-queue-none">
-          <span>The episodes did not load.</span>
-          <Button size="sm" onClick={() => void nav.retry?.()}>
-            Try again
-          </Button>
-        </div>
+        <Banner
+          tone="danger"
+          action={
+            <Button size="sm" onClick={() => void nav.retry?.()}>
+              Try again
+            </Button>
+          }
+        >
+          The episodes did not load.
+        </Banner>
       ) : none && nav.loading ? (
         <div role="status" aria-label="Loading the queue">
           {Array.from({ length: 6 }, (_, i) => (
@@ -420,9 +426,14 @@ function Queue({ nav }: { nav: PodcastNav }) {
           )}
           {more.length > 0 && (
             <>
-              {after.length > 0 && (
-                <h3 className="mv-queue-label pod-queue-after">After these</h3>
-              )}
+              <h3
+                className={clsx(
+                  'mv-queue-label',
+                  after.length > 0 && 'pod-queue-after'
+                )}
+              >
+                More like this
+              </h3>
               <div className="mv-queue-list">{more.map(row)}</div>
             </>
           )}

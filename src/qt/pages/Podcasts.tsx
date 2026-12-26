@@ -19,6 +19,7 @@ import {
   EpisodeShelf,
   Kicker,
 } from '../components/podcasts/Episodes';
+import { listEpisodes } from '../components/podcasts/listEpisodes';
 import { ShowArt, ShowCard } from '../components/podcasts/ShowArt';
 import { useSearchText } from '../components/podcasts/useSearchText';
 import { Waves } from '../components/podcasts/Waves';
@@ -318,11 +319,7 @@ function Rows({
           e={newest[0]}
           show={lib.showOf.get(newest[0].show) ?? null}
           onOpen={() =>
-            listVideos(
-              'New episodes',
-              podcastsPath(null),
-              newest.map((e) => e.row)
-            )
+            listEpisodes('New episodes', podcastsPath(null), newest, newest[0])
           }
         />
       ) : (
@@ -731,11 +728,7 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
     );
   const newest = show.episodes[0].row.v;
   const play = () => {
-    listVideos(
-      show.title,
-      path,
-      episodes.map((e) => e.row)
-    );
+    listEpisodes(show.title, path, episodes, episodes[0]);
     const { name, metadataId } = episodes[0].row.v;
     navigate(podcastVideoPath(name, metadataId));
   };
