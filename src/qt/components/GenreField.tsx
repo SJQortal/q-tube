@@ -1,32 +1,46 @@
-// The genres of a movie or series, or the categories of a video, in a form: the chosen ones as chips,
-// and a list to pick from (a popover on computers, a sheet from the bottom on phones, or in place).
+// The genres of a movie or series, or the categories of a video (the kinds of music of a music video,
+// the topics of a podcast), in a form: the chosen ones as chips, and a list to pick from (a popover on
+// computers, a sheet from the bottom on phones, or in place).
 import clsx from 'clsx';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  filedAs,
-  filedAsKind,
+  chosenGenres,
+  filedKind,
+  filedWith,
+  GENRE_WORDS,
   genreName,
   GENRES_MAX,
   genreTags,
-  kindOf,
   MOVIES,
+  MUSIC,
   oldChoice,
   pickedGenres,
   SERIES,
+  talkOf,
   type Filed,
-  type GenreKind,
+  type FiledKind,
 } from '../lib/genres';
 import { CategoryIcon } from './CategoryIcon';
 import { GenrePicker } from './GenrePicker';
 import { GenrePopup } from './GenrePopup';
 import { KindChoice } from './KindChoice';
+import { TalkChoice } from './TalkChoice';
+import { useKindChange } from './useKindChange';
 import '../styles/names.css';
+
+/** What stands before the genres of one that may be a video as well. */
+const KIND_NAMES: Partial<Record<FiledKind, { name: string; icon: number }>> = {
+  movie: { name: 'Movie', icon: MOVIES },
+  series: { name: 'TV Series', icon: SERIES },
+  music: { name: 'Music', icon: MUSIC },
+};
 
 export function GenreField({
   id,
   value,
   onChange,
+  kind = filedKind(value),
   kinds,
   onKind,
   startOpen,
@@ -39,10 +53,12 @@ export function GenreField({
   id?: string;
   value: Filed;
   onChange: (next: Filed) => void;
-  /** It may be a movie or a series as well as a video: the list lets you say which. */
+  /** What the form around it publishes, when it is the form that says so. */
+  kind?: FiledKind;
+  /** It may be a movie, a series, music or a podcast as well as a video: the list lets you say which. */
   kinds?: boolean;
-  /** Another kind has a form of its own: it opens in place of this one. */
-  onKind?: (kind: GenreKind) => void;
+  /** The form around it changes with the kind. `by`: the category it was chosen by. */
+  onKind?: (kind: FiledKind, by?: number) => void;
   /** The list is open from the start: the kind was chosen in it, in the form before this one. */
   startOpen?: boolean;
   required?: boolean;
@@ -56,14 +72,16 @@ export function GenreField({
   const own = useId();
   const [open, setOpen] = useState<'popup' | 'place' | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const kind = kindOf(value.category);
-  const picks = pickedGenres(value);
+  const picks = chosenGenres(value, kind);
   // Published before with one genre for two ideas, or one that is no genre now.
-  const old = picks.length ? [] : genreTags(value);
+  const old = pickedGenres(value).length ? [] : genreTags(value);
   const choice = oldChoice(value);
-  const words = kind === 'video' ? 'categories' : 'genres';
-  const title = kind === 'video' ? 'Categories' : 'Genres';
-  const set = (genres: number[]) => onChange(filedAs(kind, genres));
+  const { title, many: words } = GENRE_WORDS[kind];
+  const talk = kind === 'podcast' ? talkOf(value) : [];
+  const max = GENRES_MAX - talk.length;
+  const set = (genres: number[]) => onChange(filedWith(value, kind, genres));
+  const inForm = useKindChange(kind, value, onChange);
+  const toKind = onKind ?? (kinds ? inForm : undefined);
   const close = (refocus = true) => {
     setOpen(null);
     if (refocus) trigger.current?.focus({ preventScroll: true });
@@ -81,25 +99,21 @@ export function GenreField({
 
   const picker = (focus: boolean) => (
     <>
-      {(kinds || onKind) && (
-        <KindChoice
-          value={kind}
-          onChange={(k) =>
-            onKind ? onKind(k) : onChange(filedAsKind(value, k))
-          }
-        />
-      )}
+      {toKind && <KindChoice value={kind} onChange={(k) => toKind(k)} />}
       <GenrePicker
         key={kind}
         kind={kind}
         value={picks}
         onChange={set}
         ranked
+        max={max}
+        onKind={toKind}
         focus={focus}
       />
     </>
   );
 
+  const named = kinds && KIND_NAMES[kind];
   return (
     <>
       <div
@@ -109,10 +123,9 @@ export function GenreField({
           disabled && 'disabled'
         )}
       >
-        {kinds && kind !== 'video' && (
+        {named && (
           <span className="genre-kind">
-            <CategoryIcon id={kind === 'movie' ? MOVIES : SERIES} />{' '}
-            {kind === 'movie' ? 'Movie' : 'TV Series'}
+            <CategoryIcon id={named.icon} /> {named.name}
           </span>
         )}
         {picks.map((g, i) => (
@@ -168,7 +181,7 @@ export function GenreField({
               <span className="grow truncate">Choose {words}</span>
               <ChevronDown aria-hidden="true" />
             </>
-          ) : picks.length < GENRES_MAX ? (
+          ) : picks.length < max ? (
             <>
               <Plus aria-hidden="true" /> {old.length ? 'Choose' : 'Add'}
             </>
@@ -177,6 +190,14 @@ export function GenreField({
           )}
         </button>
       </div>
+      {kinds && kind === 'podcast' && (
+        <TalkChoice
+          value={talk}
+          topics={picks.length}
+          onChange={(forms) => onChange(filedWith(value, kind, picks, forms))}
+          disabled={disabled}
+        />
+      )}
       {choice && !disabled && (
         <div
           className="genre-choice"

@@ -1,5 +1,5 @@
-// "Genres…" (a movie or series) or "Categories…" (a video) for its owner: what it is, changed in one
-// step. Reads the listing fresh and whole and publishes it again under the same identifier with only
+// "Genres…" (a movie or series) or "Categories…" (a video) for its owner: what it is, and of what kind
+// (music, a podcast), changed in one step. Reads the listing fresh and whole and publishes it again under the same identifier with only
 // that changed (lib/metaDoc.ts), so the poster, preview frames and every other key stay.
 import { useQuery } from '@tanstack/react-query';
 import { Tags } from 'lucide-react';
@@ -7,14 +7,16 @@ import { useState } from 'react';
 import { HOST } from '../lib/core';
 import { qort } from '../lib/format';
 import {
-  filedAs,
-  filedAsKind,
+  chosenGenres,
   filedFrom,
+  filedKind,
+  filedWith,
+  GENRE_WORDS,
   genreName,
-  kindOf,
+  GENRES_MAX,
   oldChoice,
-  pickedGenres,
   sameFiling,
+  talkOf,
   type Filed,
 } from '../lib/genres';
 import {
@@ -27,7 +29,9 @@ import { useUnitFee } from '../lib/unitFee';
 import { CategoryIcon } from './CategoryIcon';
 import { GenrePicker } from './GenrePicker';
 import { KindChoice } from './KindChoice';
+import { TalkChoice } from './TalkChoice';
 import { Banner, Button, Modal, Skeleton, Spinner } from './ui';
+import { useKindChange } from './useKindChange';
 
 export function GenresDialog({
   name,
@@ -54,14 +58,18 @@ export function GenresDialog({
   const [error, setError] = useState<string | null>(null);
   const now: Filed = raw.data ? filedFrom(raw.data) : {};
   const value = draft ?? now;
-  const kind = kindOf(value.category);
+  const kind = filedKind(value);
   const old = oldChoice(value);
-  const picks = pickedGenres(value);
+  const picks = chosenGenres(value, kind);
+  const talk = kind === 'podcast' ? talkOf(value) : [];
+  const { title: heading, many: words } = GENRE_WORDS[kind];
   const dirty = draft !== null && !sameFiling(draft, now);
   // A video without a category shows nowhere but on its channel.
   const enough =
     value.category != null && (picks.length > 0 || kind !== 'video');
-  const set = (genres: readonly number[]) => setDraft(filedAs(kind, genres));
+  const set = (genres: readonly number[], forms?: number[]) =>
+    setDraft(filedWith(value, kind, genres, forms));
+  const toKind = useKindChange(kind, value, setDraft);
 
   const save = async () => {
     if (!raw.data) return;
@@ -92,7 +100,7 @@ export function GenresDialog({
       onClose={() => !busy && onClose()}
       dirty={dirty || busy}
       wide
-      title={kind === 'video' ? 'Categories' : 'Genres'}
+      title={heading}
       icon={<Tags />}
       footer={
         <>
@@ -125,24 +133,28 @@ export function GenresDialog({
           <p className="genre-for truncate">
             For <b>{title || metadataId}</b>
           </p>
-          <KindChoice
-            value={kind}
-            onChange={(k) => setDraft(filedAsKind(value, k))}
-          />
+          <KindChoice value={kind} onChange={(k) => toKind(k)} />
+          {kind === 'podcast' && (
+            <TalkChoice
+              value={talk}
+              topics={picks.length}
+              onChange={(forms) => set(picks, forms)}
+            />
+          )}
           <GenrePicker
             key={kind}
             kind={kind}
             value={picks}
-            onChange={set}
+            onChange={(next) => set(next)}
             ranked
+            max={GENRES_MAX - talk.length}
+            onKind={toKind}
             focus
           >
             {old && (
               <div className="genre-choice">
                 <span>
-                  “{old.name}” is two{' '}
-                  {kind === 'video' ? 'categories' : 'genres'} now. Which fits
-                  best?
+                  “{old.name}” is two {words} now. Which fits best?
                 </span>
                 {old.now.map((g) => (
                   <button
