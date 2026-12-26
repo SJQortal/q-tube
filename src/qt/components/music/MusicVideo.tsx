@@ -197,7 +197,7 @@ function Head({ nav, video, actions, subscribe }: HeadProps<MusicVideoNav>) {
           <span className="mv-channel-text">
             <b className="truncate">{video.name}</b>
             {video.created ? (
-              <span className="faint">{timeAgo(video.created)}</span>
+              <span className="muted">{timeAgo(video.created)}</span>
             ) : null}
           </span>
         </Link>
