@@ -510,6 +510,10 @@ function early() {
 function begin() {
   setOn(true);
   takeKeys();
+  // A trailer, a preview with its sound on.
+  document.querySelectorAll<HTMLMediaElement>('video, audio').forEach((m) => {
+    if (m !== el && !m.paused && audible(m)) m.pause();
+  });
   const { session, place } = usePlayerHost.getState();
   if (!session) return;
   if (place === 'mini') return closeVideo();
