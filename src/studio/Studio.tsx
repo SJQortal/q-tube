@@ -6,7 +6,6 @@ import { createTheme, ThemeProvider, type Theme } from '@mui/material/styles';
 import { useAtomValue, useSetAtom, type PrimitiveAtom } from 'jotai';
 import { GlobalProvider, useAuth } from 'qapp-core';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import '../i18n/i18n';
 import Notification from '../components/common/Notification/Notification';
 import { EditVideo } from '../components/Publish/EditVideo/EditVideo';
 import { PublishVideo } from '../components/Publish/PublishVideo/PublishVideo';

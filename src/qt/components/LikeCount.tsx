@@ -3,7 +3,8 @@
 // With a mouse or the keyboard on it, or a finger held on it, it says who they are (Likers.tsx).
 import { ThumbsUp } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { compact, num } from '../lib/format';
+import { compact } from '../lib/format';
+import { tn } from '../lib/i18n.ts';
 import { likeIndexVersion, likersNow, onLikeIndex, readLikes } from '../lib/likeIndex';
 import { countPress, useHold, useLikersCard } from '../lib/likers';
 import { watchOnScreen } from '../lib/onScreen';
@@ -80,7 +81,7 @@ export function LikeCount({ v, sep }: { v: { name: string; metadataId: string; c
             <ThumbsUp aria-hidden />
             <span aria-hidden>{compact(likes)}</span>
             <span className="sr-only">
-              {num(likes)} {likes === 1 ? 'like' : 'likes'}
+              {tn(likes, '{n} like', '{n} likes')}
             </span>
           </span>
           <LikersCard card={card} likers={likers} />

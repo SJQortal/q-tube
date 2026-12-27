@@ -77,7 +77,7 @@ export function tn<const S extends string>(n: number, one: string, many: S, ...[
 
 /** "a, b and c" in the language's own way. */
 export const listed = (items: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction'): string =>
-  new Intl.ListFormat(lang, { type, style: 'long' }).format(items);
+  new Intl.ListFormat(lang === 'en' ? 'en-GB' : lang, { type, style: 'long' }).format(items);
 
 export type Part = string | { tag: string; parts: Part[] };
 

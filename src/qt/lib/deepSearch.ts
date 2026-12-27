@@ -6,7 +6,7 @@
 // Loaded lazily from the search page (Deep mode); nothing here runs at app start.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseCategoryHeader, stripCategoryHeader } from './categories';
-import { genreKeywords, genresFor, genresOf, inGenre, MOVIES, readCategories, readGenres, SERIES, type Filed } from './genres';
+import { genreKeywords, genreName, genresFor, genresOf, inGenre, MOVIES, readCategories, readGenres, SERIES, type Filed } from './genres';
 import { idb, isGo, limiter, type SearchRow } from './core';
 import * as ix from './deepIndex';
 import { isNoise, joinedName, norm, parseQuery, tokens } from './search';
@@ -186,10 +186,13 @@ function words(text: string, b: DeepBudget): Words {
   const genres: Words['genres'] = [];
   for (const cat of [1, 2] as const)
     for (const g of genresFor(cat === 1 ? 'movie' : 'series')) {
+      // In the language on screen or in English, whichever was typed.
+      const shown = genreName(g.id);
+      const own = shown === g.name ? [] : tokens(shown);
       const gt = tokens(g.name);
       // Every word of its name ("science fiction" too), but not "other" or "true story".
       const named = (list: string[]) => list.every((t) => all.some((w) => stem(w) === stem(t)));
-      if ((!gt.every((t) => GENERIC_GENRE_WORDS.has(t)) && named(gt)) || (SCI_FI.includes(g.id) && named(['science', 'fiction']))) genres.push({ category: cat, id: g.id, name: g.name });
+      if ((!gt.every((t) => GENERIC_GENRE_WORDS.has(t)) && (named(gt) || (own.length > 0 && named(own)))) || (SCI_FI.includes(g.id) && named(['science', 'fiction']))) genres.push({ category: cat, id: g.id, name: shown });
     }
   const max = new Date().getFullYear() + 1;
   const years = all.filter((w) => /^\d{4}$/.test(w) && Number(w) >= 1888 && Number(w) <= max).map(Number);

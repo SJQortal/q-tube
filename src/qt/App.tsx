@@ -9,7 +9,7 @@ import { ConfirmHost, Toasts } from './components/ui';
 import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
 import { t } from './lib/i18n.ts';
-import { setHostLanguage, useLanguage } from './lib/language';
+import { setHostLanguage, useLanguage, waitWhile } from './lib/language';
 import { installVideoActions, longPressActive } from './lib/longPress';
 import { startMissingDetails } from './lib/missingDetails';
 import { askStreams } from './lib/nodeStreams';
@@ -21,6 +21,7 @@ import { resumeSaves } from './lib/saves';
 import { hostAtStart, href, leaveFullScreen, match, navigate, navigateFromHub, noteAndroidBack, setBackCloses, shownPage, useRoute } from './lib/router';
 import { signIn } from './lib/service';
 import { closeSubtitles, useManagedSubtitles } from './lib/subtitles/find';
+import { useQuickRev } from './lib/rev';
 import { closeTopLayer, setHostTheme, shownMode, useHostTheme, useSettings, useUi } from './lib/store';
 import { titleKey, type TitleRef } from './lib/subscreen';
 import { TITLE_SERVICES } from './lib/appLink';
@@ -273,6 +274,8 @@ function Root() {
   // Hold and drag any sideways row with the mouse (shelves, Revs, Super Likes, chips).
   useEffect(() => installDragScroll(), []);
   useEffect(() => void preloadPages(), []);
+  // Being published or edited: another language waits until that window is closed.
+  useEffect(() => waitWhile(() => Boolean(useUi.getState().studio) || useQuickRev.getState().open), []);
   // Hold a video anywhere for its menu; swipe from the left edge for the side panel, pull down to refresh.
   useEffect(() => installVideoActions(), []);
   useEffect(() => installTouchGestures({ busy: longPressActive }), []);

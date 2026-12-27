@@ -1,6 +1,7 @@
 // The texts in the language of the person (src/qt/lib/i18n.ts) and the files with the translations.
 // Run: node --experimental-strip-types --no-warnings --test scripts/test-i18n.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
 import { listed, locale, msg, partsOf, setTexts, t, tc, tn, tr } from '../src/qt/lib/i18n.ts';
@@ -83,3 +84,22 @@ const { texts, wrong } = collect();
 test('every text is written so that it can be translated', () => assert.deepEqual(wrong, []));
 test('there is a file for every language', () => assert.deepEqual(languages(), Object.keys(LANGUAGES).filter((l) => l !== 'en').sort()));
 for (const l of languages()) test(`${LANGUAGES[l] ?? l}: every text, with its names, numbers and plurals`, () => assert.deepEqual(check(l, texts), []));
+
+// An error is kept quiet when its words say that the person said no in Hub's dialog, and a download
+// is tried again when they say that the connection broke (store.ts, saves.ts). Hub's own words are
+// meant: a translation of ours must not look like them where the English does not.
+test('no translation reads like a refusal or a broken connection', () => {
+  const read = (file) => readFileSync(new URL(`../src/qt/${file}`, import.meta.url), 'utf8');
+  const pattern = (file, name) => {
+    const line = read(`lib/${file}`).split('\n').find((l) => l.startsWith(`const ${name} = /`));
+    assert.ok(line?.endsWith('/i;'), `${name} in ${file}`);
+    return new RegExp(line.slice(line.indexOf('/') + 1, -3), 'i');
+  };
+  const errors = [pattern('store.ts', 'DECLINE'), pattern('saves.ts', 'BROKE')];
+  const wrong = [];
+  for (const lang of languages())
+    for (const [key, v] of Object.entries(JSON.parse(read(`locales/${lang}.json`))))
+      for (const text of typeof v === 'string' ? [v] : Object.values(v))
+        for (const e of errors) if (/[.!?]$/.test(key.split(' ## ')[0]) && e.test(text) && !e.test(key)) wrong.push(`${lang}: ${key} -> ${text}`);
+  assert.deepEqual(wrong, []);
+});

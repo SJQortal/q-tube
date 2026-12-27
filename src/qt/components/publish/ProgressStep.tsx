@@ -168,7 +168,7 @@ function askText(send: SendState, inParts: boolean): string {
   const host = HOST;
   if (kinds.length > 1) {
     // In English without the comma before "and".
-    const things = listed(kinds.map(([, word]) => tr(word))).replace(', and ', ' and ');
+    const things = listed(kinds.map(([, word]) => tr(word)));
     return inParts
       ? t('{host} shows the fee and asks you to confirm once for each part: {things} together.', { host, things })
       : t('{host} shows the fee and asks you to confirm once: {things} together.', { host, things });

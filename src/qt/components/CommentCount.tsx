@@ -6,7 +6,8 @@
 import { MessageSquare } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { commentIndexVersion, commentsNow, onCommentIndex, readComments, shownComments, videoComments, type VideoComments } from '../lib/commentIndex';
-import { compact, num } from '../lib/format';
+import { compact } from '../lib/format';
+import { tn } from '../lib/i18n.ts';
 import { useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames.ts';
 import { countPress, useHold, useLikersCard, type LikersCardControl } from '../lib/likers';
@@ -106,7 +107,7 @@ function Count({ v, sep }: { v: Video; sep?: boolean }) {
             <MessageSquare aria-hidden />
             <span aria-hidden>{compact(count)}</span>
             <span className="sr-only">
-              {num(count)} {count === 1 ? 'comment' : 'comments'}
+              {tn(count, '{n} comment', '{n} comments')}
             </span>
           </span>
           {card.open && <OpenCard card={card} v={v} count={count} newest={comments!.newest} />}

@@ -1,6 +1,6 @@
 // What a title's own words say about its old genre, which was two ideas in one: shown beside it as
 // what it is, a quote. Nobody but the owner picks a genre by it.
-import { genreName } from '../genres';
+import { genreNameEn } from '../genres';
 
 /** The words that say one of two genres outright, by its name. The others are said by their name alone. */
 const SAID: Record<string, readonly string[]> = {
@@ -45,7 +45,7 @@ export function genreSaid(
   text: string
 ): { genre: number; words: string; where: 'title' | 'description' } | null {
   const said = halves.flatMap((genre) => {
-    const pattern = patternOf(genreName(genre));
+    const pattern = patternOf(genreNameEn(genre));
     const inTitle = pattern.exec(title)?.[0];
     const words = inTitle ?? pattern.exec(text)?.[0];
     return words

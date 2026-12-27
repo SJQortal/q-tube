@@ -4,6 +4,7 @@
 import clsx from 'clsx';
 import { ArrowDown, ArrowUp, Captions, X } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
+import { shownEpisodeCode } from '../../../lib/episodeCode';
 import { t, tc, tn } from '../../../lib/i18n.ts';
 import type { EpisodeDraft } from '../../../lib/subscreen/types/publish';
 import { useSubDrafts } from '../../../lib/subtitles/drafts';
@@ -81,7 +82,7 @@ export function EpisodeList({
               ep={ep}
               index={index}
               last={index === episodes.length - 1}
-              code={code}
+              code={shownEpisodeCode(ep.season, ep.episode, ep.episodeKind)}
               duplicate={Boolean(code && duplicates.has(code))}
               unplayable={Boolean(unplayable?.has(key))}
               disabled={disabled}

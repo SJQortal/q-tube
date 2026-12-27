@@ -35,6 +35,14 @@ export function hostLanguage(): Language {
   return 'en';
 }
 
+/** True while something is open that another language would take away, as the page is made again. */
+let busy: () => boolean = () => false;
+export const waitWhile = (test: () => boolean): void => void (busy = test);
+
+/** `asked`: chosen here just now, so only what is being published holds it up, and not a text in a box. */
+let asked = false;
+const typing = () => [...document.querySelectorAll('textarea')].some((el) => el.value.trim() !== '');
+
 async function show(language: Language): Promise<void> {
   wanted = language;
   let texts: Texts = {};
@@ -45,6 +53,7 @@ async function show(language: Language): Promise<void> {
       return; // the file did not come: what is on screen stays
     }
   }
+  while (wanted === language && (busy() || (!asked && typing()))) await new Promise((r) => setTimeout(r, 500));
   // Another one was asked for meanwhile.
   if (wanted !== language) return;
   setTexts(language, texts);
@@ -61,6 +70,7 @@ export function startLanguage(setting: string): Promise<void> {
 /** Settings changed it: '' is as in Hub. */
 export function chooseLanguage(setting: string): void {
   chosen = setting;
+  asked = true;
   void show(matchLanguage(chosen) ?? hostLanguage());
 }
 
@@ -72,5 +82,6 @@ export function setHostLanguage(language: string): void {
   } catch {
     // Not kept then.
   }
+  asked = false;
   if (!matchLanguage(chosen)) void show(hostLanguage());
 }

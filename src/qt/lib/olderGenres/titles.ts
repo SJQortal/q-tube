@@ -15,6 +15,7 @@ import {
   cleanGenres,
   filedFromHeader,
   genresOf,
+  genreNameEn,
   genreTags,
   isExact,
   kindOf,
@@ -98,7 +99,7 @@ function aboutOf(r: SearchRow) {
       kind: kindOf(filed.category),
       text: stripCategoryHeader(r.metadata?.description),
       was,
-      old: genreTags(filed)[0]?.name ?? '',
+      old: genreNameEn(genreTags(filed)[0]?.id),
       halves: halvesOf(filed),
       has: pickedGenres(filed),
     }
