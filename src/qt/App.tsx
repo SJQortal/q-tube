@@ -5,7 +5,7 @@ import { lazyPage, PageWait, preloadPages } from './components/lazyPage';
 import { PlaylistEditorLazy } from './components/playlist/lazy';
 import { Shell } from './components/Shell';
 import { TooltipLayer } from './components/Tooltip';
-import { ConfirmHost, Toasts } from './components/ui';
+import { ConfirmHost, Toasts, workOpen } from './components/ui';
 import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
 import { t } from './lib/i18n.ts';
@@ -193,6 +193,9 @@ function Page() {
 
 const PAGE = <Page />;
 
+/** A trailer on a title's page (screen/title/ScreenTitlePage.tsx), not at its end yet. */
+const trailerOn = () => document.querySelector<HTMLVideoElement>('.scr-stage-trailer video')?.ended === false;
+
 function useAppearance() {
   const { ui, theme, accent, reduceMotion, listMode } = useSettings();
   const host = useHostTheme((s) => s.theme);
@@ -274,8 +277,9 @@ function Root() {
   // Hold and drag any sideways row with the mouse (shelves, Revs, Super Likes, chips).
   useEffect(() => installDragScroll(), []);
   useEffect(() => void preloadPages(), []);
-  // Being published or edited: another language waits until that window is closed.
-  useEffect(() => waitWhile(() => Boolean(useUi.getState().studio) || useQuickRev.getState().open), []);
+  // Being published or edited, or other work in a window: another language waits until that window is
+  // closed. So it does for what a page made anew would break off: full screen and a trailer.
+  useEffect(() => waitWhile(() => Boolean(useUi.getState().studio) || useQuickRev.getState().open || workOpen() || Boolean(document.fullscreenElement) || trailerOn()), []);
   // Hold a video anywhere for its menu; swipe from the left edge for the side panel, pull down to refresh.
   useEffect(() => installVideoActions(), []);
   useEffect(() => installTouchGestures({ busy: longPressActive }), []);

@@ -303,6 +303,11 @@ function holdsWork(box: HTMLElement | null, typed: boolean, acted: boolean): boo
 const mayLeave = (o: { closeOnBackdrop: boolean; dirty?: boolean; pickOnly?: boolean }, box: HTMLElement | null, typed: boolean, acted: boolean) =>
   o.closeOnBackdrop && (Boolean(o.pickOnly) || (!o.dirty && !holdsWork(box, typed, acted)));
 
+/** The dialogs open now, each saying whether it may be left. */
+const openDialogs = new Set<() => boolean>();
+/** One of them holds work: nothing may take it away (another language makes the page anew). */
+export const workOpen = (): boolean => [...openDialogs].some((mayGo) => !mayGo());
+
 /**
  * A dialog. Escape, the X and the caller's own Cancel close it. A tap beside it, or a page change,
  * closes it only while it holds no work: no typed text, no running action and no action the user
@@ -335,6 +340,13 @@ export function Modal({ open, onClose, title, icon, tone, children, footer, wide
   const isTop = useLayer(open, onClose, () => {
     if (mayDismiss()) onClose();
   });
+
+  useEffect(() => {
+    if (!open) return;
+    const mayGo = () => mayLeave(latest.current, box.current, typed.current, acted.current);
+    openDialogs.add(mayGo);
+    return () => void openDialogs.delete(mayGo);
+  }, [open]);
 
   // Focus goes into the dialog (screen readers announce its title; no keyboard pops up on a
   // phone) and back to where it was once the dialog closes.
