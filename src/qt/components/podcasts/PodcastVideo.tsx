@@ -59,7 +59,7 @@ import { ShelfLink } from '../ShelfLink';
 import { Avatar, Banner, Button, Skeleton, Switch } from '../ui';
 import { Thumb, useVisible } from '../VideoCard';
 import type { HeadProps, PartProps, WatchDisplay } from '../watchDisplay';
-import { useListOf } from '../music/useListOf';
+import { isLeaving, useListOf } from '../music/useListOf';
 import { EpisodeShelf } from './Episodes';
 import { listEpisodes } from './listEpisodes';
 import { ShowArt } from './ShowArt';
@@ -153,7 +153,8 @@ export function PodcastVideoPage({
   useEffect(() => {
     if (!all || !complete || !here) return;
     if (useVideoList.getState().keys.includes(hereKey)) return;
-    listEpisodes(all.title, showPath(all), all.episodes, here);
+    if (!isLeaving())
+      listEpisodes(all.title, showPath(all), all.episodes, here);
   }, [listed, all, complete, here, hereKey]);
   return <WatchPage name={name} identifier={identifier} display={nav} />;
 }

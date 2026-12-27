@@ -45,7 +45,7 @@ import { GenreIcon } from './GenreIcon';
 import { MusicVideoRow } from './MusicVideoRow';
 import { SongRow } from './SongList';
 import { SONG_ROW } from './songRow';
-import { useListOf } from './useListOf';
+import { isLeaving, useListOf } from './useListOf';
 
 /** What the Watch page shows and plays for a music video. */
 interface MusicVideoNav extends WatchDisplay {
@@ -100,7 +100,7 @@ export function MusicVideoPage({
   );
   // Opened from a link or another page: what is most like it plays next.
   useEffect(() => {
-    if (!kinds || !all.length) return;
+    if (!kinds || !all.length || isLeaving()) return;
     const list = useVideoList.getState();
     // Nothing of it was played yet.
     const isFirst =
