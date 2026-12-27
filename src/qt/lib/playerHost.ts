@@ -334,9 +334,8 @@ export function moveInBar(to: string) {
   if (!s) return;
   const page = s.item.page.replace(encodeURIComponent(s.item.metadataId), encodeURIComponent(to));
   const item: PlayItem = { ...s.item, identifier: bare(to), metadataId: to, page };
-  // A link's moment stays; any other place was the sound's, and the bar looks up the video's.
-  const start = s.player.startExact ? {} : { startAt: 0, startUnread: true };
-  set({ session: { ...s, key: keyOf(item), item, pages: [pageAddress(page)], player: { ...s.player, ...start, poster: '', sound: false } } });
+  // A link's moment stays. Any other place was the sound's: the bar looks up whether the video has its own.
+  set({ session: { ...s, key: keyOf(item), item, pages: [pageAddress(page)], player: { ...s.player, startUnread: !s.player.startExact, poster: '', sound: false } } });
 }
 /** Play or pause before there is a video: whether it starts by itself once it can. */
 export function holdBack(hold: boolean) {

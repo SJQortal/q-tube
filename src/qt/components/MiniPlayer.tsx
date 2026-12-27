@@ -62,7 +62,7 @@ function Follow({ session }: { session: Session }) {
   useEffect(() => {
     if (!d || ref || moved) return;
     patch(
-      { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
+      { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined }, ...(d.duration && { length: d.duration }) },
       { title: d.title, created: d.created, category: d.category, videoRef: d.videoRef },
     );
   }, [d, ref, moved, item.name, player.poster]);
@@ -83,9 +83,10 @@ function Follow({ session }: { session: Session }) {
 
 /**
  * The place saved last time, for a video that Next started here, or whose page closed before it
- * could be read: the video goes there once it is.
+ * could be read: the video goes there once it is. One that was only sound before goes to `startAt`,
+ * where that was left, unless it has a place itself.
  */
-function LatePlace({ item, length }: { item: Session['item']; length: number | null | undefined }) {
+function LatePlace({ item, startAt = 0, length }: { item: Session['item']; startAt: number | undefined; length: number | null | undefined }) {
   const resume = useSettings((s) => s.resume);
   const [goesOn] = useState(() => wentOnTo(videoKey(item)));
   useEffect(() => goOnTo(''), []);
@@ -94,8 +95,8 @@ function LatePlace({ item, length }: { item: Session['item']; length: number | n
   useEffect(() => {
     if (place !== 'read') return;
     const was = placeIn(history, item.name, item.metadataId);
-    patch({ startUnread: false, startAt: resume ? startPlace(was, goesOn) : 0, length: length ?? was?.duration });
-  }, [place, history, item.name, item.metadataId, resume, goesOn, length]);
+    patch({ startUnread: false, startAt: !resume ? 0 : was ? startPlace(was, goesOn) : startAt, length: length ?? was?.duration });
+  }, [place, history, item.name, item.metadataId, resume, goesOn, startAt, length]);
   return null;
 }
 
@@ -345,7 +346,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
       }}
     >
       {!(player.ready && player.complete) && <Follow session={session} />}
-      {player.startUnread && <LatePlace item={item} length={player.length} />}
+      {player.startUnread && <LatePlace item={item} startAt={player.startAt} length={player.length} />}
       <div
         className="mini-video"
         onDoubleClick={() => {

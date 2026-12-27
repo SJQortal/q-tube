@@ -255,6 +255,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const place = usePlaceState();
   const wantsPlace = linkAt == null && settings.resume && settings.keepHistory;
   const unread = wantsPlace && place !== 'read';
+  const waitsForPlace = wantsPlace && place === 'wait';
   // Coming from the mini player or moving inside a playlist: keep playing.
   const [fromMini] = useState(() => usePlayerHost.getState().place === 'mini' || Boolean(playlist?.moved()));
   // This video plays already (in the mini player): it goes on here, or from the shared link's moment.
@@ -300,15 +301,16 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const pathOf = display?.pathOf ?? watchPath;
   const onMoved = display?.onMoved;
   useEffect(() => {
-    if (!moved) return;
+    if (!moved || waitsForPlace) return;
     cardsAnew(name, metadataId);
     const now = videoKey({ name, metadataId: moved });
     onMoved?.(here, now);
     if (goesOn) goOnTo(now);
-    // (Kept from an earlier visit, the sound may have begun already: the video goes on from there.)
-    const at = linkAt ?? (Math.floor(playback.current.time) || null);
+    // The video goes on from where the sound was left, or is by now (kept from an earlier visit, it may
+    // have begun already). One that was watched itself has a place of its own.
+    const at = linkAt ?? (Math.floor(playback.current.time || (placeIn(history, name, moved) ? 0 : startAt)) || null);
     navigate(`${pathOf(name, moved)}${at == null ? '' : `?t=${at}`}`, { replace: true });
-  }, [moved, name, metadataId, here, goesOn, pathOf, onMoved, linkAt]);
+  }, [moved, waitsForPlace, name, metadataId, here, goesOn, pathOf, onMoved, linkAt, history, startAt]);
   const [queue] = useState<WatchQueue>(() => (playlist ? null : useWatchQueue.getState().take(here)) ?? { items: [], played: [] });
   useEffect(() => {
     if (inPlaylist || !useWatchQueue.getState().take(here)) useWatchQueue.getState().clear();
@@ -770,7 +772,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           ref={player}
           src={src}
           poster={poster ?? ''}
-          ready={ready && !(wantsPlace && place === 'wait')}
+          ready={ready && !waitsForPlace}
           complete={complete}
           failed={notPublished || Boolean(error)}
           problem={error ? errorText(error) : sound ? SOUND_NOT_ON_NETWORK : NOT_ON_NETWORK}
