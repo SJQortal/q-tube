@@ -17,7 +17,7 @@ import '../styles/player-taps.css';
 import '../styles/player-skip.css';
 import '../styles/player-keys.css';
 import { keyed, spacePresses, watchFocus } from '../lib/keyFocus';
-import { href } from '../lib/router';
+import { href, isWatch } from '../lib/router';
 import { startsFrom } from '../lib/startWait.ts';
 import { useNodeStreams } from '../lib/nodeStreams';
 import { greyParts } from '../lib/streaming.ts';
@@ -60,7 +60,7 @@ function onWatchRoute(): boolean {
   const base = href('/').replace(/\/$/, '');
   let path = location.pathname;
   if (base && path.startsWith(base)) path = path.slice(base.length);
-  return /^\/(video|playlist|title)\//.test(path);
+  return isWatch(path) || path.startsWith('/title/');
 }
 
 /** `remaining`: the clock shows the time left instead of the time played. */

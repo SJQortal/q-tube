@@ -616,7 +616,7 @@ setKeepsPlayer((to, q) => {
   if (place !== 'page' || !session) return again;
   if (asked) leaving = true;
   if (playsVideo(to, q) && !again) return false;
-  if (document.fullscreenElement && !/^\/(video|playlist)\//.test(to)) void document.exitFullscreen().catch(() => undefined);
+  if (document.fullscreenElement && !isWatch(to)) void document.exitFullscreen().catch(() => undefined);
   if (again) return true;
   if (!asked && !plays() && !awaited()) return false;
   if (!asked) {
