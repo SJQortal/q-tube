@@ -2,20 +2,26 @@
 // index.html remembers it, and Hub says when it changes), else the browser's. The texts of a
 // language are loaded when it is needed (src/qt/locales); English is in the code itself.
 import { create } from 'zustand';
-import { setTexts, type Texts } from './i18n.ts';
+import { setTexts, t, type Texts } from './i18n.ts';
 import { matchLanguage, type Language } from './languages.ts';
+import { loadAgain } from './loadAgain.ts';
+import { useUi } from './store';
 
 const files = import.meta.glob<{ default: Texts }>('../locales/*.json');
 
 /** So long the first page waits for its texts, then it starts in English and changes when they are there. */
 const PATIENCE = 4000;
+/** So long after a file that did not come it is asked for once more, each time. */
+const AGAIN_AFTER = [1500, 15_000, 60_000];
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The language on screen. Whoever shows texts that were made before it changed has it as a key (App.tsx). */
 export const useLanguage = create<{ language: Language }>(() => ({ language: 'en' }));
 
 /** What Settings says: '' is as in Hub. */
 let chosen = '';
-let wanted: Language = 'en';
+/** Counts the languages asked for: only the newest one shows. */
+let run = 0;
 
 /** What index.html found out: Hub's language, as far as there is one. */
 const host = window as unknown as { _qtHostLang?: string | null };
@@ -32,27 +38,36 @@ export function hostLanguage(): Language {
 let busy: () => boolean = () => false;
 export const waitWhile = (test: () => boolean): void => void (busy = test);
 
-/** `asked`: chosen here just now, so only what is being published holds it up, and not a text in a box. */
-let asked = false;
 const typing = () => [...document.querySelectorAll('textarea')].some((el) => el.value.trim() !== '');
 
-async function show(language: Language): Promise<void> {
-  wanted = language;
+/** `asked`: chosen here just now, so only what is being published holds it up, and not a text in a box. */
+async function show(language: Language, asked = false): Promise<void> {
+  const mine = ++run;
   let texts: Texts = {};
   if (language !== 'en') {
-    try {
-      texts = (await files[`../locales/${language}.json`]()).default;
-    } catch {
-      return; // the file did not come: what is on screen stays
+    const load = files[`../locales/${language}.json`];
+    const file = () => load().catch((e: unknown) => loadAgain<{ default: Texts }>(e)).then((m) => m.default, () => null);
+    let got = await file();
+    // It did not come: what is on screen stays meanwhile.
+    for (let n = 0; !got && n < AGAIN_AFTER.length && mine === run; n++) {
+      await sleep(AGAIN_AFTER[n]);
+      if (mine === run) got = await file();
+      if (!got && asked && !n && mine === run) sayMissing();
     }
+    if (!got) return;
+    texts = got;
   }
-  while (wanted === language && (busy() || (!asked && typing()))) await new Promise((r) => setTimeout(r, 500));
-  // Another one was asked for meanwhile.
-  if (wanted !== language) return;
+  while (mine === run && (busy() || (!asked && typing()))) await sleep(500);
+  // Another one was asked for meanwhile, or it is the one on screen.
+  if (mine !== run || language === useLanguage.getState().language) return;
   setTexts(language, texts);
   document.documentElement.lang = language;
   useLanguage.setState({ language });
 }
+
+/** Settings shows the language as chosen already, and choosing it again would change nothing there. */
+const sayMissing = () =>
+  useUi.getState().push({ kind: 'error', title: t('This language did not load'), message: t('Your node may be busy or offline.'), action: { label: t('Try again'), onClick: () => chooseLanguage(chosen) } });
 
 /** Before the first paint: `setting` is what Settings has. */
 export function startLanguage(setting: string): Promise<void> {
@@ -63,8 +78,7 @@ export function startLanguage(setting: string): Promise<void> {
 /** Settings changed it: '' is as in Hub. */
 export function chooseLanguage(setting: string): void {
   chosen = setting;
-  asked = true;
-  void show(matchLanguage(chosen) ?? hostLanguage());
+  void show(matchLanguage(chosen) ?? hostLanguage(), true);
 }
 
 /** Hub's language changed (LANGUAGE_CHANGED). */
@@ -75,6 +89,5 @@ export function setHostLanguage(language: string): void {
   } catch {
     // Not kept then.
   }
-  asked = false;
   if (!matchLanguage(chosen)) void show(hostLanguage());
 }
