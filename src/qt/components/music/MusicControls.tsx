@@ -24,6 +24,7 @@ import {
   useState,
 } from 'react';
 import { duration as fmt } from '../../lib/format';
+import { msg, t, tc, tr } from '../../lib/i18n.ts';
 import { toggleLiked, useIsLiked } from '../../lib/music/kept';
 import {
   nextSong,
@@ -53,9 +54,9 @@ const NEXT_REPEAT: Record<Repeat, Repeat> = {
   one: 'off',
 };
 const REPEATS: Record<Repeat, string> = {
-  off: 'Repeat is off',
-  all: 'Repeat the queue',
-  one: 'Repeat this song',
+  off: msg('Repeat is off'),
+  all: msg('Repeat the queue'),
+  one: msg('Repeat this song'),
 };
 
 export function MusicControls({ big }: { big?: boolean }) {
@@ -67,11 +68,11 @@ export function MusicControls({ big }: { big?: boolean }) {
     (s) => s.queue.repeat === 'off' && s.queue.at >= s.queue.items.length - 1
   );
   const slow = useSlow();
-  const play = problem ? 'Try again' : on ? 'Pause' : 'Play';
+  const play = problem ? t('Try again') : tc('verb', on ? 'Pause' : 'Play');
   return (
     <div className={clsx('music-controls', big && 'big')}>
       <IconButton
-        label={shuffle ? 'Shuffle is on' : 'Shuffle is off'}
+        label={shuffle ? t('Shuffle is on') : t('Shuffle is off')}
         className="mc-shuffle"
         active={shuffle}
         aria-pressed={shuffle}
@@ -80,7 +81,7 @@ export function MusicControls({ big }: { big?: boolean }) {
         <Shuffle />
       </IconButton>
       <IconButton
-        label="Previous song"
+        label={t('Previous song')}
         className="mc-prev"
         onClick={previousSong}
       >
@@ -103,7 +104,7 @@ export function MusicControls({ big }: { big?: boolean }) {
         {slow && <Loader2 className="mc-wait" aria-hidden />}
       </button>
       <IconButton
-        label="Next song"
+        label={t('Next song')}
         className="mc-next"
         onClick={nextSong}
         disabled={last}
@@ -111,7 +112,7 @@ export function MusicControls({ big }: { big?: boolean }) {
         <SkipForward fill="currentColor" />
       </IconButton>
       <IconButton
-        label={REPEATS[repeat]}
+        label={tr(REPEATS[repeat])}
         className="mc-repeat"
         active={repeat !== 'off'}
         onClick={() => setRepeat(NEXT_REPEAT[repeat])}
@@ -126,7 +127,7 @@ export function LikeSong({ song }: { song: Song }) {
   const liked = useIsLiked(song.key);
   return (
     <IconButton
-      label={liked ? 'Remove from Liked songs' : 'Like this song'}
+      label={liked ? t('Remove from Liked songs') : t('Like this song')}
       className={clsx('music-like', liked && 'on')}
       aria-pressed={liked}
       onClick={() => toggleLiked(song)}
@@ -168,7 +169,10 @@ export function MusicVolume() {
   const Icon = v === 0 ? VolumeX : v < 0.5 ? Volume1 : Volume2;
   return (
     <div className="music-volume" ref={box}>
-      <IconButton label={v === 0 ? 'Unmute' : 'Mute'} onClick={toggleMusicMute}>
+      <IconButton
+        label={v === 0 ? t('Unmute') : t('Mute')}
+        onClick={toggleMusicMute}
+      >
         <Icon />
       </IconButton>
       <input
@@ -178,7 +182,7 @@ export function MusicVolume() {
         step={0.02}
         value={v}
         onChange={(e) => setMusicVolume(Number(e.target.value))}
-        aria-label="Volume"
+        aria-label={t('Volume')}
         aria-valuetext={`${Math.round(v * 100)}%`}
         style={{ ['--v' as string]: `${v * 100}%` }}
       />
@@ -219,18 +223,26 @@ export function MusicSeek() {
   const [held, setHeld] = useState(false);
   const known = useMusicTime((s) => s.duration > 0);
   const length = useMusicTime((s) => (s.duration ? clock(s.duration) : '-:--'));
-  const draw = useCallback((t: number, d: number) => {
-    const f = d ? Math.min(1, Math.max(0, t / d)) : 0;
+  const draw = useCallback((at: number, d: number) => {
+    const f = d ? Math.min(1, Math.max(0, at / d)) : 0;
     if (fill.current) fill.current.style.transform = `scaleX(${f})`;
     if (knob.current) knob.current.style.left = `${f * 100}%`;
-    const text = clock(t);
+    const text = clock(at);
     if (now.current && now.current.textContent !== text)
       now.current.textContent = text;
     const b = bar.current;
     if (!b) return;
-    b.setAttribute('aria-valuenow', String(Math.floor(t)));
+    b.setAttribute('aria-valuenow', String(Math.floor(at)));
     b.setAttribute('aria-valuemax', String(Math.floor(d)));
-    b.setAttribute('aria-valuetext', d ? `${text} of ${clock(d)}` : text);
+    b.setAttribute(
+      'aria-valuetext',
+      d
+        ? tc('the time played', '{time} of {length}', {
+            time: text,
+            length: clock(d),
+          })
+        : text
+    );
   }, []);
   useLayoutEffect(() => {
     const sync = () => {
@@ -265,7 +277,7 @@ export function MusicSeek() {
         className="ms-bar"
         role="slider"
         tabIndex={0}
-        aria-label="Seek"
+        aria-label={tc('move to another moment', 'Seek')}
         aria-valuemin={0}
         aria-disabled={!known}
         onPointerDown={(e) => {

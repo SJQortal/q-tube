@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react';
 import { useRef } from 'react';
+import { tc } from '../../lib/i18n.ts';
 import { IconButton } from '../ui';
 
 /** The search field at the top of a page of Music: what is typed is looked for at once, Enter gives it an address. */
@@ -50,7 +51,7 @@ export function MusicSearch({
       {text && (
         <span className="input-trail">
           <IconButton
-            label="Clear"
+            label={tc('a search box', 'Clear')}
             size="sm"
             onClick={() => {
               onChange('');

@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { memo } from 'react';
+import { t } from '../../lib/i18n.ts';
 import { musicGenreName } from '../../lib/music/genres';
 import { artistLabel } from '../../lib/music/keys';
 import { albumPath, artistPath, genrePath } from '../../lib/music/paths';
@@ -66,6 +67,11 @@ export const SongRow = memo(function SongRow({
   const song = songs[index];
   const state = useSongState(song.key);
   const plays = state === 'playing' || state === 'getting';
+  const said = {
+    title: song.title,
+    artist: artistLabel(song),
+    name: song.name,
+  };
   return (
     <div
       className={clsx('song-row', inAlbum && 'in-album', marked && 'marked')}
@@ -85,7 +91,11 @@ export const SongRow = memo(function SongRow({
         <button
           type="button"
           className="sr-play truncate"
-          aria-label={`${plays ? 'Pause' : 'Play'} ${song.title} by ${artistLabel(song)}, published by ${song.name}`}
+          aria-label={
+            plays
+              ? t('Pause {title} by {artist}, published by {name}', said)
+              : t('Play {title} by {artist}, published by {name}', said)
+          }
           aria-current={state ? 'true' : undefined}
           onClick={() => playOrPause(songs, index)}
         >
@@ -117,7 +127,7 @@ export const SongRow = memo(function SongRow({
         to={channelPath(song.name)}
         className="sr-by truncate"
         tabIndex={-1}
-        data-tip={`Published by ${song.name}`}
+        data-tip={t('Published by {name}', { name: song.name })}
       >
         {song.name}
       </Link>

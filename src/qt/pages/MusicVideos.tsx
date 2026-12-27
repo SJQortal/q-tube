@@ -13,6 +13,7 @@ import { MusicVideoCard } from '../components/music/MusicVideoCard';
 import { SectionHead } from '../components/SectionHead';
 import { Banner, Button, EmptyState, Skeleton } from '../components/ui';
 import { VideoGridSkeleton } from '../components/VideoCard';
+import { t, tc, tn } from '../lib/i18n.ts';
 import {
   isOfKind,
   kindCounts,
@@ -25,7 +26,6 @@ import {
   videoKeyOf,
   type MusicGenre,
 } from '../lib/music';
-import { count } from '../lib/music/words';
 import { cameBack, navigate } from '../lib/router';
 import { errorText } from '../lib/store';
 import { refetchShown, usePullRefresh } from '../lib/touchGestures';
@@ -60,9 +60,9 @@ export function MusicVideos({
     setAsked(query);
     setText(query);
   }
-  const change = (t: string) => {
-    left = { path, text: t };
-    setText(t);
+  const change = (typed: string) => {
+    left = { path, text: typed };
+    setText(typed);
   };
   const words = useDeferredValue(text.trim());
   const counts = useMemo(
@@ -78,7 +78,7 @@ export function MusicVideos({
       : some;
   }, [videos, kinds, words, genre]);
   const kindName = genre && musicGenreName(genre);
-  const title = ['Music videos', kindName, words && `“${words}”`]
+  const title = [t('Music videos'), kindName, words && `“${words}”`]
     .filter(Boolean)
     .join(' · ');
   const onOpen = useCallback(
@@ -95,22 +95,26 @@ export function MusicVideos({
     <>
       <SectionHead
         icon={<PlaySquare />}
-        title="Music videos"
+        title={t('Music videos')}
         sub={
           videos.length
-            ? `${count(videos.length, 'video')}. They pause your songs while they play.`
-            : 'Videos published in the category Music'
+            ? tn(
+                videos.length,
+                '{n} video. They pause your songs while they play.',
+                '{n} videos. They pause your songs while they play.'
+              )
+            : t('Videos published in the category Music')
         }
         actions={
           <MusicSearch
             text={text}
             onChange={change}
-            onSubmit={(t) => {
-              const to = musicVideosPath(genre, t);
+            onSubmit={(typed) => {
+              const to = musicVideosPath(genre, typed);
               if (to !== path) navigate(to);
             }}
-            placeholder="Search music videos"
-            label="Search music videos"
+            placeholder={t('Search music videos')}
+            label={t('Search music videos')}
           />
         }
       />
@@ -119,7 +123,7 @@ export function MusicVideos({
           ref={row}
           className="chips mv-chips"
           role="toolbar"
-          aria-label="Kinds of music"
+          aria-label={t('Kinds of music')}
         >
           <button
             type="button"
@@ -127,7 +131,7 @@ export function MusicVideos({
             aria-pressed={!genre}
             onClick={() => open(null)}
           >
-            All
+            {tc('genres', 'All')}
           </button>
           {counts
             ? counts.map(({ genre: g, videos: n }) => (
@@ -136,7 +140,14 @@ export function MusicVideos({
                   type="button"
                   className="chip"
                   aria-pressed={g === genre}
-                  aria-label={`${musicGenreName(g)}, ${count(n, 'video')}`}
+                  aria-label={tn(
+                    n,
+                    '{genre}, {n} video',
+                    '{genre}, {n} videos',
+                    {
+                      genre: musicGenreName(g),
+                    }
+                  )}
                   onClick={() => open(g === genre ? null : g)}
                 >
                   <GenreIcon genre={g} /> {musicGenreName(g)}
@@ -155,26 +166,31 @@ export function MusicVideos({
           tone="danger"
           action={
             <Button size="sm" onClick={() => void list.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
           {errorText(list.error)}
         </Banner>
       ) : !videos.length ? (
-        <EmptyState icon={<PlaySquare />} title="No music videos found" />
+        <EmptyState icon={<PlaySquare />} title={t('No music videos found')} />
       ) : !found.length ? (
         <EmptyState
           icon={<SearchX />}
           title={
-            words
-              ? `No music videos for “${words}”${kindName ? ` in ${kindName}` : ''}`
-              : `No music videos in ${kindName} yet`
+            !kindName
+              ? t('No music videos for “{words}”', { words })
+              : words
+                ? t('No music videos for “{words}” in {genre}', {
+                    words,
+                    genre: kindName,
+                  })
+                : t('No music videos in {genre} yet', { genre: kindName })
           }
           action={
             genre ? (
               <Button onClick={() => open(null)}>
-                {words ? 'Look in all kinds' : 'All music videos'}
+                {words ? t('Look in all kinds') : t('All music videos')}
               </Button>
             ) : (
               <Button
@@ -183,7 +199,7 @@ export function MusicVideos({
                   navigate(`/search?q=${encodeURIComponent(words)}`)
                 }
               >
-                Search all of Q-Tube
+                {t('Search all of Q-Tube')}
               </Button>
             )
           }

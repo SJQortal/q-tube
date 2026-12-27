@@ -5,6 +5,7 @@ import type { PodcastShow } from '../../lib/podcasts/queries';
 import { usePoster } from '../../lib/queries';
 import { Link } from '../../lib/router';
 import { Ago } from '../Ago';
+import { T } from '../T';
 import { Avatar } from '../ui';
 import { useVisible } from '../VideoCard';
 
@@ -54,7 +55,10 @@ export const ShowCard = memo(function ShowCard({
       <b className="clamp-2">{title}</b>
       <span className="truncate">
         {/* (How many there are is known on its own page: the list has only some of a daily show's.) */}
-        Newest <Ago at={episodes[0].row.v.created} />
+        <T
+          text="Newest {when}"
+          vars={{ when: <Ago at={episodes[0].row.v.created} /> }}
+        />
       </span>
     </Link>
   );

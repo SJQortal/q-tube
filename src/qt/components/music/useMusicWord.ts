@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t, tr } from '../../lib/i18n.ts';
 import {
   useMusicPlayer,
   useMusicTime,
@@ -17,9 +18,9 @@ export function useSlow(): boolean {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!getting) return;
-    const t = window.setTimeout(() => setSlow(true), WAIT_MS);
+    const timer = window.setTimeout(() => setSlow(true), WAIT_MS);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       setSlow(false);
     };
   }, [getting]);
@@ -36,13 +37,13 @@ export function useMusicWord(): (SongWait & { bad: boolean }) | null {
   // A node that streams says how long it takes, any other how much of the song it has.
   const streams = useNodeStreams();
   const wait = useStartWait(slow && streams && song ? songSrc(song) : null);
-  if (problem) return { text: problem, spoken: problem, bad: true };
+  if (problem) return { text: tr(problem), spoken: tr(problem), bad: true };
   if (!slow) return null;
   if (streams) return { ...songWait(wait, heard), bad: false };
-  const text = 'Getting this song…';
+  const spoken = t('Getting this song…');
   return {
-    text: `${text}${percent ? ` ${percent}%` : ''}`,
-    spoken: text,
+    text: percent ? t('Getting this song… {percent}%', { percent }) : spoken,
+    spoken,
     bad: false,
   };
 }

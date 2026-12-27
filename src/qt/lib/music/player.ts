@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import { idb } from '../core';
 import { hiddenNamesNow } from '../hidden';
 import { hiddenKeys, isHiddenName } from '../hiddenNames.ts';
+import { msg, t, tn, tr } from '../i18n.ts';
 import { claimMediaKeys, type MediaClaim } from '../mediaKeys';
 import {
   close as closeVideo,
@@ -62,7 +63,7 @@ export interface MusicPlayer {
   getting: boolean;
   /** How much of the song the node has (0-100), while it is fetched; null when not known. */
   percent: number | null;
-  /** Why it stopped by itself. Play tries again. */
+  /** Why it stopped by itself, in English: tr() shows it. Play tries again. */
   problem: string | null;
   /** A video or a Rev took over: on a video's page the bar stays away until the music plays again. */
   gaveWay: boolean;
@@ -433,12 +434,13 @@ function tick() {
   lastTick = now;
   const item = itemNow(get().queue);
   if (!el || !item || loaded !== item.id || !get().on) return;
-  const t = el.currentTime;
-  const heardNow = !broken && !el.paused && t !== lastTime && el.readyState > 1;
-  lastTime = t;
+  const at = el.currentTime;
+  const heardNow =
+    !broken && !el.paused && at !== lastTime && el.readyState > 1;
+  lastTime = at;
   quiet = heardNow ? 0 : quiet + gap;
   if (heardNow) {
-    if (!sounded && t > 0.2) {
+    if (!sounded && at > 0.2) {
       sounded = true;
       failures = 0;
       notePlayed(item.song);
@@ -451,7 +453,7 @@ function tick() {
   } else if (quiet >= QUIET_MS && !get().getting && !el.ended)
     set({ getting: true });
 
-  const left = seconds(el.duration) - t;
+  const left = seconds(el.duration) - at;
   if (
     sounded &&
     seconds(el.duration) &&
@@ -464,7 +466,7 @@ function tick() {
   const was = sign;
   sign = [
     turn,
-    t.toFixed(1),
+    at.toFixed(1),
     el.readyState,
     got.toFixed(1),
     get().percent,
@@ -473,7 +475,7 @@ function tick() {
   still = sign === was ? still + gap : 0;
   if (!sounded) waited += gap;
   if (still >= NOTHING_MS || waited >= START_MS)
-    return skip('It did not arrive from your node in time.');
+    return skip(msg('It did not arrive from your node in time.'));
   early();
   const wait = askIn();
   if (wait !== null && !asking && now - statusAt >= wait)
@@ -490,12 +492,12 @@ function askIn(): number | null {
   return isWaiting ? STATUS_MS : null;
 }
 
-/** Statuses of a song that no waiting brings, and what the player says then. */
+/** Statuses of a song that no waiting brings, and what the player says then (tr). */
 const NEVER: Record<string, string> = {
-  NOT_PUBLISHED: 'It is no longer on QDN.',
-  BLOCKED: 'It is blocked on your node.',
-  UNSUPPORTED: 'Your node cannot open it.',
-  BUILD_FAILED: 'Your node cannot open it.',
+  NOT_PUBLISHED: msg('It is no longer on QDN.'),
+  BLOCKED: msg('It is blocked on your node.'),
+  UNSUPPORTED: msg('Your node cannot open it.'),
+  BUILD_FAILED: msg('Your node cannot open it.'),
 };
 /** Asks the node how far it is with the song, and for the song again when that helps. */
 async function lookUp(song: Song) {
@@ -522,7 +524,7 @@ async function lookUp(song: Song) {
   if (get().percent !== percent) set({ percent });
   if (here) {
     if (!broken && still < STUCK_MS) return;
-    if (again++ >= 2) return skip('It could not be played.');
+    if (again++ >= 2) return skip(msg('It could not be played.'));
     ask();
   } else if (
     broken &&
@@ -531,7 +533,7 @@ async function lookUp(song: Song) {
     ask();
 }
 
-/** The song cannot be played: says so, and goes on to the next one, unless it is no use. */
+/** The song cannot be played: says so (`why`: in English), and goes on to the next one, unless it is no use. */
 function skip(why: string) {
   const song = songNow(get().queue);
   if (!song) return;
@@ -542,20 +544,20 @@ function skip(why: string) {
     setOn(false);
     const problem =
       failures >= FAILURES_MAX
-        ? 'The last songs did not play. Your node may be busy or offline.'
+        ? msg('The last songs did not play. Your node may be busy or offline.')
         : why;
     set({ problem, percent: null });
     if (!get().open)
       toast.info(
         failures >= FAILURES_MAX
-          ? 'The music stopped'
-          : `“${song.title}” did not play`,
-        problem
+          ? t('The music stopped')
+          : t('“{title}” did not play', { title: song.title }),
+        tr(problem)
       );
     failures = 0;
     return;
   }
-  toast.info(`Skipped “${song.title}”`, why);
+  toast.info(t('Skipped “{title}”', { title: song.title }), tr(why));
   setQueue(next);
   load();
 }
@@ -856,16 +858,16 @@ export function playItem(id: number): void {
 }
 export function seekMusic(to: number): void {
   const { duration } = useMusicTime.getState();
-  const t = Math.max(0, duration ? Math.min(to, duration - 0.25) : to);
+  const at = Math.max(0, duration ? Math.min(to, duration - 0.25) : to);
   if (!itemNow(get().queue)) return;
   clearTimeout(jumpTimer);
   if (el && loaded !== null && el.readyState > 0 && !broken) {
     const hangs = el.seeking;
-    el.currentTime = t;
-    if (hangs && nodeStreams()) jumpAgain(t);
-  } else startAt = t;
+    el.currentTime = at;
+    if (hangs && nodeStreams()) jumpAgain(at);
+  } else startAt = at;
   still = quiet = 0;
-  useMusicTime.setState({ time: t });
+  useMusicTime.setState({ time: at });
   showPlace();
 }
 
@@ -882,27 +884,36 @@ function jumpAgain(to: number) {
 
 const list = (songs: Song | readonly Song[]): readonly Song[] =>
   'key' in songs ? [songs] : songs;
-const named = (songs: readonly Song[]) =>
-  songs.length === 1 ? `“${songs[0].title}”` : `${songs.length} songs`;
 /** Into the queue right after the song that plays. With nothing in the player, it plays. */
 export function playNext(songs: Song | readonly Song[]): void {
-  put(list(songs), withNext, 'plays next', 'play next');
+  put(list(songs), withNext, ([{ title }, ...more]) =>
+    more.length
+      ? tn(more.length + 1, '{n} song plays next', '{n} songs play next')
+      : t('“{title}” plays next', { title })
+  );
 }
 /** Into the queue after what was added before, and before the rest of the list. With nothing in the player, it plays. */
 export function addToQueue(songs: Song | readonly Song[]): void {
-  put(list(songs), withAdded, 'is in the queue', 'are in the queue');
+  put(list(songs), withAdded, ([{ title }, ...more]) =>
+    more.length
+      ? tn(
+          more.length + 1,
+          '{n} song is in the queue',
+          '{n} songs are in the queue'
+        )
+      : t('“{title}” is in the queue', { title })
+  );
 }
 function put(
   songs: readonly Song[],
   how: typeof withNext,
-  one: string,
-  many: string
+  says: (songs: readonly Song[]) => string
 ) {
   if (!songs.length) return;
   if (!itemNow(get().queue))
     return playSongs(songs, { start: 0, shuffle: false });
   setQueue(how(get().queue, songs));
-  toast.brief(`${named(songs)} ${songs.length === 1 ? one : many}`);
+  toast.brief(says(songs));
 }
 export const removeFromQueue = (id: number): void => {
   if (itemNow(get().queue)?.id !== id)

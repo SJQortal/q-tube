@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { AudioLines, ListVideo, MicVocal, Shuffle } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { duration, timeAgo } from '../../lib/format';
+import { msg, t, tc, tr } from '../../lib/i18n.ts';
 import {
   afterThis,
   goOnWith,
@@ -63,8 +64,8 @@ interface MusicVideoNav extends WatchDisplay {
 }
 
 const NONE: readonly MusicGenre[] = [];
-/** The heading of a queue that no list gave. */
-const LIKE_THIS = 'More like this';
+/** The heading of a queue that no list gave. It is kept and compared in English: tr() shows it. */
+const LIKE_THIS = msg('More like this');
 /** The kinds that the last of those was made with: they say more once the songs are there. */
 let madeWith: unknown = null;
 
@@ -173,7 +174,7 @@ function Head({ nav, video, actions, subscribe }: HeadProps<MusicVideoNav>) {
         <Link
           className="mv-artist"
           to={inMusic ? artistPath(artist) : musicVideosPath(null, artist)}
-          data-tip={inMusic ? 'Open the artist' : 'Their music videos'}
+          data-tip={inMusic ? t('Open the artist') : t('Their music videos')}
         >
           <MicVocal aria-hidden="true" />
           <span className="truncate">{artist}</span>
@@ -206,8 +207,8 @@ function Head({ nav, video, actions, subscribe }: HeadProps<MusicVideoNav>) {
       </div>
       {/* Where the queue is far below the video. */}
       {nav.next && (
-        <section className="mv-next" aria-label="Next">
-          <span className="mv-queue-label">Next</span>
+        <section className="mv-next" aria-label={tc('in the queue', 'Next')}>
+          <span className="mv-queue-label">{tc('in the queue', 'Next')}</span>
           <QueueRow v={nav.next} />
           <Button
             variant="ghost"
@@ -219,7 +220,7 @@ function Head({ nav, video, actions, subscribe }: HeadProps<MusicVideoNav>) {
                 ?.scrollIntoView({ behavior: scrollMotion() })
             }
           >
-            Queue
+            {t('Queue')}
           </Button>
         </section>
       )}
@@ -281,7 +282,8 @@ const QueueRow = memo(function QueueRow({
 const STEP = 25;
 
 function Queue({ nav }: { nav: MusicVideoNav }) {
-  const { title, to, ordered } = useVideoList();
+  const { title: called, to, ordered } = useVideoList();
+  const title = called === LIKE_THIS ? tr(called) : called;
   const autoplay = useSettings((s) => s.autoplayNext);
   const update = useSettings((s) => s.update);
   const [shown, setShown] = useState(STEP);
@@ -289,16 +291,16 @@ function Queue({ nav }: { nav: MusicVideoNav }) {
   const mixed = ordered !== null;
   const empty = !after.length && !like.length;
   return (
-    <section className="mv-queue" aria-label="Queue">
+    <section className="mv-queue" aria-label={t('Queue')}>
       {here && (
         <>
-          <h3 className="mv-queue-label">Now playing</h3>
+          <h3 className="mv-queue-label">{t('Now playing')}</h3>
           <QueueRow v={here.v} playing />
         </>
       )}
       <div className="mv-queue-head">
         <div className="mv-queue-title">
-          <h3 className="mv-queue-label">Next</h3>
+          <h3 className="mv-queue-label">{tc('in the queue', 'Next')}</h3>
           {title &&
             (to ? (
               <ShelfLink to={to}>{title}</ShelfLink>
@@ -315,17 +317,17 @@ function Queue({ nav }: { nav: MusicVideoNav }) {
           disabled={after.length < 2}
           onClick={() => mixVideos(!mixed, nav.hereKey)}
         >
-          Shuffle
+          {t('Shuffle')}
         </Button>
         <span
           className="mv-autoplay"
-          data-tip="Play the next video when this one ends"
+          data-tip={t('Play the next video when this one ends')}
         >
-          Autoplay
+          {t('Autoplay')}
           <Switch
             checked={autoplay}
             onChange={(v) => update({ autoplayNext: v })}
-            label="Autoplay the next video"
+            label={t('Autoplay the next video')}
           />
         </span>
       </div>
@@ -352,16 +354,16 @@ function Queue({ nav }: { nav: MusicVideoNav }) {
           tone="danger"
           action={
             <Button size="sm" onClick={nav.retry}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
-          The music videos did not load.
+          {t('The music videos did not load.')}
         </Banner>
       )}
       {like.length > 0 && shown >= after.length && (
         <>
-          <h3 className="mv-queue-label">{LIKE_THIS}</h3>
+          <h3 className="mv-queue-label">{tr(LIKE_THIS)}</h3>
           <div className="mv-queue-list">
             {like.slice(0, STEP).map(({ v }) => (
               <QueueRow key={videoKeyOf(v)} v={v} />
@@ -376,7 +378,7 @@ function Queue({ nav }: { nav: MusicVideoNav }) {
           className="mv-queue-more"
           onClick={() => setShown((n) => n + STEP)}
         >
-          Show more
+          {t('Show more')}
         </Button>
       )}
     </section>
@@ -423,7 +425,7 @@ function More({ nav, video }: PartProps<MusicVideoNav>) {
             <MicVocal />
             <h2>
               <ShelfLink to={artistPath(artistName)}>
-                Songs by {artistName}
+                {t('Songs by {artist}', { artist: artistName })}
               </ShelfLink>
             </h2>
           </div>
@@ -435,19 +437,19 @@ function More({ nav, video }: PartProps<MusicVideoNav>) {
         </section>
       )}
       <MusicVideoRow
-        title={`More from ${video.name}`}
+        title={t('More from {name}', { name: video.name })}
         to={musicVideosPath(null, video.name)}
         videos={ofChannel}
       />
       {kind ? (
         <MusicVideoRow
-          title={`More ${musicGenreName(kind)}`}
+          title={t('More {genre}', { genre: musicGenreName(kind) })}
           to={musicVideosPath(kind)}
           videos={ofKind}
         />
       ) : (
         <MusicVideoRow
-          title="New music videos"
+          title={t('New music videos')}
           to={musicPath('videos')}
           videos={others}
         />

@@ -33,16 +33,17 @@ import {
   Skeleton,
 } from '../components/ui';
 import { Ago } from '../components/Ago';
+import { T } from '../components/T';
 import { Thumb } from '../components/VideoCard';
 import { useDismissed } from '../lib/continueDismissed';
 import { showChannel, useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames';
 import { continueItems } from '../lib/homeSections';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { ownNode } from '../lib/missingDetails';
 import { forgetList } from '../lib/music/videoList';
 import { videoKeyOf } from '../lib/music/videoQueue';
 import { num } from '../lib/format';
-import { count } from '../lib/music/words';
 import { withTitle } from '../lib/podcasts/episodes';
 import {
   aboutLine,
@@ -114,10 +115,10 @@ function Shown({ page }: { page: PodcastPage | null }) {
       return (
         <EmptyState
           icon={<Podcast />}
-          title="There is no such page in Podcasts"
+          title={t('There is no such page in Podcasts')}
           action={
             <Button onClick={() => navigate(PODCASTS_PATH)}>
-              Open Podcasts
+              {t('Open Podcasts')}
             </Button>
           }
         />
@@ -133,7 +134,7 @@ function NotLoaded({ error, retry }: { error: unknown; retry: () => unknown }) {
       tone="danger"
       action={
         <Button size="sm" onClick={() => void retry()}>
-          Try again
+          {t('Try again')}
         </Button>
       }
     >
@@ -145,7 +146,7 @@ function NotLoaded({ error, retry }: { error: unknown; retry: () => unknown }) {
 /** Rows on their way. */
 function RowsWait() {
   return (
-    <div className="pod-list" role="status" aria-label="Loading episodes">
+    <div className="pod-list" role="status" aria-label={t('Loading episodes')}>
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="pod-ep wait">
           <span className="pod-ep-main">
@@ -177,13 +178,13 @@ function LookBack({ whole, n }: { whole: boolean; n: number }) {
     <div className="pod-older">
       {error ? <p className="faint">{errorText(error)}</p> : null}
       <Button loading={looking} onClick={lookBack}>
-        Look for older ones
+        {t('Look for older ones')}
       </Button>
     </div>
   );
 }
 
-const keyOfTopic = (t: { topic: PodcastTopic }): string => String(t.topic);
+const keyOfTopic = (x: { topic: PodcastTopic }): string => String(x.topic);
 /** The topics that have some, and the interviews. `onPick`: they choose what the page shows; without it they are links. */
 function Topics({
   lib,
@@ -208,7 +209,7 @@ function Topics({
       ref={row}
       className="chips mv-chips pod-topics"
       role={onPick ? 'toolbar' : 'navigation'}
-      aria-label="Topics"
+      aria-label={t('Topics')}
     >
       {onPick && (
         <button
@@ -217,36 +218,39 @@ function Topics({
           aria-pressed={!topic}
           onClick={() => onPick(null)}
         >
-          All
+          {tc('topics', 'All')}
         </button>
       )}
       {!counts.length &&
         Array.from({ length: 8 }, (_, i) => (
           <Skeleton key={i} w={104} h={32} r={16} />
         ))}
-      {counts.map(({ topic: t, episodes: n }) => {
+      {counts.map(({ topic: id, episodes: n }) => {
         const inner = (
           <>
-            <TopicIcon topic={t} /> {topicName(t)}
+            <TopicIcon topic={id} /> {topicName(id)}
             <span className="mv-count">{atLeast(n, whole)}</span>
           </>
         );
-        const label = `${topicName(t)}, ${howMany(n, 'episode', whole, true)}`;
+        const label = t('{topic}, {episodes}', {
+          topic: topicName(id),
+          episodes: howMany(n, 'episode', whole, true),
+        });
         return onPick ? (
           <button
-            key={t}
+            key={id}
             type="button"
             className="chip"
-            aria-pressed={t === topic}
+            aria-pressed={id === topic}
             aria-label={label}
-            onClick={() => onPick(t === topic ? null : t)}
+            onClick={() => onPick(id === topic ? null : id)}
           >
             {inner}
           </button>
         ) : (
           <Link
-            key={t}
-            to={podcastsPath(t)}
+            key={id}
+            to={podcastsPath(id)}
             className="chip"
             aria-label={label}
           >
@@ -268,7 +272,7 @@ function ShowShelf({
   if (!shows.length) return null;
   return (
     <ShelfRow
-      title="Shows"
+      title={tc('podcasts', 'Shows')}
       to={to}
       icon={<Podcast />}
       count={shows.length}
@@ -297,32 +301,44 @@ function Home() {
     <>
       <SectionHead
         icon={<Podcast />}
-        title="Podcasts"
+        title={t('Podcasts')}
         back={false}
         sub={
           lib.episodes.length
-            ? `${howMany(lib.episodes.length, 'episode', whole, ownNode)} of ${count(shows.length, 'show')}, and interviews`
-            : 'Shows, episodes and interviews'
+            ? tn(
+                shows.length,
+                '{episodes} of {n} show, and interviews',
+                '{episodes} of {n} shows, and interviews',
+                {
+                  episodes: howMany(
+                    lib.episodes.length,
+                    'episode',
+                    whole,
+                    ownNode
+                  ),
+                }
+              )
+            : t('Shows, episodes and interviews')
         }
         actions={
           <MusicSearch
             text={text}
             onChange={change}
-            onSubmit={(t) => {
-              if (!t.trim()) return;
+            onSubmit={(typed) => {
+              if (!typed.trim()) return;
               forget();
-              navigate(podcastsPath(null, t));
+              navigate(podcastsPath(null, typed));
             }}
-            placeholder="Shows, episodes, guests"
-            label="Search in Podcasts"
+            placeholder={t('Shows, episodes, guests')}
+            label={t('Search in Podcasts')}
           />
         }
       />
       {error ? (
         <NotLoaded error={error} retry={refetch} />
       ) : !loading && !lib.episodes.length ? (
-        <EmptyState icon={<Podcast />} title="No podcasts found">
-          Your node may still be learning what is published.
+        <EmptyState icon={<Podcast />} title={t('No podcasts found')}>
+          {t('Your node may still be learning what is published.')}
         </EmptyState>
       ) : words ? (
         <Found lib={lib} words={words} fresh={fresh} />
@@ -363,15 +379,24 @@ function Rows({
           e={newest[0]}
           show={lib.showOf.get(newest[0].show) ?? null}
           onOpen={() =>
-            listEpisodes('New episodes', podcastsPath(null), newest, newest[0])
+            listEpisodes(
+              t('New episodes'),
+              podcastsPath(null),
+              newest,
+              newest[0]
+            )
           }
         />
       ) : (
-        <div className="pod-feature wait" role="status" aria-label="Loading" />
+        <div
+          className="pod-feature wait"
+          role="status"
+          aria-label={t('Loading')}
+        />
       )}
       <Continue lib={lib} />
       <EpisodeShelf
-        title="New episodes"
+        title={t('New episodes')}
         icon={<Radio />}
         to={podcastsPath(null)}
         episodes={newest.slice(1)}
@@ -381,7 +406,7 @@ function Rows({
       />
       <ShowShelf shows={shows.slice(0, SHOWS_IN_ROW)} />
       <EpisodeShelf
-        title="Interviews"
+        title={t('Interviews')}
         icon={<MicVocal />}
         to={podcastsPath('interviews')}
         episodes={interviews}
@@ -441,13 +466,14 @@ function Feature({
       />
       <span className="pod-feature-text">
         <span className="pod-new">
-          <Mic aria-hidden="true" /> Latest episode · <Ago at={v.created} />
+          <Mic aria-hidden="true" /> {t('Latest episode')} ·{' '}
+          <Ago at={v.created} />
         </span>
         <b className="pod-feature-title clamp-2">{e.title}</b>
         <Kicker e={e} show={show} />
         {text && <span className="pod-ep-about clamp-2">{text}</span>}
         <span className="btn btn-primary btn-sm pod-play" aria-hidden="true">
-          <Play fill="currentColor" /> Play
+          <Play fill="currentColor" /> {tc('verb', 'Play')}
         </span>
       </span>
     </Link>
@@ -473,7 +499,7 @@ function Continue({ lib }: { lib: PodcastLibrary }) {
   const row = begun.slice(0, IN_ROW);
   return (
     <ShelfRow
-      title="Continue listening"
+      title={t('Continue listening')}
       icon={<History />}
       count={row.length}
       first={videoKeyOf(row[0].e.row.v)}
@@ -529,7 +555,7 @@ function Found({
         !node.error && (
           <EmptyState
             icon={<SearchX />}
-            title={`Nothing in Podcasts for “${words}”`}
+            title={t('Nothing in Podcasts for “{words}”', { words })}
           />
         )
       )}
@@ -587,7 +613,7 @@ function FoundList({
 const ListHead = ({ n }: { n: string }) => (
   <div className="shelf-head pod-list-head">
     <Mic />
-    <h2>Episodes</h2>
+    <h2>{t('Episodes')}</h2>
     <span className="faint">{n}</span>
   </div>
 );
@@ -617,30 +643,38 @@ function AllEpisodes({
     [lib, words, topic]
   );
   const name = topic === null ? null : topicName(topic);
-  const open = (t: PodcastTopic | null) =>
-    navigate(podcastsPath(t, text), { replace: true });
+  const open = (to: PodcastTopic | null) =>
+    navigate(podcastsPath(to, text), { replace: true });
+  const episodes = howMany(
+    found.length,
+    'episode',
+    whole,
+    words !== '' || ownNode
+  );
   return (
     <>
       <SectionHead
         icon={topic ? <TopicIcon topic={topic} /> : <Mic />}
-        title={name ?? 'Episodes'}
+        title={name ?? t('Episodes')}
         sub={
           loading
-            ? 'Podcasts and interviews'
+            ? t('Podcasts and interviews')
             : words
-              ? `${howMany(found.length, 'episode', whole, true)} for “${words}”`
-              : `${howMany(found.length, 'episode', whole, ownNode)}${whole || ownNode ? ', the newest first' : ''}`
+              ? t('{episodes} for “{words}”', { episodes, words })
+              : whole || ownNode
+                ? t('{episodes}, the newest first', { episodes })
+                : episodes
         }
         actions={
           <MusicSearch
             text={text}
             onChange={change}
-            onSubmit={(t) => {
-              const to = podcastsPath(topic, t);
+            onSubmit={(typed) => {
+              const to = podcastsPath(topic, typed);
               if (to !== path) navigate(to);
             }}
-            placeholder="Search episodes and guests"
-            label="Search episodes"
+            placeholder={t('Search episodes and guests')}
+            label={t('Search episodes')}
           />
         }
       />
@@ -670,13 +704,20 @@ function AllEpisodes({
             icon={<SearchX />}
             title={
               words
-                ? `No episodes for “${words}”${name ? ` in ${name}` : ''}`
-                : `No episodes in ${name ?? 'Podcasts'} yet`
+                ? name
+                  ? t('No episodes for “{words}” in {topic}', {
+                      words,
+                      topic: name,
+                    })
+                  : t('No episodes for “{words}”', { words })
+                : name
+                  ? t('No episodes in {topic} yet', { topic: name })
+                  : t('No episodes in Podcasts yet')
             }
             action={
               topic !== null && (
                 <Button onClick={() => open(null)}>
-                  {words ? 'Look in all topics' : 'All episodes'}
+                  {words ? t('Look in all topics') : t('All episodes')}
                 </Button>
               )
             }
@@ -699,7 +740,7 @@ function AllEpisodes({
           key={topic}
           episodes={found}
           lib={lib}
-          title={name ?? 'Episodes'}
+          title={name ?? t('Episodes')}
           to={podcastsPath(topic)}
           fresh={fresh}
           end={<LookBack whole={all} n={found.length} />}
@@ -723,29 +764,43 @@ function Shows({ query = '' }: { query?: string }) {
     <>
       <SectionHead
         icon={<Podcast />}
-        title="Shows"
+        title={tc('podcasts', 'Shows')}
         sub={
           shows.length
-            ? `${atLeast(shows.length, whole)} shows, the ones with new episodes first`
-            : 'Podcasts with several episodes'
+            ? whole
+              ? tn(
+                  shows.length,
+                  '{n} shows, the ones with new episodes first',
+                  '{n} shows, the ones with new episodes first'
+                )
+              : tn(
+                  shows.length,
+                  '{n}+ shows, the ones with new episodes first',
+                  '{n}+ shows, the ones with new episodes first'
+                )
+            : t('Podcasts with several episodes')
         }
         actions={
           <MusicSearch
             text={text}
             onChange={change}
-            onSubmit={(t) => {
-              const to = showsPath(t);
+            onSubmit={(typed) => {
+              const to = showsPath(typed);
               if (to !== path) navigate(to);
             }}
-            placeholder="Search shows"
-            label="Search shows"
+            placeholder={t('Search shows')}
+            label={t('Search shows')}
           />
         }
       />
       {error ? (
         <NotLoaded error={error} retry={refetch} />
       ) : loading || (!found.length && ownNode && !whole) ? (
-        <div className="pod-shows" role="status" aria-label="Loading shows">
+        <div
+          className="pod-shows"
+          role="status"
+          aria-label={t('Loading shows')}
+        >
           {Array.from({ length: 18 }, (_, i) => (
             <div key={i} className="pod-show">
               <Skeleton className="pod-art" h="auto" />
@@ -756,11 +811,13 @@ function Shows({ query = '' }: { query?: string }) {
       ) : !found.length ? (
         <EmptyState
           icon={<SearchX />}
-          title={words ? `No shows for “${words}”` : 'No shows yet'}
+          title={
+            words ? t('No shows for “{words}”', { words }) : t('No shows yet')
+          }
           action={
             words && (
               <Button onClick={() => navigate(podcastsPath(null, words))}>
-                Look in the episodes
+                {t('Look in the episodes')}
               </Button>
             )
           }
@@ -827,12 +884,12 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
   const topics = useMemo(() => {
     const of = new Map<number, number>();
     for (const e of show?.episodes ?? [])
-      for (const t of topicsOf(e.row.v)) of.set(t, (of.get(t) ?? 0) + 1);
+      for (const id of topicsOf(e.row.v)) of.set(id, (of.get(id) ?? 0) + 1);
     return [...of]
       .filter(([, n]) => n >= (show?.episodes.length ?? 0) * TOPIC_SHARE)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 4)
-      .map(([t]) => t);
+      .map(([id]) => id);
   }, [show]);
   const others = useMemo(
     () => (show?.named ? sameShows(lib.shows, show) : []),
@@ -842,19 +899,25 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
     return (
       <EmptyState
         icon={<EyeOff />}
-        title={`You hid ${channel}`}
+        title={t('You hid {name}', { name: channel })}
         action={
-          <Button onClick={() => showChannel(channel)}>Show again</Button>
+          <Button onClick={() => showChannel(channel)}>
+            {t('Show again')}
+          </Button>
         }
       >
-        Its episodes do not show while it is hidden.
+        {t('Its episodes do not show while it is hidden.')}
       </EmptyState>
     );
   if (error && !show) return <NotLoaded error={error} retry={refetch} />;
   if (!show)
     return loading ? (
       <>
-        <div className="pod-hero" role="status" aria-label="Loading the show">
+        <div
+          className="pod-hero"
+          role="status"
+          aria-label={t('Loading the show')}
+        >
           <Skeleton className="pod-art pod-hero-art" h="auto" />
           <div className="pod-hero-text">
             <Skeleton h={28} w="46%" />
@@ -866,19 +929,19 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
     ) : (
       <EmptyState
         icon={<Podcast />}
-        title="This show is not in Podcasts"
+        title={t('This show is not in Podcasts')}
         action={
           <div className="row gap-8" style={{ justifyContent: 'center' }}>
             <Button onClick={() => navigate(channelPath(channel))}>
-              Open the channel
+              {t('Open the channel')}
             </Button>
             <Button variant="ghost" onClick={() => navigate(PODCASTS_PATH)}>
-              Open Podcasts
+              {t('Open Podcasts')}
             </Button>
           </div>
         }
       >
-        It may have been deleted, or your node has not heard of it yet.
+        {t('It may have been deleted, or your node has not heard of it yet.')}
       </EmptyState>
     );
   const newest = show.episodes[0].row.v;
@@ -897,23 +960,31 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
         <ShowArt show={show} size={200} className="pod-hero-art" />
         <div className="pod-hero-text">
           <span className="pod-new">
-            <Podcast aria-hidden="true" /> Podcast
+            <Podcast aria-hidden="true" /> {t('Podcast')}
           </span>
           <h1>{show.title}</h1>
           <p className="pod-hero-by">
-            {show.title !== show.channel || show.part ? 'Published by ' : ''}
-            <Link to={channelPath(show.channel)}>
-              {show.title !== show.channel || show.part
-                ? show.channel
-                : 'Open the channel'}
-            </Link>
+            {show.title !== show.channel || show.part ? (
+              <T
+                text="Published by <a>{name}</a>"
+                tags={{
+                  a: (x) => <Link to={channelPath(show.channel)}>{x}</Link>,
+                }}
+                vars={{ name: show.channel }}
+              />
+            ) : (
+              <Link to={channelPath(show.channel)}>
+                {t('Open the channel')}
+              </Link>
+            )}
             <span className="mu-fact">
-              {complete
-                ? count(show.episodes.length, 'episode')
-                : `${atLeast(show.episodes.length, false)} episodes`}
+              {howMany(show.episodes.length, 'episode', complete, true)}
             </span>
             <span className="mu-fact">
-              Newest <Ago at={newest.created} />
+              <T
+                text="Newest {when}"
+                vars={{ when: <Ago at={newest.created} /> }}
+              />
             </span>
           </p>
           {!show.part && about && (
@@ -923,22 +994,26 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
           )}
           {topics.length > 0 && (
             <div className="mv-kinds">
-              {topics.map((t) => (
-                <Link key={t} className="chip" to={podcastsPath(t)}>
-                  <CategoryIcon id={t} /> {topicName(t)}
+              {topics.map((id) => (
+                <Link key={id} className="chip" to={podcastsPath(id)}>
+                  <CategoryIcon id={id} /> {topicName(id)}
                 </Link>
               ))}
             </div>
           )}
           {others.length > 0 && (
             <p className="pod-hero-by">
-              Also published by{' '}
-              {others.map((s, i) => (
-                <span key={s.key}>
-                  {i > 0 && ', '}
-                  <Link to={showPath(s)}>{s.channel}</Link>
-                </span>
-              ))}
+              <T
+                text="Also published by {names}"
+                vars={{
+                  names: others.map((s, i) => (
+                    <span key={s.key}>
+                      {i > 0 && ', '}
+                      <Link to={showPath(s)}>{s.channel}</Link>
+                    </span>
+                  )),
+                }}
+              />
             </p>
           )}
         </div>
@@ -951,13 +1026,13 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
           disabled={!episodes.length || (waits && fromFirst)}
           onClick={play}
         >
-          {fromFirst && !error ? 'Play from the first' : 'Play'}
+          {fromFirst && !error ? t('Play from the first') : tc('verb', 'Play')}
         </Button>
         <Segmented<Order>
           value={order}
           options={[
-            { value: 'new', label: 'Newest' },
-            { value: 'old', label: 'Oldest' },
+            { value: 'new', label: t('Newest') },
+            { value: 'old', label: t('Oldest') },
           ]}
           onChange={(o) => {
             orders.set(path, o);
@@ -969,8 +1044,8 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
           text={text}
           onChange={change}
           onSubmit={() => {}}
-          placeholder="Search this show"
-          label={`Search in ${show.title}`}
+          placeholder={t('Search this show')}
+          label={t('Search in {title}', { title: show.title })}
         />
       </div>
       {error && !complete ? <NotLoaded error={error} retry={refetch} /> : null}
@@ -988,7 +1063,10 @@ function ShowPage({ channel, part }: { channel: string; part: string }) {
       ) : (
         <EmptyState
           icon={<SearchX />}
-          title={`No episodes of ${show.title} for “${words}”`}
+          title={t('No episodes of {title} for “{words}”', {
+            title: show.title,
+            words,
+          })}
         />
       )}
     </>

@@ -3,6 +3,7 @@ import { ChevronDown, ListMusic, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { keepMessagesClear } from '../../lib/barClear';
+import { t } from '../../lib/i18n.ts';
 import { useLanguage } from '../../lib/language';
 import { attachBarSwipe } from '../../lib/minimize';
 import {
@@ -36,7 +37,7 @@ const NowPlaying = lazyPage(
   () => import('./NowPlaying'),
   (m) => m.NowPlaying,
   () => (
-    <div className="music-now-wait" role="status" aria-label="Loading">
+    <div className="music-now-wait" role="status" aria-label={t('Loading')}>
       <Spinner large />
     </div>
   )
@@ -95,7 +96,7 @@ function MusicBar({ song }: { song: Song }) {
       className="music-bar"
       ref={bar}
       role="region"
-      aria-label="Music player"
+      aria-label={t('Music player')}
       onKeyDown={(e) => {
         // Space presses the button it is on, also right after a click: not the video's Play as well.
         if (e.key === ' ') e.stopPropagation();
@@ -110,7 +111,9 @@ function MusicBar({ song }: { song: Song }) {
           type="button"
           className="mb-song"
           onClick={openNowPlaying}
-          aria-label={`Now playing: ${song.title}. Open the player and the queue`}
+          aria-label={t('Now playing: {title}. Open the player and the queue', {
+            title: song.title,
+          })}
         >
           <SongCover cover={song.cover} className="mb-cover" />
           <span className="mb-text">
@@ -136,11 +139,15 @@ function MusicBar({ song }: { song: Song }) {
       </div>
       <div className="mb-right">
         <MusicVolume />
-        <IconButton label="Queue" className="mb-queue" onClick={openNowPlaying}>
+        <IconButton
+          label={t('Queue')}
+          className="mb-queue"
+          onClick={openNowPlaying}
+        >
           <ListMusic />
         </IconButton>
         <IconButton
-          label="Close the player"
+          label={t('Close the player')}
           className="mb-close"
           onClick={closeMusic}
         >
@@ -179,14 +186,14 @@ function NowFrame() {
       ref={box}
       role="dialog"
       aria-modal="true"
-      aria-label="Now playing"
+      aria-label={t('Now playing')}
       tabIndex={-1}
     >
       <div className="mn-head">
-        <IconButton label="Close" onClick={closeNowPlaying}>
+        <IconButton label={t('Close')} onClick={closeNowPlaying}>
           <ChevronDown />
         </IconButton>
-        <b>Now playing</b>
+        <b>{t('Now playing')}</b>
       </div>
       <NowPlaying />
     </div>,

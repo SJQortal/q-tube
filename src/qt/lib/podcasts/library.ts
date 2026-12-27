@@ -1,10 +1,15 @@
 // The podcasts in their order: what they are about, found by words, and the rows of the first page.
 // Pure, so it can be tested on its own.
-import { genreName, inGenre, PODCAST_TOPICS, type Filed } from '../genres.ts';
-import { num } from '../format.ts';
+import {
+  genreName,
+  genreNameEn,
+  inGenre,
+  PODCAST_TOPICS,
+  type Filed,
+} from '../genres.ts';
+import { t, tn } from '../i18n.ts';
 import { foundIn } from '../music/library.ts';
 import { afterThis, videoKeyOf } from '../music/videoQueue.ts';
-import { count } from '../music/words.ts';
 import {
   partKeyOf,
   type Episode,
@@ -41,25 +46,28 @@ export function topicsOf(v: Filed): readonly number[] {
   return topics;
 }
 export const topicName = (topic: PodcastTopic): string =>
-  topic === 'interviews' ? 'Interviews' : genreName(topic);
+  topic === 'interviews' ? t('Interviews') : genreName(topic);
 
 /**
  * How many there are, where older ones may still be missing (`whole`: none is). On a node of one's
- * own (`comes`) they are on their way; from another one only the newest are asked for.
+ * own (`comes`) they are on their way; from another one only the newest are asked for. (Only episodes
+ * are counted like this: a word put into a sentence cannot be translated.)
  */
 export const howMany = (
   n: number,
-  what: string,
+  _what: 'episode',
   whole: boolean,
   comes: boolean
 ): string =>
   whole
-    ? count(n, what)
+    ? tn(n, '{n} episode', '{n} episodes')
     : !n
-      ? `No ${what}s yet`
-      : comes
-        ? `${num(n)}+ ${what}s`
-        : `The newest ${count(n, what)}`;
+      ? t('No episodes yet')
+      : !comes
+        ? tn(n, 'The newest {n} episode', 'The newest {n} episodes')
+        : n === 1
+          ? t('1+ episodes')
+          : tn(n, '{n}+ episode', '{n}+ episodes');
 
 export interface TopicCount {
   topic: number;
@@ -69,7 +77,7 @@ export interface TopicCount {
 export function topicCounts(episodes: readonly Episode[]): TopicCount[] {
   const times = new Map<number, number>();
   for (const e of episodes)
-    for (const t of topicsOf(e.row.v)) times.set(t, (times.get(t) ?? 0) + 1);
+    for (const id of topicsOf(e.row.v)) times.set(id, (times.get(id) ?? 0) + 1);
   return TOPICS.flatMap((topic) => {
     const n = times.get(topic);
     return n ? [{ topic, episodes: n }] : [];
@@ -209,7 +217,8 @@ export const searchEpisodes = <R extends PodcastRow>(
     e.guest,
     titles.get(e.show),
     e.row.v.name,
-    ...topicsOf(e.row.v).map(topicName),
+    // As they are shown, and in English.
+    ...topicsOf(e.row.v).flatMap((id) => [genreName(id), genreNameEn(id)]),
     aboutText(e.row.about),
   ]);
 };

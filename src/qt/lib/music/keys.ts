@@ -1,4 +1,5 @@
 // What names a song, an album or a picture, small enough for what runs from the start of the app.
+import { t } from '../i18n.ts';
 import type { MusicFile, Song } from './types.ts';
 
 export const fileKey = (f: MusicFile): string =>
@@ -13,7 +14,7 @@ export const stampOf = (r: {
 
 /** The artist as it is shown, also when nobody said who it is. */
 export const artistLabel = (x: { artist: string | null }): string =>
-  x.artist ?? 'Unknown artist';
+  x.artist ?? t('Unknown artist');
 
 /** Only what is a song: the store may be of another version. */
 export function keptSongs(raw: unknown): Song[] {
