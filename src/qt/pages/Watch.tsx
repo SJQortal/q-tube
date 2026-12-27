@@ -188,8 +188,8 @@ interface RankedOrder {
   seen: Set<string>;
 }
 
-/** Up next of the page shown last: made anew in another language, it goes on with the same list. */
-let upNextWas: { here: string; order: RankedOrder | null; stage: number; shown: number } | null = null;
+/** What the page shown last had (Up next, and what became of its video): made anew in another language, it goes on with it. */
+let pageWas: { here: string; order: RankedOrder | null; stage: number; shown: number; playerFailed: boolean; skipCancelled: boolean; playlistEnded: boolean } | null = null;
 
 /** How the Up next list goes on: what its end does, and what to say there. */
 interface Endless {
@@ -364,7 +364,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const channelFeed = useFeed({ names: [name], limit: 16 }, !inDisplay);
   const topic = video ? mainGenre(video) : null;
   const related = useFeed({ categories: topic ? [topic] : [], limit: 16 }, Boolean(topic) && !inDisplay);
-  const [was] = useState(() => (madeAnew() && upNextWas?.here === here ? upNextWas : null));
+  const [was] = useState(() => (madeAnew() && pageWas?.here === here ? pageWas : null));
   // Endless: 1 = more of the category, 2 = the newest videos (Home's For you list: free once Home was open), 3 = done.
   const [stage, setStage] = useState(was?.stage ?? 1);
   const latest = useFeed({ categories: [], limit: 60 }, stage >= 2 && !inDisplay);
@@ -495,9 +495,6 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   // Endless list: each time its end comes near, it shows a step more of what it has, then asks for
   // one more page from the current source. A page that fails waits for "Try again".
   const [shown, setShown] = useState(was?.shown ?? UP_NEXT_STEP);
-  useEffect(() => {
-    upNextWas = { here, order, stage, shown };
-  }, [here, order, stage, shown]);
   const allShown = shown >= upList.length;
   const full = upList.length >= MAX_UP_NEXT || (order?.items.length ?? 0) >= MAX_UP_NEXT;
   const source = stage === 1 ? related : latest;
@@ -536,9 +533,12 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   // An entry that is not on the network, has no listing or that the node cannot play is skipped
   // after a few seconds (with a way to stay), so one missing video does not stop the rest.
   const inQueue = inPlaylist || inDisplay;
-  const [playerFailed, setPlayerFailed] = useState(false);
-  const [skipCancelled, setSkipCancelled] = useState(false);
-  const [playlistEnded, setPlaylistEnded] = useState(false);
+  const [playerFailed, setPlayerFailed] = useState(was?.playerFailed ?? false);
+  const [skipCancelled, setSkipCancelled] = useState(was?.skipCancelled ?? false);
+  const [playlistEnded, setPlaylistEnded] = useState(was?.playlistEnded ?? false);
+  useEffect(() => {
+    pageWas = { here, order, stage, shown, playerFailed, skipCancelled, playlistEnded };
+  }, [here, order, stage, shown, playerFailed, skipCancelled, playlistEnded]);
   useEffect(() => {
     const el = shell.current;
     if (!el || !inQueue) return;
