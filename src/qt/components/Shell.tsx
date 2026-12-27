@@ -593,7 +593,7 @@ function refocusAfterPageChange() {
  * or a tap on the scrim. Widening the window past the phone layout closes it, so the page can
  * never stay blocked on a wide screen.
  */
-function useDrawer(drawer: boolean, nav: number) {
+function useDrawer(drawer: boolean, nav: number, language: string) {
   useLayer(drawer, closeDrawer);
   useEffect(() => {
     if (!drawer) return;
@@ -616,7 +616,8 @@ function useDrawer(drawer: boolean, nav: number) {
       focusTopbar(before);
       startRefocus();
     };
-  }, [drawer]);
+    // (In another language the drawer and the page behind it are new ones.)
+  }, [drawer, language]);
   useLayoutEffect(() => refocusAfterPageChange(), [nav]);
 }
 
@@ -710,7 +711,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (useUi.getState().drawer) closeDrawer();
   }, [nav]);
-  useDrawer(drawer, nav);
+  useDrawer(drawer, nav, language);
   useKeyboardOpen();
   return (
     <div className={clsx('shell', collapsed && 'collapsed', drawer && 'mobile-open')}>

@@ -506,19 +506,61 @@ export function settleScroll(el: HTMLElement | null): void {
   stopKeeping = stop;
 }
 
+/** The way from `root` down to `el`, child by child: on a page made anew it leads to the same thing. */
+function wayTo(root: Element, el: Element): number[] {
+  const way: number[] = [];
+  for (let at = el; at !== root; at = at.parentElement!) way.unshift([...at.parentElement!.children].indexOf(at));
+  return way;
+}
+const alongWay = (root: Element, way: number[]) => way.reduce<Element | undefined>((el, i) => el?.children[i], root);
+
+/** The first thing on a page that begins in view, or what covers its top. */
+function firstInView(page: Element): Element {
+  const { top } = page.getBoundingClientRect();
+  let el = page;
+  for (;;) {
+    const next = [...el.children].find((c) => c.getBoundingClientRect().bottom > top);
+    if (!next) return el;
+    el = next;
+    if (el.getBoundingClientRect().top >= top) return el;
+  }
+}
+
 /**
  * `make` makes the pages anew where they are, at once (another language). As after a Back they show
- * again what they showed before.
+ * again what they showed before. Each has the same thing at its top, however long the words above it
+ * are now (one kept under a video too), and what had the focus has it again.
  */
 export function makeAnew(make: () => void): void {
+  const root = document.getElementById('root')!;
+  const pages = () => [...document.querySelectorAll<HTMLElement>('.page-scroll')];
   // Nothing is drawn yet: the first page is a new one.
-  if (!pageScroll()) return make();
+  if (!pages().length) return make();
+  const spots = pages().map((page) => {
+    const first = firstInView(page);
+    return { top: page.scrollTop, way: wayTo(page, first), at: first.getBoundingClientRect().top };
+  });
+  const focused = document.activeElement;
+  const way = focused && root.contains(focused) ? wayTo(root, focused) : null;
   openedByBack = anew = true;
   try {
     make();
   } finally {
     anew = false;
   }
+  pages().forEach((page, i) => {
+    const spot = spots[i];
+    if (!spot?.top) return;
+    page.scrollTo({ top: spot.top, behavior: 'instant' });
+    const first = alongWay(page, spot.way);
+    const top = first ? page.scrollTop + first.getBoundingClientRect().top - spot.at : spot.top;
+    if (page.dataset.kept !== undefined) return page.scrollTo({ top, behavior: 'instant' });
+    pendingScroll = top;
+    settleScroll(page);
+  });
+  if (!way || focused!.isConnected) return;
+  const now = alongWay(root, way);
+  if (now instanceof HTMLElement && now.tagName === focused!.tagName) now.focus({ preventScroll: true });
 }
 
 window.addEventListener('popstate', () => {
