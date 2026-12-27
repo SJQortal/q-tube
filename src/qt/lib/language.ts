@@ -9,15 +9,6 @@ const files = import.meta.glob<{ default: Texts }>('../locales/*.json');
 
 /** So long the first page waits for its texts, then it starts in English and changes when they are there. */
 const PATIENCE = 4000;
-const REMEMBERED = 'qt.hubLang';
-
-const stored = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
 
 /** The language on screen. Whoever shows texts that were made before it changed has it as a key (App.tsx). */
 export const useLanguage = create<{ language: Language }>(() => ({ language: 'en' }));
@@ -26,9 +17,11 @@ export const useLanguage = create<{ language: Language }>(() => ({ language: 'en
 let chosen = '';
 let wanted: Language = 'en';
 
+/** What index.html found out: Hub's language, as far as there is one. */
+const host = window as unknown as { _qtHostLang?: string | null };
+
 export function hostLanguage(): Language {
-  const core = (window as unknown as { _qdnLang?: string })._qdnLang;
-  for (const l of [stored(REMEMBERED), core, ...(navigator.languages ?? [navigator.language])]) {
+  for (const l of [host._qtHostLang, ...(navigator.languages ?? [navigator.language])]) {
     const found = matchLanguage(l);
     if (found) return found;
   }
@@ -76,9 +69,9 @@ export function chooseLanguage(setting: string): void {
 
 /** Hub's language changed (LANGUAGE_CHANGED). */
 export function setHostLanguage(language: string): void {
-  (window as unknown as { _qdnLang?: string })._qdnLang = language;
+  host._qtHostLang = language;
   try {
-    localStorage.setItem(REMEMBERED, language);
+    localStorage.setItem('qt.hubLang', language);
   } catch {
     // Not kept then.
   }

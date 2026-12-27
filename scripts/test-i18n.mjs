@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { firstName, shownEpisodeCode, shownTitle } from '../src/qt/lib/episodeCode.ts';
 import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
 import { genrePhrase, shownGenre } from '../src/qt/lib/genres.ts';
@@ -50,6 +51,35 @@ test('a name in the texts that every object has is not a translation', () => {
   assert.equal(t('constructor'), 'constructor');
   assert.equal(tr('toString'), 'toString');
   assert.equal(t('{constructor}', { x: 1 }), '{constructor}');
+});
+
+test("Hub's language: from the address, remembered in a frame, and never what Core says without one", () => {
+  const head = /<script>([\s\S]*?)<\/script>/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'))[1];
+  const store = () => {
+    const kept = new Map();
+    return { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) };
+  };
+  const visitor = () => ({ localStorage: store(), sessionStorage: store() });
+  /** What the page finds out as it opens. Core writes "en" when the address names no language. */
+  const opens = (search, framed, stores) => {
+    const root = { style: {}, classList: { add() {} }, setAttribute() {} };
+    const window = { _qdnBase: '/render/APP/Q-Tube', _qdnLang: new URLSearchParams(search).get('lang') ?? 'en', _qdnTheme: 'dark' };
+    window.parent = framed ? {} : window;
+    const document = { documentElement: root, head: { insertBefore() {} }, createElement: () => ({}), addEventListener() {} };
+    runInNewContext(head, { window, document, location: { pathname: '/render/APP/Q-Tube/', search, hash: '' }, history: { replaceState() {} }, URLSearchParams, ...stores });
+    return window._qtHostLang;
+  };
+  const hub = visitor();
+  assert.equal(opens('?theme=dark&lang=de', true, hub), 'de');
+  assert.equal(opens('', true, hub), 'de');
+  const browser = visitor();
+  assert.equal(opens('', false, browser), null);
+  assert.equal(opens('?lang=de', false, browser), 'de');
+  assert.equal(opens('', false, browser), 'de');
+  assert.equal(opens('', false, { ...browser, sessionStorage: store() }), null);
+  // A browser that keeps nothing.
+  const none = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
+  assert.equal(opens('?lang=de', true, { localStorage: none, sessionStorage: none }), 'de');
 });
 
 test('dates and sizes follow the language', () => {
