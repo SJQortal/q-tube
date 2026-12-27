@@ -45,6 +45,7 @@ import { MusicSearch } from '../components/music/MusicSearch';
 import { MusicVideoRow } from '../components/music/MusicVideoRow';
 import { SectionHead } from '../components/SectionHead';
 import { ShelfRow } from '../components/ShelfRow';
+import { OpenInSource, SourceLink } from '../components/SourceLink';
 import {
   Banner,
   Button,
@@ -100,6 +101,11 @@ import { refreshMusic, useMusicLists } from '../lib/music/store';
 import { count } from '../lib/music/words';
 import { cameBack, channelPath, goBack, Link, navigate } from '../lib/router';
 import { scrollerOf } from '../lib/scroller';
+import {
+  songTarget,
+  sourceTarget,
+  type SourceTarget,
+} from '../lib/sources/links';
 import { confirmDialog, useSettings } from '../lib/store';
 import { usePullRefresh } from '../lib/touchGestures';
 import { Sentinel } from './Feed';
@@ -939,13 +945,16 @@ function NotHere({ what }: { what: string }) {
 const PublishedBy = ({
   name,
   source,
+  to,
 }: {
   name: string;
   source: Song['source'];
+  /** Where it opens in the app it is from. */
+  to: SourceTarget | null;
 }) => (
   <p className="mu-hero-by">
     Published by <Link to={channelPath(name)}>{name}</Link> ·{' '}
-    {SOURCE_NAMES[source]}
+    <SourceLink to={to} name={SOURCE_NAMES[source]} />
   </p>
 );
 
@@ -1064,6 +1073,7 @@ function AlbumPage({
       <NotHere what="album" />
     );
   const songs = tracks?.length || album.trackCount;
+  const share = sourceTarget({ source: 'qshare', name, identifier });
   return (
     <>
       <Hero
@@ -1102,7 +1112,7 @@ function AlbumPage({
             <Ago at={album.created} />
           </span>
         </p>
-        <PublishedBy name={album.name} source="qshare" />
+        <PublishedBy name={album.name} source="qshare" to={share} />
         <GenreLinks genres={album.genres} />
       </Hero>
       {data?.description && <About text={data.description} />}
@@ -1136,6 +1146,7 @@ function AlbumPage({
           <EmptyState
             icon={<DiscAlbum />}
             title="Nothing in it can be played here"
+            action={data?.others ? <OpenInSource to={share} /> : undefined}
           >
             {data?.others
               ? 'Its files are archives or other files that are not songs. Q-Share can download them.'
@@ -1206,7 +1217,11 @@ function SongPage({ name, identifier }: { name: string; identifier: string }) {
             <Ago at={song.created} />
           </span>
         </p>
-        <PublishedBy name={song.name} source={song.source} />
+        <PublishedBy
+          name={song.name}
+          source={song.source}
+          to={songTarget(song)}
+        />
         <GenreLinks genres={song.genres} />
       </Hero>
       {more.length > 0 && (

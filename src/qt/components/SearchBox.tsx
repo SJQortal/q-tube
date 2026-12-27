@@ -37,6 +37,7 @@ import {
   type SuggestRow,
 } from '../lib/search';
 import { searchAddress } from '../lib/searchAddress';
+import { isSubwireEpisode } from '../lib/sources/subwire';
 import { isTextField, toast, useLayer } from '../lib/store';
 import { Avatar, Spinner } from './ui';
 import '../styles/search.css';
@@ -184,7 +185,10 @@ function rowLabel(row: Row): { l1: ReactNode; l2?: string } {
         page === 'video'
           ? queryClient.getQueryData<{ title?: string }>(qk.card(name, id))?.title
           : undefined;
-      return { l1: tr(LINK_WORDS[page]), l2: title ? `${title} · ${name}` : name };
+      return {
+        l1: isSubwireEpisode(id) ? t('Open this episode') : tr(LINK_WORDS[page]),
+        l2: title ? `${title} · ${name}` : name,
+      };
     }
     case 'deep':
       return {

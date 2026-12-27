@@ -12,6 +12,8 @@ import { loadRevDoc, revLink, revVideoId, useRevs, type Rev } from './rev';
 import { watchPath } from './router';
 import { startSave } from './saves';
 import * as svc from './service';
+import { listedBy } from './sources/subwire.ts';
+import { videoLink } from './startAt';
 import { toast } from './store';
 import type { VideoDetail } from './types';
 
@@ -25,7 +27,7 @@ export function resolveItem(v: VideoTarget): ActionItem {
     const rev = useRevs.getState().revs.find((r) => r.identifier === v.id && r.name.toLowerCase() === v.name.toLowerCase()) ?? null;
     return { kind: 'rev', name: rev?.name ?? v.name, identifier: v.id, rev };
   }
-  const metadataId = v.id.endsWith('_metadata') ? v.id : `${v.id}_metadata`;
+  const metadataId = listedBy(v.id);
   return { kind: 'video', name: v.name, metadataId, identifier: svc.videoIdOf(metadataId) };
 }
 
@@ -94,7 +96,7 @@ export function useSaveForLater(item: ActionItem) {
 
 /** The link Share under a video copies (Torq's for a Rev). */
 export function linkOf(item: ActionItem): string {
-  return item.kind === 'rev' ? revLink(item.name, item.identifier) : `qortal://APP/Q-Tube/video/${encodeURIComponent(item.name)}/${item.metadataId}`;
+  return item.kind === 'rev' ? revLink(item.name, item.identifier) : videoLink(item.name, item.metadataId);
 }
 
 export function copyLink(item: ActionItem): void {

@@ -21,6 +21,7 @@ import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../l
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
 import { SkipNotice } from '../components/SkipNotice';
+import { OpenInSourceItem } from '../components/SourceLink';
 import { VideoLinks } from '../components/VideoLinks';
 import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
@@ -29,15 +30,16 @@ import { categoryPath } from '../lib/music/videoGenres';
 import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
+import { sourceTarget } from '../lib/sources/links';
 import { isMine, video as loadVideo, videoSrc } from '../lib/service';
 import { openWebLink } from '../components/WebLink';
 import { errorText, toast, useSettings, useUi } from '../lib/store';
-import { NOT_ON_NETWORK } from '../lib/startWait.ts';
+import { NOT_ON_NETWORK, SOUND_NOT_ON_NETWORK } from '../lib/startWait.ts';
 import { canStart } from '../lib/streaming.ts';
 import { claimTransition, markTransition } from '../lib/transitions';
 import { getPool, notePlayed, rankUpNext, videoKey } from '../lib/recommend';
 import { fetchRawVideoDocument } from '../lib/metaDoc';
-import { threadFor } from '../lib/threads';
+import { threadFor, videoThread } from '../lib/threads';
 import { useWatchQueue, type QueuedVideo, type WatchQueue } from '../lib/watchQueue';
 import type { PlaylistNav } from '../components/PlaylistQueue';
 import type { SupportItem } from '../components/QSocial';
@@ -60,6 +62,7 @@ import { copyAndSay } from '../lib/clipboard';
 import { downloadVideo } from '../lib/downloadVideo';
 import { hideChannel, showChannel, useChannelHidden, useHiddenKeys, useHiddenNames } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames.ts';
+import { isSubwireEpisode, listedBy } from '../lib/sources/subwire.ts';
 import { listedPlace, shownPlace } from '../lib/playlistOrder.ts';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
 
@@ -216,17 +219,21 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   useEffect(() => onStartAsked((s) => player.current?.seek(s)), []);
   const shell = useRef<HTMLDivElement>(null);
 
-  const metadataId = identifier.endsWith('_metadata') ? identifier : `${identifier}_metadata`;
+  const metadataId = listedBy(identifier);
   const vid = metadataId.replace(/_metadata$/, '');
   // Deleted by its publisher: no picture, no player, one calm message (Up next stays).
   const gone = useIsGone(name, metadataId) || isGoneError(error);
   const title = video?.title || '';
   const ref = video ? { name, metadataId, created: video.created } : null;
+  // An episode of SubWire that is only sound. Likes, Super Likes, playlists and changes are for
+  // what is published with Q-Tube: no other app would know what they are of.
+  const sound = isSubwireEpisode(metadataId);
+  const liked = sound ? null : ref;
   const mine = isMine(name);
   const { data: cachedPoster } = usePoster(name, metadataId, !gone);
   // A picture kept from an earlier visit shows at once only for a listing seen on the node within the
   // hour; any other waits for its row, which can say it was deleted since.
-  const poster = gone ? undefined : video || !needsCheck(name, metadataId) ? cachedPoster : undefined;
+  const poster = gone ? undefined : video || !needsCheck(name, metadataId) ? (cachedPoster === null ? display?.cover : cachedPoster) : undefined;
   const { data: frames } = useExtracts(name, metadataId, Boolean(video?.extracts));
 
   // Opened by Next, Up next or its playlist going on, not by hand.
@@ -645,12 +652,12 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
   // ------------------------------------------------------------ the shared title data (movies, series)
 
-  const thread = useMemo(() => (video ? threadFor({ ref: { service: 'DOCUMENT', name: video.rowName, identifier: metadataId }, commentsId: video.commentsId, created: video.created }) : null), [video, metadataId]);
+  const thread = useMemo(() => (video && sound ? videoThread({ ...video, name: video.rowName }) : video ? threadFor({ ref: { service: 'DOCUMENT', name: video.rowName, identifier: metadataId }, commentsId: video.commentsId, created: video.created, screen: isScreenCategory(video.category) }) : null), [video, metadataId, sound]);
   // A movie's Subscreen tips (from WatchScreenExtras) join its Super Likes.
   const [tips, setTips] = useState<{ items: SupportItem[]; loading: boolean } | undefined>(undefined);
   const whoId = useId();
   const screen = Boolean(video && isScreenCategory(video.category));
-  const playerVideo = useMemo(() => (video ? { name: video.rowName, metadataId, mine } : null), [video, metadataId, mine]);
+  const playerVideo = useMemo(() => (video && !sound ? { name: video.rowName, metadataId, mine } : null), [video, metadataId, mine, sound]);
 
   // ------------------------------------------------------------ the transcript
   // Offered when the video has subtitles: the same search the player has made already. The panel
@@ -727,12 +734,12 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   );
   const actions = video && (
     <div className="watch-actions">
-      {ref && <LikeBar v={ref} />}
-      {ref && session && <SuperLikeButton v={ref} disabled={mine} extra={screen ? tips : undefined} />}
+      {liked && <LikeBar v={liked} />}
+      {liked && session && <SuperLikeButton v={liked} disabled={mine} extra={screen ? tips : undefined} />}
       <SaveButton video={video} />
       <ShareButton name={name} metadataId={metadataId} />
-      <DownloadButton video={video} ready={ready} />
-      <MoreMenu video={video} mine={mine} link={{ name, metadataId, time: () => Math.floor(player.current?.video?.currentTime ?? playback.current.time) }} />
+      {!sound && <DownloadButton video={video} ready={ready} />}
+      {!(sound && mine) && <MoreMenu video={video} sound={sound} mine={mine} link={{ name, metadataId, time: () => Math.floor(player.current?.video?.currentTime ?? playback.current.time) }} />}
     </div>
   );
   return (
@@ -740,7 +747,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
       {display && <display.ui.Backdrop poster={poster} />}
       <div className="watch-player" ref={shell}>
         {gone ? (
-          <GoneNotice />
+          <GoneNotice sound={sound} />
         ) : (
         <PagePlayer
           key={replays}
@@ -751,7 +758,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           ready={ready && !(wantsPlace && place === 'wait')}
           complete={complete}
           failed={notPublished || Boolean(error)}
-          problem={error ? errorText(error) : NOT_ON_NETWORK}
+          problem={error ? errorText(error) : sound ? SOUND_NOT_ON_NETWORK : NOT_ON_NETWORK}
           progress={(status.data?.percentLoaded ?? 0) / 100}
           frames={frames}
           startAt={startAt}
@@ -842,7 +849,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
               )}
               {actions}
             </div>}
-            {ref && <LikersLine v={ref} />}
+            {liked && <LikersLine v={liked} />}
             <VideoLinks text={video.description} />
 
             <WatchDescription
@@ -868,8 +875,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
             />
 
             {display && <display.ui.More nav={display} video={video} />}
-            {ref && <SuperLikes v={ref} extra={screen ? tips : undefined} talk={settings.showComments} thread={thread} />}
-            {settings.showComments && <Comments metadataId={metadataId} owner={name} thread={thread} superlike={ref} />}
+            {liked && <SuperLikes v={liked} extra={screen ? tips : undefined} talk={settings.showComments} thread={thread} />}
+            {settings.showComments && <Comments metadataId={metadataId} owner={name} thread={thread} superlike={liked} />}
           </>
         ) : null}
       </div>
@@ -908,14 +915,14 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
  * In the player's place, for a video its publisher deleted: what it was is not shown, and the way
  * on is (Back only when this visit came from another page: opened from a link, Back is Home).
  */
-function GoneNotice() {
+function GoneNotice({ sound }: { sound: boolean }) {
   const [canGoBack] = useState(() => backTarget() !== null);
   return (
     <div className="watch-gone" role="status">
       <span className="watch-gone-icon" aria-hidden="true">
         <VideoOff />
       </span>
-      <p className="watch-gone-text">This video was deleted by its publisher.</p>
+      <p className="watch-gone-text">{sound ? 'This episode was deleted by its publisher.' : 'This video was deleted by its publisher.'}</p>
       <div className="row gap-8 wrap watch-gone-actions">
         {canGoBack && (
           <Button icon={<ArrowLeft />} onClick={() => goBack()}>
@@ -1250,15 +1257,16 @@ function MomentLinkItem({ link, close }: { link: MomentLink; close: () => void }
       icon={<Clock />}
       onClick={() => {
         close();
-        copyAndSay(videoLink(link.name, link.metadataId, at), () => toast.success(`Link at ${duration(at)} copied`, 'It opens the video at this moment.'));
+        copyAndSay(videoLink(link.name, link.metadataId, at), () => toast.success(`Link at ${duration(at)} copied`, isSubwireEpisode(link.metadataId) ? 'It opens the episode at this moment.' : 'It opens the video at this moment.'));
       }}
     >
-      Copy video link at {duration(at)}
+      {isSubwireEpisode(link.metadataId) ? `Copy link at ${duration(at)}` : `Copy video link at ${duration(at)}`}
     </MenuItem>
   );
 }
 
-function MoreMenu({ video, mine, link }: { video: VideoDetail; mine: boolean; link: MomentLink }) {
+/** `sound`: an episode of SubWire that is only sound. What is about a video of Q-Tube is left out. */
+function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boolean; mine: boolean; link: MomentLink }) {
   const openStudio = useUi((s) => s.openStudio);
   const hidden = useChannelHidden(video.name);
   const [opening, setOpening] = useState(false);
@@ -1293,24 +1301,30 @@ function MoreMenu({ video, mine, link }: { video: VideoDetail; mine: boolean; li
                 Copy the original link
               </MenuItem>
             )}
-            <MenuItem
-              icon={<Copy />}
-              onClick={() => {
-                close();
-                copyAndSay(video.metadataId, () => toast.success('Video id copied'), 'Could not copy the video id');
-              }}
-            >
-              Copy video id
-            </MenuItem>
-            <MenuItem
-              icon={<Captions />}
-              onClick={() => {
-                close();
-                openSubtitles({ name: video.rowName, metadataId: video.metadataId, title: video.title });
-              }}
-            >
-              Subtitles…
-            </MenuItem>
+            {sound && <OpenInSourceItem to={sourceTarget({ source: 'subwire', name: video.rowName, identifier: video.metadataId })} close={close} />}
+            {!sound && (
+              <>
+                <MenuItem
+                  icon={<Copy />}
+                  onClick={() => {
+                    close();
+                    copyAndSay(video.metadataId, () => toast.success('Video id copied'), 'Could not copy the video id');
+                  }}
+                >
+                  Copy video id
+                </MenuItem>
+                {isScreenCategory(video.category) && <OpenInSourceItem to={sourceTarget({ source: 'subscreen', service: 'DOCUMENT', name: video.rowName, identifier: video.metadataId })} close={close} />}
+                <MenuItem
+                  icon={<Captions />}
+                  onClick={() => {
+                    close();
+                    openSubtitles({ name: video.rowName, metadataId: video.metadataId, title: video.title });
+                  }}
+                >
+                  Subtitles…
+                </MenuItem>
+              </>
+            )}
             {mine ? (
               <>
                 <MenuItem

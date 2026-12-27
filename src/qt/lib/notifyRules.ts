@@ -22,6 +22,7 @@ import {
   revKey,
 } from './revSocialFormat.ts';
 import { locale, msg, t, tn, tr } from './i18n.ts';
+import { isSubwireEpisode } from './sources/subwire.ts';
 import { isRevId, REV_LIKE_PREFIX, REV_REPLY_PREFIX } from './torqKeys.ts';
 import {
   LATE,
@@ -597,7 +598,7 @@ export function withSubject(
 ): { kind: NoteKind; to: string; on: Target | null } | 'skip' {
   const mention = c.kind === 'mention' ? c.to : c.mention;
   const target = about?.target ?? null;
-  if (about && !isQtubeSubject(about.subject)) {
+  if (about && !target && !isQtubeSubject(about.subject)) {
     const owner = subjectOwner(about.subject);
     if (c.kind === 'comment' && !(owner && isOwn(owner)))
       return mention ? { kind: 'mention', to: mention, on: null } : 'skip';
@@ -709,6 +710,20 @@ export function revSubject(
       subject
     );
   return m ? { name: m[1], identifier: m[2] } : null;
+}
+
+/**
+ * The subject of an episode of SubWire: its publisher (in small letters) and identifier; null for
+ * anything else. Q-Tube shows a thread about one that is only sound. One with a video is that video
+ * here, which has a thread of its own: such a comment opens in Torq, as those on a post.
+ */
+export function subwireSubject(
+  subject: string
+): { name: string; identifier: string } | null {
+  const [, name, identifier] = /^DOCUMENT:([^\n]+)\n(.+)$/.exec(subject) ?? [];
+  return identifier && isSubwireEpisode(identifier)
+    ? { name, identifier }
+    : null;
 }
 
 /**
@@ -851,7 +866,9 @@ function lineText(
       if (titled) return msg('<b>{name}</b> commented on <i>{title}</i>');
       return on.type === 'title'
         ? msg('<b>{name}</b> commented on a playlist')
-        : msg('<b>{name}</b> commented on a video');
+        : isSubwireEpisode(on.identifier)
+          ? msg('<b>{name}</b> commented on an episode')
+          : msg('<b>{name}</b> commented on a video');
     case 'reply':
       if (n.parent === 'superlike')
         return msg('<b>{name}</b> replied to your Super Like');
@@ -874,7 +891,9 @@ function lineText(
         return msg('<b>{name}</b> mentioned you in a comment on a series');
       return on.type === 'title'
         ? msg('<b>{name}</b> mentioned you in a comment on a playlist')
-        : msg('<b>{name}</b> mentioned you in a comment on a video');
+        : isSubwireEpisode(on.identifier)
+          ? msg('<b>{name}</b> mentioned you in a comment on an episode')
+          : msg('<b>{name}</b> mentioned you in a comment on a video');
   }
 }
 
@@ -882,7 +901,7 @@ function lineText(
  * What happened, as a whole sentence for tr(), and what goes into it: <b> is around who did it and
  * <i> around the title, which the caller fills in. `{name}` is one person and `{names}` several:
  * other languages have two forms of "liked". `titled`: the title is known, or on its way; without
- * it the sentence says "a video".
+ * it the sentence says "a video" or "an episode".
  */
 export function noteLine(
   g: Pick<NoteGroup, 'kind' | 'notes'>,

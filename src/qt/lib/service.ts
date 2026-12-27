@@ -18,6 +18,8 @@ import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
 import type { RowPage } from './podcasts/rows.ts';
 import { isAskedFor, type RowSearch } from './podcasts/searches.ts';
+import { besideTitle, isOnlySound, saidIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
+import { episodeMark, isSubwireEpisode, listedBy, readSubwireEpisode, SUBWIRE_EPISODES, SUBWIRE_SOUNDS, type SubwireEpisode } from './sources/subwire.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
 import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
@@ -91,7 +93,7 @@ export const SUPERLIKE_MESSAGE_MAX = 200;
 /** What Q-Tube publishes over a deleted video's listing and file: one byte ("D"). */
 const DELETED_DATA64 = 'RA==';
 
-const metaIdOf = (identifier: string) => (identifier.endsWith('_metadata') ? identifier : `${identifier}_metadata`);
+const metaIdOf = listedBy;
 export const videoIdOf = (identifier: string) => identifier.replace(/_metadata$/, '');
 
 export function prettyTitle(identifier: string): string {
@@ -475,6 +477,35 @@ export async function podcastPage(one: RowSearch, later: boolean): Promise<RowPa
 /** Every video of a channel, or those with `title` in their titles. */
 export const videosOfChannel = (name: string, title?: string) => videosFound([{ name, exactmatchnames: true, title, limit: LISTED_MAX }]);
 
+/**
+ * SubWire's episodes for Podcasts (lib/podcasts/subwire.ts), all behind what the page itself asks for.
+ * One search at a time: the other place of the background lane stays free for the older episodes, also
+ * when the node is slow to answer about SubWire, or does not.
+ */
+const subwireSlot = limiter(1, true);
+const searchSubwire = (params: Parameters<typeof search>[0]) => subwireSlot(() => search(params, { lane: 'background' }));
+const SUBWIRE_KEPT = 'subwire-v1';
+export const askSubwire: SubwireAsk<VideoWithAbout> = {
+  episodes: (after) => searchSubwire({ service: 'DOCUMENT', identifier: SUBWIRE_EPISODES, prefix: true, includemetadata: true, reverse: true, after, limit: LISTED_MAX }),
+  sounds: () => searchSubwire({ service: 'AUDIO', identifier: SUBWIRE_SOUNDS, prefix: true, reverse: true, limit: LISTED_MAX }),
+  videos: async (at) => {
+    const which = 'identifier' in at ? { identifier: at.identifier } : { identifier: VIDEO_PREFIX, after: at.after, before: at.before };
+    const rows = await searchSubwire({ service: 'DOCUMENT', name: at.name, exactmatchnames: true, ...which, includemetadata: true, reverse: true, limit: LISTED_MAX });
+    return rows.filter((r) => r.identifier.endsWith('_metadata'));
+  },
+  read: async ({ name, identifier }) => saidIn(await subwireEpisode(name, identifier)),
+  kept: () => idb.get<KeptEpisodes>(SUBWIRE_KEPT),
+  keep: (what) => {
+    // (The rows of the node have more than what is read of them.)
+    const rows = (of: readonly FoundRow[]) => of.map(({ name, identifier, size, created, updated, metadata: m }) => ({ name, identifier, size, created, updated, metadata: m && { title: m.title, description: m.description } }));
+    void idb.set(SUBWIRE_KEPT, { ...what, episodes: rows(what.episodes), sounds: rows(what.sounds), videos: rows(what.videos) } satisfies KeptEpisodes);
+  },
+  item: (row: FoundRow, episode: FoundRow) => {
+    const { v, about } = withAbout({ service: 'DOCUMENT', ...row });
+    return { v: { ...v, source: 'subwire', sourceId: episode.identifier, ...besideTitle(v, episode) }, about };
+  },
+};
+
 export function cardFromRow(r: SearchRow): VideoCard {
   const v = cardOf(r);
   // Remember the listing's title: history and Watch later show it before the card loads.
@@ -543,9 +574,9 @@ const posterUrls = new Lru<string, string>(800);
 /** When each document was fetched from the network in this session: newest version as of then. */
 const fetchedNow = new Map<string, number>();
 
-async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | null> {
+/** A listing as it is published; null when it was deleted or cannot be read, undefined when the node does not have it (yet). */
+async function fetchListing(name: string, metadataId: string): Promise<unknown> {
   let text: string;
-  const asked = Date.now();
   try {
     text = await docSlot(async () => {
       const res = await request(`/arbitrary/DOCUMENT/${enc(name)}/${enc(metadataId)}`, 60_000);
@@ -553,7 +584,7 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
       return res.text();
     });
   } catch (err) {
-    if (err instanceof HttpError) return null;
+    if (err instanceof HttpError) return undefined;
     throw err;
   }
   // The placeholder its publisher put over it: deleted (a slow or missing body is not).
@@ -561,12 +592,61 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
     markGone(name, metadataId);
     return null;
   }
-  let doc: MetaDoc;
   try {
-    doc = JSON.parse(text) as MetaDoc;
+    return JSON.parse(text);
   } catch {
     return null;
   }
+}
+
+/** An episode as SubWire published it, with its show notes and its cover; null when there is nothing in it to show. Throws while the node does not have it, so that this is not kept as the answer. */
+export async function subwireEpisode(name: string, identifier: string): Promise<SubwireEpisode | null> {
+  const doc = await fetchListing(name, identifier);
+  if (doc === undefined) throw new Error('The node does not have this episode yet.');
+  return readSubwireEpisode(doc, name);
+}
+
+/** Whether an episode of SubWire is only sound: then it is one here, too. Another one is a video of Q-Tube. */
+export async function isSoundEpisode(episode: { name: string; identifier: string }, lane: Lane): Promise<boolean> {
+  const sounds = `${SUBWIRE_SOUNDS}${episodeMark(episode.identifier)}-`;
+  return isOnlySound(episode, await search({ service: 'AUDIO', name: episode.name, exactmatchnames: true, identifier: sounds, prefix: true, limit: 20 }, { lane }));
+}
+
+/**
+ * An episode of only sound, kept and played like a video: its cover is the picture. The sound has a
+ * listing of its own, too. It is not asked for: all that it said so far was how large the file is, and
+ * where no node had it any more, that was known after 15 seconds, for each card.
+ */
+async function fetchSound(name: string, episodeId: string): Promise<MetaRecord | null> {
+  const asked = Date.now();
+  const e = readSubwireEpisode(await fetchListing(name, episodeId), name);
+  if (!e?.media.sound) return null;
+  const rec: MetaRecord = {
+    v: RECORD_VERSION,
+    title: e.title || 'Episode',
+    description: [e.subtitle, e.notes].filter(Boolean).join('\n\n'),
+    category: null,
+    subcategory: null,
+    duration: null,
+    fileSize: null,
+    videoType: e.media.mimeType,
+    // (The sound and its listing have the same identifier.)
+    videoRef: { service: 'AUDIO', name, identifier: e.media.identifier },
+    poster: e.cover,
+    extracts: 0,
+    clip: false,
+    raw: {},
+  };
+  const key = `${name}/${episodeId}`;
+  fetchedNow.set(key, asked);
+  void idb.set(`m:${key}`, rec);
+  return rec;
+}
+
+async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | null> {
+  if (isSubwireEpisode(metadataId)) return fetchSound(name, metadataId);
+  const asked = Date.now();
+  const doc = (await fetchListing(name, metadataId)) as MetaDoc | null | undefined;
   if (!doc || typeof doc !== 'object' || !('title' in doc || 'videoReference' in doc)) return null;
   const extracts = (Array.isArray(doc.extracts) ? doc.extracts : []).filter((x) => typeof x === 'string' && x.startsWith('data:image')).slice(0, 6);
   const num = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -622,6 +702,8 @@ const finiteOrNull = (v: unknown): number | null => (v === '' || v == null || ty
 
 /** Keep the listing's words for deep search (textLog.ts). */
 function logText(name: string, metadataId: string, rec: MetaRecord): void {
+  // (That search is for videos.)
+  if (isSubwireEpisode(metadataId)) return;
   rememberMeta(name, metadataId, {
     t: rec.title,
     d: rec.description.slice(0, textDescriptionMax()),
@@ -745,6 +827,7 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
       meta = fresh;
     }
   }
+  if (!meta && isSubwireEpisode(metadataId)) throw new Error(row ? t('The details of this episode are not available from the network right now.') : t('This episode could not be found.'));
   if (!meta) throw new Error(row ? t('This video’s details are not available from the network right now.') : t('This video could not be found.'));
   const sourceUrl = /Source:\s*(https:\/\/[^\s<>"]+)/.exec(meta.description)?.[1] ?? null;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

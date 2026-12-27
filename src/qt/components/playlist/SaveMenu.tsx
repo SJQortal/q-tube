@@ -13,6 +13,7 @@ import { t, tn } from '../../lib/i18n.ts';
 import { unitFee } from '../../lib/publishVideo';
 import { useMyPlaylists, useSavedLists, useSession, useToggleSaved } from '../../lib/queries';
 import { WATCH_LATER } from '../../lib/service';
+import { isSubwireEpisode } from '../../lib/sources/subwire.ts';
 import { useLayer } from '../../lib/store';
 import type { PlaylistCard } from '../../lib/types';
 import { Modal, Skeleton, Spinner, useLayerRoot } from '../ui';
@@ -98,26 +99,31 @@ function Content({ video, onClose }: { video: SaveTarget; onClose(): void }) {
 
   const setList = (listId: string, on: boolean) => toggle.mutate({ listId, video: { name: video.name, identifier: video.identifier, metadataId: video.metadataId, title: video.title, created: video.created }, on });
 
+  const onDevice = (
+    <div className="svm-group" role="group" aria-label={t('On this device')}>
+      {saved.isLoading ? (
+        <Skeletons n={1} />
+      ) : (
+        <>
+          <Row checked={has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? [])} onToggle={() => setList(WATCH_LATER, !has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? []))} icon={<Clock />}>
+            {t('Watch later')}
+          </Row>
+          {lib
+            .filter((l) => l.id !== WATCH_LATER)
+            .map((l) => (
+              <Row key={l.id} checked={has(l.videos)} onToggle={() => setList(l.id, !has(l.videos))} icon={<ListVideo />}>
+                {l.title}
+              </Row>
+            ))}
+        </>
+      )}
+    </div>
+  );
+  // A playlist is read by other apps, too: they know only videos.
+  if (isSubwireEpisode(video.metadataId)) return <div className="svm">{onDevice}</div>;
   return (
     <div className="svm">
-      <div className="svm-group" role="group" aria-label={t('On this device')}>
-        {saved.isLoading ? (
-          <Skeletons n={1} />
-        ) : (
-          <>
-            <Row checked={has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? [])} onToggle={() => setList(WATCH_LATER, !has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? []))} icon={<Clock />}>
-              {t('Watch later')}
-            </Row>
-            {lib
-              .filter((l) => l.id !== WATCH_LATER)
-              .map((l) => (
-                <Row key={l.id} checked={has(l.videos)} onToggle={() => setList(l.id, !has(l.videos))} icon={<ListVideo />}>
-                  {l.title}
-                </Row>
-              ))}
-          </>
-        )}
-      </div>
+      {onDevice}
       <div className="menu-sep" />
       <div className="svm-head">{t('Your playlists')}</div>
       {session && <div className="faint svm-fee">{t('Each change publishes the playlist')} · {qort(fee, 2)}</div>}

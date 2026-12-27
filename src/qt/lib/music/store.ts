@@ -28,7 +28,7 @@ import {
 import type { Album, AlbumTracks, Song, SongSource } from './types.ts';
 
 /** Raised when songs are read differently: what an older version kept is then read again. */
-const VERSION = 1;
+const VERSION = 2;
 const LISTS = 'music-lists-v1';
 const ALBUMS = 'music-albums-v1';
 const SOURCES: readonly SongSource[] = ['earbump', 'qmusic', 'qshare'];

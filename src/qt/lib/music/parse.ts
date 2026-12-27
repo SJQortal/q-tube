@@ -2,6 +2,7 @@
 // lists. A row that is broken, deleted or no music is left out, and never breaks the list. Pure, so
 // it can be tested on its own.
 import type { SearchRow } from '../core';
+import { sourceLabel } from '../sources/links.ts';
 import {
   isMusicGenre,
   isSpeechGenre,
@@ -96,6 +97,16 @@ export function songFields(
   return out;
 }
 
+/** The artist Ear-Bump lists a song under, read from its description the way that app does; '' for none. */
+export function earbumpArtist(description: string | null | undefined): string {
+  let artist = '';
+  for (const field of String(description ?? '').split(';')) {
+    const [key, value] = field.split('=');
+    if (key.trim() === 'author' && value) artist = value.trim();
+  }
+  return artist;
+}
+
 /** Those who publish readings of the Bible, podcasts and sermons as music. */
 const NOT_MUSIC = new Set([
   'the bible',
@@ -160,12 +171,15 @@ export function songFromRow(
     name: r.name,
     identifier: r.identifier,
   };
+  const listedAs =
+    source === 'earbump' ? earbumpArtist(r.metadata?.description) : '';
   return {
     ...file,
     key: fileKey(file),
     source,
     title: named.title,
     artist: named.artist,
+    ...(listedAs ? { listedAs } : {}),
     album,
     ...(named.track ? { track: named.track } : {}),
     genres: genres.length ? genres : isMusicGenre(known) ? [known] : [],
@@ -417,7 +431,7 @@ export function albumTracks(doc: unknown, album: Album): AlbumTracks | null {
 }
 
 export const SOURCE_NAMES: Record<SongSource, string> = {
-  earbump: 'Ear-Bump',
-  qmusic: 'Q-Music',
-  qshare: 'Q-Share',
+  earbump: sourceLabel('earbump'),
+  qmusic: sourceLabel('qmusic'),
+  qshare: sourceLabel('qshare'),
 };

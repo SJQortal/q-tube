@@ -872,6 +872,7 @@ test('the newest come first, then the older ones page by page, each once', async
     rows: [],
     whole: false,
     fresh: 0,
+    joined: null,
   });
   const first = await rows.newest();
   assert.equal(first.rows.length, 1200);

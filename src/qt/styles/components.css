@@ -1462,6 +1462,8 @@
 .menu.floating {
   position: fixed;
   z-index: 350;
+  /* One that scrolls (it is higher than the page) leaves the page where it is. */
+  overscroll-behavior: contain;
 }
 .menu-item {
   display: flex;

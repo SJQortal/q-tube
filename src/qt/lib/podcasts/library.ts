@@ -203,6 +203,10 @@ export function aboutLine(about: string): string {
     : `${text.replace(/[\s,;:–—-]*\s\S*$/, '')}…`;
 }
 
+/** What a list says of an episode: the beginning of its description, or its line in the app it comes from. */
+export const aboutIn = ({ v, about }: PodcastRow): string =>
+  aboutLine(about) || aboutText(v.sourceAbout ?? '');
+
 /**
  * The episodes that have all of the words in their title, show, guest, topic or description, the best first.
  * `shows` has theirs: what is searched in is kept for each episode.
@@ -220,6 +224,9 @@ export const searchEpisodes = <R extends PodcastRow>(
     // As they are shown, and in English.
     ...topicsOf(e.row.v).flatMap((id) => [genreName(id), genreNameEn(id)]),
     aboutText(e.row.about),
+    // (One of these two stands in `title`.)
+    ...(e.row.v.sourceTitle ? [e.row.v.title, e.row.v.sourceTitle] : []),
+    aboutText(e.row.v.sourceAbout ?? ''),
   ]);
 };
 

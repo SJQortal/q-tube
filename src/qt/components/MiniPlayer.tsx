@@ -13,8 +13,9 @@ import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } fro
 import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
 import { isMine, videoSrc } from '../lib/service';
+import { isSubwireEpisode } from '../lib/sources/subwire.ts';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
-import { inTime, startsFrom } from '../lib/startWait.ts';
+import { shortWait, startsFrom } from '../lib/startWait.ts';
 import { useSettings } from '../lib/store';
 import { canStart } from '../lib/streaming.ts';
 import { useStartWait } from '../lib/useStartWait.ts';
@@ -56,7 +57,7 @@ function Follow({ session }: { session: Session }) {
   useEffect(() => {
     if (!d || ref) return;
     patch(
-      { video: { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
+      { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
       { title: d.title, created: d.created, category: d.category, videoRef: d.videoRef },
     );
   }, [d, ref, item.name, player.poster]);
@@ -103,10 +104,10 @@ const onBarLayout = (cb: () => void) => {
 const clock = (s: number) => fmt(Math.max(0, Math.floor(s))) || '0:00';
 const known = (d: number) => d > 0 && Number.isFinite(d);
 
-/** Until the video starts. On its own, as it changes every second. */
-function SecondsLeft({ player, whole }: { player: Session['player']; whole: boolean }) {
-  const { seconds } = useStartWait(player.src, { whole, from: startsFrom(player) });
-  return seconds ? <span aria-hidden="true">{inTime(seconds).join(' ')}</span> : null;
+/** Until the video starts: the seconds, or the pieces when it is later than these said. On its own, as it changes every second. */
+function TimeLeft({ player, whole }: { player: Session['player']; whole: boolean }) {
+  const left = shortWait(useStartWait(player.src, { whole, from: startsFrom(player), unread: player.startUnread }));
+  return left && <span aria-hidden="true">{left}</span>;
 }
 
 /**
@@ -354,7 +355,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           (loading || (waiting && on)) && (
             <div className="mini-loading" role="status" aria-label={t('Loading the video')}>
               <Loader2 aria-hidden />
-              {loading && streams ? <SecondsLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
+              {loading && streams ? <TimeLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
           )
         )}

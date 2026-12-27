@@ -18,7 +18,9 @@ import { addToQueue, playNext } from '../../lib/music/player';
 import type { Song } from '../../lib/music/types';
 import { channelPath, navigate } from '../../lib/router';
 import { isMine } from '../../lib/service';
+import { songTarget } from '../../lib/sources/links';
 import { toast } from '../../lib/store';
+import { OpenInSourceItem } from '../SourceLink';
 import { IconButton, Menu, MenuItem } from '../ui';
 
 const songLink = (song: Song) =>
@@ -132,6 +134,7 @@ function SongActions({
       >
         Copy link
       </MenuItem>
+      <OpenInSourceItem to={songTarget(song)} close={close} />
       {!isMine(song.name) && (
         <MenuItem icon={<EyeOff />} onClick={act(() => hideChannel(song.name))}>
           Hide {song.name}

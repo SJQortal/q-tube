@@ -27,6 +27,22 @@ export interface EpisodeTitle {
   later: readonly string[];
 }
 
+/**
+ * The title is only what the file is called, by a camera, a recorder or a downloader:
+ * "2026-09-12 13-08-45", "VID 0042", "some_file_001_1080p", "talk.mp4".
+ */
+export const isFileName = (title: string): boolean => {
+  const t = title.trim();
+  return (
+    !/\p{L}/u.test(t) ||
+    /\.(?:mp4|m4v|mov|mkv|webm|avi|mp3|m4a|wav)$/i.test(t) ||
+    /^(?:img|vid|mov|mvi|dsc|pxl|screen ?recording|whatsapp video)[\s_-]*\d/i.test(
+      t
+    ) ||
+    /^(?=\S*(?:_|\d{4}))\S+$/.test(t)
+  );
+};
+
 /** One show, however it is written: "The Some Show", "Some Podcast". */
 export const partKeyOf = (name: string): string =>
   folded(name)

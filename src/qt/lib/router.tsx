@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { isSubwireEpisode, listedBy } from './sources/subwire.ts';
 import { fixAddress, splitTail, startOf } from './startAt';
 import { clearTransition, keepsPlayer, withTransition } from './transitions';
 
@@ -847,6 +848,7 @@ export function Link(props: React.ComponentProps<'a'> & { to: string }) {
   );
 }
 
-export const watchPath = (name: string, identifier: string) => `/video/${encodeURIComponent(name)}/${encodeURIComponent(identifier.endsWith('_metadata') ? identifier : `${identifier}_metadata`)}`;
+/** (An episode of only sound opens in Podcasts, from wherever.) */
+export const watchPath = (name: string, identifier: string) => `${isSubwireEpisode(identifier) ? '/podcasts' : ''}/video/${encodeURIComponent(name)}/${encodeURIComponent(listedBy(identifier))}`;
 export const channelPath = (name: string, section?: string) => `/channel/${encodeURIComponent(name)}${section ? `/${section}` : ''}`;
 export const playlistPath = (name: string, id: string) => `/playlist/${encodeURIComponent(name)}/${encodeURIComponent(id)}`;

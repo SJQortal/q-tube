@@ -3,6 +3,7 @@ import { copyAndSay } from '../lib/clipboard';
 import { hasQortal, HOST, qr } from '../lib/core';
 import { seekActive } from '../lib/playerBus';
 import { usePlayerHost } from '../lib/playerHost';
+import { webAddressHere } from '../lib/sources/web';
 import { videoAt } from '../lib/startAt';
 import { isHubDecline, toast } from '../lib/store';
 
@@ -33,12 +34,17 @@ function atThisVideo(url: string): boolean {
 }
 
 /**
- * qortal:// links open in a Hub tab. Web links are copied instead: Hub's sandbox
- * blocks them, so the user pastes the link into a browser.
+ * qortal:// links open in a Hub tab, and on a gateway (no Hub there) in a tab of the browser. Web
+ * links are copied instead: Hub's sandbox blocks them, so the user pastes the link into a browser.
  */
 export function openWebLink(url: string): void {
   if (/^qortal:\/\//i.test(url)) {
     if (atThisVideo(url)) return;
+    const web = webAddressHere(url);
+    if (web) {
+      window.open(web, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (hasQortal()) {
       // Older Hub and GO versions open only a lowercase "qortal://".
       const link = inThisApp(url.replace(/^qortal:\/\//i, 'qortal://'));

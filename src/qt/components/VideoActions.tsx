@@ -21,6 +21,7 @@ import { askRevReplies, clock, revAgo, revPosterId } from '../lib/rev';
 import { useRevLike, useRevLikes } from '../lib/revQueries';
 import { useRoute } from '../lib/router';
 import { prettyTitle, titleHint } from '../lib/service';
+import { isSubwireEpisode } from '../lib/sources/subwire';
 import { errorText, useLayer } from '../lib/store';
 import { containerOf, copyLink, download, resolveItem, soundUnavailable, useFileInfo, useSaveForLater, type ActionItem, type FileInfo } from '../lib/videoActions';
 import { SaveMenuLazy } from './playlist/lazy';
@@ -247,6 +248,8 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
   const waiting = file.loading ? t('Reading the video’s details…') : !info ? errorText(file.error) || t('Its details are not available right now.') : undefined;
   const soundWhy = info ? soundUnavailable(info.mimeType) : null;
   const entries: Entry[] = [];
+  // An episode of only sound: playlists and downloads are for videos.
+  const onlySound = item.kind === 'video' && isSubwireEpisode(item.metadataId);
   if (removeBtn)
     entries.push({
       key: 'continue',
@@ -294,12 +297,13 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
         onClose();
       },
     });
-    entries.push({
-      key: 'playlist',
-      icon: <ListPlus />,
-      label: t('Save to playlist…'),
-      run: () => onSave({ name: item.name, identifier: item.identifier, metadataId: item.metadataId, title: head.title, created: info?.created }),
-    });
+    if (!onlySound)
+      entries.push({
+        key: 'playlist',
+        icon: <ListPlus />,
+        label: t('Save to playlist…'),
+        run: () => onSave({ name: item.name, identifier: item.identifier, metadataId: item.metadataId, title: head.title, created: info?.created }),
+      });
   }
   entries.push({
     key: 'link',
@@ -310,28 +314,31 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
       copyLink(item);
     },
   });
-  entries.push({
-    key: 'video',
-    icon: <Film />,
-    label: info ? t('Download video ({format})', { format: containerOf(info.mimeType) }) : t('Download video'),
-    note: waiting ?? (info?.size ? bytes(info.size) : undefined),
-    disabled: !info,
-    run: () => {
-      onClose();
-      void download(item, 'video', info);
-    },
-  });
-  entries.push({
-    key: 'audio',
-    icon: <Music />,
-    label: t('Download sound (M4A)'),
-    note: waiting ?? soundWhy ?? undefined,
-    disabled: !info || Boolean(soundWhy),
-    run: () => {
-      onClose();
-      void download(item, 'audio', info);
-    },
-  });
+  if (!onlySound)
+    entries.push(
+      {
+        key: 'video',
+        icon: <Film />,
+        label: info ? t('Download video ({format})', { format: containerOf(info.mimeType) }) : t('Download video'),
+        note: waiting ?? (info?.size ? bytes(info.size) : undefined),
+        disabled: !info,
+        run: () => {
+          onClose();
+          void download(item, 'video', info);
+        },
+      },
+      {
+        key: 'audio',
+        icon: <Music />,
+        label: t('Download sound (M4A)'),
+        note: waiting ?? soundWhy ?? undefined,
+        disabled: !info || Boolean(soundWhy),
+        run: () => {
+          onClose();
+          void download(item, 'audio', info);
+        },
+      },
+    );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     // Keys pressed here are not the player's (Space, f, m: it listens on the window). Escape goes on to the layers.

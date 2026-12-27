@@ -25,9 +25,49 @@ export interface KnownRows<R> {
   whole: boolean;
   /** Another number when newer ones came: what only adds older ones leaves it. */
   fresh: number;
+  /** Those that another app has as its episodes, too (join), by their videoKeyOf; null: not known yet. */
+  joined: ReadonlyMap<string, R> | null;
 }
 
 type Row = PodcastRow & { v: { size?: number } };
+
+const marked = new WeakMap<Row, Row>();
+/**
+ * The rows with those of `joined`: a video that is there already says where it comes from, too, and
+ * the others stand among them. The same objects each time. `also`: which of the others.
+ */
+export function withJoined<R extends Row>(
+  rows: Iterable<R>,
+  joined: KnownRows<R>['joined'],
+  also?: (row: R) => boolean
+): R[] {
+  const out: R[] = [];
+  const there = new Set<string>();
+  for (const row of rows) {
+    const one = joined?.size ? joined.get(videoKeyOf(row.v)) : undefined;
+    if (!one) {
+      out.push(row);
+      continue;
+    }
+    there.add(videoKeyOf(row.v));
+    const { source, sourceId, sourceTitle, sourceAbout } = one.v;
+    let now = marked.get(row) as R | undefined;
+    if (
+      !now ||
+      now.v.sourceId !== sourceId ||
+      now.v.source !== source ||
+      now.v.sourceTitle !== sourceTitle ||
+      now.v.sourceAbout !== sourceAbout
+    ) {
+      const from = { source, sourceId, sourceTitle, sourceAbout };
+      marked.set(row, (now = { ...row, v: { ...row.v, ...from } }));
+    }
+    out.push(now);
+  }
+  for (const [key, row] of joined ?? [])
+    if (!there.has(key) && (!also || also(row))) out.push(row);
+  return out.sort((a, b) => b.v.created - a.v.created);
+}
 
 /** So many at a time. */
 const PAGE = 1500;
@@ -41,7 +81,12 @@ export function podcastRows<R extends Row>(
   const rows = new Map<string, R>();
   /** The searches that go on, and from when: a page has the ones before that. */
   let left: { search: RowSearch; before: number }[] = [];
-  let now: KnownRows<R> = { rows: [], whole: false, fresh: 0 };
+  let now: KnownRows<R> = {
+    rows: [],
+    whole: false,
+    fresh: 0,
+    joined: null,
+  };
   let begun = false;
   let step: Promise<KnownRows<R>> | null = null;
 
@@ -64,26 +109,47 @@ export function podcastRows<R extends Row>(
     }
     return changed;
   }
-  function known(changed: boolean, newer: boolean): KnownRows<R> {
+  function known(
+    changed: boolean,
+    newer: boolean,
+    joined = now.joined
+  ): KnownRows<R> {
     const whole = begun && !left.length;
     if (changed || whole !== now.whole)
       now = {
-        rows: changed
-          ? [...rows.values()].sort((a, b) => b.v.created - a.v.created)
-          : now.rows,
+        rows: changed ? withJoined(rows.values(), joined) : now.rows,
         whole,
         fresh: now.fresh + (changed && newer ? 1 : 0),
+        joined,
       };
     return now;
   }
 
   return {
     now: () => now,
+    /**
+     * The videos and the episodes of only sound that another app has as its episodes: these, instead
+     * of those that it had before. True when that changes something.
+     */
+    join(items: readonly R[]): boolean {
+      const had = now.joined;
+      const joined = new Map(items.map((x) => [videoKeyOf(x.v), x]));
+      if (
+        joined.size === (had?.size ?? 0) &&
+        [...joined].every(([key, x]) => had?.get(key) === x)
+      ) {
+        if (!had) now = { ...now, joined };
+        return !had;
+      }
+      known(true, false, joined);
+      return true;
+    },
     /** The newest: a few searches the first time, then only what came since. */
     async newest(): Promise<KnownRows<R>> {
       if (begun) {
         // (Everything since then: that is little, and one search instead of eleven.)
-        const after = (now.rows[0]?.v.created ?? 0) - LATE;
+        const last = now.rows.find((r) => rows.has(videoKeyOf(r.v)));
+        const after = (last?.v.created ?? 0) - LATE;
         const pages = await Promise.all(
           [FILED_SEARCH, { after, limit: FILED_SEARCH.limit }].map((s) =>
             ask(s, false)

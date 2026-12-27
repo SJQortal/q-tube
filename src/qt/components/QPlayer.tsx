@@ -1897,7 +1897,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       ) : (
         <div className={clsx('qp-cover', fetching && 'qp-cover-loading')} style={{ backgroundImage: `url("${p.poster}")` }}>
           {fetching ? (
-            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} auto={p.autoPlay} withPeers={!p.mini} />
+            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} unread={p.startUnread} auto={p.autoPlay} withPeers={!p.mini} />
           ) : (
             <div className="qp-cover-inner">
               {error || p.failed ? (
@@ -1922,7 +1922,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
 
       {opening && (
         <div className="qp-cover qp-cover-loading" style={{ backgroundImage: `url("${p.poster}")` }}>
-          <QdnLoader src={p.src} from={startsFrom(p)} withPeers={!p.mini} />
+          <QdnLoader src={p.src} from={startsFrom(p)} unread={p.startUnread} withPeers={!p.mini} />
         </div>
       )}
 

@@ -12,8 +12,8 @@ import {
 } from 'react';
 import { duration } from '../../lib/format';
 import { videoKeyOf } from '../../lib/music/videoQueue';
-import { withTitle } from '../../lib/podcasts/episodes';
-import { aboutLine } from '../../lib/podcasts/library';
+import { wholeTitle, withTitle } from '../../lib/podcasts/episodes';
+import { aboutIn } from '../../lib/podcasts/library';
 import { podcastVideoPath, showPath } from '../../lib/podcasts/paths';
 import {
   useHeld,
@@ -30,6 +30,7 @@ import { ShelfRow } from '../ShelfRow';
 import { Thumb, useVisible, VideoCard } from '../VideoCard';
 import { listEpisodes } from './listEpisodes';
 import { ShowArt } from './ShowArt';
+import { OtherTitle, SourceName } from './SourceName';
 
 /** The show and the number over an episode's title. `show`: false on the show's own page. */
 export function Kicker({
@@ -74,7 +75,7 @@ export const EpisodeCard = memo(function EpisodeCard({
       return (
         <>
           <Kicker e={now} show={show} />
-          <div className="vtitle clamp-2" title={whole}>
+          <div className="vtitle clamp-2" title={wholeTitle(e.row.v, whole)}>
             {now.title}
           </div>
         </>
@@ -133,10 +134,10 @@ export const EpisodeRow = memo(function EpisodeRow({
   onOpen: (e: PodcastEpisode) => void;
 }) {
   const [ref, visible] = useVisible<HTMLDivElement>();
-  const { v, about } = listed.row;
+  const { v } = listed.row;
   const { data: card } = useCard(v.name, v.metadataId, visible);
   const e = withTitle(listed, card?.title);
-  const text = aboutLine(about);
+  const text = aboutIn(listed.row);
   // (Its name is mostly the first word of the title.)
   const guest = e.guest && !e.title.startsWith(e.guest) ? e.guest : null;
   return (
@@ -144,7 +145,7 @@ export const EpisodeRow = memo(function EpisodeRow({
       <Link
         to={podcastVideoPath(v.name, v.metadataId)}
         className="pod-ep-main"
-        title={card?.title || v.title}
+        title={wholeTitle(v, card?.title)}
         onClick={(ev) => {
           onOpen(listed);
           markTransition(ev.currentTarget.querySelector('.vthumb'));
@@ -161,6 +162,7 @@ export const EpisodeRow = memo(function EpisodeRow({
         <span className="pod-ep-text">
           <Kicker e={e} show={own ? null : show} />
           <b className="pod-ep-title clamp-2">{e.title}</b>
+          <OtherTitle v={v} />
           {text && <span className="pod-ep-about clamp-2">{text}</span>}
           <span className="pod-facts">
             {guest && (
@@ -171,6 +173,7 @@ export const EpisodeRow = memo(function EpisodeRow({
             )}
             <Ago at={v.created} />
             <Length e={e} seconds={card?.duration} />
+            <SourceName v={v} plain />
           </span>
         </span>
       </Link>

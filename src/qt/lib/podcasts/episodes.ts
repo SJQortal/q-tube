@@ -14,6 +14,7 @@ import { folded } from '../music/text.ts';
 import {
   guestKeyOf,
   guestsOf,
+  isFileName,
   isShouted,
   namedIn,
   splitEpisodeTitle,
@@ -30,10 +31,32 @@ export interface PodcastRow {
     title: string;
     metadataId: string;
     created: number;
+    /** The app that it is an episode of, too, and the id it has there. */
+    source?: 'subwire';
+    sourceId?: string;
+    /** What it is called there, where that is not the title here, and what it says of it in a line. */
+    sourceTitle?: string;
+    sourceAbout?: string;
   };
   /** The beginning of its description. */
   about: string;
 }
+
+/**
+ * The title that an episode has in Podcasts: the one of its video, as everywhere, but of a video that
+ * is only called like a file the one that its publisher gave the episode.
+ */
+export const titleIn = ({ title, sourceTitle }: PodcastRow['v']): string =>
+  sourceTitle && isFileName(title) ? sourceTitle : title;
+/** The whole of it: the node lists only the beginning of a long one. `there`: the whole `sourceTitle`. */
+export const wholeTitle = (
+  v: PodcastRow['v'],
+  ofVideo: string | null | undefined,
+  there?: string | null
+): string => (titleIn(v) === v.title ? ofVideo : there) || titleIn(v);
+/** What the episode is called in the app that it comes from, where that stands nowhere else. */
+export const otherTitle = (v: PodcastRow['v']): string | null =>
+  v.sourceTitle && titleIn(v) !== v.sourceTitle ? v.sourceTitle : null;
 
 export interface Episode<R extends PodcastRow = PodcastRow> {
   row: R;
@@ -120,10 +143,14 @@ const PIECE =
 const PODCAST_TOLD =
   /\bpodcast(?:s|ers?)? (?:is|was|gets?|hosts?|bros?|clip|network|app|studio|equipment|setup)\b/;
 
-const filedAs = (v: Filed): 'podcast' | 'interview' | 'never' | null => {
+const filedAs = (
+  v: PodcastRow['v']
+): 'podcast' | 'interview' | 'never' | null => {
   const ids = genresOf(v);
   if (ids.includes(PODCAST)) return 'podcast';
   if (ids.includes(INTERVIEW)) return 'interview';
+  // (Its publisher calls it an episode there, whatever the video is filed as.)
+  if (v.source) return 'podcast';
   return ids.some((id) => NEVER.has(id)) || NEVER.has(v.category ?? 0)
     ? 'never'
     : null;
@@ -167,7 +194,8 @@ export function readSome(
 function readNow(row: PodcastRow): Read<PodcastRow> | null {
   const filed = filedAs(row.v);
   if (filed === 'never') return null;
-  const title = row.v.title.toLowerCase();
+  const named = titleIn(row.v);
+  const title = named.toLowerCase();
   const about = row.about
     .replace(/<[^>]*>|&nbsp;|https?:\S+/g, ' ')
     .toLowerCase();
@@ -182,8 +210,8 @@ function readNow(row: PodcastRow): Read<PodcastRow> | null {
     (title.includes('podcast') && PODCAST_TITLE.test(title)) ||
     (/podcast|episode|in this/.test(about) && PODCAST_ABOUT.test(about));
   const [talk, episode] = [TALK_ABOUT.test(about), EPISODE_ABOUT.test(about)];
-  const t = splitEpisodeTitle(row.v.title);
-  const inAll = t.show === null ? t.guests : namedIn(row.v.title).guests;
+  const t = splitEpisodeTitle(named);
+  const inAll = t.show === null ? t.guests : namedIn(named).guests;
   return {
     row,
     t,
@@ -435,7 +463,7 @@ function withShows<R extends PodcastRow>(list: readonly Read<R>[]): Read<R>[] {
     if (later === undefined) return x;
     let t = again.get(x.row);
     if (t?.part !== later)
-      again.set(x.row, (t = splitEpisodeTitle(x.row.v.title, false, later)));
+      again.set(x.row, (t = splitEpisodeTitle(titleIn(x.row.v), false, later)));
     return { ...x, t };
   });
 }
@@ -516,12 +544,14 @@ function channelsEpisodes<R extends PodcastRow>(
   });
 }
 
-/** An episode with its whole title: the node lists only the beginning of a long one. */
+/** An episode with its whole title (wholeTitle). */
 export function withTitle<R extends PodcastRow>(
   e: Episode<R>,
-  title: string | null | undefined
+  ofVideo: string | null | undefined,
+  there?: string | null
 ): Episode<R> {
-  if (!title || title === e.row.v.title) return e;
+  const title = wholeTitle(e.row.v, ofVideo, there);
+  if (title === titleIn(e.row.v)) return e;
   const t = splitEpisodeTitle(title, true, e.names ?? undefined);
   // What stands before its first bar is no show's name.
   const whole = t.show !== null && e.names === null;
@@ -609,7 +639,7 @@ function channelsShows<R extends PodcastRow>(
     show.episodes.push({
       row: x.row,
       show: show.key,
-      title: whole ? x.row.v.title : x.t.title,
+      title: whole ? titleIn(x.row.v) : x.t.title,
       number: whole ? null : x.t.number,
       guest: guest?.name ?? null,
       names: name && name.part,
@@ -783,7 +813,7 @@ export function wholeShow<R extends PodcastRow>(
         x.t.part === part
           ? x.t
           : x.t.later.includes(part)
-            ? splitEpisodeTitle(x.row.v.title, false, part)
+            ? splitEpisodeTitle(titleIn(x.row.v), false, part)
             : null;
       if (!t) return [];
       name ??= t.show;
