@@ -4,6 +4,7 @@ import { cloneElement, forwardRef, isValidElement, useEffect, useId, useLayoutEf
 import { createPortal } from 'react-dom';
 import { avatarFailed, useAvatarAddress, watchAvatar } from '../lib/avatars';
 import { hostTop } from '../lib/hostBars';
+import { placeMenu, scrollToEntry, type MenuPlace } from '../lib/menuPlace';
 import { initials, nameShade } from '../lib/format';
 import { openUserRevs, useRevRing } from '../lib/rev';
 import { useRoute } from '../lib/router';
@@ -550,7 +551,7 @@ export function Menu({
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<MenuPlace | null>(null);
   const [tick, setTick] = useState(0);
   const anchorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -586,27 +587,18 @@ export function Menu({
   }, [open]);
 
   // The menu floats above everything (lists and cards clip their overflow): measure, then place
-  // it below the trigger, or above when there is more room there. `tick` places it again.
+  // it below the trigger, or above when there is more room there. `tick` places it again, and so
+  // does its scroll bar, which can make it wider.
+  const scrolls = pos?.maxHeight !== undefined;
   useLayoutEffect(() => {
     if (!open) return;
-    const a = anchorRef.current?.getBoundingClientRect();
-    const m = menuRef.current?.getBoundingClientRect();
-    if (!a || !m) return;
-    // Not under the host's bar (GO's, over the top of the frame).
-    const edge = 8 + hostTop();
-    if (beside && a.left - 8 - m.width >= 8) {
-      const middle = (a.top + a.bottom - m.height) / 2;
-      setPos({ left: a.left - 8 - m.width, top: Math.max(edge, Math.min(middle, window.innerHeight - m.height - 8)) });
-      return;
-    }
-    const below = window.innerHeight - a.bottom - 8;
-    const above = a.top - edge;
-    const goUp = up ? above >= m.height || above > below : below < m.height + 8 && above > below;
-    const top = goUp ? Math.max(edge, a.top - 8 - m.height) : Math.min(a.bottom + 8, window.innerHeight - m.height - 8);
-    const at = align === 'right' ? a.right - m.width : align === 'center' ? (a.left + a.right - m.width) / 2 : a.left;
-    const left = Math.min(Math.max(8, at), window.innerWidth - m.width - 8);
-    setPos({ left, top });
-  }, [open, align, up, beside, tick]);
+    const button = anchorRef.current?.getBoundingClientRect();
+    const m = menuRef.current;
+    if (!button || !m) return;
+    // Its own size, not the one it opens from (pop-in), and all of it when it scrolls already.
+    const menu = { width: m.offsetWidth, height: m.offsetHeight + (scrolls ? m.scrollHeight - m.clientHeight : 0) };
+    setPos(placeMenu({ button, menu, page: { width: window.innerWidth, height: window.innerHeight }, hostTop: hostTop(), align, up, beside }));
+  }, [open, align, up, beside, tick, scrolls]);
 
   useEffect(() => {
     if (!open) return;
@@ -669,6 +661,7 @@ export function Menu({
     if (next < 0) return;
     e.preventDefault();
     items[next].focus({ preventScroll: true });
+    menuRef.current!.scrollTop += scrollToEntry(items[next].getBoundingClientRect(), menuRef.current!.getBoundingClientRect());
   };
 
   return (
@@ -679,7 +672,7 @@ export function Menu({
       }, open)}
       {open &&
         createPortal(
-          <div ref={menuRef} className={clsx('menu floating', className)} role="menu" aria-label={label} onKeyDown={onMenuKey} style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}>
+          <div ref={menuRef} className={clsx('menu floating', className)} role="menu" aria-label={label} onKeyDown={onMenuKey} style={pos ? { ...pos, overflowY: scrolls ? 'auto' : undefined } : { left: -9999, top: 0, visibility: 'hidden' }}>
             {children(closeBack)}
           </div>,
           root,

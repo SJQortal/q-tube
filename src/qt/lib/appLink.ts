@@ -32,7 +32,7 @@ const PARTS: Record<AppPage, readonly [number, number]> = {
 const DISPLAYS: ReadonlySet<string> = new Set(['music', 'podcasts']);
 
 /** A part the browser would read as a step up the path or as more than one part. */
-const badPart = (p: string): boolean => p === '.' || p === '..' || /[/\\\t\n\r]/.test(p);
+export const badPart = (p: string): boolean => p === '.' || p === '..' || /[/\\\t\n\r]/.test(p);
 
 const LINK = /^qortal:\/\/APP\/([^/?#&]+)(\/[^?#]*)?(\?[^#]*)?(?:#.*)?$/i;
 

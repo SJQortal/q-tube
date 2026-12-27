@@ -17,13 +17,17 @@ import { activeTime } from '../lib/playerBus';
 import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useBalance, useComments, useCommentText, useLike, useLikes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useVideo } from '../lib/queries';
 import { cameBack, channelPath, Link, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
+import { commentTarget, type SourceTarget } from '../lib/sources/links';
+import { writtenText } from '../lib/sources/words';
 import { isMine, nameData, noNameText, sendSuperlike, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
 import { confirmDialog, errorText, isHubDecline, LS, toast } from '../lib/store';
+import { isScreenCategory } from '../lib/subscreen';
 import { videoThread } from '../lib/threads';
 import { LikersCard, LikersSheet } from './Likers';
 import { NameSwitch } from './NameSwitch';
 import { MentionBox } from './MentionBox';
 import { RichText } from './RichText';
+import { SourceLink } from './SourceLink';
 import { Avatar, Banner, Button, Modal, Skeleton, Spinner } from './ui';
 import '../styles/names.css';
 import '../styles/comments.css';
@@ -463,6 +467,8 @@ export interface SupportItem {
   comment: string;
   created: number;
   signature: string;
+  /** Where a tip's title opens in the app it was sent in. */
+  from?: SourceTarget | null;
   /** The Super Like on QDN: what an answer to it answers. */
   row?: SuperLikeRow;
   /** From a channel you hid: shown only for the answers under it, without its name, amount or message. */
@@ -476,7 +482,7 @@ function useVideoThread(owner: string, metadataId: string, thread?: CommentThrea
   const video = useVideo(owner, metadataId, on && !thread);
   return useMemo<CommentThread | null>(() => {
     if (!on || thread) return (on && thread) || null;
-    if (video.data) return videoThread({ name: video.data.rowName, metadataId: video.data.metadataId, commentsId: video.data.commentsId, created: video.data.created });
+    if (video.data) return videoThread({ name: video.data.rowName, metadataId: video.data.metadataId, commentsId: video.data.commentsId, created: video.data.created, screen: isScreenCategory(video.data.category) });
     return video.isError ? videoThread({ name: owner, metadataId }) : null;
   }, [on, thread, video.data, video.isError, owner, metadataId]);
 }
@@ -684,6 +690,11 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
                 )}
                 <span className="faint superlike-time">
                   {tips && <span className={clsx('support-tag', s.kind === 'tip' && 'support-tag-tip')}>{s.kind === 'tip' ? 'Tip' : 'Super Like'}</span>}
+                  {s.from && (
+                    <>
+                      <SourceLink to={s.from} /> ·{' '}
+                    </>
+                  )}
                   {timeAgo(s.created)}
                 </span>
               </>
@@ -1015,6 +1026,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
   const ref = useRef<HTMLDivElement>(null);
   const body = useCommentText(c);
   const lit = useFocused(useContext(CommentFocus) === c.identifier, ref);
+  const from = commentTarget(c, thread);
   useEffect(() => {
     // Your new comment is the last one: into view, once.
     if (justPosted !== c.identifier) return;
@@ -1064,10 +1076,14 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
                     legacy
                   </span>
                 )}
-                {c.app && (
-                  <span className="comment-app" data-tip={`Written in ${c.app}`}>
-                    {c.app}
-                  </span>
+                {from ? (
+                  <SourceLink to={from} name={c.app!} says={writtenText(c.app!, from)} className="comment-app" />
+                ) : (
+                  c.app && (
+                    <span className="comment-app" data-tip={`Written in ${c.app}`}>
+                      {c.app}
+                    </span>
+                  )
                 )}
               </div>
               {flat && c.parent && (

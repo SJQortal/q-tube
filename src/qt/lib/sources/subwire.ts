@@ -43,10 +43,6 @@ export const soundMark = (id: string): string | null =>
 export const episodeMark = (episodeId: string): string =>
   subwireHash(episodeId, 6);
 
-/** The address of an episode in SubWire. */
-export const subwireLink = (name: string, identifier: string): string =>
-  `qortal://APP/SubWire/publication/${encodeURIComponent(name)}/${encodeURIComponent(identifier)}`;
-
 export interface SubwireEpisode {
   title: string;
   /** The line under the title. */

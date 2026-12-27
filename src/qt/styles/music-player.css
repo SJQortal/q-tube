@@ -580,7 +580,13 @@
   font-size: 15px;
 }
 .mn-by {
+  display: flex;
+  gap: 4px;
   font-size: 12.5px;
+}
+/* A long name is cut short, not the app after it. */
+.mn-by > :not(.truncate) {
+  flex: none;
 }
 .mn-names a {
   color: inherit;

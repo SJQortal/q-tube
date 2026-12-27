@@ -173,7 +173,7 @@ export const EpisodeRow = memo(function EpisodeRow({
             )}
             <Ago at={v.created} />
             <Length e={e} seconds={card?.duration} />
-            <SourceName v={v} />
+            <SourceName v={v} plain />
           </span>
         </span>
       </Link>

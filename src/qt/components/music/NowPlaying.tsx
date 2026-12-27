@@ -21,6 +21,8 @@ import type { QueueItem } from '../../lib/music/queue';
 import { artistLabel } from '../../lib/music/song';
 import { channelPath, Link } from '../../lib/router';
 import { scrollerOf } from '../../lib/scroller';
+import { songTarget } from '../../lib/sources/links';
+import { SourceLink } from '../SourceLink';
 import { Button } from '../ui';
 import { LongList } from './LongList';
 import {
@@ -52,9 +54,16 @@ export function NowPlaying() {
             ) : (
               <span className="mn-artist truncate">{artistLabel(song)}</span>
             )}
-            <span className="mn-by faint truncate">
-              Published by <Link to={channelPath(song.name)}>{song.name}</Link>{' '}
-              · {SOURCE_NAMES[song.source]}
+            <span className="mn-by faint">
+              <span className="truncate">
+                Published by{' '}
+                <Link to={channelPath(song.name)}>{song.name}</Link>
+              </span>
+              <span aria-hidden="true">·</span>
+              <SourceLink
+                to={songTarget(song)}
+                name={SOURCE_NAMES[song.source]}
+              />
             </span>
           </div>
           <LikeSong song={song} />

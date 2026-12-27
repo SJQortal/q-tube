@@ -32,6 +32,7 @@ import {
   windowsOf,
 } from '../src/qt/lib/podcasts/subwire.ts';
 import { isFileName } from '../src/qt/lib/podcasts/title.ts';
+import { sourceTarget } from '../src/qt/lib/sources/links.ts';
 import { plainMarkdown } from '../src/qt/lib/sources/markdown.ts';
 import {
   episodeMark,
@@ -43,7 +44,6 @@ import {
   SUBWIRE_EPISODES,
   SUBWIRE_SOUNDS,
   subwireHash,
-  subwireLink,
 } from '../src/qt/lib/sources/subwire.ts';
 import { videoAt, videoLink } from '../src/qt/lib/startAt.ts';
 
@@ -124,7 +124,11 @@ test('an episode has one id, a video has two', () => {
 
 test('the addresses of an episode, in SubWire and here', () => {
   assert.equal(
-    subwireLink('Some Publisher', 'a~b-v1'),
+    sourceTarget({
+      source: 'subwire',
+      name: 'Some Publisher',
+      identifier: 'a~b-v1',
+    }).link,
     'qortal://APP/SubWire/publication/Some%20Publisher/a~b-v1'
   );
   const { identifier } = episode('One', T);

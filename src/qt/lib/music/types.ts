@@ -25,6 +25,8 @@ export interface Song extends MusicFile {
   title: string;
   /** Null when its publisher did not say (artistLabel gives the text to show). The publisher is `name`. */
   artist: string | null;
+  /** The artist as Ear-Bump itself lists it, letter for letter: its page there goes by it. */
+  listedAs?: string;
   /** The album its publisher named; for a Q-Share track the share it is in. */
   album: string | null;
   /** The share it is a track of (albumKey), Q-Share only. */

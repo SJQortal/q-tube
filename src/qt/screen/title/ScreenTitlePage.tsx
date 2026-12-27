@@ -13,6 +13,7 @@ import { PagePlayer } from '../../components/PagePlayer';
 import type { QPlayerHandle } from '../../components/QPlayer';
 import { Comments, LikeBar, SuperLikeButton, SuperLikes, type SupportItem } from '../../components/QSocial';
 import { RichText } from '../../components/RichText';
+import { OpenInSource } from '../../components/SourceLink';
 import { canHover, useHover } from '../../lib/useHover';
 import { useRunsPast } from '../../lib/useRunsPast';
 import { openPlaylistEditor } from '../../components/playlist/actions';
@@ -33,6 +34,7 @@ import { channelPath, Link, navigate, setQuery, watchPath } from '../../lib/rout
 import { useTitleTips, useTrailer } from '../../lib/screenQueries';
 import type { SaveStage } from '../../lib/saveNotes';
 import { isMine, videoSrc } from '../../lib/service';
+import { sourceTarget } from '../../lib/sources/links';
 import { errorText, toast, useSettings, useUi } from '../../lib/store';
 import { canStart } from '../../lib/streaming.ts';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, isScreenCategory, peekGroupedSeries, screenTitlePath, seriesForEpisode, titleKey, videoTitleRef, type CatalogItem, type TitleRef, type VideoRef } from '../../lib/subscreen';
@@ -658,10 +660,10 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const publishers = useMemo(() => (item ? realPublishers(item) : []), [item]);
   const titlePublishers = useMemo(() => (titleItem ? realPublishers(titleItem) : []), [titleItem]);
   const tips = useTitleTips(canonical, titlePublishers);
-  const tipItems = useMemo<SupportItem[]>(
-    () => (tips.data ?? []).filter((t) => !t.pending).map((t) => ({ kind: 'tip', name: t.from, amount: t.amount, comment: t.message ?? '', created: t.created ?? 0, signature: t.signature })),
-    [tips.data],
-  );
+  const tipItems = useMemo<SupportItem[]>(() => {
+    const from = canonical && sourceTarget({ source: 'subscreen', ...canonical });
+    return (tips.data ?? []).filter((t) => !t.pending).map((t) => ({ kind: 'tip', name: t.from, amount: t.amount, comment: t.message ?? '', created: t.created ?? 0, signature: t.signature, from }));
+  }, [tips.data, canonical]);
   const videoInput = useMemo<VideoInput | null>(() => (detail ? { name: detail.rowName, metadataId: detail.metadataId, created: detail.created } : null), [detail]);
   const thread = useMemo(() => {
     if (!item) return undefined;
@@ -669,7 +671,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
     if (item.ref.service === 'PLAYLIST') return threadFor(item, null, groupedIdOf(item));
     if (target?.listing && !detail && !stage.detailError) return undefined; // the selected video is still loading
     const playing: ThreadSource | null = detail ? { ref: { service: 'DOCUMENT', name: detail.rowName, identifier: detail.metadataId }, commentsId: detail.commentsId, created: detail.created } : null;
-    return threadFor(item, playing);
+    return threadFor({ ...item, screen: true }, playing);
   }, [item, target?.listing, detail, stage.detailError]);
 
   // ------------------------------------------------------------ up next
@@ -771,6 +773,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const fetching = active && !trailerOn && !playerReady && !stage.failed;
   const v = detail ? { name: detail.rowName, identifier: detail.metadataId.replace(/_metadata$/, ''), metadataId: detail.metadataId, title: detail.title, created: detail.created } : null;
   const link = titleQortalLink(ownRef ?? titleRef, isSeries ? { episode: selected, series: item } : undefined);
+  const there = sourceTarget({ source: 'subscreen', ...(ownRef ?? titleRef), episode: isSeries ? selected : undefined });
   const description = isSeries ? item.description : detail?.description || item.description;
   const episodeText = isSeries && detail?.description && detail.description.trim() !== item.description.trim() ? detail.description : '';
   const trailer = trailerQ.data ?? null;
@@ -904,6 +907,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
           >
             {isSeries ? `Copy link to ${code}` : 'Copy link'}
           </Button>
+          <OpenInSource to={there} />
           <DownloadFile detail={detail} code={code} />
           {videoInput && <LikeBar v={videoInput} />}
           {videoInput && session && <SuperLikeButton v={videoInput} disabled={isMine(videoInput.name)} extra={{ items: tipItems, loading: tips.isLoading }} />}

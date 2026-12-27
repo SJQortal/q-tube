@@ -21,6 +21,7 @@ import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../l
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
 import { SkipNotice } from '../components/SkipNotice';
+import { OpenInSourceItem } from '../components/SourceLink';
 import { VideoLinks } from '../components/VideoLinks';
 import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
@@ -29,6 +30,7 @@ import { categoryPath } from '../lib/music/videoGenres';
 import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
+import { sourceTarget } from '../lib/sources/links';
 import { isMine, video as loadVideo, videoSrc } from '../lib/service';
 import { openWebLink } from '../components/WebLink';
 import { errorText, toast, useSettings, useUi } from '../lib/store';
@@ -650,7 +652,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
   // ------------------------------------------------------------ the shared title data (movies, series)
 
-  const thread = useMemo(() => (video && sound ? videoThread({ ...video, name: video.rowName }) : video ? threadFor({ ref: { service: 'DOCUMENT', name: video.rowName, identifier: metadataId }, commentsId: video.commentsId, created: video.created }) : null), [video, metadataId, sound]);
+  const thread = useMemo(() => (video && sound ? videoThread({ ...video, name: video.rowName }) : video ? threadFor({ ref: { service: 'DOCUMENT', name: video.rowName, identifier: metadataId }, commentsId: video.commentsId, created: video.created, screen: isScreenCategory(video.category) }) : null), [video, metadataId, sound]);
   // A movie's Subscreen tips (from WatchScreenExtras) join its Super Likes.
   const [tips, setTips] = useState<{ items: SupportItem[]; loading: boolean } | undefined>(undefined);
   const whoId = useId();
@@ -1299,6 +1301,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                 Copy the original link
               </MenuItem>
             )}
+            {sound && <OpenInSourceItem to={sourceTarget({ source: 'subwire', name: video.rowName, identifier: video.metadataId })} close={close} />}
             {!sound && (
               <>
                 <MenuItem
@@ -1310,6 +1313,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                 >
                   Copy video id
                 </MenuItem>
+                {isScreenCategory(video.category) && <OpenInSourceItem to={sourceTarget({ source: 'subscreen', service: 'DOCUMENT', name: video.rowName, identifier: video.metadataId })} close={close} />}
                 <MenuItem
                   icon={<Captions />}
                   onClick={() => {

@@ -9,6 +9,7 @@ import { Link, navigate } from '../lib/router';
 import { useRatingSummary, useTitleTips } from '../lib/screenQueries';
 import { isScreenCategory, peekGroupedSeries, screenTitlePath, seriesForEpisode, titleKey, videoTitleRef, type CatalogItem, type TitleRef } from '../lib/subscreen';
 import { formatAverage, RATING_GOLD } from '../lib/subscreen/utils/ratingFormat';
+import { sourceTarget } from '../lib/sources/links';
 import type { VideoDetail } from '../lib/types';
 import type { SupportItem } from './QSocial';
 import '../styles/upnext.css';
@@ -23,10 +24,10 @@ function useMovieTips(video: ScreenVideo, metadataId: string, on: boolean): { it
   const ref = useMemo(() => (on ? refOf(video, metadataId) : null), [video, on, metadataId]);
   const publishers = useMemo(() => (on ? [video.rowName] : []), [video, on]);
   const tips = useTitleTips(ref, publishers);
-  const items = useMemo(
-    () => (tips.data ?? []).filter((t) => !t.pending).map((t): SupportItem => ({ kind: 'tip', name: t.from, amount: t.amount, comment: t.message ?? '', created: t.created ?? 0, signature: t.signature })),
-    [tips.data],
-  );
+  const items = useMemo(() => {
+    const from = ref && sourceTarget({ source: 'subscreen', ...ref });
+    return (tips.data ?? []).filter((t) => !t.pending).map((t): SupportItem => ({ kind: 'tip', name: t.from, amount: t.amount, comment: t.message ?? '', created: t.created ?? 0, signature: t.signature, from }));
+  }, [tips.data, ref]);
   return useMemo(() => ({ items, loading: tips.isLoading }), [items, tips.isLoading]);
 }
 

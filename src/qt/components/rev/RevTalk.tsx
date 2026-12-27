@@ -29,10 +29,13 @@ import {
 import { threadRevReplies, type RevReplyLine } from '../../lib/revThreads.ts';
 import { channelPath, Link } from '../../lib/router';
 import { noNameText, signIn } from '../../lib/service';
+import { commentTarget } from '../../lib/sources/links';
+import { writtenText } from '../../lib/sources/words';
 import { errorText, toast } from '../../lib/store';
 import { NameHints } from '../NameHints';
 import { NameSwitch } from '../NameSwitch';
 import { RichText } from '../RichText';
+import { SourceLink } from '../SourceLink';
 import { Avatar, Button, Skeleton } from '../ui';
 import { useNameHints } from '../useNameHints';
 import '../../styles/rev-talk.css';
@@ -206,6 +209,7 @@ export function RevReplyRow({
   onOpen?: () => void;
 }) {
   const channel = channelPath(r.name);
+  const from = commentTarget(r);
   const takeBack = () => {
     try {
       takeBackRevReactionTap(r.waitingId!);
@@ -247,10 +251,19 @@ export function RevReplyRow({
           >
             {whenOf(r)}
           </span>
-          {r.app && (
-            <span className="rt-app" data-tip={`Written in ${r.app}`}>
-              {r.app}
-            </span>
+          {from ? (
+            <SourceLink
+              to={from}
+              name={r.app!}
+              says={writtenText(r.app!, from)}
+              className="rt-app"
+            />
+          ) : (
+            r.app && (
+              <span className="rt-app" data-tip={`Written in ${r.app}`}>
+                {r.app}
+              </span>
+            )
           )}
           {onAnswer && !r.state && (
             <button
