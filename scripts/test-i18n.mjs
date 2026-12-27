@@ -56,7 +56,7 @@ test('dates and sizes follow the language', () => {
   assert.equal(bytes(1536), '1.5 KB');
   setTexts('de', { '{n} min': '{n} Min.' });
   assert.equal(timeAgo(Date.now() - 3 * 86400_000), 'vor 3 Tagen');
-  assert.equal(bytes(1536), '1,5 KB');
+  assert.equal(bytes(1.5 * 1048576).replace(/\s/, ' '), '1,5 MB');
   assert.equal(qort(1234.5), '1.234,50 QORT');
   assert.equal(countdown(new Date(Date.now() + 5 * 60_000).toISOString()), '5 Min.');
   assert.match(compact(2_500_000), /^2,5\sMio\.$/);
