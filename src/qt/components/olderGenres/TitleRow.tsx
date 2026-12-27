@@ -4,7 +4,8 @@ import clsx from 'clsx';
 import { AlertTriangle, Clock, Lightbulb } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { HOST } from '../../lib/core';
-import { filedAs, genreName, MUSIC } from '../../lib/genres';
+import { filedAs, genreName, MUSIC, shownGenre } from '../../lib/genres';
+import { t, tn, tr } from '../../lib/i18n.ts';
 import { genreSaid } from '../../lib/olderGenres/hint';
 import { isKindOfMusic } from '../../lib/olderGenres/picks';
 import type { OlderTitle } from '../../lib/olderGenres/titles';
@@ -22,15 +23,24 @@ import { GenreChoice } from './GenreChoice';
 /** A series is published again through its playlists, or episode by episode without one. */
 function partsNote({ playlist, parts, kind }: OlderTitle): string {
   if (kind !== 'series' || (playlist && parts.length === 1)) return '';
-  const each = parts.length > 1 ? ', a fee for each' : '';
-  return playlist
-    ? `${parts.length} playlists${each}`
-    : `${parts.length} episode${each ? 's' : ''} without a playlist${each}`;
+  if (playlist)
+    return tn(
+      parts.length,
+      '{n} playlist, a fee for each',
+      '{n} playlists, a fee for each'
+    );
+  return parts.length === 1
+    ? t('1 episode without a playlist')
+    : tn(
+        parts.length,
+        '{n} episode without a playlist, a fee for each',
+        '{n} episodes without a playlist, a fee for each'
+      );
 }
 
 export const TitleRow = memo(function TitleRow({
   name,
-  title: t,
+  title: older,
   music,
   picks,
   taken,
@@ -54,27 +64,32 @@ export const TitleRow = memo(function TitleRow({
   onPick: (t: OlderTitle, genres: readonly number[]) => void;
 }) {
   const [ref, visible] = useVisible<HTMLAnchorElement>('300px');
-  const { playlist } = t;
-  const [part] = t.parts;
+  const { playlist } = older;
+  const [part] = older.parts;
   const card = useCard(name, part.identifier, visible && !playlist);
   const list = usePlaylistSummary(
     playlist ? { name, ...playlist } : null,
     visible
   );
   // QDN lists a title cut short.
-  const full = t.kind === 'series' ? list.data?.title : card.data?.title;
-  const title = full || t.title;
-  const said = useMemo(() => genreSaid(t.halves, t.title, t.text), [t]);
+  const full = older.kind === 'series' ? list.data?.title : card.data?.title;
+  const title = full || older.title;
+  const said = useMemo(
+    () => genreSaid(older.halves, older.title, older.text),
+    [older]
+  );
   const about = [
-    t.old
-      ? `Until now: ${t.old}`
-      : `No ${t.kind === 'video' ? 'category' : 'genre'} so far`,
-    t.kind === 'movie' && card.data?.year,
-    partsNote(t),
-    picks.length > 1 && `Main one: ${genreName(picks[0])}`,
+    older.old
+      ? t('Until now: {genre}', { genre: shownGenre(older.old) })
+      : older.kind === 'video'
+        ? t('No category so far')
+        : t('No genre so far'),
+    older.kind === 'movie' && card.data?.year,
+    partsNote(older),
+    picks.length > 1 && t('Main one: {genre}', { genre: genreName(picks[0]) }),
   ].filter(Boolean);
   const to =
-    t.kind === 'video'
+    older.kind === 'video'
       ? watchPath(name, part.identifier)
       : screenTitlePath(
           playlist
@@ -83,16 +98,19 @@ export const TitleRow = memo(function TitleRow({
         );
   // Rock says that it is music too.
   const without = (list: readonly number[]) => list.filter((g) => g !== MUSIC);
-  const likely = t.halves.length ? t.halves : t.has;
+  const likely = older.halves.length ? older.halves : older.has;
   const note = problem
-    ? `Not published: ${problem}`
+    ? t('Not published: {reason}', { reason: tr(problem) })
     : taken &&
-      `The Stop in ${HOST} deleted what was sent of it, so it does not open until you publish it again.`;
+      t(
+        'The Stop in {host} deleted what was sent of it, so it does not open until you publish it again.',
+        { host: HOST }
+      );
   return (
     <li
       className={clsx(
         'og-row',
-        picks !== t.has && picks.length > 0 && 'picked'
+        picks !== older.has && picks.length > 0 && 'picked'
       )}
     >
       <Link
@@ -108,7 +126,7 @@ export const TitleRow = memo(function TitleRow({
           <Thumb
             name={name}
             metadataId={part.identifier}
-            durationSec={t.kind === 'series' ? null : card.data?.duration}
+            durationSec={older.kind === 'series' ? null : card.data?.duration}
             visible={visible}
             hoverable={false}
             progress={0}
@@ -124,14 +142,20 @@ export const TitleRow = memo(function TitleRow({
           <p className="og-hint">
             <Lightbulb aria-hidden="true" />
             <span>
-              Its {said.where} says “{said.words}”
+              {said.where === 'title'
+                ? t('Its title says “{words}”', { words: said.words })
+                : t('Its description says “{words}”', { words: said.words })}
             </span>
           </p>
         )}
         {asked && (
           <p className="og-hint og-asked">
             <Clock aria-hidden="true" />
-            <span>{HOST} was asked about it and may still send it</span>
+            <span>
+              {t('{host} was asked about it and may still send it', {
+                host: HOST,
+              })}
+            </span>
           </p>
         )}
         {note && (
@@ -142,11 +166,11 @@ export const TitleRow = memo(function TitleRow({
         )}
       </div>
       <GenreChoice
-        kind={music ? 'music' : t.kind}
+        kind={music ? 'music' : older.kind}
         likely={music || picks.some(isKindOfMusic) ? without(likely) : likely}
         value={music ? without(picks) : picks}
         onChange={(next) =>
-          onPick(t, music ? (filedAs('music', next).genres ?? []) : next)
+          onPick(older, music ? (filedAs('music', next).genres ?? []) : next)
         }
         what={title}
         disabled={disabled}

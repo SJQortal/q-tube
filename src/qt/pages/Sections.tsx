@@ -52,6 +52,7 @@ import {
   savedMode,
   type FeedMode,
 } from '../lib/homeSections';
+import { msg, t, tc, tr } from '../lib/i18n.ts';
 import {
   useFeedNames,
   useHistory,
@@ -149,8 +150,8 @@ export function RevsPage() {
   const hasList = all.length > 0;
   useEffect(() => {
     if (!hasList || !holding) return;
-    const t = window.setTimeout(() => setHolding(false), REV_HOLD_MS);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setHolding(false), REV_HOLD_MS);
+    return () => window.clearTimeout(timer);
   }, [hasList, holding]);
 
   const { shown, wanted, pending, rest } = pickRevs(all, {
@@ -203,7 +204,7 @@ export function RevsPage() {
   };
   const quickRev = canPost ? (
     <Button size="sm" icon={<Plus />} onClick={() => openQuickRev()}>
-      Quick Rev
+      {t('Quick Rev')}
     </Button>
   ) : null;
 
@@ -216,7 +217,7 @@ export function RevsPage() {
         tone="danger"
         action={
           <Button size="sm" loading={retrying} onClick={retry}>
-            Try again
+            {t('Try again')}
           </Button>
         }
       >
@@ -227,24 +228,24 @@ export function RevsPage() {
     body = (
       <EmptyState
         icon={<EyeOff />}
-        title="This week’s Revs are from channels you hid"
+        title={t('This week’s Revs are from channels you hid')}
         action={
           <Button size="sm" onClick={() => navigate('/settings?show=hidden')}>
-            Hidden channels
+            {t('Hidden channels')}
           </Button>
         }
       >
-        Show a channel again and its Revs are back.
+        {t('Show a channel again and its Revs are back.')}
       </EmptyState>
     );
   else if (!hasList)
     body = (
       <EmptyState
         icon={<Clapperboard />}
-        title="No Revs this week"
+        title={t('No Revs this week')}
         action={quickRev}
       >
-        Short videos posted from Torq or Q-Tube show here for a week.
+        {t('Short videos posted from Torq or Q-Tube show here for a week.')}
       </EmptyState>
     );
   else if (waiting) body = <RevGridWait />;
@@ -252,14 +253,14 @@ export function RevsPage() {
     body = (
       <EmptyState
         icon={<Clapperboard />}
-        title="No Revs are ready to watch yet"
+        title={t('No Revs are ready to watch yet')}
         action={
           <Button loading={retrying} onClick={retry}>
-            Try again
+            {t('Try again')}
           </Button>
         }
       >
-        Your node is still fetching them.
+        {t('Your node is still fetching them.')}
       </EmptyState>
     );
   else
@@ -287,11 +288,11 @@ export function RevsPage() {
           busy={
             wanted.length > 0
               ? shown.length
-                ? 'Getting more Revs ready…'
-                : 'Getting the Revs ready to watch…'
+                ? t('Getting more Revs ready…')
+                : t('Getting the Revs ready to watch…')
               : null
           }
-          end={rest === 0 ? 'That’s all of this week’s Revs.' : null}
+          end={rest === 0 ? t('That’s all of this week’s Revs.') : null}
         />
       </>
     );
@@ -301,7 +302,7 @@ export function RevsPage() {
       <SectionHead
         icon={<Clapperboard />}
         title="Revs"
-        sub="Short videos from Torq · this week"
+        sub={t('Short videos from Torq · this week')}
         actions={
           <>
             {playable.length > 0 && !waiting && (
@@ -311,7 +312,7 @@ export function RevsPage() {
                 icon={<Play />}
                 onClick={() => openRevFeed(playable, 0)}
               >
-                Play all
+                {t('Play all')}
               </Button>
             )}
             {quickRev}
@@ -344,8 +345,8 @@ export function TrendingPage() {
     <>
       <SectionHead
         icon={<Flame />}
-        title="Trending"
-        sub="What people liked, commented on and Super Liked this week"
+        title={t('Trending')}
+        sub={t('What people liked, commented on and Super Liked this week')}
       />
       {loading ? (
         <VideoGridSkeleton />
@@ -359,15 +360,15 @@ export function TrendingPage() {
               loading={fetching}
               onClick={() => void refresh().catch(() => {})}
             >
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
           {errorText(error)}
         </Banner>
       ) : !items.length ? (
-        <EmptyState icon={<Flame />} title="Nothing is trending this week">
-          Videos people like, comment on and Super Like show here.
+        <EmptyState icon={<Flame />} title={t('Nothing is trending this week')}>
+          {t('Videos people like, comment on and Super Like show here.')}
         </EmptyState>
       ) : (
         <div className="video-grid">
@@ -388,10 +389,10 @@ export function TrendingPage() {
 // ---------------------------------------------------------------- the main feed
 
 const FEED_SUB: Record<FeedMode, string> = {
-  foryou: 'Picked for you from the newest videos',
-  subs: 'Newest first, from the channels you subscribe to',
-  new: 'Newest first',
-  mix: 'The newest video of each channel',
+  foryou: msg('Picked for you from the newest videos'),
+  subs: msg('Newest first, from the channels you subscribe to'),
+  new: msg('Newest first'),
+  mix: msg('The newest video of each channel'),
 };
 
 /**
@@ -423,7 +424,7 @@ export function FeedPage({
       <SectionHead
         icon={icon}
         title={feedTitle(mode, cats)}
-        sub={FEED_SUB[mode]}
+        sub={tr(FEED_SUB[mode])}
       />
       {mode === 'foryou' ? (
         <ForYouGrid key={`f-${catKey}`} categories={cats} alone />
@@ -433,7 +434,7 @@ export function FeedPage({
         <FeedGrid
           key={`l-${catKey}-${mode}`}
           q={{ categories: cats, mix: mode === 'mix' }}
-          emptyTitle="No videos found"
+          emptyTitle={t('No videos found')}
           empty={<NoVideosIn cats={cats} alone />}
         />
       )}
@@ -459,24 +460,27 @@ export function ContinuePage() {
     <>
       <SectionHead
         icon={<History />}
-        title="Continue watching"
-        sub="Videos you started and did not finish. Kept on this device only."
+        title={t('Continue watching')}
+        sub={t(
+          'Videos you started and did not finish. Kept on this device only.'
+        )}
         actions={
           <Button
             size="sm"
             variant="ghost"
             onClick={() => navigate('/history')}
           >
-            History
+            {tc('watched videos', 'History')}
           </Button>
         }
       />
       {isLoading ? (
         <VideoGridSkeleton />
       ) : !items.length ? (
-        <EmptyState icon={<History />} title="Nothing to continue">
-          Videos you stop partway through show here, so you can pick up where
-          you left off.
+        <EmptyState icon={<History />} title={t('Nothing to continue')}>
+          {t(
+            'Videos you stop partway through show here, so you can pick up where you left off.'
+          )}
         </EmptyState>
       ) : (
         <div className="video-grid" data-continue>
@@ -484,7 +488,7 @@ export function ContinuePage() {
             <div key={`${v.name}/${v.identifier}`} className="removable">
               <VideoCard v={v} delay={i % 24} progress={v.progress} check />
               <IconButton
-                label="Remove from Continue watching"
+                label={t('Remove from Continue watching')}
                 size="sm"
                 className="remove-btn"
                 onClick={() =>
@@ -530,7 +534,7 @@ export function SuperlikesPage() {
       loading={page.isFetching}
       onClick={() => void (listed ? page.fetchNextPage() : page.refetch())}
     >
-      Try again
+      {t('Try again')}
     </Button>
   );
 
@@ -543,15 +547,20 @@ export function SuperlikesPage() {
     );
   else if (waiting)
     body = (
-      <div className="sl-grid" role="status" aria-label="Loading Super Likes">
+      <div
+        className="sl-grid"
+        role="status"
+        aria-label={t('Loading Super Likes')}
+      >
         <SuperlikeSkeletons count={8} />
       </div>
     );
   else if (!groups.length && !moreFailed)
     body = (
-      <EmptyState icon={<Zap />} title="No Super Likes yet">
-        A Super Like is a tip in QORT that goes straight to the creator. To send
-        one, open a video and tap Super Like.
+      <EmptyState icon={<Zap />} title={t('No Super Likes yet')}>
+        {t(
+          'A Super Like is a tip in QORT that goes straight to the creator. To send one, open a video and tap Super Like.'
+        )}
       </EmptyState>
     );
   else
@@ -574,8 +583,8 @@ export function SuperlikesPage() {
           </div>
         ) : (
           <ListEnd
-            busy={page.isFetching || pending ? 'Loading more…' : null}
-            end={!more ? 'You have reached the end.' : null}
+            busy={page.isFetching || pending ? t('Loading more…') : null}
+            end={!more ? t('You have reached the end.') : null}
           />
         )}
       </>
@@ -590,11 +599,11 @@ export function SuperlikesPage() {
         sub={
           groups.length
             ? superlikeSummary(groups)
-            : 'Videos viewers tipped with QORT'
+            : t('Videos viewers tipped with QORT')
         }
         actions={
           <IconButton
-            label="What is a Super Like?"
+            label={t('What is a Super Like?')}
             active={explain}
             aria-expanded={explain}
             onClick={() => setExplain((v) => !v)}

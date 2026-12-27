@@ -8,9 +8,11 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { CategorySelect } from '../components/CategorySelect';
 import { CommentCount } from '../components/CommentCount';
 import { LikeCount } from '../components/LikeCount';
+import { T } from '../components/T';
 import { Avatar, Banner, Button, EmptyState, Spinner, useDebounced } from '../components/ui';
 import { Thumb, useVisible, VideoGridSkeleton } from '../components/VideoCard';
 import { genreName, genresFor, genreTags, MOVIES, SERIES, VIDEO_GENRES, type Filed } from '../lib/genres';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { DEFAULT_DEEP_FILTERS, deepFilterQuery, matchRanges, parseDeepFilters, useDeepSearch, type DeepFilters, type DeepLength, type DeepPersonHit, type DeepPlaylistHit, type DeepReason, type DeepResult, type DeepType, type DeepVideoHit } from '../lib/deepSearch';
 import { timeAgo } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
@@ -23,23 +25,23 @@ import { playlistTitleRef, screenPersonPath, screenTitlePath, type CreditRole } 
 import { formatAverage, RATING_GOLD } from '../lib/subscreen/utils/ratingFormat';
 import '../styles/deep-search.css';
 
-const ROLE: Record<CreditRole, string> = {
-  director: 'director',
-  actor: 'cast',
-  writer: 'writer',
-  producer: 'producer',
-  composer: 'composer',
-  cinematographer: 'cinematographer',
-  editor: 'editor',
+const ROLE: Record<CreditRole, () => string> = {
+  director: () => tc('film', 'director'),
+  actor: () => tc('film', 'cast'),
+  writer: () => tc('film', 'writer'),
+  producer: () => tc('film', 'producer'),
+  composer: () => tc('film', 'composer'),
+  cinematographer: () => tc('film', 'cinematographer'),
+  editor: () => tc('film', 'editor'),
 };
-const ROLE_TITLE: Record<CreditRole, string> = {
-  director: 'Director',
-  actor: 'Actor',
-  writer: 'Writer',
-  producer: 'Producer',
-  composer: 'Composer',
-  cinematographer: 'Cinematographer',
-  editor: 'Editor',
+const ROLE_TITLE: Record<CreditRole, () => string> = {
+  director: () => tc('film', 'Director'),
+  actor: () => tc('film', 'Actor'),
+  writer: () => tc('film', 'Writer'),
+  producer: () => tc('film', 'Producer'),
+  composer: () => tc('film', 'Composer'),
+  cinematographer: () => tc('film', 'Cinematographer'),
+  editor: () => tc('film', 'Editor'),
 };
 
 /** Bold where the query words start words. */
@@ -57,11 +59,11 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 
 // ---------------------------------------------------------------- filters
 
-const LENGTH_LABELS: Record<DeepType, Record<Exclude<DeepLength, 'any'>, string>> = {
-  any: { short: 'Short', medium: 'Medium', long: 'Long' },
-  video: { short: 'Under 4 min', medium: '4–20 min', long: 'Over 20 min' },
-  movie: { short: 'Under 90 min', medium: '90–150 min', long: 'Over 150 min' },
-  series: { short: 'Up to 6 episodes', medium: '7–16 episodes', long: '17 episodes or more' },
+const LENGTH_LABELS: Record<DeepType, Record<Exclude<DeepLength, 'any'>, () => string>> = {
+  any: { short: () => tc('runtime', 'Short'), medium: () => tc('runtime', 'Medium'), long: () => tc('runtime', 'Long') },
+  video: { short: () => t('Under 4 min'), medium: () => t('4–20 min'), long: () => t('Over 20 min') },
+  movie: { short: () => t('Under 90 min'), medium: () => t('90–150 min'), long: () => t('Over 150 min') },
+  series: { short: () => t('Up to 6 episodes'), medium: () => t('7–16 episodes'), long: () => t('17 episodes or more') },
 };
 
 function setFilters(f: DeepFilters) {
@@ -105,7 +107,8 @@ function CommitInput({ value, onCommit, parse, ...rest }: { value: string; onCom
 const parseYear = (v: string) => (v === '' || (/^\d{4}$/.test(v) && Number(v) >= 1000) ? v : null);
 const toYear = (v: string) => (v ? Number(v) : null);
 
-const ALL_CATEGORIES = [...[MOVIES, SERIES].map((id) => ({ id, name: genreName(id) })), ...VIDEO_GENRES];
+const VIDEO_CATEGORIES = VIDEO_GENRES.map((g) => g.id);
+const ALL_CATEGORIES = [MOVIES, SERIES, ...VIDEO_CATEGORIES];
 
 /** "Movies · Comedy, Romance", "News, Politics" */
 function topicOf(v: Filed): string {
@@ -123,66 +126,66 @@ function FilterBar({ f }: { f: DeepFilters }) {
   return (
     <>
       <Button size="sm" className="ds-filters-toggle" icon={<SlidersHorizontal />} aria-expanded={open} aria-controls="ds-filters" onClick={() => setOpen(!open)}>
-        Filters{set > 0 ? ` (${set})` : ''}
+        {set > 0 ? t('Filters ({n})', { n: set }) : t('Filters')}
       </Button>
-      <div id="ds-filters" className={clsx('ds-filters', open && 'open')} role="group" aria-label="Deep search filters">
+      <div id="ds-filters" className={clsx('ds-filters', open && 'open')} role="group" aria-label={t('Deep search filters')}>
         <label className="ds-filter">
-          <span>Type</span>
+          <span>{tc('kind of title', 'Type')}</span>
           <select className="select" value={f.type} onChange={(e) => setFilters({ ...f, type: e.target.value as DeepType, category: null, genre: null })}>
-            <option value="any">Any type</option>
-            <option value="video">Videos</option>
-            <option value="movie">Movies</option>
-            <option value="series">TV Series</option>
+            <option value="any">{t('Any type')}</option>
+            <option value="video">{t('Videos')}</option>
+            <option value="movie">{t('Movies')}</option>
+            <option value="series">{t('TV Series')}</option>
           </select>
         </label>
         {!screen && (
           <label className="ds-filter">
-            <span>Category</span>
+            <span>{t('Category')}</span>
             <CategorySelect
               value={f.category}
-              options={f.type === 'video' ? VIDEO_GENRES : ALL_CATEGORIES}
-              none="Any category"
+              options={(f.type === 'video' ? VIDEO_CATEGORIES : ALL_CATEGORIES).map((id) => ({ id, name: genreName(id) }))}
+              none={t('Any category')}
               onChange={(category) => setFilters({ ...f, category })}
             />
           </label>
         )}
         {screen && (
           <label className="ds-filter">
-            <span>Genre</span>
+            <span>{t('Genre')}</span>
             <select className="select" value={f.genre ?? ''} onChange={(e) => setFilters({ ...f, genre: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">Any genre</option>
+              <option value="">{t('Any genre')}</option>
               {genres.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name}
+                  {genreName(g.id)}
                 </option>
               ))}
             </select>
           </label>
         )}
         <div className="ds-filter ds-years">
-          <span id="ds-year">Year</span>
-          <CommitInput className="input" inputMode="numeric" placeholder="From" aria-label="Year from" value={f.yearFrom != null ? String(f.yearFrom) : ''} parse={parseYear} onCommit={(v) => setFilters({ ...f, yearFrom: toYear(v) })} />
+          <span id="ds-year">{t('Year')}</span>
+          <CommitInput className="input" inputMode="numeric" placeholder={tc('year', 'From')} aria-label={t('Year from')} value={f.yearFrom != null ? String(f.yearFrom) : ''} parse={parseYear} onCommit={(v) => setFilters({ ...f, yearFrom: toYear(v) })} />
           <span aria-hidden>–</span>
-          <CommitInput className="input" inputMode="numeric" placeholder="To" aria-label="Year to" value={f.yearTo != null ? String(f.yearTo) : ''} parse={parseYear} onCommit={(v) => setFilters({ ...f, yearTo: toYear(v) })} />
+          <CommitInput className="input" inputMode="numeric" placeholder={tc('year', 'To')} aria-label={t('Year to')} value={f.yearTo != null ? String(f.yearTo) : ''} parse={parseYear} onCommit={(v) => setFilters({ ...f, yearTo: toYear(v) })} />
         </div>
         <label className="ds-filter">
-          <span>Length</span>
+          <span>{tc('runtime', 'Length')}</span>
           <select className="select" value={f.length} onChange={(e) => setFilters({ ...f, length: e.target.value as DeepLength })}>
-            <option value="any">Any length</option>
+            <option value="any">{t('Any length')}</option>
             {(['short', 'medium', 'long'] as const).map((l) => (
               <option key={l} value={l}>
-                {LENGTH_LABELS[f.type][l]}
+                {LENGTH_LABELS[f.type][l]()}
               </option>
             ))}
           </select>
         </label>
         <label className="ds-filter ds-channel">
-          <span>Channel</span>
-          <CommitInput className="input" placeholder="Any channel" spellCheck={false} autoCapitalize="none" value={f.channel ?? ''} onCommit={(v) => setFilters({ ...f, channel: v || null })} />
+          <span>{t('Channel')}</span>
+          <CommitInput className="input" placeholder={t('Any channel')} spellCheck={false} autoCapitalize="none" value={f.channel ?? ''} onCommit={(v) => setFilters({ ...f, channel: v || null })} />
         </label>
         {set > 0 && (
           <Button size="sm" variant="ghost" icon={<X />} onClick={() => setFilters(DEFAULT_DEEP_FILTERS)}>
-            Clear filters
+            {t('Clear filters')}
           </Button>
         )}
       </div>
@@ -202,24 +205,24 @@ function Status({ result, running, error, cancel, retry }: { result: DeepResult 
     <div className="ds-status" role="status" aria-live="polite">
       {busy ? (
         <span className="ds-status-line">
-          <Spinner /> {!result || result.phase === 'searching' ? 'Searching titles, descriptions, comments and cast…' : 'Reading the top results for more words…'}
+          <Spinner /> {!result || result.phase === 'searching' ? t('Searching titles, descriptions, comments and cast…') : t('Reading the top results for more words…')}
           <Button size="sm" variant="ghost" icon={<CircleStop />} onClick={cancel}>
-            Cancel
+            {t('Cancel')}
           </Button>
         </span>
       ) : stopped ? (
         <span className="ds-status-line">
-          Search stopped.
+          {t('Search stopped.')}
           <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={retry}>
-            Search again
+            {t('Search again')}
           </Button>
         </span>
       ) : null}
       {incomplete && (
         <span className="ds-status-line ds-warn">
-          Some sources were slow; results may be incomplete.
+          {t('Some sources were slow; results may be incomplete.')}
           <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={retry}>
-            Search again
+            {t('Search again')}
           </Button>
         </span>
       )}
@@ -228,7 +231,7 @@ function Status({ result, running, error, cancel, retry }: { result: DeepResult 
           tone="danger"
           action={
             <Button size="sm" onClick={retry}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
@@ -248,12 +251,12 @@ function Suggest({ result, f }: { result: DeepResult; f: DeepFilters }) {
     <div className="ds-suggest">
       {s.genre && (
         <button type="button" className="chip" onClick={() => setFilters({ ...f, type: s.genre!.category === 1 ? 'movie' : 'series', category: null, genre: s.genre!.id })}>
-          <Film aria-hidden /> Only {s.genre.category === 1 ? 'movies' : 'TV series'}: {s.genre.name}
+          <Film aria-hidden /> {s.genre.category === 1 ? t('Only movies: {genre}', { genre: genreName(s.genre.id) }) : t('Only TV series: {genre}', { genre: genreName(s.genre.id) })}
         </button>
       )}
       {s.year && (
         <button type="button" className="chip" onClick={() => setFilters({ ...f, yearFrom: s.year!, yearTo: s.year! })}>
-          Only {s.year}
+          {t('Only {year}', { year: String(s.year) })}
         </button>
       )}
     </div>
@@ -261,15 +264,19 @@ function Suggest({ result, f }: { result: DeepResult; f: DeepFilters }) {
 }
 
 function personLine(p: DeepPersonHit): string {
-  const roles = p.roles.map((r) => ROLE_TITLE[r]).join(', ');
-  const titles = p.titles ? `${p.titles} title${p.titles === 1 ? '' : 's'}` : '';
-  return [roles, titles].filter(Boolean).join(' · ') || 'Person';
+  const roles = p.roles.map((r) => ROLE_TITLE[r]()).join(', ');
+  const titles = p.titles ? tn(p.titles, '{n} title', '{n} titles') : '';
+  return [roles, titles].filter(Boolean).join(' · ') || t('Person');
+}
+
+function countOf({ grouped, atLeast }: DeepPlaylistHit, n: number): string {
+  if (grouped) return atLeast ? tn(n, '{n}+ episode', '{n}+ episodes') : tn(n, '{n} episode', '{n} episodes');
+  return atLeast ? tn(n, '{n}+ video', '{n}+ videos') : tn(n, '{n} video', '{n} videos');
 }
 
 function playlistLine(p: DeepPlaylistHit): string {
-  const count = p.count ? `${p.count}${p.atLeast ? '+' : ''} ${p.grouped ? 'episode' : 'video'}${p.count === 1 ? '' : 's'}` : '';
   // A grouped series has no channel of its own.
-  return [p.grouped ? '' : p.name, count, topicOf(p)].filter(Boolean).join(' · ');
+  return [p.grouped ? '' : p.name, p.count ? countOf(p, p.count) : '', topicOf(p)].filter(Boolean).join(' · ');
 }
 
 function Sections({ result }: { result: DeepResult }) {
@@ -278,8 +285,8 @@ function Sections({ result }: { result: DeepResult }) {
   return (
     <div className="ds-sections">
       {channels.length > 0 && (
-        <section className="ds-section" aria-label="Channels">
-          <h2>Channels</h2>
+        <section className="ds-section" aria-label={t('Channels')}>
+          <h2>{t('Channels')}</h2>
           <div className="ds-strip">
             {channels.map((c) => (
               <Link key={c.name} to={channelPath(c.name)} className="ds-pill">
@@ -293,8 +300,8 @@ function Sections({ result }: { result: DeepResult }) {
         </section>
       )}
       {playlists.length > 0 && (
-        <section className="ds-section" aria-label="Playlists">
-          <h2>Playlists</h2>
+        <section className="ds-section" aria-label={t('Playlists')}>
+          <h2>{t('Playlists')}</h2>
           <div className="ds-strip">
             {playlists.map((p) => (
               <Link key={`${p.name}/${p.identifier}`} to={p.grouped ? screenTitlePath(playlistTitleRef(p.name, p.identifier)) : playlistPath(p.name, p.identifier)} className="ds-pill ds-pill-wide">
@@ -313,8 +320,8 @@ function Sections({ result }: { result: DeepResult }) {
         </section>
       )}
       {people.length > 0 && (
-        <section className="ds-section" aria-label="People">
-          <h2>People</h2>
+        <section className="ds-section" aria-label={t('People')}>
+          <h2>{t('People')}</h2>
           <div className="ds-strip">
             {people.map((p) => (
               <Link key={p.displayName} to={screenPersonPath(p)} className="ds-pill ds-pill-wide">
@@ -339,52 +346,56 @@ function Sections({ result }: { result: DeepResult }) {
 // ---------------------------------------------------------------- video rows
 
 function Reason({ r, words }: { r: DeepReason; words: string[] }) {
+  const by = (x: ReactNode) => <span className="ds-by">{x}</span>;
   switch (r.kind) {
     case 'title':
-      return <span className="ds-chip">{r.phrase ? 'whole phrase in title' : 'in title'}</span>;
+      return <span className="ds-chip">{r.phrase ? tc('where it was found', 'whole phrase in title') : tc('where it was found', 'in title')}</span>;
     case 'channel':
-      return <span className="ds-chip">channel</span>;
+      return <span className="ds-chip">{tc('where it was found', 'channel')}</span>;
     case 'description':
       return (
-        <span className="ds-chip ds-quote" title={r.full ? 'In the full description' : 'In the description'}>
-          in description: “<Marked text={r.snippet} words={words} />”
+        <span className="ds-chip ds-quote" title={r.full ? t('In the full description') : t('In the description')}>
+          <T text="in description: “{quote}”" vars={{ quote: <Marked text={r.snippet} words={words} /> }} />
         </span>
       );
     case 'comment':
       return (
         <span className="ds-chip ds-quote">
-          in a comment: “<Marked text={r.snippet} words={words} />” <span className="ds-by">— {r.by}</span>
+          <T text="in a comment: “{quote}” <by>— {name}</by>" tags={{ by }} vars={{ quote: <Marked text={r.snippet} words={words} />, name: r.by }} />
         </span>
       );
     case 'cast':
       return (
         <span className="ds-chip ds-cast">
-          {ROLE[r.role]}: <b>{r.person}</b>
-          {r.character ? ` as ${r.character}` : ''}
+          <T
+            text={r.character ? '{role}: <b>{person}</b> as {character}' : '{role}: <b>{person}</b>'}
+            tags={{ b: (x) => <b>{x}</b> }}
+            vars={{ role: ROLE[r.role](), person: r.person, character: r.character }}
+          />
         </span>
       );
     case 'playlist':
       return (
         <span className="ds-chip">
-          in playlist “<Marked text={r.title} words={words} />”
+          <T text="in playlist “{title}”" vars={{ title: <Marked text={r.title} words={words} /> }} />
         </span>
       );
     case 'superlike':
       return (
         <span className="ds-chip ds-quote">
-          Super Like: “<Marked text={r.snippet} words={words} />” <span className="ds-by">— {r.by}</span>
+          <T text="Super Like: “{quote}” <by>— {name}</by>" tags={{ by }} vars={{ quote: <Marked text={r.snippet} words={words} />, name: r.by }} />
         </span>
       );
     case 'tip':
       return (
         <span className="ds-chip ds-quote">
-          tip: “<Marked text={r.snippet} words={words} />” <span className="ds-by">— {r.by}</span>
+          <T text="tip: “{quote}” <by>— {name}</by>" tags={{ by }} vars={{ quote: <Marked text={r.snippet} words={words} />, name: r.by }} />
         </span>
       );
     case 'episode':
       return (
         <span className="ds-chip">
-          {r.code ? `${r.code} of ` : 'episode of '}“{r.series}”
+          {r.code ? t('{episode} of “{series}”', { episode: r.code, series: r.series }) : t('episode of “{series}”', { series: r.series })}
         </span>
       );
     case 'genre-year':
@@ -394,7 +405,7 @@ function Reason({ r, words }: { r: DeepReason; words: string[] }) {
         </span>
       );
     case 'slug':
-      return <span className="ds-chip">in the link</span>;
+      return <span className="ds-chip">{tc('where it was found', 'in the link')}</span>;
   }
 }
 
@@ -442,13 +453,13 @@ const VideoRow = memo(function VideoRow({ hit, words }: { hit: DeepVideoHit; wor
           )}
           {hit.meta.category != null && <span className="dot">{topicOf(hit.meta)}</span>}
           {hit.rating && hit.rating.count >= 1 && (
-            <span className="dot ds-rating" title={`${hit.rating.count} rating${hit.rating.count === 1 ? '' : 's'}`}>
+            <span className="dot ds-rating" title={tn(hit.rating.count, '{n} rating', '{n} ratings')}>
               <Star aria-hidden style={{ color: RATING_GOLD, fill: RATING_GOLD }} /> {formatAverage(hit.rating.average)}
             </span>
           )}
         </div>
         {hit.reasons.length > 0 && (
-          <div className="ds-reasons" aria-label="Why this result">
+          <div className="ds-reasons" aria-label={t('Why this result')}>
             {hit.reasons.map((r, i) => (
               <Reason key={i} r={r} words={words} />
             ))}
@@ -494,7 +505,7 @@ export default function DeepResults({ q }: { q: string }) {
     <div className={clsx('ds', running && 'ds-running')}>
       <FilterBar f={filters} />
       <Status result={result} running={running} error={error} cancel={cancel} retry={retry} />
-      <p className="ds-hint">Full descriptions are searched for videos you have opened and the top results; comments are matched from the comments this device has read, for the videos found.</p>
+      <p className="ds-hint">{t('Full descriptions are searched for videos you have opened and the top results; comments are matched from the comments this device has read, for the videos found.')}</p>
       {result && <Suggest result={result} f={filters} />}
       {result && <Sections result={result} />}
       {!result && running ? (
@@ -505,18 +516,18 @@ export default function DeepResults({ q }: { q: string }) {
         // Not "no videos": something did not answer, or comments are still being read.
         <EmptyState
           icon={<TextSearch />}
-          title={`Nothing found for “${q}” yet`}
+          title={t('Nothing found for “{q}” yet', { q })}
           action={
             <Button icon={<RotateCcw />} onClick={retry}>
-              Search again
+              {t('Search again')}
             </Button>
           }
         >
-          Some sources were slow; results may be incomplete.
+          {t('Some sources were slow; results may be incomplete.')}
         </EmptyState>
       ) : (
-        <EmptyState icon={<TextSearch />} title={`No videos match “${q}”`}>
-          Try fewer or different words{JSON.stringify(filters) !== JSON.stringify(DEFAULT_DEEP_FILTERS) ? ', or clear the filters' : ''}.
+        <EmptyState icon={<TextSearch />} title={t('No videos match “{q}”', { q })}>
+          {JSON.stringify(filters) !== JSON.stringify(DEFAULT_DEEP_FILTERS) ? t('Try fewer or different words, or clear the filters.') : t('Try fewer or different words.')}
         </EmptyState>
       )}
     </div>
@@ -533,7 +544,7 @@ function VideoList({ listKey, videos, words }: { listKey: string; videos: DeepVi
   return (
     <>
       <h2 className="ds-count">
-        {videos.length >= 200 ? '200+' : videos.length} video{videos.length === 1 ? '' : 's'}
+        {videos.length >= 200 ? tn(200, '{n}+ video', '{n}+ videos') : tn(videos.length, '{n} video', '{n} videos')}
       </h2>
       <div className="ds-list">
         {videos.slice(0, shown).map((h) => (
@@ -542,7 +553,7 @@ function VideoList({ listKey, videos, words }: { listKey: string; videos: DeepVi
       </div>
       {videos.length > shown && (
         <div className="ds-more">
-          <Button onClick={more}>Show more</Button>
+          <Button onClick={more}>{t('Show more')}</Button>
         </div>
       )}
     </>

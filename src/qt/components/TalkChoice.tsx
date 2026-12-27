@@ -1,12 +1,16 @@
 // Whether a podcast is one, an interview, or both: one of three, as chips.
 import { GENRES_MAX, INTERVIEW, PODCAST } from '../lib/genres';
+import { t, tc } from '../lib/i18n.ts';
 import { CategoryIcon } from './CategoryIcon';
 import '../styles/genres.css';
 
 const FORMS = [
-  { label: 'Podcast', ids: [PODCAST] },
-  { label: 'Interview', ids: [INTERVIEW] },
-  { label: 'Both', ids: [PODCAST, INTERVIEW] },
+  { label: () => t('Podcast'), ids: [PODCAST] },
+  { label: () => t('Interview'), ids: [INTERVIEW] },
+  {
+    label: () => tc('podcast and interview', 'Both'),
+    ids: [PODCAST, INTERVIEW],
+  },
 ];
 
 export function TalkChoice({
@@ -22,7 +26,7 @@ export function TalkChoice({
   disabled?: boolean;
 }) {
   return (
-    <div className="talk-choice" role="group" aria-label="What it is">
+    <div className="talk-choice" role="group" aria-label={t('What it is')}>
       {FORMS.map(({ label, ids }) => {
         const on =
           ids.length === value.length && ids.every((id) => value.includes(id));
@@ -30,15 +34,15 @@ export function TalkChoice({
         const full = topics + ids.length > GENRES_MAX;
         return (
           <button
-            key={label}
+            key={ids.join()}
             type="button"
             className="chip"
             aria-pressed={on}
-            data-tip={full ? 'Take a topic off first' : undefined}
+            data-tip={full ? t('Take a topic off first') : undefined}
             disabled={disabled || full}
             onClick={() => !on && onChange(ids)}
           >
-            {ids.length === 1 && <CategoryIcon id={ids[0]} />} {label}
+            {ids.length === 1 && <CategoryIcon id={ids[0]} />} {label()}
           </button>
         );
       })}

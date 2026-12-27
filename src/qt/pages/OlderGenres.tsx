@@ -17,7 +17,8 @@ import {
 } from '../components/ui';
 import { HOST } from '../lib/core';
 import { num } from '../lib/format';
-import type { GenreKind } from '../lib/genres';
+import { shownGenre, type GenreKind } from '../lib/genres';
+import { msg, t, tc, tn, tr } from '../lib/i18n.ts';
 import { loadKept, setPicks } from '../lib/olderGenres/kept';
 import {
   asPick,
@@ -49,12 +50,27 @@ import { refetchShown, usePullRefresh } from '../lib/touchGestures';
 import { Sentinel } from './Feed';
 
 const KINDS = ['movie', 'series', 'video'] as const;
-const LABELS = { movie: 'Movies', series: 'TV Series', video: 'Videos' };
-const WORDS = { movie: 'movies', series: 'series', video: 'videos' };
+const LABELS = {
+  movie: msg('Movies'),
+  series: msg('TV Series'),
+  video: msg('Videos'),
+};
+/** In the search field, and its name: `all` for titles of every kind. */
+const SEARCH = {
+  movie: [msg('Search your movies…'), msg('Search your movies')],
+  series: [msg('Search your series…'), msg('Search your series')],
+  video: [msg('Search your videos…'), msg('Search your videos')],
+  all: [msg('Search your titles…'), msg('Search your titles')],
+};
+const NOTHING_LEFT = {
+  movie: msg('Nothing left to pick for your movies'),
+  series: msg('Nothing left to pick for your series'),
+  video: msg('Nothing left to pick for your videos'),
+};
 
 /**
  * The filters: what needs a pick, what had one clear genre already, music that does not say which kind,
- * or the name of an old genre ('' for none).
+ * or the name of an old genre in English ('' for none).
  */
 const TODO = 'todo';
 const CLEAR = 'clear';
@@ -67,7 +83,7 @@ interface View {
   was: string;
   search: string;
   rows: number;
-  /** Just these titles, of every kind, and what they are: "Show them" was pressed. */
+  /** Just these titles, of every kind, and what they are (shown with tr): "Show them" was pressed. */
   only: { ids: ReadonlySet<string>; what: string } | null;
 }
 const START: View = {
@@ -153,7 +169,7 @@ function OwnTitles({ name }: { name: string }) {
   if (listings.isError && !listings.data)
     return (
       <LoadError
-        what="Your titles could not be loaded."
+        what={t('Your titles could not be loaded.')}
         error={listings.error}
         busy={listings.isFetching}
         retry={() => void listings.refetch()}
@@ -208,7 +224,7 @@ function OwnTitles({ name }: { name: string }) {
   const list = words.length
     ? listed.filter((t) => words.every((w) => norm(t.title).includes(w)))
     : listed;
-  const word = kind === 'video' ? 'category' : 'genre';
+  const byCategory = kind === 'video';
   const chip = (value: string, label: string, n: number) => (
     <button
       key={value}
@@ -229,7 +245,7 @@ function OwnTitles({ name }: { name: string }) {
       onShow={() =>
         showOnly(
           jobs.map((job) => job.title),
-          'Only what you picked'
+          msg('Only what you picked')
         )
       }
     />
@@ -237,8 +253,8 @@ function OwnTitles({ name }: { name: string }) {
   if (!all.length && !readingShows && !shows.isError && !unread && !unknown)
     return (
       <>
-        <EmptyState icon={<Tags />} title="Every title has its own genres">
-          There is nothing left to pick for {name}.
+        <EmptyState icon={<Tags />} title={t('Every title has its own genres')}>
+          {t('There is nothing left to pick for {name}.', { name })}
         </EmptyState>
         {bar}
       </>
@@ -253,17 +269,22 @@ function OwnTitles({ name }: { name: string }) {
           action={
             <Button
               size="sm"
-              onClick={() => showOnly(taken, 'Only what does not open now')}
+              onClick={() =>
+                showOnly(taken, msg('Only what does not open now'))
+              }
             >
-              Show {taken.length === 1 ? 'it' : 'them'}
+              {taken.length === 1
+                ? tc('a title', 'Show it')
+                : tc('titles', 'Show them')}
             </Button>
           }
         >
-          {taken.length === 1
-            ? 'One title does'
-            : `${num(taken.length)} titles do`}{' '}
-          not open now: the Stop in {HOST} deleted what was already sent.
-          Publish {taken.length === 1 ? 'it' : 'them'} again, for a new fee.
+          {tn(
+            taken.length,
+            'One title does not open now: the Stop in {host} deleted what was already sent. Publish it again, for a new fee.',
+            '{n} titles do not open now: the Stop in {host} deleted what was already sent. Publish them again, for a new fee.',
+            { host: HOST }
+          )}
         </Banner>
       )}
       <div className="toolbar">
@@ -274,7 +295,7 @@ function OwnTitles({ name }: { name: string }) {
             value: k,
             label: (
               <>
-                {LABELS[k]}{' '}
+                {tr(LABELS[k])}{' '}
                 <span className="og-count">
                   {k !== 'series' || shows.data
                     ? num(count(k))
@@ -295,8 +316,8 @@ function OwnTitles({ name }: { name: string }) {
             enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}
-            placeholder={`Search your ${only ? 'titles' : WORDS[kind]}…`}
-            aria-label={`Search your ${only ? 'titles' : WORDS[kind]}`}
+            placeholder={tr(SEARCH[only ? 'all' : kind][0])}
+            aria-label={tr(SEARCH[only ? 'all' : kind][1])}
             value={view.search}
             onChange={(e) => show({ kind, search: e.target.value })}
           />
@@ -304,18 +325,37 @@ function OwnTitles({ name }: { name: string }) {
       </div>
       {only ? (
         <div className="og-only">
-          <span>{only.what}</span>
+          <span>{tr(only.what)}</span>
           <Button size="sm" onClick={() => show({ only: null })}>
-            Show all titles
+            {t('Show all titles')}
           </Button>
         </div>
       ) : (
         titles[kind].length > 0 && (
-          <div className="chips og-old" role="group" aria-label={`Old ${word}`}>
-            {chip(TODO, 'All', todo)}
-            {old.map(([o, n]) => chip(o, o || `No ${word}`, n))}
-            {clear > 0 && chip(CLEAR, `One ${word} already`, clear)}
-            {music > 0 && chip(PLAIN_MUSIC, 'Kind of music', music)}
+          <div
+            className="chips og-old"
+            role="group"
+            aria-label={byCategory ? t('Old category') : t('Old genre')}
+          >
+            {chip(TODO, tc('titles', 'All'), todo)}
+            {old.map(([o, n]) =>
+              chip(
+                o,
+                o
+                  ? shownGenre(o)
+                  : byCategory
+                    ? t('No category')
+                    : t('No genre'),
+                n
+              )
+            )}
+            {clear > 0 &&
+              chip(
+                CLEAR,
+                byCategory ? t('One category already') : t('One genre already'),
+                clear
+              )}
+            {music > 0 && chip(PLAIN_MUSIC, t('Kind of music'), music)}
           </div>
         )
       )}
@@ -328,19 +368,20 @@ function OwnTitles({ name }: { name: string }) {
               loading={shows.isFetching}
               onClick={() => void shows.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
-          {unread === 1
-            ? 'One of your playlists'
-            : `${num(unread)} of your playlists`}{' '}
-          could not be read, so series without a playlist are not listed.
+          {tn(
+            unread,
+            'One of your playlists could not be read, so series without a playlist are not listed.',
+            '{n} of your playlists could not be read, so series without a playlist are not listed.'
+          )}
         </Banner>
       )}
       {toRead && shows.isError ? (
         <LoadError
-          what="Your series could not be loaded."
+          what={t('Your series could not be loaded.')}
           error={shows.error}
           busy={shows.isFetching}
           retry={() => void shows.refetch()}
@@ -360,11 +401,19 @@ function OwnTitles({ name }: { name: string }) {
               likely={list.find((t) => t.old === was)?.halves ?? []}
               hint={
                 was === CLEAR
-                  ? `Added to the ${word} each has`
+                  ? byCategory
+                    ? t('Added to the category each has')
+                    : t('Added to the genre each has')
                   : byMusic && !words.length
-                    ? 'Narrow the list with a search first'
+                    ? t('Narrow the list with a search first')
                     : was === TODO && !words.length && old.length > 1
-                      ? `Narrow the list first: by old ${word}, or with a search`
+                      ? byCategory
+                        ? t(
+                            'Narrow the list first: by old category, or with a search'
+                          )
+                        : t(
+                            'Narrow the list first: by old genre, or with a search'
+                          )
                       : undefined
               }
             />
@@ -398,33 +447,49 @@ function OwnTitles({ name }: { name: string }) {
       ) : words.length ? (
         <EmptyState
           icon={<Search />}
-          title={`No title here has “${view.search.trim()}”`}
+          title={t('No title here has “{words}”', {
+            words: view.search.trim(),
+          })}
         >
           {only || was !== TODO || clear > 0
-            ? 'Only the titles of this list are searched.'
+            ? t('Only the titles of this list are searched.')
             : undefined}
         </EmptyState>
       ) : (
         <EmptyState
           icon={<Tags />}
-          title={`Nothing left to pick for your ${WORDS[kind]}`}
+          title={tr(NOTHING_LEFT[kind])}
           action={
             clear > 0 && (
               <Button onClick={() => show({ kind, was: CLEAR })}>
-                Show {clear === 1 ? 'it' : 'them'}
+                {clear === 1
+                  ? tc('a title', 'Show it')
+                  : tc('titles', 'Show them')}
               </Button>
             )
           }
         >
           {clear > 0 &&
-            `${clear === 1 ? 'One has' : `${num(clear)} have`} one ${word} from before that still fits. You can add more to ${clear === 1 ? 'it' : 'them'}.`}
+            (byCategory
+              ? tn(
+                  clear,
+                  'One has one category from before that still fits. You can add more to it.',
+                  '{n} have one category from before that still fits. You can add more to them.'
+                )
+              : tn(
+                  clear,
+                  'One has one genre from before that still fits. You can add more to it.',
+                  '{n} have one genre from before that still fits. You can add more to them.'
+                ))}
         </EmptyState>
       )}
       {unknown > 0 && !only && (
         <p className="og-unknown">
-          {unknown === 1
-            ? 'One more title is not listed: your node has no details of it now.'
-            : `${num(unknown)} more titles are not listed: your node has no details of them now.`}
+          {tn(
+            unknown,
+            'One more title is not listed: your node has no details of it now.',
+            '{n} more titles are not listed: your node has no details of them now.'
+          )}
         </p>
       )}
       {bar}
@@ -442,11 +507,11 @@ export function OlderGenresPage({ name }: { name: string }) {
     <div className="older-genres">
       <div className="page-head og-head">
         <div className="titles">
-          <h1>Genres of your older titles</h1>
+          <h1>{t('Genres of your older titles')}</h1>
           <p>
-            Every genre stands alone now, and a title can have up to 4. Pick
-            what fits. Until you do, a title shows under both halves of its old
-            genre. A music video can say which kind of music it is.
+            {t(
+              'Every genre stands alone now, and a title can have up to 4. Pick what fits. Until you do, a title shows under both halves of its old genre. A music video can say which kind of music it is.'
+            )}
           </p>
         </div>
         {session && own && (
@@ -454,8 +519,8 @@ export function OlderGenresPage({ name }: { name: string }) {
             value={own}
             names={session.names}
             primary={session.primaryName}
-            heading="Titles of"
-            footnote="Each of your names has titles of its own."
+            heading={tc('one of your names', 'Titles of')}
+            footnote={t('Each of your names has titles of its own.')}
             onChange={(n) => navigate(channelPath(n, 'genres'))}
           />
         )}
@@ -467,26 +532,26 @@ export function OlderGenresPage({ name }: { name: string }) {
       ) : session ? (
         <EmptyState
           icon={<Tags />}
-          title="This is not your channel"
+          title={t('This is not your channel')}
           action={
             <Link to={channelPath(name)} className="btn">
-              Open {name}
+              {t('Open {name}', { name })}
             </Link>
           }
         >
-          Only its owner can change the genres of its titles.
+          {t('Only its owner can change the genres of its titles.')}
         </EmptyState>
       ) : (
         <EmptyState
           icon={<Tags />}
-          title="Sign in to see your titles"
+          title={t('Sign in to see your titles')}
           action={
             <Button variant="primary" onClick={() => void signIn()}>
-              Sign in
+              {t('Sign in')}
             </Button>
           }
         >
-          The page lists the older titles of your own names.
+          {t('The page lists the older titles of your own names.')}
         </EmptyState>
       )}
     </div>

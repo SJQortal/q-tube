@@ -2,14 +2,15 @@
 // genres (GenreField.tsx, GenresDialog.tsx), with the icons and colours of the Publish button's menu.
 import { Film, Mic, Music, Tv, Video } from 'lucide-react';
 import type { FiledKind } from '../lib/genres';
+import { msg, t, tr } from '../lib/i18n.ts';
 import '../styles/genres.css';
 
 const KINDS: { id: FiledKind; label: string; icon: typeof Video }[] = [
-  { id: 'video', label: 'Video', icon: Video },
-  { id: 'movie', label: 'Movie', icon: Film },
-  { id: 'series', label: 'TV Series', icon: Tv },
-  { id: 'music', label: 'Music', icon: Music },
-  { id: 'podcast', label: 'Podcast', icon: Mic },
+  { id: 'video', label: msg('Video'), icon: Video },
+  { id: 'movie', label: msg('Movie'), icon: Film },
+  { id: 'series', label: msg('TV Series'), icon: Tv },
+  { id: 'music', label: msg('Music'), icon: Music },
+  { id: 'podcast', label: msg('Podcast'), icon: Mic },
 ];
 
 export function KindChoice({
@@ -20,7 +21,7 @@ export function KindChoice({
   onChange: (next: FiledKind) => void;
 }) {
   return (
-    <div className="kind-choice" role="group" aria-label="What it is">
+    <div className="kind-choice" role="group" aria-label={t('What it is')}>
       {KINDS.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
@@ -33,7 +34,7 @@ export function KindChoice({
           <span className="kind-icon" aria-hidden="true">
             <Icon />
           </span>
-          {label}
+          {tr(label)}
         </button>
       ))}
     </div>

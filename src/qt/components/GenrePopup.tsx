@@ -1,6 +1,7 @@
 // The list of genres (GenrePicker.tsx) as a button opens it: a popover at the button on computers, a
 // sheet from the bottom on phones.
 import { useState, type ReactNode, type RefObject } from 'react';
+import { t } from '../lib/i18n.ts';
 import { NamePopover } from './NameSwitch';
 import { Button, Modal } from './ui';
 import '../styles/genres.css';
@@ -27,7 +28,7 @@ export function GenrePopup({
       title={title}
       footer={
         <Button variant="primary" onClick={() => onClose()}>
-          Done
+          {t('Done')}
         </Button>
       }
     >

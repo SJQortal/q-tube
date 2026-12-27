@@ -22,6 +22,7 @@
 //
 // Plain data and functions (no page, no node): scripts/test-genres.mjs.
 import type { CategoryIconName } from './categoryArt';
+import { msg, t, tc, tn, tr } from './i18n.ts';
 
 /** Genres (or categories) a title can have. */
 export const GENRES_MAX = 4;
@@ -45,6 +46,7 @@ export type FiledKind = VideoKind | GenreKind;
 
 export interface Genre {
   id: number;
+  /** In English, to compare and to look for; shown with genreName(). */
   name: string;
   icon: CategoryIconName;
   /** The category and subcategory older apps know it by. */
@@ -70,79 +72,85 @@ const g = (
 // 116 and 216 are Q-Tube's own, for those that always were one idea.
 export const MOVIE_GENRES: readonly Genre[] = [
   g(120, 'Action', 'action', [1, 101], 'fights martial arts superhero'),
-  g(121, 'Adventure', 'adventure', [1, 101], 'quest journey'),
-  g(107, 'Animation', 'animation', [1, 107], 'animated cartoon'),
-  g(122, 'Anime', 'anime', [1, 107], 'manga japanese animation'),
-  g(123, 'Biography', 'biography', [1, 115], 'biopic life'),
-  g(102, 'Comedy', 'comedy', [1, 102], 'funny humor'),
-  g(124, 'Crime', 'crime', [1, 110], 'gangster police heist detective'),
-  g(106, 'Documentary', 'documentary', [1, 106], 'docu documentaries'),
-  g(103, 'Drama', 'drama', [1, 103]),
-  g(125, 'Family', 'family', [1, 108]),
-  g(126, 'Fantasy', 'fantasy', [1, 104], 'magic myth fairy tale'),
+  g(121, msg('Adventure'), 'adventure', [1, 101], 'quest journey'),
+  g(107, msg('Animation'), 'animation', [1, 107], 'animated cartoon'),
+  g(122, msg('Anime'), 'anime', [1, 107], 'manga japanese animation'),
+  g(123, msg('Biography'), 'biography', [1, 115], 'biopic life'),
+  g(102, msg('Comedy'), 'comedy', [1, 102], 'funny humor'),
+  g(124, msg('Crime'), 'crime', [1, 110], 'gangster police heist detective'),
+  g(106, msg('Documentary'), 'documentary', [1, 106], 'docu documentaries'),
+  g(103, msg('Drama'), 'drama', [1, 103]),
+  g(125, msg('Family'), 'family', [1, 108]),
+  g(126, msg('Fantasy'), 'fantasy', [1, 104], 'magic myth fairy tale'),
   g(127, 'History', 'history', [1, 111], 'historical period'),
-  g(128, 'Horror', 'horror', [1, 105], 'scary slasher zombie'),
-  g(129, 'Kids', 'kids', [1, 108], 'children'),
-  g(130, 'Music', 'music', [1, 112], 'concert band'),
-  g(131, 'Musical', 'musical', [1, 112], 'songs dance'),
-  g(132, 'Mystery', 'mystery', [1, 110], 'whodunit detective'),
-  g(109, 'Romance', 'romance', [1, 109], 'love'),
+  g(128, msg('Horror'), 'horror', [1, 105], 'scary slasher zombie'),
+  g(129, msg('Kids'), 'kids', [1, 108], 'children'),
+  g(130, msg('Music'), 'music', [1, 112], 'concert band'),
+  g(131, msg('Musical'), 'musical', [1, 112], 'songs dance'),
+  g(132, msg('Mystery'), 'mystery', [1, 110], 'whodunit detective'),
+  g(109, msg('Romance'), 'romance', [1, 109], 'love'),
   g(
     133,
-    'Sci-Fi',
+    msg('Sci-Fi'),
     'sciFi',
     [1, 104],
     'science fiction scifi space aliens future'
   ),
-  g(134, 'Sport', 'sport', [1, 199], 'sports boxing racing football'),
-  g(135, 'Stand-Up', 'standUp', [1, 102], 'standup comedy special comedian'),
-  g(136, 'Thriller', 'thriller', [1, 105], 'suspense'),
-  g(137, 'True Story', 'trueStory', [1, 115], 'based on real events'),
-  g(138, 'War', 'war', [1, 111], 'military battle'),
+  g(134, msg('Sport'), 'sport', [1, 199], 'sports boxing racing football'),
+  g(
+    135,
+    msg('Stand-Up'),
+    'standUp',
+    [1, 102],
+    'standup comedy special comedian'
+  ),
+  g(136, msg('Thriller'), 'thriller', [1, 105], 'suspense'),
+  g(137, msg('True Story'), 'trueStory', [1, 115], 'based on real events'),
+  g(138, msg('War'), 'war', [1, 111], 'military battle'),
   g(139, 'Western', 'western', [1, 101], 'cowboy'),
   g(199, 'Other', 'other', [1, 199]),
 ];
 
 export const SERIES_GENRES: readonly Genre[] = [
   g(220, 'Action', 'action', [2, 210], 'fights martial arts superhero'),
-  g(221, 'Adventure', 'adventure', [2, 210], 'quest journey'),
-  g(207, 'Animation', 'animation', [2, 207], 'animated cartoon cartoons'),
-  g(222, 'Anime', 'anime', [2, 207], 'manga japanese animation'),
-  g(213, 'Anthology', 'anthology', [2, 213], 'anthologies'),
-  g(223, 'Biography', 'biography', [2, 209], 'life'),
-  g(202, 'Comedy', 'comedy', [2, 202], 'funny humor comedies'),
-  g(224, 'Crime', 'crime', [2, 206], 'gangster police detective'),
+  g(221, msg('Adventure'), 'adventure', [2, 210], 'quest journey'),
+  g(207, msg('Animation'), 'animation', [2, 207], 'animated cartoon cartoons'),
+  g(222, msg('Anime'), 'anime', [2, 207], 'manga japanese animation'),
+  g(213, msg('Anthology'), 'anthology', [2, 213], 'anthologies'),
+  g(223, msg('Biography'), 'biography', [2, 209], 'life'),
+  g(202, msg('Comedy'), 'comedy', [2, 202], 'funny humor comedies'),
+  g(224, msg('Crime'), 'crime', [2, 206], 'gangster police detective'),
   g(
     204,
-    'Documentary',
+    msg('Documentary'),
     'documentary',
     [2, 204],
     'docuseries docu documentaries'
   ),
-  g(201, 'Drama', 'drama', [2, 201], 'dramas'),
-  g(225, 'Family', 'family', [2, 208]),
-  g(226, 'Fantasy', 'fantasy', [2, 205], 'magic myth'),
-  g(241, 'Game Show', 'gameShow', [2, 203], 'competition quiz contest'),
+  g(201, msg('Drama'), 'drama', [2, 201], 'dramas'),
+  g(225, msg('Family'), 'family', [2, 208]),
+  g(226, msg('Fantasy'), 'fantasy', [2, 205], 'magic myth'),
+  g(241, msg('Game Show'), 'gameShow', [2, 203], 'competition quiz contest'),
   g(209, 'History', 'history', [2, 209], 'historical period'),
-  g(228, 'Horror', 'horror', [2, 211], 'scary zombie'),
-  g(229, 'Kids', 'kids', [2, 208], 'children'),
-  g(215, 'Miniseries', 'miniseries', [2, 215], 'limited series'),
-  g(232, 'Mystery', 'mystery', [2, 206], 'whodunit detective'),
+  g(228, msg('Horror'), 'horror', [2, 211], 'scary zombie'),
+  g(229, msg('Kids'), 'kids', [2, 208], 'children'),
+  g(215, msg('Miniseries'), 'miniseries', [2, 215], 'limited series'),
+  g(232, msg('Mystery'), 'mystery', [2, 206], 'whodunit detective'),
   g(240, 'Reality', 'reality', [2, 203], 'unscripted'),
-  g(212, 'Romance', 'romance', [2, 212], 'love'),
+  g(212, msg('Romance'), 'romance', [2, 212], 'love'),
   g(
     233,
-    'Sci-Fi',
+    msg('Sci-Fi'),
     'sciFi',
     [2, 205],
     'science fiction scifi space aliens future'
   ),
-  g(244, 'Sitcom', 'sitcom', [2, 202], 'situation comedy'),
+  g(244, msg('Sitcom'), 'sitcom', [2, 202], 'situation comedy'),
   g(243, 'Soap', 'soap', [2, 201], 'soap opera telenovela'),
-  g(234, 'Sport', 'sport', [2, 299], 'sports'),
-  g(242, 'Talk Show', 'talkShow', [2, 203], 'late night talks'),
-  g(236, 'Thriller', 'thriller', [2, 211], 'suspense'),
-  g(238, 'War', 'war', [2, 209], 'military battle'),
+  g(234, msg('Sport'), 'sport', [2, 299], 'sports'),
+  g(242, msg('Talk Show'), 'talkShow', [2, 203], 'late night talks'),
+  g(236, msg('Thriller'), 'thriller', [2, 211], 'suspense'),
+  g(238, msg('War'), 'war', [2, 209], 'military battle'),
   g(239, 'Western', 'western', [2, 210], 'cowboy'),
   g(299, 'Other', 'other', [2, 299]),
 ];
@@ -156,36 +164,42 @@ export const VIDEO_GROUPS: readonly {
   genres: readonly Genre[];
 }[] = [
   {
-    name: 'News and money',
+    name: msg('News and money'),
     genres: [
-      g(901, 'News', 'news', [9, null], 'report headlines'),
-      g(902, 'Politics', 'politics', [9, null], 'election government'),
+      g(901, msg('News'), 'news', [9, null], 'report headlines'),
+      g(902, msg('Politics'), 'politics', [9, null], 'election government'),
       g(
         903,
-        'World Affairs',
+        msg('World Affairs'),
         'world',
         [9, null],
         'war geopolitics international'
       ),
       g(
         904,
-        'Activism',
+        msg('Activism'),
         'activism',
         [9, null],
         'rights freedom protest law nonprofit'
       ),
-      g(2001, 'Business', 'business', [20, null], 'company startup work'),
+      g(2001, msg('Business'), 'business', [20, null], 'company startup work'),
       g(
         2002,
-        'Finance',
+        msg('Finance'),
         'finance',
         [20, null],
         'economy money investing stocks gold'
       ),
-      g(2003, 'Crypto', 'crypto', [20, null], 'bitcoin cryptocurrency coins'),
+      g(
+        2003,
+        msg('Crypto'),
+        'crypto',
+        [20, null],
+        'bitcoin cryptocurrency coins'
+      ),
       g(
         702,
-        'Blockchain',
+        msg('Blockchain'),
         'blockchain',
         [7, null],
         'web3 smart contracts decentralized distributed ledger nodes consensus mining defi nft crypto',
@@ -194,24 +208,26 @@ export const VIDEO_GROUPS: readonly {
     ],
   },
   {
-    name: 'Knowledge',
+    name: msg('Knowledge'),
     genres: [
-      g(4, 'Education', 'education', [4, null], 'learning school lecture'),
-      g(12, 'Science', 'science', [12, null], 'physics biology chemistry'),
+      g(4, msg('Education'), 'education', [4, null], 'learning school lecture'),
+      g(12, msg('Science'), 'science', [12, null], 'physics biology chemistry'),
       g(1201, 'Space', 'space', [12, null], 'astronomy nasa', { within: 12 }),
       g(
         7,
-        'Technology',
+        msg('Technology'),
         'technology',
         [7, null],
         'tech computers software linux'
       ),
-      g(701, 'AI', 'ai', [7, null], 'artificial intelligence', { within: 7 }),
+      g(701, msg('AI'), 'ai', [7, null], 'artificial intelligence', {
+        within: 7,
+      }),
       g(23, 'History', 'history', [23, null], 'ancient past'),
-      g(403, 'Philosophy', 'philosophy', [4, null], 'ideas psychology'),
+      g(403, msg('Philosophy'), 'philosophy', [4, null], 'ideas psychology'),
       g(
         21,
-        'Personal Development',
+        msg('Personal Development'),
         'growth',
         [21, null],
         'self improvement motivation'
@@ -219,51 +235,51 @@ export const VIDEO_GROUPS: readonly {
     ],
   },
   {
-    name: 'Life',
+    name: msg('Life'),
     genres: [
       g(
         13,
-        'Health',
+        msg('Health'),
         'health',
         [13, null],
         'wellness medicine medical nutrition'
       ),
-      g(1301, 'Fitness', 'fitness', [13, null], 'workout gym yoga', {
+      g(1301, msg('Fitness'), 'fitness', [13, null], 'workout gym yoga', {
         within: 13,
       }),
-      g(10, 'Food', 'food', [10, null], 'cooking recipes'),
-      g(5, 'Lifestyle', 'lifestyle', [5, null]),
+      g(10, msg('Food'), 'food', [10, null], 'cooking recipes'),
+      g(5, msg('Lifestyle'), 'lifestyle', [5, null]),
       g(501, 'Style', 'style', [5, null], 'fashion beauty makeup hair'),
-      g(1502, 'Family', 'family', [15, null], 'parenting'),
-      g(1501, 'Kids', 'kids', [15, null], 'children'),
+      g(1502, msg('Family'), 'family', [15, null], 'parenting'),
+      g(1501, msg('Kids'), 'kids', [15, null], 'children'),
     ],
   },
   {
-    name: 'Home and outdoors',
+    name: msg('Home and outdoors'),
     genres: [
-      g(1401, 'DIY', 'diy', [14, null], 'repair build woodworking howto'),
-      g(1402, 'Crafts', 'crafts', [14, null], 'handmade knitting sewing'),
+      g(1401, msg('DIY'), 'diy', [14, null], 'repair build woodworking howto'),
+      g(1402, msg('Crafts'), 'crafts', [14, null], 'handmade knitting sewing'),
       g(
         1904,
-        'Gardening',
+        msg('Gardening'),
         'gardening',
         [19, null],
         'garden homestead farm off-grid permaculture'
       ),
-      g(1901, 'Nature', 'nature', [19, null], 'wildlife landscape'),
-      g(1902, 'Environment', 'environment', [19, null], 'climate ecology'),
-      g(1903, 'Animals', 'animals', [19, null], 'pets dogs cats'),
-      g(1701, 'Travel', 'travel', [17, null], 'places trips'),
+      g(1901, msg('Nature'), 'nature', [19, null], 'wildlife landscape'),
+      g(1902, msg('Environment'), 'environment', [19, null], 'climate ecology'),
+      g(1903, msg('Animals'), 'animals', [19, null], 'pets dogs cats'),
+      g(1701, msg('Travel'), 'travel', [17, null], 'places trips'),
       g(
         1702,
-        'Outdoors',
+        msg('Outdoors'),
         'outdoors',
         [17, null],
         'adventure hiking camping survival'
       ),
       g(
         1703,
-        'Vehicles',
+        msg('Vehicles'),
         'vehicles',
         [17, null],
         'cars autos motorcycles trucks'
@@ -271,45 +287,63 @@ export const VIDEO_GROUPS: readonly {
     ],
   },
   {
-    name: 'Arts and fun',
+    name: msg('Arts and fun'),
     genres: [
-      g(3, 'Music', 'music', [3, null], 'songs concert dj mix'),
-      g(16, 'Comedy', 'comedy', [16, null], 'funny satire standup'),
-      g(6, 'Gaming', 'gaming', [6, null], 'games esports gameplay'),
-      g(8, 'Sports', 'sport', [8, null], 'football boxing racing'),
-      g(11, 'Animation', 'animation', [11, null], 'cartoons cartoon animated'),
-      g(24, 'Anime', 'anime', [24, null], 'manga'),
+      g(3, msg('Music'), 'music', [3, null], 'songs concert dj mix'),
+      g(16, msg('Comedy'), 'comedy', [16, null], 'funny satire standup'),
+      g(6, msg('Gaming'), 'gaming', [6, null], 'games esports gameplay'),
+      g(8, msg('Sports'), 'sport', [8, null], 'football boxing racing'),
+      g(
+        11,
+        msg('Animation'),
+        'animation',
+        [11, null],
+        'cartoons cartoon animated'
+      ),
+      g(24, msg('Anime'), 'anime', [24, null], 'manga'),
       g(
         504,
-        'Entertainment',
+        msg('Entertainment'),
         'entertainment',
         [5, null],
         'film tv celebrity show movie talk clips'
       ),
-      g(1801, 'Art', 'art', [18, null], 'painting drawing'),
-      g(1802, 'Design', 'design', [18, null], 'architecture graphics'),
-      g(1803, 'Photography', 'photography', [18, null], 'photos camera'),
+      g(1801, msg('Art'), 'art', [18, null], 'painting drawing'),
+      g(1802, msg('Design'), 'design', [18, null], 'architecture graphics'),
+      g(1803, msg('Photography'), 'photography', [18, null], 'photos camera'),
     ],
   },
   {
-    name: 'Belief and mystery',
+    name: msg('Belief and mystery'),
     genres: [
-      g(22, 'Religion', 'religion', [22, null], 'faith bible church islam'),
+      g(
+        22,
+        msg('Religion'),
+        'religion',
+        [22, null],
+        'faith bible church islam'
+      ),
       g(
         28,
-        'Spirituality',
+        msg('Spirituality'),
         'spirituality',
         [28, null],
         'meditation consciousness'
       ),
       g(
         27,
-        'Paranormal',
+        msg('Paranormal'),
         'paranormal',
         [27, null],
         'ufo aliens ghosts mysteries conspiracy'
       ),
-      g(905, 'True Crime', 'trueCrime', [9, null], 'murder unsolved cases'),
+      g(
+        905,
+        msg('True Crime'),
+        'trueCrime',
+        [9, null],
+        'murder unsolved cases'
+      ),
     ],
   },
   {
@@ -318,7 +352,7 @@ export const VIDEO_GROUPS: readonly {
       g(QORTAL, 'Qortal', 'qortal', [26, null], 'qdn qort hub q-apps'),
       g(
         29,
-        'Privacy',
+        msg('Privacy'),
         'privacy',
         [29, null],
         'security surveillance encryption'
@@ -326,26 +360,44 @@ export const VIDEO_GROUPS: readonly {
     ],
   },
   {
-    name: 'Kind of video',
+    name: msg('Kind of video'),
     genres: [
-      g(402, 'Documentary', 'documentary', [4, 402], 'docu documentaries', {
+      g(
+        402,
+        msg('Documentary'),
+        'documentary',
+        [4, 402],
+        'docu documentaries',
+        {
+          form: true,
+        }
+      ),
+      g(PODCAST, msg('Podcast'), 'podcast', [5, null], 'talk radio episode', {
         form: true,
       }),
-      g(PODCAST, 'Podcast', 'podcast', [5, null], 'talk radio episode', {
+      g(
+        INTERVIEW,
+        msg('Interview'),
+        'interview',
+        [5, null],
+        'conversation guest',
+        {
+          form: true,
+        }
+      ),
+      g(400, msg('Tutorial'), 'tutorial', [4, 400], 'how to guide course', {
         form: true,
       }),
-      g(INTERVIEW, 'Interview', 'interview', [5, null], 'conversation guest', {
+      g(508, msg('Vlog'), 'vlog', [5, null], 'diary people blog', {
         form: true,
       }),
-      g(400, 'Tutorial', 'tutorial', [4, 400], 'how to guide course', {
-        form: true,
-      }),
-      g(508, 'Vlog', 'vlog', [5, null], 'diary people blog', { form: true }),
       g(509, 'Review', 'review', [5, null], 'test unboxing reaction', {
         form: true,
       }),
-      g(510, 'Trailer', 'trailer', [5, null], 'teaser clip', { form: true }),
-      g(511, 'Audiobook', 'audiobook', [5, null], 'book reading chapter', {
+      g(510, msg('Trailer'), 'trailer', [5, null], 'teaser clip', {
+        form: true,
+      }),
+      g(511, msg('Audiobook'), 'audiobook', [5, null], 'book reading chapter', {
         form: true,
       }),
       g(99, 'Other', 'other', [99, null]),
@@ -362,30 +414,30 @@ export const VIDEO_GENRES: readonly Genre[] = VIDEO_GROUPS.flatMap(
  */
 export const MUSIC_VIDEO_GENRES: readonly Genre[] = (
   [
-    [301, 'Pop'],
-    [302, 'Rock', 'rock and roll'],
+    [301, msg('Pop')],
+    [302, msg('Rock'), 'rock and roll'],
     [303, 'Metal', 'heavy metalcore'],
-    [304, 'Punk', 'ska hardcore'],
-    [305, 'Alternative & Indie', 'grunge new wave shoegaze'],
-    [306, 'Electronic & Dance', 'edm dubstep drum and bass dnb synthwave'],
+    [304, msg('Punk'), 'ska hardcore'],
+    [305, msg('Alternative & Indie'), 'grunge new wave shoegaze'],
+    [306, msg('Electronic & Dance'), 'edm dubstep drum and bass dnb synthwave'],
     [307, 'House', 'deep house'],
-    [308, 'Techno'],
-    [309, 'Trance', 'psytrance goa'],
-    [310, 'Ambient & Chill', 'lofi lounge downtempo'],
-    [311, 'Hip-Hop', 'rap trap drill'],
-    [312, 'R&B & Soul', 'rnb motown'],
-    [313, 'Funk & Disco'],
-    [314, 'Jazz', 'swing big band'],
-    [315, 'Blues'],
+    [308, msg('Techno')],
+    [309, msg('Trance'), 'psytrance goa'],
+    [310, msg('Ambient & Chill'), 'lofi lounge downtempo'],
+    [311, msg('Hip-Hop'), 'rap trap drill'],
+    [312, msg('R&B & Soul'), 'rnb motown'],
+    [313, msg('Funk & Disco')],
+    [314, msg('Jazz'), 'swing big band'],
+    [315, msg('Blues')],
     [316, 'Classical', 'orchestra opera piano symphony'],
     [317, 'Country', 'bluegrass western'],
-    [318, 'Folk & Songwriters', 'singer songwriter acoustic americana'],
-    [319, 'Reggae & Dub', 'dancehall'],
+    [318, msg('Folk & Songwriters'), 'singer songwriter acoustic americana'],
+    [319, msg('Reggae & Dub'), 'dancehall'],
     [320, 'Latin', 'salsa bachata reggaeton samba flamenco'],
     [321, 'World', 'traditional ethnic celtic african indian'],
-    [322, 'Christian & Gospel', 'worship church hymns'],
-    [323, 'New Age & Meditation', 'mantra healing yoga'],
-    [324, 'Soundtracks', 'film score game musical'],
+    [322, msg('Christian & Gospel'), 'worship church hymns'],
+    [323, msg('New Age & Meditation'), 'mantra healing yoga'],
+    [324, msg('Soundtracks'), 'film score game musical'],
     [399, 'Other', 'comedy children holiday instrumental'],
   ] as const
 ).map(([id, name, words]) =>
@@ -446,19 +498,85 @@ const TOPICS = PODCAST_TOPICS.map((id) =>
   VIDEO_GENRES.find((x) => x.id === id)!
 );
 
-/** What the genres of each kind are called. */
-export const GENRE_WORDS: Readonly<
-  Record<FiledKind, { title: string; one: string; many: string }>
-> = {
-  video: { title: 'Categories', one: 'category', many: 'categories' },
-  movie: { title: 'Genres', one: 'genre', many: 'genres' },
-  series: { title: 'Genres', one: 'genre', many: 'genres' },
-  music: {
-    title: 'Kinds of music',
-    one: 'kind of music',
-    many: 'kinds of music',
+/** What is said about the genres of a kind: whole sentences, as other languages bend the words. */
+interface GenreWords {
+  readonly title: string;
+  readonly find: string;
+  readonly choose: string;
+  upTo: (n: number) => string;
+  none: (typed: string) => string;
+  /** An old genre that was two ideas in one. */
+  isTwo: (name: string) => string;
+  newFor: (what: string) => string;
+}
+const GENRES: GenreWords = {
+  get title() {
+    return t('Genres');
   },
-  podcast: { title: 'Topics', one: 'topic', many: 'topics' },
+  get find() {
+    return t('Find a genre');
+  },
+  get choose() {
+    return t('Choose genres');
+  },
+  upTo: (n) => tn(n, 'Pick up to {n} genre.', 'Pick up to {n} genres.'),
+  none: (typed) => t('No genre is called “{typed}”.', { typed }),
+  isTwo: (name) => t('“{name}” is two genres now. Which fits best?', { name }),
+  newFor: (what) => t('New genres: {what}', { what }),
+};
+export const GENRE_WORDS: Readonly<Record<FiledKind, GenreWords>> = {
+  video: {
+    get title() {
+      return t('Categories');
+    },
+    get find() {
+      return t('Find a category');
+    },
+    get choose() {
+      return t('Choose categories');
+    },
+    upTo: (n) =>
+      tn(n, 'Pick up to {n} category.', 'Pick up to {n} categories.'),
+    none: (typed) => t('No category is called “{typed}”.', { typed }),
+    isTwo: (name) =>
+      t('“{name}” is two categories now. Which fits best?', { name }),
+    newFor: (what) => t('New categories: {what}', { what }),
+  },
+  movie: GENRES,
+  series: GENRES,
+  music: {
+    get title() {
+      return t('Kinds of music');
+    },
+    get find() {
+      return t('Find a kind of music');
+    },
+    get choose() {
+      return t('Choose kinds of music');
+    },
+    upTo: (n) =>
+      tn(n, 'Pick up to {n} kind of music.', 'Pick up to {n} kinds of music.'),
+    none: (typed) => t('No kind of music is called “{typed}”.', { typed }),
+    isTwo: (name) =>
+      t('“{name}” is two kinds of music now. Which fits best?', { name }),
+    newFor: (what) => t('New kinds of music: {what}', { what }),
+  },
+  podcast: {
+    get title() {
+      return t('Topics');
+    },
+    get find() {
+      return t('Find a topic');
+    },
+    get choose() {
+      return t('Choose topics');
+    },
+    upTo: (n) => tn(n, 'Pick up to {n} topic.', 'Pick up to {n} topics.'),
+    none: (typed) => t('No topic is called “{typed}”.', { typed }),
+    isTwo: (name) =>
+      t('“{name}” is two topics now. Which fits best?', { name }),
+    newFor: (what) => t('New topics: {what}', { what }),
+  },
 };
 
 export const kindOf = (category: number | null | undefined): GenreKind =>
@@ -472,34 +590,34 @@ const OLD_GENRES: ReadonlyMap<
   number,
   { name: string; now: readonly number[] }
 > = new Map([
-  [101, { name: 'Action & Adventure', now: [120, 121] }],
-  [104, { name: 'Fantasy & Science Fiction', now: [126, 133] }],
-  [105, { name: 'Horror & Thriller', now: [128, 136] }],
-  [108, { name: 'Family & Kids', now: [125, 129] }],
-  [110, { name: 'Mystery & Crime', now: [132, 124] }],
-  [111, { name: 'Historical & War', now: [127, 138] }],
-  [112, { name: 'Musicals & Music Films', now: [131, 130] }],
-  [113, { name: 'Indie Films', now: [] }],
-  [114, { name: 'International Films', now: [] }],
-  [115, { name: 'Biographies & True Stories', now: [123, 137] }],
+  [101, { name: msg('Action & Adventure'), now: [120, 121] }],
+  [104, { name: msg('Fantasy & Science Fiction'), now: [126, 133] }],
+  [105, { name: msg('Horror & Thriller'), now: [128, 136] }],
+  [108, { name: msg('Family & Kids'), now: [125, 129] }],
+  [110, { name: msg('Mystery & Crime'), now: [132, 124] }],
+  [111, { name: msg('Historical & War'), now: [127, 138] }],
+  [112, { name: msg('Musicals & Music Films'), now: [131, 130] }],
+  [113, { name: msg('Indie Films'), now: [] }],
+  [114, { name: msg('International Films'), now: [] }],
+  [115, { name: msg('Biographies & True Stories'), now: [123, 137] }],
   // Subscreen's own "Other".
   [116, { name: 'Other', now: [199] }],
-  [203, { name: 'Reality & Competition', now: [240, 241] }],
-  [205, { name: 'Sci-Fi & Fantasy', now: [233, 226] }],
-  [206, { name: 'Crime & Mystery', now: [224, 232] }],
-  [208, { name: 'Kids & Family', now: [229, 225] }],
-  [210, { name: 'Action & Adventure', now: [220, 221] }],
-  [211, { name: 'Horror & Thriller', now: [228, 236] }],
-  [214, { name: 'International Series', now: [] }],
+  [203, { name: msg('Reality & Competition'), now: [240, 241] }],
+  [205, { name: msg('Sci-Fi & Fantasy'), now: [233, 226] }],
+  [206, { name: msg('Crime & Mystery'), now: [224, 232] }],
+  [208, { name: msg('Kids & Family'), now: [229, 225] }],
+  [210, { name: msg('Action & Adventure'), now: [220, 221] }],
+  [211, { name: msg('Horror & Thriller'), now: [228, 236] }],
+  [214, { name: msg('International Series'), now: [] }],
   [216, { name: 'Other', now: [299] }],
-  [9, { name: 'News & Politics', now: [901, 902] }],
-  [14, { name: 'DIY & Crafts', now: [1401, 1402] }],
-  [15, { name: 'Kids & Family', now: [1501, 1502] }],
-  [17, { name: 'Travel & Adventure', now: [1701, 1702] }],
-  [18, { name: 'Art & Design', now: [1801, 1802] }],
-  [19, { name: 'Nature & Environment', now: [1901, 1902] }],
-  [20, { name: 'Business & Finance', now: [2001, 2002] }],
-  [25, { name: 'Cartoons', now: [11] }],
+  [9, { name: msg('News & Politics'), now: [901, 902] }],
+  [14, { name: msg('DIY & Crafts'), now: [1401, 1402] }],
+  [15, { name: msg('Kids & Family'), now: [1501, 1502] }],
+  [17, { name: msg('Travel & Adventure'), now: [1701, 1702] }],
+  [18, { name: msg('Art & Design'), now: [1801, 1802] }],
+  [19, { name: msg('Nature & Environment'), now: [1901, 1902] }],
+  [20, { name: msg('Business & Finance'), now: [2001, 2002] }],
+  [25, { name: msg('Cartoons'), now: [11] }],
 ]);
 
 const BY_ID = new Map(
@@ -572,15 +690,41 @@ export const TOP_CATEGORIES: readonly number[] = [
 export const isNew = (id: number): boolean =>
   isVideoCategory(id) && genreKeywords(id).length === 1;
 
-/** The name of a genre or category, one from before too; '' when there is none by that id. */
-export const genreName = (id: number | null | undefined): string =>
+/** Names that are another word elsewhere, or could be: these say what they are, so msg() is not for them. */
+const APART: ReadonlyMap<string, () => string> = new Map([
+  ['Other', () => tc('genre', 'Other')],
+  ['Action', () => tc('film genre', 'Action')],
+  ['Western', () => tc('film genre', 'Western')],
+  ['Reality', () => tc('TV genre', 'Reality')],
+  ['Soap', () => tc('TV genre', 'Soap')],
+  ['History', () => tc('the past', 'History')],
+  ['Space', () => tc('astronomy', 'Space')],
+  ['Style', () => tc('fashion', 'Style')],
+  ['Review', () => tc('kind of video', 'Review')],
+  ['Classical', () => tc('music genre', 'Classical')],
+  ['Country', () => tc('music genre', 'Country')],
+  ['House', () => tc('music genre', 'House')],
+  ['Latin', () => tc('music genre', 'Latin')],
+  ['Metal', () => tc('music genre', 'Metal')],
+  ['World', () => tc('music genre', 'World')],
+]);
+/** The `name` of a genre as it is shown. */
+export const shownGenre = (name: string): string =>
+  APART.get(name)?.() ?? tr(name);
+
+/** The English name by an id, to compare or to look for in what people wrote: never shown. */
+export const genreNameEn = (id: number | null | undefined): string =>
   id == null
     ? ''
     : id === MOVIES
-      ? 'Movies'
+      ? msg('Movies')
       : id === SERIES
-        ? 'TV Series'
+        ? msg('TV Series')
         : (BY_ID.get(id)?.name ?? OLD_GENRES.get(id)?.name ?? '');
+
+/** The name of a genre or category, one from before too; '' when there is none by that id. */
+export const genreName = (id: number | null | undefined): string =>
+  shownGenre(genreNameEn(id));
 
 /** How a title is filed: its old fields, and the exact genres if its owner picked them. */
 export interface Filed {
@@ -741,12 +885,12 @@ export function genreTags(v: Filed): { id: number; name: string }[] {
   // One idea under another name or number (Cartoons, Subscreen's Other): that one.
   if (old.now.length === 1) return said.map(([x]) => tag(x));
   return [
-    { id, name: old.name },
+    { id, name: shownGenre(old.name) },
     ...said.slice(old.now.length ? 1 : 0).map(([x]) => tag(x)),
   ];
 }
 
-/** The genres an owner may have meant by a title's old one, to pick from. */
+/** The genres an owner may have meant by a title's old one (`name`: in English), to pick from. */
 export function oldChoice(v: Filed): { name: string; now: number[] } | null {
   if (exactGenres(v) || v.category == null) return null;
   const id = kindOf(v.category) === 'video' ? v.category : v.subcategory;
@@ -855,7 +999,7 @@ export function filedAsKind(v: Filed, kind: FiledKind): Filed {
   // Nothing else says what music it is.
   if (kind === 'music') return filedAs(kind, []);
   const names = chosenGenres(v).map((id) =>
-    genreName(isMusicKind(id) ? MUSIC : id)
+    genreNameEn(isMusicKind(id) ? MUSIC : id)
   );
   const known = genresFor(kind).filter(
     (x) => kind !== 'video' || !kindWith(x.id)
@@ -1082,7 +1226,9 @@ export const writeIds = (ids: readonly number[]): string | null =>
 
 /** "Science + Documentary" */
 export const genreNames = (ids: readonly number[]): string =>
-  ids.map((id) => (id === NO_GENRE ? 'No genre' : genreName(id))).join(' + ');
+  ids
+    .map((id) => (id === NO_GENRE ? t('No genre') : genreName(id)))
+    .join(' + ');
 
 /** How many titles show under each genre, those without one under NO_GENRE. */
 export function countGenres(titles: readonly Filed[]): Map<number, number> {
@@ -1148,6 +1294,8 @@ const asPlainMusic = (v: Filed): Filed => ({
 
 const plain = (s: string) =>
   s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
@@ -1165,17 +1313,23 @@ export function findIn(
   return { found: [...found, ...findGenres(others, typed)], first: found[0] };
 }
 
-/** The genres a few typed letters may mean: by name first, then by the other words for them. */
+/**
+ * The genres a few typed letters may mean: by name first, as shown or in English, then by the other
+ * words for them.
+ */
 export function findGenres(list: readonly Genre[], typed: string): Genre[] {
-  const t = plain(typed);
-  if (!t) return [...list];
-  const starts = (s: string) => ` ${plain(s)}`.includes(` ${t}`);
-  const joined = t.replace(/ /g, '');
-  const byName = list.filter(
-    (x) => starts(x.name) || plain(x.name).replace(/ /g, '').startsWith(joined)
+  const wanted = plain(typed);
+  if (!wanted) return [...list];
+  const starts = (s: string) => ` ${plain(s)}`.includes(` ${wanted}`);
+  const joined = wanted.replace(/ /g, '');
+  const names = (x: Genre) => [shownGenre(x.name), x.name];
+  const byName = list.filter((x) =>
+    names(x).some(
+      (n) => starts(n) || plain(n).replace(/ /g, '').startsWith(joined)
+    )
   );
   // "Techno" is Techno before it is Technology.
-  const exact = byName.filter((x) => plain(x.name) === t);
+  const exact = byName.filter((x) => names(x).some((n) => plain(n) === wanted));
   return [
     ...exact,
     ...byName.filter((x) => !exact.includes(x)),

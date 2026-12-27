@@ -17,10 +17,12 @@ import {
   oldChoice,
   pickedGenres,
   SERIES,
+  shownGenre,
   talkOf,
   type Filed,
   type FiledKind,
 } from '../lib/genres';
+import { msg, t, tc, tr } from '../lib/i18n.ts';
 import { CategoryIcon } from './CategoryIcon';
 import { GenrePicker } from './GenrePicker';
 import { GenrePopup } from './GenrePopup';
@@ -31,9 +33,9 @@ import '../styles/names.css';
 
 /** What stands before the genres of one that may be a video as well. */
 const KIND_NAMES: Partial<Record<FiledKind, { name: string; icon: number }>> = {
-  movie: { name: 'Movie', icon: MOVIES },
-  series: { name: 'TV Series', icon: SERIES },
-  music: { name: 'Music', icon: MUSIC },
+  movie: { name: msg('Movie'), icon: MOVIES },
+  series: { name: msg('TV Series'), icon: SERIES },
+  music: { name: msg('Music'), icon: MUSIC },
 };
 
 export function GenreField({
@@ -76,7 +78,7 @@ export function GenreField({
   // Published before with one genre for two ideas, or one that is no genre now.
   const old = pickedGenres(value).length ? [] : genreTags(value);
   const choice = oldChoice(value);
-  const { title, many: words } = GENRE_WORDS[kind];
+  const words = GENRE_WORDS[kind];
   const talk = kind === 'podcast' ? talkOf(value) : [];
   const max = GENRES_MAX - talk.length;
   const set = (genres: number[]) => onChange(filedWith(value, kind, genres));
@@ -125,7 +127,7 @@ export function GenreField({
       >
         {named && (
           <span className="genre-kind">
-            <CategoryIcon id={named.icon} /> {named.name}
+            <CategoryIcon id={named.icon} /> {tr(named.name)}
           </span>
         )}
         {picks.map((g, i) => (
@@ -134,7 +136,7 @@ export function GenreField({
               <button
                 type="button"
                 className="genre-first"
-                data-tip="Make it the main one"
+                data-tip={t('Make it the main one')}
                 onClick={() => set([g, ...picks.filter((x) => x !== g)])}
               >
                 <CategoryIcon id={g} /> {genreName(g)}
@@ -147,7 +149,7 @@ export function GenreField({
             <button
               type="button"
               className="genre-off"
-              aria-label={`Take ${genreName(g)} off`}
+              aria-label={t('Take {genre} off', { genre: genreName(g) })}
               disabled={disabled}
               onClick={() => set(picks.filter((x) => x !== g))}
             >
@@ -178,15 +180,15 @@ export function GenreField({
         >
           {empty ? (
             <>
-              <span className="grow truncate">Choose {words}</span>
+              <span className="grow truncate">{words.choose}</span>
               <ChevronDown aria-hidden="true" />
             </>
           ) : picks.length < max ? (
             <>
-              <Plus aria-hidden="true" /> {old.length ? 'Choose' : 'Add'}
+              <Plus aria-hidden="true" /> {old.length ? t('Choose') : t('Add')}
             </>
           ) : (
-            'Change'
+            tc('verb', 'Change')
           )}
         </button>
       </div>
@@ -204,9 +206,7 @@ export function GenreField({
           role="group"
           aria-labelledby={`${own}-old`}
         >
-          <span id={`${own}-old`}>
-            “{choice.name}” is two {words} now. Which fits best?
-          </span>
+          <span id={`${own}-old`}>{words.isTwo(shownGenre(choice.name))}</span>
           {choice.now.map((g) => (
             <button
               key={g}
@@ -221,7 +221,7 @@ export function GenreField({
       )}
       {open === 'place' && <div className="genre-place">{picker(true)}</div>}
       {open === 'popup' && (
-        <GenrePopup anchor={trigger} title={title} onClose={close}>
+        <GenrePopup anchor={trigger} title={words.title} onClose={close}>
           {picker}
         </GenrePopup>
       )}

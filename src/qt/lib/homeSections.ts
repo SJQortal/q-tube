@@ -1,6 +1,7 @@
 // Home's rows and their full pages (pages/Sections.tsx): the addresses, the main feed's mode and
 // title, and the Continue watching list, shared by Home and the pages.
 import { genreNames, MOVIES, readCategories, SERIES, writeIds } from './genres';
+import { t } from './i18n.ts';
 import type { HistoryEntry } from './types';
 import { isDismissed, isWatchComplete, watchKey, type Dismissed } from './watched.ts';
 
@@ -41,8 +42,8 @@ export function saveMode(m: FeedMode): void {
  */
 export function feedTitle(mode: FeedMode, cats: readonly number[]): string {
   if (cats.length) return genreNames(cats);
-  if (mode === 'subs') return 'From your subscriptions';
-  return mode === 'foryou' ? 'For you' : 'Latest on Q-Tube';
+  if (mode === 'subs') return t('From your subscriptions');
+  return mode === 'foryou' ? t('For you') : t('Latest on Q-Tube');
 }
 
 /**

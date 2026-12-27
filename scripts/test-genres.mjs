@@ -14,6 +14,7 @@ import {
   MOVIE_GENRES,
   MUSIC,
   MUSIC_VIDEO_GENRES,
+  NO_GENRE,
   PODCAST,
   PODCAST_TOPICS,
   SERIES_GENRES,
@@ -34,6 +35,7 @@ import {
   findIn,
   genreKeywords,
   genreName,
+  genreNameEn,
   genreIcon,
   genreNames,
   genreOverlap,
@@ -58,6 +60,7 @@ import {
   writeIds,
 } from '../src/qt/lib/genres.ts';
 import { CATEGORY_ART } from '../src/qt/lib/categoryArt.ts';
+import { setTexts } from '../src/qt/lib/i18n.ts';
 import { MUSIC_GENRES, musicGenreName } from '../src/qt/lib/music/genres.ts';
 import {
   categoryPath,
@@ -526,6 +529,39 @@ test('typing finds a genre by its name or another word for it', () => {
   assert.equal(names(VIDEO_GENRES, 'bitcoin')[0], 'Crypto');
   assert.deepEqual(names(MOVIE_GENRES, 'zzz'), []);
   assert.equal(names(MOVIE_GENRES, '').length, MOVIE_GENRES.length);
+});
+
+test('in another language: its names are shown and found, the English ones are compared', () => {
+  const names = (list, typed) => findGenres(list, typed).map((x) => x.name);
+  try {
+    setTexts('es', {
+      Comedy: 'Comedia',
+      Mystery: 'Misterio',
+      Music: 'Música',
+      History: 'Historial',
+      'History ## the past': 'Historia',
+      'Mystery & Crime': 'Misterio y crimen',
+      'No genre': 'Sin género',
+    });
+    assert.equal(genreName(COMEDY), 'Comedia');
+    assert.equal(genreNameEn(COMEDY), 'Comedy');
+    // Not the list of what was watched.
+    assert.equal(genreName(127), 'Historia');
+    assert.equal(genreNames([COMEDY, NO_GENRE]), 'Comedia + Sin género');
+    assert.deepEqual(genreTags({ category: 1, subcategory: 110 }), [
+      { id: 110, name: 'Misterio y crimen' },
+    ]);
+    // By the name shown, with or without its accents, and by the English one.
+    assert.deepEqual(names(MOVIE_GENRES, 'misterio'), ['Mystery']);
+    assert.deepEqual(names(MOVIE_GENRES, 'myst'), ['Mystery']);
+    assert.equal(names(VIDEO_GENRES, 'musica')[0], 'Music');
+    assert.equal(names(VIDEO_GENRES, 'MÚSICA')[0], 'Music');
+    assert.equal(names(VIDEO_GENRES, 'cooking')[0], 'Food');
+    // Comedy stays Comedy as a movie becomes a video.
+    assert.deepEqual(filedAsKind(filed(COMEDY), 'video').genres, [16]);
+  } finally {
+    setTexts('en');
+  }
 });
 
 const SCI_FI = 133;

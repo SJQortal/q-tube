@@ -16,9 +16,11 @@ import {
   GENRES_MAX,
   oldChoice,
   sameFiling,
+  shownGenre,
   talkOf,
   type Filed,
 } from '../lib/genres';
+import { t } from '../lib/i18n.ts';
 import {
   fetchRawVideoDocument,
   genrePatch,
@@ -29,6 +31,7 @@ import { useUnitFee } from '../lib/unitFee';
 import { CategoryIcon } from './CategoryIcon';
 import { GenrePicker } from './GenrePicker';
 import { KindChoice } from './KindChoice';
+import { T } from './T';
 import { TalkChoice } from './TalkChoice';
 import { Banner, Button, Modal, Skeleton, Spinner } from './ui';
 import { useKindChange } from './useKindChange';
@@ -62,7 +65,7 @@ export function GenresDialog({
   const old = oldChoice(value);
   const picks = chosenGenres(value, kind);
   const talk = kind === 'podcast' ? talkOf(value) : [];
-  const { title: heading, many: words } = GENRE_WORDS[kind];
+  const words = GENRE_WORDS[kind];
   const dirty = draft !== null && !sameFiling(draft, now);
   // A video without a category shows nowhere but on its channel.
   const enough =
@@ -83,8 +86,8 @@ export function GenresDialog({
         patch: genrePatch(value),
       });
       toast.success(
-        'Saved',
-        'It shows under these once the node has the update.'
+        t('Saved'),
+        t('It shows under these once the node has the update.')
       );
       onClose();
     } catch (e) {
@@ -100,18 +103,18 @@ export function GenresDialog({
       onClose={() => !busy && onClose()}
       dirty={dirty || busy}
       wide
-      title={heading}
+      title={words.title}
       icon={<Tags />}
       footer={
         <>
           {busy && (
             <span className="row gap-8 faint">
-              <Spinner /> Confirm in {HOST}…
+              <Spinner /> {t('Confirm in {host}…', { host: HOST })}
             </span>
           )}
           <span className="grow" />
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button
             variant="primary"
@@ -119,7 +122,7 @@ export function GenresDialog({
             disabled={!raw.data || !dirty || !enough}
             onClick={() => void save()}
           >
-            Save · {qort(fee, 2)}
+            {t('Save')} · {qort(fee, 2)}
           </Button>
         </>
       }
@@ -131,7 +134,11 @@ export function GenresDialog({
       ) : (
         <>
           <p className="genre-for truncate">
-            For <b>{title || metadataId}</b>
+            <T
+              text="For <b>{what}</b>"
+              tags={{ b: (x) => <b>{x}</b> }}
+              vars={{ what: title || metadataId }}
+            />
           </p>
           <KindChoice value={kind} onChange={(k) => toKind(k)} />
           {kind === 'podcast' && (
@@ -153,9 +160,7 @@ export function GenresDialog({
           >
             {old && (
               <div className="genre-choice">
-                <span>
-                  “{old.name}” is two {words} now. Which fits best?
-                </span>
+                <span>{words.isTwo(shownGenre(old.name))}</span>
                 {old.now.map((g) => (
                   <button
                     key={g}

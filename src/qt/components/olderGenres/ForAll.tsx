@@ -1,8 +1,8 @@
 // The same genres for every title the list shows, in one step that can be undone. Titles something is
 // picked for keep that.
 import { useState } from 'react';
-import { num } from '../../lib/format';
 import { genreName, type FiledKind } from '../../lib/genres';
+import { t, tn } from '../../lib/i18n.ts';
 import { keptOf, setPicks, type Kept } from '../../lib/olderGenres/kept';
 import { jobOf, picksForAll } from '../../lib/olderGenres/picks';
 import type { OlderTitle } from '../../lib/olderGenres/titles';
@@ -38,19 +38,23 @@ export function ForAll({
     before: Picks;
     after: Picks;
   } | null>(null);
-  const free = titles.filter((t) => !jobOf(t, kept));
-  const count = (n: number) => `${num(n)} title${n === 1 ? '' : 's'}`;
+  const free = titles.filter((one) => !jobOf(one, kept));
   const after = picksForAll(free, kept, genres);
   // Not those that have just these already.
-  const more = free.filter((t) => after[t.id]);
+  const more = free.filter(({ id }) => after[id]);
 
   const pick = () => {
     const before = Object.fromEntries(
-      free.map((t) => [t.id, kept.picks[t.id] ?? null])
+      free.map(({ id }) => [id, kept.picks[id] ?? null])
     );
     void setPicks(name, after);
     setDid({
-      text: `${genres.map(genreName).join(', ')} picked for ${count(more.length)}.`,
+      text: tn(
+        more.length,
+        '{genres} picked for {n} title.',
+        '{genres} picked for {n} titles.',
+        { genres: genres.map(genreName).join(', ') }
+      ),
       before,
       after,
     });
@@ -76,29 +80,39 @@ export function ForAll({
       <div className="og-all" role="status">
         <span>{did.text}</span>
         <Button size="sm" disabled={busy} onClick={undo}>
-          Undo
+          {t('Undo')}
         </Button>
       </div>
     );
   if (!free.length)
     return (
       <div className="og-all">
-        <span>Something is picked for all {num(titles.length)} shown.</span>
+        <span>
+          {tn(
+            titles.length,
+            'Something is picked for all {n} shown.',
+            'Something is picked for all {n} shown.'
+          )}
+        </span>
       </div>
     );
   return (
     <div className="og-all">
       <span>
         {free.length === titles.length
-          ? `For all ${num(free.length)} shown:`
-          : `For the ${num(free.length)} without a pick:`}
+          ? tn(free.length, 'For all {n} shown:', 'For all {n} shown:')
+          : tn(
+              free.length,
+              'For the {n} without a pick:',
+              'For the {n} without a pick:'
+            )}
       </span>
       <GenreChoice
         kind={kind}
         likely={likely}
         value={genres}
         onChange={setGenres}
-        what={count(free.length)}
+        what={tn(free.length, '{n} title', '{n} titles')}
       />
       {genres.length ? (
         <Button
@@ -108,8 +122,8 @@ export function ForAll({
           onClick={pick}
         >
           {more.length
-            ? `Pick for ${count(more.length)}`
-            : 'All have it already'}
+            ? tn(more.length, 'Pick for {n} title', 'Pick for {n} titles')
+            : t('All have it already')}
         </Button>
       ) : (
         hint && <small>{hint}</small>

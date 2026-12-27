@@ -17,10 +17,12 @@ import {
   genresFor,
   kindWith,
   MUSIC_VIDEO_GENRES,
+  shownGenre,
   VIDEO_GROUPS,
   type FiledKind,
   type Genre,
 } from '../lib/genres';
+import { t, tr } from '../lib/i18n.ts';
 import { CategoryIcon } from './CategoryIcon';
 import '../styles/genres.css';
 
@@ -58,8 +60,9 @@ export function GenrePicker({
     return () => cancelAnimationFrame(raf);
   }, [focus]);
 
-  const { one: word, many: words } = GENRE_WORDS[kind];
+  const words = GENRE_WORDS[kind];
   const full = value.length >= max;
+  const picked = t('{n} of {max}', { n: value.length, max });
   const other = (id: number) =>
     onKind && kind === 'video' ? kindWith(id) : null;
   const toggle = (id: number) => {
@@ -103,7 +106,7 @@ export function GenrePicker({
             disabled={!on && full && !other(g.id)}
             onClick={() => toggle(g.id)}
           >
-            <CategoryIcon id={g.id} /> {g.name}
+            <CategoryIcon id={g.id} /> {shownGenre(g.name)}
           </button>
         );
       })}
@@ -122,8 +125,8 @@ export function GenrePicker({
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          placeholder={`Find a ${word}`}
-          aria-label={`Find a ${word}`}
+          placeholder={words.find}
+          aria-label={words.find}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={onKeyDown}
@@ -132,26 +135,24 @@ export function GenrePicker({
       {children}
       <p className="genre-status" role="status">
         {full
-          ? `${max} is the most. Take one off to pick another.`
+          ? t('{max} is the most. Take one off to pick another.', { max })
           : value.length === 0
-            ? `Pick up to ${max} ${words}.`
+            ? words.upTo(max)
             : ranked && value.length > 1
-              ? `${value.length} of ${max} · ${genreName(value[0])} is the main one`
-              : `${value.length} of ${max}`}
+              ? `${picked} · ${t('{genre} is the main one', { genre: genreName(value[0]) })}`
+              : picked}
       </p>
       <div className="genre-groups">
         {found ? (
           found.length ? (
             chips(found)
           ) : (
-            <p className="genre-none">
-              No {word} is called “{typed.trim()}”.
-            </p>
+            <p className="genre-none">{words.none(typed.trim())}</p>
           )
         ) : kind === 'video' ? (
           VIDEO_GROUPS.map((group) => (
-            <section key={group.name} aria-label={group.name}>
-              <h4>{group.name}</h4>
+            <section key={group.name} aria-label={tr(group.name)}>
+              <h4>{tr(group.name)}</h4>
               {chips(group.genres)}
             </section>
           ))
