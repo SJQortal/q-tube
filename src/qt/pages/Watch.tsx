@@ -580,9 +580,10 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   useEffect(() => {
     if (!passNow || passed.current) return;
     passed.current = true;
-    toast.info(t('Skipped a deleted video'), tc('the video', 'Its publisher deleted it.'));
+    if (sound) toast.info(t('Skipped a deleted episode'), tc('the episode', 'Its publisher deleted it.'));
+    else toast.info(t('Skipped a deleted video'), tc('the video', 'Its publisher deleted it.'));
     latestSkip.current();
-  }, [passNow]);
+  }, [passNow, sound]);
   // Going to the entry that is already open (Replay, Loop with one video, Play all on the first):
   // its video starts again, or a new player starts it when there is no video yet.
   const [replays, setReplays] = useState(0);
@@ -1147,8 +1148,9 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
   // nothing), so a keyboard user keeps their place, and the end is read out to screen readers (a
   // failure is, in its message). On a phone the label keeps the width of its longest wording
   // (lite.css), so the buttons beside it do not move as it changes.
+  const longest = [t('Download'), t('Saving…'), t('Downloaded')].reduce((a, b) => (b.length > a.length ? b : a));
   const text = (
-    <span className="dl-label">
+    <span className="dl-label" data-longest={longest}>
       <span>{label}</span>
     </span>
   );

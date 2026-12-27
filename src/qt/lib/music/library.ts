@@ -253,16 +253,19 @@ export interface MusicFound {
 /** What is searched in, in small letters without accents: made once for each, in each language. */
 let textsIn = '';
 let texts = new WeakMap<object, { title: string; all: string }>();
+function keptText(x: object): { title: string; all: string } | undefined {
+  if (textsIn !== locale()) {
+    textsIn = locale();
+    texts = new WeakMap();
+  }
+  return texts.get(x);
+}
 function textOf(
   x: object,
   title: string,
   ...more: (string | null | undefined)[]
 ): { title: string; all: string } {
-  if (textsIn !== locale()) {
-    textsIn = locale();
-    texts = new WeakMap();
-  }
-  let t = texts.get(x);
+  let t = keptText(x);
   if (!t) {
     const name = folded(title);
     texts.set(
@@ -323,7 +326,7 @@ export function foundIn<T extends object>(
   return best(
     list,
     (x) => {
-      const t = texts.get(x) ?? textOf(x, ...textsOf(x));
+      const t = keptText(x) ?? textOf(x, ...textsOf(x));
       const now = more?.(x);
       return now ? { title: t.title, all: `${t.all} ${folded(now)}` } : t;
     },

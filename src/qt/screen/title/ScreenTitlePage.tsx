@@ -733,6 +733,9 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
 
   // Kept between renders: a new `meta` sets the system's media controls up again.
   const code = selectedEp ? episodeCode(selectedEp, selected, category) : '';
+  // The episode's own name; '' when it is only its number, which is shown beside it.
+  const epName = selectedEp ? episodeName(selectedEp, detail?.title) : '';
+  const ownName = selectedEp && epName !== code && !isOnlyCode(selectedEp, epName) ? epName : '';
   const ownerName = detail?.rowName ?? publishers[0] ?? titleRef.name;
   const mediaTitle = item ? (code ? `${shownTitle(item.title)} · ${code}` : shownTitle(item.title)) : '';
   const meta = useMemo(() => ({ title: mediaTitle, artist: ownerName, artwork: stage.poster }), [mediaTitle, ownerName, stage.poster]);
@@ -912,7 +915,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
             {code && <span className="scr-tag is-accent">{code}</span>}
             {fileSize ? <span className="scr-tag">{bytes(fileSize)}</span> : null}
           </div>
-          {selectedEp && episodeName(selectedEp, detail?.title) && episodeName(selectedEp, detail?.title) !== code && !isOnlyCode(selectedEp, episodeName(selectedEp, detail?.title)) && <div className="scr-ep-now-title">{episodeName(selectedEp, detail?.title)}</div>}
+          {ownName && <div className="scr-ep-now-title">{ownName}</div>}
           <div className="scr-publishers">
             {publishers.map((n) => (
               <Link key={n} to={channelPath(n)} className="scr-publisher">
@@ -983,7 +986,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
 
         <div className="scr-title-desc">
           <Description text={description} />
-          {episodeText && <Description text={episodeText} label={code ? `${code}${episodeName(selectedEp, detail?.title) ? ` · ${episodeName(selectedEp, detail?.title)}` : ''}` : undefined} />}
+          {episodeText && <Description text={episodeText} label={code ? `${code}${ownName ? ` · ${ownName}` : ''}` : undefined} />}
           <Suspense fallback={null}>
             <SubsLine video={videoInput} className="faint scr-empty-note" />
           </Suspense>

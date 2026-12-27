@@ -1470,7 +1470,7 @@
     grid-area: 1 / 1;
   }
   :root[data-ui-theme='lite'] .watch-actions .dl-label::after {
-    content: 'Downloaded';
+    content: attr(data-longest);
     visibility: hidden;
   }
   :root[data-ui-theme='lite'] .description {

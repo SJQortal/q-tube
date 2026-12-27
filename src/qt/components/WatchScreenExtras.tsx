@@ -67,7 +67,7 @@ function MovieExtras({ video, metadataId }: { video: ScreenVideo; metadataId: st
   const r = rating.data;
   return (
     <div className="ws-extras">
-      <Link to={path} className="ws-rating" data-tip={t('Ratings from Q-Tube and Subscreen')} aria-label={r && r.count ? tn(r.count, 'Rated {average} out of 10 by {n}', 'Rated {average} out of 10 by {n}', { average: formatAverage(r.average) }) : t('Not rated yet')}>
+      <Link to={path} className="ws-rating" data-tip={t('Ratings from Q-Tube and Subscreen')} aria-label={r && r.count ? tn(r.count, 'Rated {average} out of 10 by {n}', 'Rated {average} out of 10 by {n}', { average: formatAverage(r.average) }) : rating.isLoading ? tc('it is loading', 'Rating…') : t('Not rated yet')}>
         <Star fill={r && r.count ? RATING_GOLD : 'none'} style={{ color: RATING_GOLD }} />
         {rating.isLoading ? (
           <span className="faint">{tc('it is loading', 'Rating…')}</span>

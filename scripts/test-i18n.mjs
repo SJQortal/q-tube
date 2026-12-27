@@ -7,7 +7,7 @@ import { shownEpisodeCode, shownTitle } from '../src/qt/lib/episodeCode.ts';
 import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
 import { listed, locale, msg, partsOf, setTexts, t, tc, tn, tr } from '../src/qt/lib/i18n.ts';
 import { LANGUAGES, matchLanguage } from '../src/qt/lib/languages.ts';
-import { searchMusic } from '../src/qt/lib/music/library.ts';
+import { foundIn, searchMusic } from '../src/qt/lib/music/library.ts';
 import { check, collect, languages } from './texts.mjs';
 
 afterEach(() => setTexts('en'));
@@ -113,6 +113,15 @@ test('a genre of music is found by its name on screen and by its English one', (
   assert.deepEqual([found('folk'), found('volksmusik')], [1, 0]);
   setTexts('de', { 'Folk & Songwriters': 'Volksmusik' });
   assert.deepEqual([found('folk'), found('volksmusik')], [1, 1]);
+});
+
+test('what an episode is found by is read again in a new language', () => {
+  const texts = () => ['One', t('Health')];
+  const list = [{}];
+  const found = (q) => foundIn(list, q, texts).length;
+  assert.deepEqual([found('health'), found('gesundheit')], [1, 0]);
+  setTexts('de', { Health: 'Gesundheit' });
+  assert.deepEqual([found('health'), found('gesundheit')], [0, 1]);
 });
 
 test('an episode’s code in other words', () => {
