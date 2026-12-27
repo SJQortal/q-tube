@@ -260,6 +260,8 @@ export type ListMode = 'auto' | 'list' | 'grid';
 export type DownloadKind = 'ask' | 'video' | 'audio';
 
 export interface Settings {
+  /** One of lib/languages.ts; '' is as in Hub. */
+  language: string;
   ui: UiTheme;
   theme: ThemePref;
   accent: Accent;
@@ -301,6 +303,7 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = {
+  language: '',
   ui: 'lite',
   theme: 'auto',
   accent: 'theme',

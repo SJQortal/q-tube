@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { CategoryLight } from './components/CategoryIcon';
 import { lazyPage, PageWait, preloadPages } from './components/lazyPage';
 import { PlaylistEditorLazy } from './components/playlist/lazy';
@@ -8,6 +8,8 @@ import { TooltipLayer } from './components/Tooltip';
 import { ConfirmHost, Toasts } from './components/ui';
 import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
+import { t } from './lib/i18n.ts';
+import { setHostLanguage, useLanguage } from './lib/language';
 import { installVideoActions, longPressActive } from './lib/longPress';
 import { startMissingDetails } from './lib/missingDetails';
 import { askStreams } from './lib/nodeStreams';
@@ -248,7 +250,7 @@ function useHostMessages() {
       } else if (d.action === 'THEME_CHANGED' && (d.theme === 'dark' || d.theme === 'light')) {
         setHostTheme(d.theme);
       } else if (d.action === 'LANGUAGE_CHANGED' && typeof d.language === 'string') {
-        (window as unknown as { _qdnLang?: string })._qdnLang = d.language;
+        setHostLanguage(d.language);
       }
     };
     window.addEventListener('message', onMessage);
@@ -261,6 +263,8 @@ function Root() {
   useHostMessages();
   useSessionReset();
   const studio = useUi((s) => s.studio);
+  // Another language: everything on screen is made again, in its words (Shell does it for the pages; what plays goes on).
+  const language = useLanguage((s) => s.language);
   useEffect(() => {
     if (hasQortal()) void signIn();
     // GO sends the phone's Back here first (ANDROID_BACK); a host that does not know this says no.
@@ -286,16 +290,18 @@ function Root() {
     <>
       <CategoryLight />
       <Shell>{PAGE}</Shell>
-      <Toasts />
-      <ConfirmHost />
-      <TooltipLayer />
-      <ManagedSubtitles />
-      {studio?.kind === 'playlist' && <PlaylistEditorLazy mode={studio.mode} name={studio.name} identifier={studio.identifier} addVideo={studio.addVideo} onClose={() => useUi.getState().openStudio(null)} />}
-      {studio && studio.kind !== 'playlist' && (
-        <Suspense fallback={<div className="studio-loading">Opening the editor…</div>}>
-          <Studio />
-        </Suspense>
-      )}
+      <Fragment key={language}>
+        <Toasts />
+        <ConfirmHost />
+        <TooltipLayer />
+        <ManagedSubtitles />
+        {studio?.kind === 'playlist' && <PlaylistEditorLazy mode={studio.mode} name={studio.name} identifier={studio.identifier} addVideo={studio.addVideo} onClose={() => useUi.getState().openStudio(null)} />}
+        {studio && studio.kind !== 'playlist' && (
+          <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
+            <Studio />
+          </Suspense>
+        )}
+      </Fragment>
     </>
   );
 }

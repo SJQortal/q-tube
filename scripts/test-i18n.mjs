@@ -1,0 +1,85 @@
+// The texts in the language of the person (src/qt/lib/i18n.ts) and the files with the translations.
+// Run: node --experimental-strip-types --no-warnings --test scripts/test-i18n.mjs
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
+import { listed, locale, msg, partsOf, setTexts, t, tc, tn, tr } from '../src/qt/lib/i18n.ts';
+import { LANGUAGES, matchLanguage } from '../src/qt/lib/languages.ts';
+import { check, collect, languages } from './texts.mjs';
+
+afterEach(() => setTexts('en'));
+
+test('in English a text is itself', () => {
+  assert.equal(t('Save'), 'Save');
+  assert.equal(t('Hide {name}?', { name: 'Publisher' }), 'Hide Publisher?');
+  assert.equal(tn(1, '{n} video', '{n} videos'), '1 video');
+  assert.equal(tn(1200, '{n} video', '{n} videos'), '1,200 videos');
+  assert.equal(tn(2, '{n} song by {who}', '{n} songs by {who}', { who: 'Somebody' }), '2 songs by Somebody');
+  assert.equal(tc('verb', 'Rev'), 'Rev');
+  assert.equal(tr(msg('Save')), 'Save');
+});
+
+test('in another language: its text, its plurals, its numbers, and English for what it lacks', () => {
+  setTexts('ru', {
+    Save: 'Сохранить',
+    '{n} videos': { one: '{n} видео-один', few: '{n} видео-два', many: '{n} видео-пять', other: '{n} видео' },
+    'Like ## noun': 'Лайк',
+    Like: 'Нравится',
+    'Hide {name}?': 'Скрыть {name}?',
+    Empty: '',
+  });
+  assert.equal(locale(), 'ru');
+  assert.equal(t('Save'), 'Сохранить');
+  assert.equal(tr('Save'), 'Сохранить');
+  assert.deepEqual([1, 2, 5, 21, 11].map((n) => tn(n, '{n} video', '{n} videos')), ['1 видео-один', '2 видео-два', '5 видео-пять', '21 видео-один', '11 видео-пять']);
+  assert.equal(tc('noun', 'Like'), 'Лайк');
+  assert.equal(tc('verb', 'Like'), 'Нравится');
+  assert.equal(t('Hide {name}?', { name: '{x} & Co' }), 'Скрыть {x} & Co?');
+  assert.equal(t('Not there {n}', { n: 3 }), 'Not there 3');
+  assert.equal(t('Empty'), 'Empty');
+  assert.equal(tn(3, '{n} show', '{n} shows'), '3 shows');
+  assert.equal(num(1234567).replace(/\s/g, ' '), '1 234 567');
+});
+
+test('a name in the texts that every object has is not a translation', () => {
+  setTexts('de', {});
+  assert.equal(t('constructor'), 'constructor');
+  assert.equal(tr('toString'), 'toString');
+  assert.equal(t('{constructor}', { x: 1 }), '{constructor}');
+});
+
+test('dates and sizes follow the language', () => {
+  assert.equal(timeAgo(Date.now() - 3 * 86400_000), '3 days ago');
+  assert.equal(bytes(1536), '1.5 KB');
+  setTexts('de', { '{n} min': '{n} Min.' });
+  assert.equal(timeAgo(Date.now() - 3 * 86400_000), 'vor 3 Tagen');
+  assert.equal(bytes(1536), '1,5 KB');
+  assert.equal(qort(1234.5), '1.234,50 QORT');
+  assert.equal(countdown(new Date(Date.now() + 5 * 60_000).toISOString()), '5 Min.');
+  assert.match(compact(2_500_000), /^2,5\sMio\.$/);
+  assert.equal(listed(['a', 'b', 'c']), 'a, b und c');
+});
+
+test('a text with parts of its own is taken apart', () => {
+  assert.deepEqual(partsOf('By <a>{name}</a>, <b>two <i>in</i></b> <br/>3 < 4'), [
+    'By ',
+    { tag: 'a', parts: ['{name}'] },
+    ', ',
+    { tag: 'b', parts: ['two ', { tag: 'i', parts: ['in'] }] },
+    ' ',
+    { tag: 'br', parts: [] },
+    '3 < 4',
+  ]);
+});
+
+test('Hub’s language, however it is written', () => {
+  assert.equal(matchLanguage('de-AT'), 'de');
+  assert.equal(matchLanguage('pt_BR'), 'pt');
+  assert.equal(matchLanguage(' ZH '), 'zh');
+  for (const l of ['pl', '', null, undefined, 'constructor', 'english', '../de', 'de/../x']) assert.equal(matchLanguage(l), null, String(l));
+});
+
+const { texts, wrong } = collect();
+test('every text is written so that it can be translated', () => assert.deepEqual(wrong, []));
+test('there is a file for every language', () => assert.deepEqual(languages(), Object.keys(LANGUAGES).filter((l) => l !== 'en').sort()));
+for (const l of languages()) test(`${LANGUAGES[l] ?? l}: every text, with its names, numbers and plurals`, () => assert.deepEqual(check(l, texts), []));

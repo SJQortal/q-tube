@@ -5,6 +5,7 @@ import { keepMessagesClear } from '../lib/barClear';
 import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
+import { useLanguage } from '../lib/language';
 import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
 import { useNodeStreams } from '../lib/nodeStreams';
 import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
@@ -27,6 +28,8 @@ import '../styles/mini-player.css';
  * rest of its controls. Always mounted by Shell.
  */
 export function MiniPlayer() {
+  // Its own words in another language; the video goes on.
+  const language = useLanguage((s) => s.language);
   const { session, place, broken, carrying } = usePlayerHost();
   const theater = useSettings((s) => s.theater);
   // Where minimizing a video goes back to (lib/minimize.ts).
@@ -35,7 +38,7 @@ export function MiniPlayer() {
   return (
     <>
       {createPortal(session ? <QPlayer key={session.id} ref={livePlayer} {...session.player} {...hostHooks} theater={theater} mini={mini} /> : null, hostEl)}
-      {session && mini && <MiniFrame key={session.id} session={session} broken={broken} carrying={carrying} />}
+      {session && mini && <MiniFrame key={`${session.id}-${language}`} session={session} broken={broken} carrying={carrying} />}
     </>
   );
 }

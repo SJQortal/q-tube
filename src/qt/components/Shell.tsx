@@ -1,10 +1,11 @@
 import clsx from 'clsx';
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Compass, Film, Heart, History, LogIn, Menu as MenuIcon, Moon, Music, PlaySquare, Podcast, Settings as SettingsIcon, Sun, Tv, Upload, User } from 'lucide-react';
-import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { byVideos, useVideoCounts } from '../lib/channelStats';
 import { num, qort, shortAddress } from '../lib/format';
 import { useActiveName, useBalance, useFeedNames, useRecentNames, useSession, useSetActiveName } from '../lib/queries';
 import { isHomeSection } from '../lib/homeSections';
+import { useLanguage } from '../lib/language';
 import { scrollToTop } from '../lib/motion';
 import { isMusicPath, MUSIC_PATH } from '../lib/music/paths';
 import { isPodcastPath, PODCASTS_PATH } from '../lib/podcasts/paths';
@@ -698,6 +699,8 @@ const PageLayer = memo(function PageLayer({ kept, children }: { kept: KeptPage |
 export function Shell({ children }: { children: ReactNode }) {
   const collapsed = useUi((s) => s.railCollapsed);
   const drawer = useUi((s) => s.drawer);
+  // Another language: all but the players is made again, in its words. What plays goes on.
+  const language = useLanguage((s) => s.language);
   const { nav, layer, kept, steps } = useShownRoute();
   // The new page is in the DOM: it opens at the top, or where it was left (Back, the host's back/forward).
   // After the page's own effects, so Home's move to the top for Movies does not undo a step's spot.
@@ -710,25 +713,27 @@ export function Shell({ children }: { children: ReactNode }) {
   useKeyboardOpen();
   return (
     <div className={clsx('shell', collapsed && 'collapsed', drawer && 'mobile-open')}>
-      <Sidebar />
-      {drawer && <div className="mobile-scrim" onClick={closeDrawer} />}
-      <div className="main">
-        <Topbar />
-        <div className="page-stack">
-          {kept && (
-            <PageLayer key={kept.layer} kept={kept}>
+      <Fragment key={language}>
+        <Sidebar />
+        {drawer && <div className="mobile-scrim" onClick={closeDrawer} />}
+        <div className="main">
+          <Topbar />
+          <div className="page-stack">
+            {kept && (
+              <PageLayer key={kept.layer} kept={kept}>
+                {children}
+              </PageLayer>
+            )}
+            <PageLayer key={layer} kept={null}>
               {children}
             </PageLayer>
-          )}
-          <PageLayer key={layer} kept={null}>
-            {children}
-          </PageLayer>
+          </div>
+          <BottomNav />
         </div>
-        <BottomNav />
-      </div>
+      </Fragment>
       <MiniPlayer />
       <MusicPlayer />
-      <RevHost />
+      <RevHost key={`revs-${language}`} />
     </div>
   );
 }

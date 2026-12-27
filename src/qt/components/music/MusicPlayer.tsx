@@ -3,6 +3,7 @@ import { ChevronDown, ListMusic, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { keepMessagesClear } from '../../lib/barClear';
+import { useLanguage } from '../../lib/language';
 import { attachBarSwipe } from '../../lib/minimize';
 import {
   attachMusic,
@@ -53,13 +54,15 @@ export function MusicPlayer() {
   const open = useMusicPlayer((s) => s.open);
   const gaveWay = useMusicPlayer((s) => s.gaveWay);
   const place = usePlayerHost((s) => s.place);
+  // The bar and the view are made again in another language; the song goes on.
+  const language = useLanguage((s) => s.language);
   return (
     <>
       <audio ref={audio} className="music-audio" preload="auto" />
       {song && place !== 'mini' && !(place === 'page' && gaveWay) && (
-        <MusicBar song={song} />
+        <MusicBar key={language} song={song} />
       )}
-      {song && open && <NowFrame />}
+      {song && open && <NowFrame key={`now-${language}`} />}
     </>
   );
 }

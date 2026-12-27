@@ -12,6 +12,9 @@ import { forgetSearch, setKeepSearches, setNodeSuggest, useKeepSearches, useNode
 import { noNameText, removeHistory, signIn } from '../lib/service';
 import { APP_VERSION, CHANGELOG } from '../lib/changelog';
 import { HOST } from '../lib/core';
+import { t } from '../lib/i18n.ts';
+import { chooseLanguage } from '../lib/language';
+import { LANGUAGES } from '../lib/languages.ts';
 import { anyKindOn } from '../lib/notify';
 import { confirmDialog, isHubDecline, shownMode, toast, useHostTheme, useSettings, type Accent, type DownloadKind, type ListMode, type Settings, type ThemePref, type UiTheme } from '../lib/store';
 
@@ -283,6 +286,24 @@ export function SettingsPage() {
           <Palette /> Appearance
         </h3>
         <LookPicker />
+        <Row title={t('Language')} hint={s.language ? undefined : t('As in {app}.', { app: HOST })}>
+          <select
+            className="input settings-select"
+            aria-label={t('Language')}
+            value={s.language}
+            onChange={(e) => {
+              s.update({ language: e.target.value });
+              chooseLanguage(e.target.value);
+            }}
+          >
+            <option value="">{t('Same as {app}', { app: HOST })}</option>
+            {Object.entries(LANGUAGES).map(([id, name]) => (
+              <option key={id} value={id} lang={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Row>
         {s.ui === 'black' || s.ui === 'white' ? (
           // One look in its two modes, as with the button in the top bar. What the other looks use stays as it was.
           <Row title="Light or dark" hint="Black is the dark one, White the light one.">

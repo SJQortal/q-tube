@@ -30,6 +30,11 @@
               ? remembered
               : window._qdnTheme;
         if (host !== 'light' && host !== 'dark') host = 'dark';
+        // Hub's language, the same way (src/qt/lib/language.ts): a reload after in-app navigation has none.
+        try {
+          var lang = params.get('lang');
+          if (lang) localStorage.setItem('qt.hubLang', lang);
+        } catch (e) {}
         var ui = 'lite';
         var pref = 'auto';
         var list = 'auto';

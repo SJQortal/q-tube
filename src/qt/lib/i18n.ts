@@ -1,0 +1,95 @@
+// The words people read, in their language. The English text is the key: t('Save') gives the text
+// itself in English, and what src/qt/locales/<language>.json has for it otherwise (English again
+// where that has nothing). Pure, so everything that uses it can be tested on its own; lib/language.ts
+// says which language it is and loads it.
+//
+//   t('Hide {name}?', { name })          a text; what is in { } is filled in (checked by the compiler)
+//   tn(n, '{n} video', '{n} videos')     with a number: every language has its own plurals
+//   tc('verb', 'Rev')                    a word that means two things in English: says which
+//   msg('Save')                          marks a text kept in a constant, shown later with tr(text)
+//   <T text="By <a>{name}</a>" … />      a text with parts of its own (components/T.tsx)
+//
+// Always a whole sentence, never one glued from parts: the order of words differs. Never for what is
+// published or stored: that stays as it is, in every language. `node scripts/texts.mjs` lists the
+// texts and says what a language lacks.
+
+/** The names in { } of a text. */
+export type VarsOf<S extends string> = S extends `${string}{${infer V}}${infer Rest}` ? V | VarsOf<Rest> : never;
+type Given = string | number;
+type Args<S extends string> = [VarsOf<S>] extends [never] ? [] : string extends S ? [vars?: Record<string, Given>] : [vars: Record<VarsOf<S>, Given>];
+type More<S extends string> = [Exclude<VarsOf<S>, 'n'>] extends [never] ? [] : [vars: Record<Exclude<VarsOf<S>, 'n'>, Given>];
+
+/** By the plural forms of the language (Intl.PluralRules): { one, few, many, other }. */
+export type Plurals = Partial<Record<Intl.LDMLPluralRule, string>>;
+export type Texts = Readonly<Record<string, string | Plurals>>;
+
+/** Between a text and what it means (tc). */
+export const CONTEXT = ' ## ';
+
+let lang = 'en';
+let texts: Texts = {};
+let rules = new Intl.PluralRules('en');
+let numbers = new Intl.NumberFormat('en');
+
+/** The language in use: for dates and numbers too (`toLocaleDateString(locale())`). */
+export const locale = (): string => lang;
+
+export function setTexts(language: string, dictionary: Texts = {}): void {
+  lang = language;
+  texts = dictionary;
+  rules = new Intl.PluralRules(language);
+  numbers = new Intl.NumberFormat(language);
+}
+
+const has = (key: string) => Object.prototype.hasOwnProperty.call(texts, key);
+
+const fill = (text: string, vars?: Record<string, Given>): string =>
+  vars ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole)) : text;
+
+function find(key: string): string | undefined {
+  if (!has(key)) return undefined;
+  const v = texts[key];
+  return typeof v === 'string' ? v || undefined : v.other;
+}
+
+/** A text in the language in use. A number goes in as it is: num() from lib/format.ts writes it with its separators. */
+export function t<const S extends string>(text: S, ...[vars]: Args<S>): string {
+  return fill(find(text) ?? text, vars as Record<string, Given> | undefined);
+}
+
+/** A text that a constant holds (marked there with msg): only known while the app runs. */
+export const tr = (text: string): string => find(text) ?? text;
+
+/** Marks a text that is shown later (tr): the list of texts needs to know it. */
+export const msg = <const S extends string>(text: S): S => text;
+
+/** `what` says which of its meanings an English text has: tc('noun', 'Like'). */
+export function tc<const S extends string>(what: string, text: S, ...[vars]: Args<S>): string {
+  return fill(find(text + CONTEXT + what) ?? find(text) ?? text, vars as Record<string, Given> | undefined);
+}
+
+/** A text with a number, `{n}` in it: `one` and `many` are the English forms, and `many` is the key. */
+export function tn<const S extends string>(n: number, one: string, many: S, ...[vars]: More<S>): string {
+  const v = has(many) ? texts[many] : undefined;
+  const form = !v ? (n === 1 ? one : many) : typeof v === 'string' ? v : (v[rules.select(n)] ?? v.other ?? many);
+  return fill(form, { ...(vars as Record<string, Given> | undefined), n: numbers.format(n) });
+}
+
+/** "a, b and c" in the language's own way. */
+export const listed = (items: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction'): string =>
+  new Intl.ListFormat(lang, { type, style: 'long' }).format(items);
+
+export type Part = string | { tag: string; parts: Part[] };
+
+/** A text with <tag>parts</tag>, taken apart. A tag that is never closed is text. */
+export function partsOf(text: string): Part[] {
+  const out: Part[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/<(\w+)>([\s\S]*?)<\/\1>|<(\w+)\/>/g)) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    out.push({ tag: m[1] ?? m[3], parts: m[1] ? partsOf(m[2]) : [] });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
