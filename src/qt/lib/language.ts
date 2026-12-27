@@ -1,10 +1,12 @@
 // Which language Q-Tube is in: the one chosen in Settings, else Hub's (it is in the page's address,
 // index.html remembers it, and Hub says when it changes), else the browser's. The texts of a
 // language are loaded when it is needed (src/qt/locales); English is in the code itself.
+import { flushSync } from 'react-dom';
 import { create } from 'zustand';
 import { setTexts, t, type Texts } from './i18n.ts';
 import { matchLanguage, type Language } from './languages.ts';
 import { loadAgain } from './loadAgain.ts';
+import { makeAnew } from './router';
 import { useUi } from './store';
 
 const files = import.meta.glob<{ default: Texts }>('../locales/*.json');
@@ -62,7 +64,7 @@ async function show(language: Language, asked = false): Promise<void> {
   if (mine !== run || language === useLanguage.getState().language) return;
   setTexts(language, texts);
   document.documentElement.lang = language;
-  useLanguage.setState({ language });
+  makeAnew(() => flushSync(() => useLanguage.setState({ language })));
 }
 
 /** Settings shows the language as chosen already, and choosing it again would change nothing there. */

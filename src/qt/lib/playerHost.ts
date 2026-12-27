@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { QPlayerHandle, QPlayerProps } from '../components/QPlayer';
 import { saveProgress } from './queries';
-import { href, isWatch, match } from './router';
+import { href, isWatch, madeAnew, match } from './router';
 import { accountKnown, currentSession } from './service';
 import { splitTail } from './startAt';
 import { goOnTo } from './startPlace.ts';
@@ -251,6 +251,7 @@ let ids = 0;
 let last = { time: 0, duration: 0 };
 let kept = false; // the last publish() kept the player that was there
 let opening = false; // the bar is opening its video's page
+let again = false; // the page that shows it is being made anew (another language)
 
 const keyOf = (i: PlayItem) => (i.metadataId ? `${i.name.toLowerCase()}/${i.metadataId}` : `${i.videoRef?.service}/${i.videoRef?.name}/${i.videoRef?.identifier}`);
 const same = (a: PlayerData, b: PlayerData) => {
@@ -269,6 +270,12 @@ function save(force: boolean) {
 
 /** A page says what it plays. `owner`: one object per mounted page. `restart`: from the beginning, also when it already plays. */
 export function publish(owner: object, item: PlayItem, player: PlayerData, h: PageHooks, restart = false) {
+  if (again) {
+    // No other page, so no wish to play: what is paused or over stays so, and a closed one stays closed.
+    again = false;
+    if (closedOwner === lastOwner) closedOwner = owner;
+    lastOwner = owner;
+  }
   if (owner === closedOwner) return;
   hooks = h;
   const cur = get().session;
@@ -387,6 +394,16 @@ export function attachPage(el: HTMLElement): () => void {
     save(true);
     const drag = asked;
     asked = leaving = false;
+    if (madeAnew()) {
+      // The same page is back in this same commit, or it has to load first. It does not come: the bar.
+      again = true;
+      set({ place: 'none' });
+      waiting = window.setTimeout(() => {
+        again = false;
+        if (get().place === 'none') toBar();
+      }, 1000);
+      return;
+    }
     const to = here();
     // The same page took its player away (a trailer over it, the next entry), or the next page plays a
     // video of its own: the video stops. (A watch page takes the slot in this same commit, see publish.)

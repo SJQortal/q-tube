@@ -28,7 +28,7 @@ import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { t, tc } from '../lib/i18n.ts';
 import { categoryPath } from '../lib/music/videoGenres';
-import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
+import { backTarget, cameBack, channelPath, goBack, Link, madeAnew, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
 import { sourceTarget } from '../lib/sources/links';
@@ -256,9 +256,11 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const wantsPlace = linkAt == null && settings.resume && settings.keepHistory;
   const unread = wantsPlace && place !== 'read';
   // Coming from the mini player or moving inside a playlist: keep playing.
-  const [fromMini] = useState(() => usePlayerHost.getState().place === 'mini' || Boolean(playlist?.moved()));
+  // (Made anew in another language: as it was to play before.)
+  const [fromMini] = useState(() => usePlayerHost.getState().place === 'mini' || Boolean(playlist?.moved()) || (madeAnew() && Boolean(usePlayerHost.getState().session?.player.autoPlay)));
   // This video plays already (in the mini player): it goes on here, or from the shared link's moment.
   const [playsOn] = useState(() => {
+    if (madeAnew()) return false; // it goes on by itself
     const now = usePlayerHost.getState().session?.item;
     return Boolean(now && now.name.toLowerCase() === name.toLowerCase() && now.metadataId === metadataId);
   });

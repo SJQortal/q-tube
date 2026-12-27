@@ -32,7 +32,7 @@ import { holdBack, keepInBar, usePlayerHost } from '../../lib/playerHost';
 import { useCard, useResourceStatus, useSession, useToggleSaved, useWatchLater } from '../../lib/queries';
 import { useKeep } from '../../lib/gone';
 import { letGoRef } from '../../lib/letGo';
-import { channelPath, Link, navigate, setQuery, watchPath } from '../../lib/router';
+import { channelPath, Link, madeAnew, navigate, setQuery, watchPath } from '../../lib/router';
 import { useTitleTips, useTrailer } from '../../lib/screenQueries';
 import type { SaveStage } from '../../lib/saveNotes';
 import { isMine, videoSrc } from '../../lib/service';
@@ -527,7 +527,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   // ------------------------------------------------------------ an episode opened on its own: its series
 
   // You pressed play (or picked an episode); `?play=1` plays as soon as the title is known.
-  const [started, setStarted] = useState(false);
+  // (Made anew in another language, it was playing here already.)
+  const [started, setStarted] = useState(() => madeAnew() && usePlayerHost.getState().place === 'page');
   // Putting the series together reads every TV listing: on a phone only after a tap, here or on
   // "More series like this".
   const [scanAsked, setScanAsked] = useState(false);

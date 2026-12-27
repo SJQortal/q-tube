@@ -433,8 +433,11 @@ let pendingScroll: number | null = null;
 let stopKeeping: (() => void) | null = null;
 /** The page shown was opened by a Back (the app's, the host's or the browser's), at its old spot. */
 let openedByBack = false;
-/** True while the page shown is one that a Back opened: it can show again what it showed before. */
+/** True while the page shown is one that a Back opened (or makeAnew): it can show again what it showed before. */
 export const cameBack = (): boolean => openedByBack;
+/** The page shown is being made anew (makeAnew): it is no other page, and its video plays already. */
+export const madeAnew = (): boolean => anew;
+let anew = false;
 
 function apply(at: Route, animate: boolean, restore?: number) {
   const from = snapshot.path;
@@ -501,6 +504,21 @@ export function settleScroll(el: HTMLElement | null): void {
   if (page) ro.observe(page);
   userScroll.forEach((t) => el.addEventListener(t, stop, { passive: true }));
   stopKeeping = stop;
+}
+
+/**
+ * `make` makes the pages anew where they are, at once (another language). As after a Back they show
+ * again what they showed before.
+ */
+export function makeAnew(make: () => void): void {
+  // Nothing is drawn yet: the first page is a new one.
+  if (!pageScroll()) return make();
+  openedByBack = anew = true;
+  try {
+    make();
+  } finally {
+    anew = false;
+  }
 }
 
 window.addEventListener('popstate', () => {
