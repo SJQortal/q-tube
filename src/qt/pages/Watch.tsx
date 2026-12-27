@@ -766,6 +766,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           complete={complete}
           failed={notPublished || Boolean(error)}
           problem={error ? errorText(error) : sound ? SOUND_NOT_ON_NETWORK : NOT_ON_NETWORK}
+          sound={sound}
           progress={(status.data?.percentLoaded ?? 0) / 100}
           frames={frames}
           startAt={startAt}

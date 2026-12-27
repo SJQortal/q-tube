@@ -149,6 +149,8 @@ export interface QPlayerProps {
   previous?: { title: string; play: () => void; name?: string; metadataId?: string; page?: string } | null;
   /** The video being played, for features that need to know it (subtitles). */
   video?: { name: string; metadataId: string; mine: boolean } | null;
+  /** It is an episode of only sound: it is called that, and has no picture to float in a window. */
+  sound?: boolean;
   autoplayNext?: boolean;
   /** From the description: marks on the seek bar and the current one by the time. */
   chapters?: Chapter[];
@@ -2341,7 +2343,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   </div>
                 )}
               </div>
-              {document.pictureInPictureEnabled && (
+              {document.pictureInPictureEnabled && !p.sound && (
                 <button className="qp-btn qp-wide-only" onClick={() => void togglePip()} aria-label="Picture in picture" data-tip="Picture in picture">
                   <PictureInPicture2 />
                 </button>
@@ -2368,7 +2370,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             video={p.video ?? null}
             canLoop={Boolean(videoEl && started && !error)}
             looping={looping}
-            canPip={Boolean(videoEl && document.pictureInPictureEnabled)}
+            canPip={Boolean(videoEl && document.pictureInPictureEnabled && !p.sound)}
             onLoop={toggleLoop}
             onPip={togglePipVoid}
             onKeys={openKeys}

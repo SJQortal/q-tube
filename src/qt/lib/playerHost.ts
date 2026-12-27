@@ -3,6 +3,7 @@ import type { QPlayerHandle, QPlayerProps } from '../components/QPlayer';
 import { saveProgress } from './queries';
 import { href, isWatch, match } from './router';
 import { accountKnown, currentSession } from './service';
+import { isSubwireEpisode } from './sources/subwire.ts';
 import { splitTail } from './startAt';
 import { goOnTo } from './startPlace.ts';
 import { fileState, type FileState } from './streaming.ts';
@@ -445,7 +446,7 @@ function playInBar(e: BarEntry) {
   set({
     broken: false,
     // (`startUnread`: the bar looks up where it was left.)
-    session: { id: newSession(), key: keyOf(item), item, hold: false, pages: [pageAddress(e.page)], player: { src: null, poster: '', ready: false, startUnread: true, theater, seekStep, autoPlay: true, meta: { title: e.title, artist: e.name } } },
+    session: { id: newSession(), key: keyOf(item), item, hold: false, pages: [pageAddress(e.page)], player: { src: null, poster: '', ready: false, startUnread: true, sound: isSubwireEpisode(e.metadataId), theater, seekStep, autoPlay: true, meta: { title: e.title, artist: e.name } } },
   });
 }
 
