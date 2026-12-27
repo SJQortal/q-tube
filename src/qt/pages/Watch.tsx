@@ -298,13 +298,17 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const inPlaylist = Boolean(playlist);
   const inDisplay = Boolean(display);
   const pathOf = display?.pathOf ?? watchPath;
+  const onMoved = display?.onMoved;
   useEffect(() => {
     if (!moved) return;
     cardsAnew(name, metadataId);
+    const now = videoKey({ name, metadataId: moved });
+    onMoved?.(here, now);
+    if (goesOn) goOnTo(now);
     // (Kept from an earlier visit, the sound may have begun already: the video goes on from there.)
     const at = linkAt ?? (Math.floor(playback.current.time) || null);
     navigate(`${pathOf(name, moved)}${at == null ? '' : `?t=${at}`}`, { replace: true });
-  }, [moved, name, metadataId, pathOf, linkAt]);
+  }, [moved, name, metadataId, here, goesOn, pathOf, onMoved, linkAt]);
   const [queue] = useState<WatchQueue>(() => (playlist ? null : useWatchQueue.getState().take(here)) ?? { items: [], played: [] });
   useEffect(() => {
     if (inPlaylist || !useWatchQueue.getState().take(here)) useWatchQueue.getState().clear();

@@ -24,6 +24,8 @@ export interface WatchDisplay {
   look: string;
   /** Where a video opens in this display. */
   pathOf: (name: string, identifier: string) => string;
+  /** One of its list is another video now (their videoKey): that one plays in its place. */
+  onMoved?: (from: string, to: string) => void;
   next: VideoCard | null;
   previous: VideoCard | null;
   /** The picture of a video that has none of its own. */
