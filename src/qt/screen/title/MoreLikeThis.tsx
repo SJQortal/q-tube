@@ -4,8 +4,10 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { memo, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Button } from '../../components/ui';
 import { isGo } from '../../lib/core';
+import { shownTitle } from '../../lib/episodeCode';
 import { genreTags, inGenre } from '../../lib/genres';
 import { useKeep } from '../../lib/gone';
+import { t } from '../../lib/i18n.ts';
 import { navigate } from '../../lib/router';
 import { useRatingIndex } from '../../lib/screenQueries';
 import { CATEGORY_SERIES, screenTitlePath, titleKey, type CatalogItem, type CreditEntry } from '../../lib/subscreen';
@@ -123,7 +125,7 @@ export const CollectionRows = memo(function CollectionRows({ item, onItems }: { 
   return (
     <>
       {data.map((c) => (
-        <PosterRow key={titleKey(c.ref)} title={c.title ? `Also in “${c.title}”` : 'Also in this collection'} items={notHidden(c.items)} ratings={ratings.data} more={() => navigate(screenTitlePath(c.ref))} />
+        <PosterRow key={titleKey(c.ref)} title={c.title ? t('Also in “{title}”', { title: shownTitle(c.title) }) : t('Also in this collection')} items={notHidden(c.items)} ratings={ratings.data} more={() => navigate(screenTitlePath(c.ref))} />
       ))}
     </>
   );
@@ -135,11 +137,11 @@ export const CollectionRows = memo(function CollectionRows({ item, onItems }: { 
  */
 export function MoreSeriesOnTap({ onShow }: { onShow(): void }): JSX.Element {
   return (
-    <section className="scr-section" aria-label="More series like this">
-      <h2 className="scr-section-title">More series like this</h2>
+    <section className="scr-section" aria-label={t('More series like this')}>
+      <h2 className="scr-section-title">{t('More series like this')}</h2>
       <div>
         <Button size="sm" onClick={onShow}>
-          Show more series
+          {t('Show more series')}
         </Button>
       </div>
     </section>
@@ -160,7 +162,7 @@ export const MoreLikeThis = memo(function MoreLikeThis({ item, credits, creditsR
   return (
     <div ref={box} className="scr-related">
       {(!near || !creditsReady || q.isLoading || shown.length > 0) && (
-        <PosterRow title={item.category === CATEGORY_SERIES ? 'More series like this' : 'More like this'} items={shown} ratings={ratings.data} loading={!near || !creditsReady || q.isLoading} />
+        <PosterRow title={item.category === CATEGORY_SERIES ? t('More series like this') : t('More like this')} items={shown} ratings={ratings.data} loading={!near || !creditsReady || q.isLoading} />
       )}
     </div>
   );
@@ -188,10 +190,10 @@ export const MoreInCategory = memo(function MoreInCategory({ item, exclude }: { 
     const out: CatalogItem[] = [];
     for (const row of q.data?.pages.flatMap((p) => p.items) ?? []) {
       const k = refKey(row);
-      const t = nameKey(row.title);
-      if (seen.has(k) || (t && titles.has(t)) || row.removed) continue;
+      const title = nameKey(row.title);
+      if (seen.has(k) || (title && titles.has(title)) || row.removed) continue;
       seen.add(k);
-      if (t) titles.add(t);
+      if (title) titles.add(title);
       out.push(row);
       if (out.length >= GRID_CAP) break;
     }
@@ -199,9 +201,9 @@ export const MoreInCategory = memo(function MoreInCategory({ item, exclude }: { 
   }, [q.data, item, exclude, notHidden]);
   const done = !q.hasNextPage || items.length >= GRID_CAP;
   return (
-    <section ref={box} className="scr-section scr-more" aria-label={item.category === CATEGORY_SERIES ? 'More series' : 'More movies'}>
+    <section ref={box} className="scr-section scr-more" aria-label={item.category === CATEGORY_SERIES ? t('More series') : t('More movies')}>
       {(near && (q.isLoading || items.length > 0)) || !near ? (
-        <h2 className="scr-section-title">{item.category === CATEGORY_SERIES ? 'More series' : 'More movies'}</h2>
+        <h2 className="scr-section-title">{item.category === CATEGORY_SERIES ? t('More series') : t('More movies')}</h2>
       ) : null}
       {near && <PosterGrid items={items} ratings={ratings.data} loading={q.isLoading || q.isFetchingNextPage} done={done} onEnd={() => !q.isFetching && q.hasNextPage && void q.fetchNextPage()} />}
     </section>

@@ -2,6 +2,7 @@ import { videoAttr } from '../../lib/longPress';
 import clsx from 'clsx';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react';
 import { HoverClip } from '../../components/HoverClip';
+import { shownTitle } from '../../lib/episodeCode';
 import { Link } from '../../lib/router';
 import { CATEGORY_SERIES, screenTitlePath, type CatalogItem, type RatingSummary } from '../../lib/subscreen';
 import { formatDuration, formatQuality, resolveCatalogQuality } from '../../lib/subscreen/utils/media';
@@ -106,8 +107,8 @@ export const PosterCard = memo(function PosterCard({ item, rating, progress, onO
         )}
       </div>
       <div className="scr-card-meta">
-        <div className="scr-card-title" title={shown.title}>
-          {shown.title}
+        <div className="scr-card-title" title={shownTitle(shown.title)}>
+          {shownTitle(shown.title)}
         </div>
         {meta && <div className="scr-card-sub">{meta}</div>}
         <RatingChip summary={rating} compact />

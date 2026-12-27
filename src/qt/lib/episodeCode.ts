@@ -1,5 +1,6 @@
-// An episode's code as it is shown. What is published, stored or compared is made by
-// formatEpisodeCode (lib/subscreen/utils/seriesGroup.ts) and is the same in every language.
+// An episode's code and a title as they are shown. What is published, stored or compared is the same
+// in every language: the codes of formatEpisodeCode (lib/subscreen/utils/seriesGroup.ts), and
+// 'Untitled' for a title that has none.
 import { t } from './i18n.ts';
 import { formatEpisodeCode, type EpisodeKind } from './subscreen/utils/seriesGroup';
 
@@ -11,3 +12,6 @@ export function shownEpisodeCode(season?: number, episode?: number, kind?: Episo
   }
   return formatEpisodeCode(season, episode, kind);
 }
+
+/** A movie's or series' title, or "Untitled" in the language on screen. */
+export const shownTitle = (title: string): string => (title === 'Untitled' ? t('Untitled') : title);

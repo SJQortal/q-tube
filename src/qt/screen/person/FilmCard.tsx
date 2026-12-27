@@ -3,6 +3,7 @@ import { Film as FilmIcon, Play } from 'lucide-react';
 import { useMemo, useRef, type JSX } from 'react';
 import { HoverClip } from '../../components/HoverClip';
 import { useVisible } from '../../components/VideoCard';
+import { shownTitle } from '../../lib/episodeCode';
 import { t, tc } from '../../lib/i18n.ts';
 import { videoAttr } from '../../lib/longPress';
 import { Link } from '../../lib/router';
@@ -33,7 +34,7 @@ export function FilmArt({ film, eager, size = 'sm' }: { film: Film; eager?: bool
           ) : (
             <span className="scr-art-empty">
               <FilmIcon aria-hidden="true" />
-              <span className="scr-art-title">{film.title}</span>
+              <span className="scr-art-title">{shownTitle(film.title)}</span>
             </span>
           )}
         </div>
@@ -75,8 +76,8 @@ export function FilmCard({ film, rating, progress, part }: { film: Film; rating?
         )}
       </div>
       <div className="scr-card-meta">
-        <div className="scr-card-title" title={film.title}>
-          {film.title}
+        <div className="scr-card-title" title={shownTitle(film.title)}>
+          {shownTitle(film.title)}
         </div>
         {meta && <div className="scr-card-sub">{meta}</div>}
         {part && (
@@ -122,7 +123,7 @@ export function FilmFeature({ film, rating, part }: { film: Film; rating?: Ratin
       </Link>
       <div className="prs-feature-text">
         <h3 className="prs-feature-title">
-          <Link to={screenTitlePath(film.ref)} data-video={held}>{film.title}</Link>
+          <Link to={screenTitlePath(film.ref)} data-video={held}>{shownTitle(film.title)}</Link>
         </h3>
         <p className="prs-feature-meta">
           {[film.year ? String(film.year) : '', filmLength(film), quality].filter(Boolean).map((fact) => (

@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Film } from 'lucide-react';
 import { useMemo, useState, type JSX } from 'react';
 import { useVisible } from '../../components/VideoCard';
+import { shownTitle } from '../../lib/episodeCode';
 import { usePoster } from '../../lib/queries';
 import type { CatalogItem } from '../../lib/subscreen';
 import { posterOf, qtubeListing } from './cards';
@@ -62,7 +63,7 @@ export function PosterArt({ item, size, eager }: { item: CatalogItem; size: 'xs'
       {showImage ? (
         <img
           src={src}
-          alt={item.title}
+          alt={shownTitle(item.title)}
           className={clsx('scr-art-img', fit === 'contain' && 'contain', !ready && 'loading')}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
@@ -75,7 +76,7 @@ export function PosterArt({ item, size, eager }: { item: CatalogItem; size: 'xs'
       ) : (
         <span className="scr-art-empty">
           <Film aria-hidden="true" />
-          <span className="scr-art-title">{item.title}</span>
+          <span className="scr-art-title">{shownTitle(item.title)}</span>
         </span>
       )}
     </div>
