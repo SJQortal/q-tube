@@ -2221,12 +2221,12 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 {playing ? <Pause fill="currentColor" /> : ended ? <RefreshCcw /> : <Play fill="currentColor" />}
               </button>
               {p.previous && (
-                <button className="qp-btn" onClick={() => playStep(p.previous)} aria-label={t('Previous video')} aria-keyshortcuts="Shift+P" data-tip={t('Previous (Shift+P): {title}', { title: p.previous.title })}>
+                <button className="qp-btn qp-prev" onClick={() => playStep(p.previous)} aria-label={t('Previous video')} aria-keyshortcuts="Shift+P" data-tip={t('Previous (Shift+P): {title}', { title: p.previous.title })}>
                   <SkipBack fill="currentColor" />
                 </button>
               )}
               {p.upNext && (
-                <button className="qp-btn" onClick={() => playStep(p.upNext)} aria-label={t('Next video')} aria-keyshortcuts="Shift+N" data-tip={t('Next (Shift+N): {title}', { title: p.upNext.title })}>
+                <button className="qp-btn qp-next" onClick={() => playStep(p.upNext)} aria-label={t('Next video')} aria-keyshortcuts="Shift+N" data-tip={t('Next (Shift+N): {title}', { title: p.upNext.title })}>
                   <SkipForward fill="currentColor" />
                 </button>
               )}

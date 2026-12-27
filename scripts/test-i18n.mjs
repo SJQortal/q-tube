@@ -1,7 +1,7 @@
 // The texts in the language of the person (src/qt/lib/i18n.ts) and the files with the translations.
 // Run: node --experimental-strip-types --no-warnings --test scripts/test-i18n.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import { firstName, shownEpisodeCode, shownTitle } from '../src/qt/lib/episodeCode.ts';
 import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
@@ -103,6 +103,15 @@ test('no translation reads like a refusal or a broken connection', () => {
     for (const [key, v] of Object.entries(JSON.parse(read(`locales/${lang}.json`))))
       for (const text of typeof v === 'string' ? [v] : Object.values(v))
         for (const e of errors) if (/[.!?]$/.test(key.split(' ## ')[0]) && e.test(text) && !e.test(key)) wrong.push(`${lang}: ${key} -> ${text}`);
+  assert.deepEqual(wrong, []);
+});
+
+// A label is another one in every language: an element is found by its class, its role or a data attribute.
+test('no style and no script looks for an element by a text on screen', () => {
+  const app = new URL('../src/qt/', import.meta.url);
+  const wrong = readdirSync(app, { recursive: true })
+    .filter((f) => /\.(css|tsx?)$/.test(f))
+    .flatMap((f) => (readFileSync(new URL(f, app), 'utf8').match(/\[(aria-(label|description|valuetext)|title|alt|placeholder|data-tip)[~|^$*]?=\s*['"][^\]\n]*\]/g) ?? []).map((x) => `${f}: ${x}`));
   assert.deepEqual(wrong, []);
 });
 

@@ -118,13 +118,13 @@
 /* The player here is narrower than on the watch page: with Previous and Next both in its row, the
    buttons stand closer and only the time played shows, so that the last one is not cut off. */
 @container qp (max-width: 480px) {
-  .scr-stage .qp-row:has([aria-label='Previous video']):has([aria-label='Next video']) {
+  .scr-stage .qp-row:has(.qp-prev):has(.qp-next) {
     gap: 2px;
   }
-  .scr-stage .qp-row:has([aria-label='Previous video']):has([aria-label='Next video']) .qp-btn {
+  .scr-stage .qp-row:has(.qp-prev):has(.qp-next) .qp-btn {
     width: 36px;
   }
-  .scr-stage .qp-row:has([aria-label='Previous video']):has([aria-label='Next video']) .qp-time .faint {
+  .scr-stage .qp-row:has(.qp-prev):has(.qp-next) .qp-time .faint {
     display: none;
   }
 }
