@@ -451,7 +451,7 @@ export default function QuickRev() {
         sent
           ? t(
               "Your Rev wasn't fully posted ({why}). Press Post Rev again to finish it: it goes to the same Rev, so nothing is posted twice.",
-              { why: why.replace(/\.$/, '') }
+              { why: why.replace(/[.。]$/, '') }
             )
           : why
       );
