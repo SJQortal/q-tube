@@ -143,7 +143,7 @@ export function useFeed(q: Omit<FeedQuery, 'before'>, enabled = true) {
  * A listing the node has not fetched yet: asked for again after about 5, 10, 20, 40 and 60 s, and on
  * the next page. One its publisher deleted is not asked for again. The same for comments that did not load.
  */
-const untilListed = ({ state: s }: { state: { data: unknown; error: unknown; errorUpdateCount: number } }) =>
+export const untilListed = ({ state: s }: { state: { data: unknown; error: unknown; errorUpdateCount: number } }) =>
   s.data === undefined && !isGoneError(s.error) && s.errorUpdateCount > 0 && s.errorUpdateCount <= 5 ? Math.min(60_000, 2500 * 2 ** s.errorUpdateCount) : false;
 const notGone = (n: number, e: unknown) => !isGoneError(e) && n < 1;
 

@@ -7,7 +7,7 @@ import { hiddenNamesNow, useHiddenNames } from '../hidden';
 import { hiddenKeys, isHiddenName } from '../hiddenNames.ts';
 import { ownNode } from '../missingDetails';
 import { videoKeyOf } from '../music/videoQueue.ts';
-import { queryClient } from '../queries';
+import { queryClient, untilListed } from '../queries';
 import { useIsShown } from '../router';
 import {
   askSubwire,
@@ -624,6 +624,8 @@ export function useSubwireNotes(v: VideoCard | undefined) {
       return e;
     },
     enabled: sourceId !== '' && sourceId !== metadataId,
+    // The node may still have to fetch it.
+    refetchInterval: untilListed,
     ...FRESH,
     staleTime: Infinity,
   });

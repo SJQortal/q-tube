@@ -578,7 +578,7 @@ const posterUrls = new Lru<string, string>(800);
 /** When each document was fetched from the network in this session: newest version as of then. */
 const fetchedNow = new Map<string, number>();
 
-/** A listing as it is published; null when the node does not have it, and when it was deleted. */
+/** A listing as it is published; null when it was deleted or cannot be read, undefined when the node does not have it (yet). */
 async function fetchListing(name: string, metadataId: string): Promise<unknown> {
   let text: string;
   try {
@@ -588,7 +588,7 @@ async function fetchListing(name: string, metadataId: string): Promise<unknown> 
       return res.text();
     });
   } catch (err) {
-    if (err instanceof HttpError) return null;
+    if (err instanceof HttpError) return undefined;
     throw err;
   }
   // The placeholder its publisher put over it: deleted (a slow or missing body is not).
@@ -603,21 +603,21 @@ async function fetchListing(name: string, metadataId: string): Promise<unknown> 
   }
 }
 
-/** An episode as SubWire published it, with its show notes and its cover; null when it cannot be read. */
-export const subwireEpisode = async (name: string, identifier: string): Promise<SubwireEpisode | null> => readSubwireEpisode(await fetchListing(name, identifier), name);
-
-/** What stands in the listing of a sound of its own: how long and how large it is. */
-interface SoundDoc {
-  duration?: number;
-  fileSize?: number;
+/** An episode as SubWire published it, with its show notes and its cover; null when there is nothing in it to show. Throws while the node does not have it, so that this is not kept as the answer. */
+export async function subwireEpisode(name: string, identifier: string): Promise<SubwireEpisode | null> {
+  const doc = await fetchListing(name, identifier);
+  if (doc === undefined) throw new Error('The node does not have this episode yet.');
+  return readSubwireEpisode(doc, name);
 }
-/** An episode waits so long for that listing: it plays without it, and it can be on no node that answers. */
-const SOUND_DOC_WAIT = 1000;
 
-/** An episode of only sound, kept and played like a video: its cover is the picture. */
+/**
+ * An episode of only sound, kept and played like a video: its cover is the picture. The sound has a
+ * listing of its own, too. It is not asked for: all that it said so far was how large the file is, and
+ * where no node had it any more, that was known after 15 seconds, for each card.
+ */
 async function fetchSound(name: string, episodeId: string): Promise<MetaRecord | null> {
   const asked = Date.now();
-  const e = await subwireEpisode(name, episodeId);
+  const e = readSubwireEpisode(await fetchListing(name, episodeId), name);
   if (!e?.media.sound) return null;
   const rec: MetaRecord = {
     v: RECORD_VERSION,
@@ -637,22 +637,14 @@ async function fetchSound(name: string, episodeId: string): Promise<MetaRecord |
   };
   const key = `${name}/${episodeId}`;
   fetchedNow.set(key, asked);
-  // Kept once it is whole: a later visit asks again for what did not come in this one.
-  const whole = fetchListing(name, e.media.identifier).then((x) => {
-    const doc = x as SoundDoc | null;
-    if (!doc) return;
-    rec.duration = Number(doc.duration) || null;
-    rec.fileSize = Number(doc.fileSize) || null;
-    void idb.set(`m:${key}`, rec);
-  });
-  await Promise.race([whole.catch(() => undefined), new Promise((done) => setTimeout(done, SOUND_DOC_WAIT))]);
+  void idb.set(`m:${key}`, rec);
   return rec;
 }
 
 async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | null> {
   if (isSubwireEpisode(metadataId)) return fetchSound(name, metadataId);
   const asked = Date.now();
-  const doc = (await fetchListing(name, metadataId)) as MetaDoc | null;
+  const doc = (await fetchListing(name, metadataId)) as MetaDoc | null | undefined;
   if (!doc || typeof doc !== 'object' || !('title' in doc || 'videoReference' in doc)) return null;
   const extracts = (Array.isArray(doc.extracts) ? doc.extracts : []).filter((x) => typeof x === 'string' && x.startsWith('data:image')).slice(0, 6);
   const num = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
