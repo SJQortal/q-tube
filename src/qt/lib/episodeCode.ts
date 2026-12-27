@@ -17,3 +17,10 @@ export function shownEpisodeCode(season?: number, episode?: number, kind?: Episo
 
 /** A movie's or series' title, or "Untitled" in the language on screen. */
 export const shownTitle = (title: string): string => (title === 'Untitled' ? t('Untitled') : title);
+
+/**
+ * The first of these names of an episode that is one; '' for none. A series that lists none has a
+ * piece of the episode's id in its place ("episode-01_a1B2c3_metadata").
+ */
+export const firstName = (identifier: string | undefined, ...names: (string | undefined)[]): string =>
+  names.map((n) => n?.trim() ?? '').find((n) => n && !(n.includes('_') && !/\s/.test(n) && identifier?.includes(n))) ?? '';

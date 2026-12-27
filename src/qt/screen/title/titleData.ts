@@ -3,7 +3,7 @@
 // Lazy module (screen mode only).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { shownEpisodeCode } from '../../lib/episodeCode';
+import { firstName, shownEpisodeCode } from '../../lib/episodeCode';
 import { t } from '../../lib/i18n.ts';
 import { useHistory, usePlaceState } from '../../lib/queries';
 import { useCredits } from '../../lib/screenQueries';
@@ -38,7 +38,7 @@ export const isOnlyCode = (ep: VideoRef, name: string): boolean => name !== '' &
 
 /** The episode's own title as the series lists it (the card's title once read, as a fallback). */
 export function episodeName(ep: VideoRef | undefined, fallback?: string): string {
-  return ep?.episodeTitle?.trim() || ep?.label?.trim() || fallback?.trim() || '';
+  return firstName(ep?.identifier, ep?.episodeTitle, ep?.label, fallback);
 }
 
 /** The owners whose removals count (creditOwners), worked out once per title. */

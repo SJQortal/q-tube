@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
-import { shownEpisodeCode, shownTitle } from '../src/qt/lib/episodeCode.ts';
+import { firstName, shownEpisodeCode, shownTitle } from '../src/qt/lib/episodeCode.ts';
 import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
 import { listed, locale, msg, partsOf, setTexts, t, tc, tn, tr } from '../src/qt/lib/i18n.ts';
 import { LANGUAGES, matchLanguage } from '../src/qt/lib/languages.ts';
@@ -128,6 +128,13 @@ test('an episode’s code in other words', () => {
   assert.deepEqual([shownEpisodeCode(1, 2), shownEpisodeCode(undefined, 2), shownEpisodeCode(undefined, 3, 'part'), shownEpisodeCode(1), shownTitle('Untitled')], ['S01E02', 'E02', 'Part 3', '', 'Untitled']);
   setTexts('de', { 'Part {n}': 'Teil {n}', Untitled: 'Ohne Titel' });
   assert.deepEqual([shownEpisodeCode(1, 2), shownEpisodeCode(undefined, 3, 'part'), shownTitle('Untitled'), shownTitle('Other')], ['S01E02', 'Teil 3', 'Ohne Titel', 'Other']);
+});
+
+test('an episode is not called by a piece of its id', () => {
+  const id = 'qtube_vid_some-show-season-01-episode-01_a1B2c3_metadata';
+  assert.equal(firstName(id, undefined, 'episode-01_a1B2c3_metadata'), '');
+  assert.equal(firstName(id, '', 'episode-01_a1B2c3_metadata', 'Some Show Season 01 Episode 01'), 'Some Show Season 01 Episode 01');
+  assert.deepEqual([firstName(id, ' The End '), firstName(id, 'episode-01'), firstName(undefined, 'a_b')], ['The End', 'episode-01', 'a_b']);
 });
 
 test('a constant’s text with a meaning, and sizes in the units of the language', () => {
