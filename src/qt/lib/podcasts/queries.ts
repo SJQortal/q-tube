@@ -13,7 +13,6 @@ import {
   askSubwire,
   podcastPage,
   subwireEpisode,
-  subwireFile,
   videosOfChannel,
   type VideoWithAbout,
 } from '../service';
@@ -42,7 +41,7 @@ import {
 import type { PodcastTopic } from './paths.ts';
 import { shortName } from './title.ts';
 import { podcastRows, withJoined, type KnownRows } from './rows.ts';
-import { subwireItems } from './subwire.ts';
+import { saidIn, subwireItems } from './subwire.ts';
 
 export type PodcastEpisode = Episode<VideoWithAbout>;
 export type PodcastShow = Show<VideoWithAbout>;
@@ -617,9 +616,9 @@ export function useSubwireNotes(v: VideoCard | undefined) {
     queryKey: ['subwire', name, sourceId],
     queryFn: async () => {
       const e = await subwireEpisode(name, sourceId);
-      const said = e && subwireFile(e);
+      const said = saidIn(e);
       // (Now it is certain which video it is.)
-      if (said)
+      if (said.file)
         subwire.learn({ name, identifier: sourceId }, said, joinSubwire);
       return e;
     },

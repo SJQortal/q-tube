@@ -4,7 +4,11 @@
 // of a sound file says which episode it is of. Only an episode where neither helps is read. What a
 // document said is kept, and counts more. Pure, so it can be tested on its own.
 import { videoKeyOf } from '../music/videoQueue.ts';
-import { episodeMark, soundMark } from '../sources/subwire.ts';
+import {
+  episodeMark,
+  soundMark,
+  type SubwireEpisode,
+} from '../sources/subwire.ts';
 
 /** What is read of a row of a search. */
 export interface FoundRow {
@@ -24,6 +28,13 @@ export interface Learned {
   /** The listing of its file; null: there is nothing that can be played. */
   file: { identifier: string; sound: boolean } | null;
 }
+/** What is kept of a document that was read; `e`: null for one that has nothing for everybody. */
+export const saidIn = (e: SubwireEpisode | null): Omit<Learned, 'at'> => {
+  if (!e) return { title: '', file: null };
+  const { identifier, sound } = e.media;
+  const plays = sound || /^qtube_vid_.+_metadata$/.test(identifier);
+  return { title: e.title, file: plays ? { identifier, sound } : null };
+};
 
 const MINUTE = 60_000;
 /** A video with the title of the episode is published within this time of it… */
@@ -122,6 +133,8 @@ export function videoOf(
 export interface Joined {
   /** The videos that are episodes, with their episode. */
   videos: { episode: FoundRow; video: FoundRow }[];
+  /** The same for those whose video was deleted: they are not shown. */
+  gone: { episode: FoundRow; video: FoundRow }[];
   /** The episodes of only sound. */
   sounds: FoundRow[];
   /** Their documents are to be read. */
@@ -130,9 +143,28 @@ export interface Joined {
   missing: { episode: FoundRow; identifier: string }[];
 }
 
+const soundKey = (name: string, mark: string): string =>
+  `${name.toLowerCase()}/${mark}`;
 /**
- * What each of these episodes is. `videos`: of their publishers, those that were deleted, too: the
- * episode of one of these has nothing to play any more. None is in two of the lists.
+ * The sound of each episode, by its soundKey. An episode that was given another one has both, with
+ * the same mark: the one before was deleted.
+ */
+function soundsOf(sounds: readonly FoundRow[]): Map<string, FoundRow> {
+  const out = new Map<string, FoundRow>();
+  for (const s of sounds) {
+    const mark = soundMark(s.identifier);
+    if (mark === null || !isThere(s)) continue;
+    const key = soundKey(s.name, mark);
+    const had = out.get(key);
+    if (!had || had.created < s.created) out.set(key, s);
+  }
+  return out;
+}
+
+/**
+ * What each of these episodes is. `sounds` and `videos`: of their publishers, those that were deleted,
+ * too: the episode of one of these has nothing to play any more, or it was given another one. None is
+ * in two of the lists.
  */
 export function joinEpisodes(
   episodes: readonly FoundRow[],
@@ -140,10 +172,15 @@ export function joinEpisodes(
   videos: readonly FoundRow[],
   learned: ReadonlyMap<string, Learned>
 ): Joined {
-  const out: Joined = { videos: [], sounds: [], unsure: [], missing: [] };
-  const soundOf = new Map(
-    sounds.map((s) => [`${s.name.toLowerCase()}/${soundMark(s.identifier)}`, s])
-  );
+  const out: Joined = {
+    videos: [],
+    gone: [],
+    sounds: [],
+    unsure: [],
+    missing: [],
+  };
+  const soundOf = soundsOf(sounds);
+  const deleted = new Set(sounds.filter((s) => !isThere(s)).map(keyOfRow));
   const of = new Map<string, FoundRow[]>();
   const byKey = new Map<string, FoundRow>();
   for (const v of videos) {
@@ -166,40 +203,47 @@ export function joinEpisodes(
   };
   for (const e of episodes) {
     if (!isThere(e)) continue;
+    const hasSound = soundOf.has(soundKey(e.name, episodeMark(e.identifier)));
     const said = learned.get(keyOfRow(e));
     if (said?.at === stampOf(e)) {
       if (!said.file) continue;
       const { identifier, sound } = said.file;
+      const itsFile = keyOfRow({ ...e, identifier });
       const titled = e.metadata?.title
         ? e
         : { ...e, metadata: { ...e.metadata, title: said.title } };
-      if (sound) out.sounds.push(titled);
-      else {
-        const video = byKey.get(keyOfRow({ ...e, identifier }));
-        if (video) take(video, e, true);
+      if (sound) {
+        if (hasSound || !deleted.has(itsFile)) out.sounds.push(titled);
+      } else {
+        const video = byKey.get(itsFile);
+        if (video) take(video, titled, true);
         else out.missing.push({ episode: e, identifier });
       }
       continue;
     }
-    const name = e.name.toLowerCase();
-    const sound = soundOf.get(`${name}/${episodeMark(e.identifier)}`);
-    if (sound) {
+    if (hasSound) {
       // (Its row has no title: that is in the document.)
-      if (!isThere(sound)) continue;
       (e.metadata?.title ? out.sounds : out.unsure).push(e);
       continue;
     }
-    const video = videoOf(e, of.get(name) ?? []);
-    if (video) take(video, e, false);
-    else out.unsure.push(e);
+    const its = of.get(e.name.toLowerCase()) ?? [];
+    const video = videoOf(e, its);
+    if (!video) out.unsure.push(e);
+    else if (isThere(video)) take(video, e, false);
+    // Deleted alone, or because the episode was given another one: then its document has that.
+    else if (timesOf(e).length > 1 || videoOf(e, its.filter(isThere)))
+      out.unsure.push(e);
+    else out.gone.push({ episode: e, video });
   }
   for (const { video, sure, guessed } of found.values()) {
     // Two episodes would be the same video: at most one of them is.
     if (!sure && guessed.length > 1) out.unsure.push(...guessed);
     else {
       if (sure) out.unsure.push(...guessed);
-      if (isThere(video))
-        out.videos.push({ episode: sure ?? guessed[0], video });
+      (isThere(video) ? out.videos : out.gone).push({
+        episode: sure ?? guessed[0],
+        video,
+      });
     }
   }
   return out;
@@ -291,12 +335,21 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
     };
   }
   function keep() {
+    const now = joined();
     ask.keep({
       episodes: [...episodes.values()],
       sounds: [...sounds],
-      videos: joined().videos.map((x) => x.video),
+      videos: [...now.videos, ...now.gone].map((x) => x.video),
       learned: [...learned].slice(-LEARNED_MAX),
     });
+  }
+  /** The episodes that are there and are no sound: each is a video. */
+  function withoutSound(some: readonly FoundRow[]): FoundRow[] {
+    const soundOf = soundsOf(sounds);
+    return some.filter(
+      (e) =>
+        isThere(e) && !soundOf.has(soundKey(e.name, episodeMark(e.identifier)))
+    );
   }
   function learn(episode: FoundRow, said: Omit<Learned, 'at'>) {
     const key = keyOfRow(episode);
@@ -306,11 +359,7 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
 
   /** The videos of the episodes that are new or changed; false when the node left some out. */
   async function lookForVideos(some: readonly FoundRow[]): Promise<boolean> {
-    const marks = new Set(sounds.map((f) => soundMark(f.identifier)));
-    const without = some.filter(
-      (e) => isThere(e) && !marks.has(episodeMark(e.identifier))
-    );
-    left.push(...windowsOf(without));
+    left.push(...windowsOf(withoutSound(some)));
     const now = left;
     const found = await Promise.all(
       now.map((w) => ask.videos(w).catch(() => null))
@@ -384,6 +433,7 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
       ask.episodes(whole ? newest - LATE : undefined),
       ask.sounds(),
     ]);
+    sounds = files;
     const changed = some.filter((r) => {
       const old = episodes.get(keyOfRow(r));
       return !old || stampOf(old) !== stampOf(r);
@@ -395,7 +445,6 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
     whole = true;
     add(episodes, some);
     for (const e of changed) waiting.add(keyOfRow(e));
-    sounds = files;
     const all = await lookForVideos(look);
     show(joined().items);
     if (!all) return false;

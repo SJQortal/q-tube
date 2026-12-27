@@ -17,7 +17,7 @@ import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
 import type { RowPage } from './podcasts/rows.ts';
 import { isAskedFor, type RowSearch } from './podcasts/searches.ts';
-import type { FoundRow, KeptEpisodes, SubwireAsk } from './podcasts/subwire.ts';
+import { saidIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
 import { isSubwireEpisode, listedBy, readSubwireEpisode, SUBWIRE_EPISODES, SUBWIRE_SOUNDS, type SubwireEpisode } from './sources/subwire.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
@@ -491,10 +491,7 @@ export const askSubwire: SubwireAsk<VideoWithAbout> = {
     const rows = await searchSubwire({ service: 'DOCUMENT', name: at.name, exactmatchnames: true, ...which, includemetadata: true, reverse: true, limit: LISTED_MAX });
     return rows.filter((r) => r.identifier.endsWith('_metadata'));
   },
-  read: async ({ name, identifier }) => {
-    const e = await subwireEpisode(name, identifier);
-    return e && subwireFile(e);
-  },
+  read: async ({ name, identifier }) => saidIn(await subwireEpisode(name, identifier)),
   kept: () => idb.get<KeptEpisodes>(SUBWIRE_KEPT),
   keep: (what) => {
     // (The rows of the node have more than what is read of them.)
@@ -506,9 +503,6 @@ export const askSubwire: SubwireAsk<VideoWithAbout> = {
     return { v: { ...v, source: 'subwire', sourceId: episode.identifier }, about };
   },
 };
-/** What its document says of an episode's file; null when it is no video of Q-Tube and no sound. */
-export const subwireFile = ({ title, media: { identifier, sound } }: SubwireEpisode) =>
-  sound || /^qtube_vid_.+_metadata$/.test(identifier) ? { title, file: { identifier, sound } } : null;
 
 export function cardFromRow(r: SearchRow): VideoCard {
   const v = cardOf(r);

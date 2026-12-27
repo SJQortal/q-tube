@@ -9,6 +9,7 @@ import { podcastRows, withJoined } from '../src/qt/lib/podcasts/rows.ts';
 import {
   joinEpisodes,
   keyOfRow,
+  saidIn,
   stampOf,
   subwireItems,
   videoOf,
@@ -289,7 +290,87 @@ test('nothing deleted shows', () => {
   // The episode is still there, and its video or its sound is not.
   const e = episode('Some Show', T);
   assert.deepEqual(joined([e], [], [{ ...its, size: 32 }]), nothing);
-  assert.deepEqual(joined([e], [soundOf(e, { size: 32 })], []), nothing);
+  // (It can have been given a video instead: that is in its document.)
+  const sound = soundOf(e, { size: 32 });
+  assert.deepEqual(joined([e], [sound], []), {
+    ...nothing,
+    unsure: [e.identifier],
+  });
+  const said = (identifier) =>
+    new Map([
+      [
+        keyOfRow(e),
+        { at: T, title: 'Some Show', file: { identifier, sound: true } },
+      ],
+    ]);
+  assert.deepEqual(joined([e], [sound], [], said(sound.identifier)), nothing);
+});
+
+const anotherSound = (e, more) => {
+  const { identifier, ...row } = soundOf(e, more);
+  return {
+    ...row,
+    identifier: identifier.replace('abcdefghijklmno', 'ponmlkjihgfedcb'),
+  };
+};
+test('an episode that was given another sound is still there', () => {
+  const e = episode('Some Show 5', T, { updated: T + 3 * DAY });
+  const old = soundOf(e, { size: 32 });
+  const now = anotherSound(e, { created: T + 3 * DAY - 1000 });
+  const is = { ...nothing, sounds: [e.identifier] };
+  // (The node lists the newest first; either way it is the one that is there.)
+  assert.deepEqual(joined([e], [now, old], []), is);
+  assert.deepEqual(joined([e], [old, now], []), is);
+  // Its document was read before the new sound was known.
+  const learned = new Map([
+    [
+      keyOfRow(e),
+      {
+        at: stampOf(e),
+        title: 'Some Show 5',
+        file: { identifier: old.identifier, sound: true },
+      },
+    ],
+  ]);
+  assert.deepEqual(joined([e], [now, old], [], learned), is);
+});
+
+test('an episode that was given a video instead of its sound is that video', async () => {
+  const e = episode('Some Show 5', T, { updated: T + 30 * DAY });
+  const old = soundOf(e, { size: 32 });
+  const now = video('Some Show 5', T + 30 * DAY - 1000);
+  assert.deepEqual(joined([e], [old], [now]), {
+    ...nothing,
+    videos: [[e.identifier, now.identifier]],
+  });
+  // Its videos are looked for, too.
+  const node = nodeOf({ episodes: [e], sounds: [old], videos: [now] });
+  let shown;
+  await subwireItems(node.ask).refresh((x) => {
+    shown = x;
+  });
+  assert.deepEqual(idsOf(shown), [now.identifier]);
+});
+
+test('an episode that was given another video is not taken for the deleted one', async () => {
+  const e = episode('Some Show 5', T, { updated: T + 30 * DAY });
+  const old = video('Some Show 5', T - 1000, { size: 32 });
+  const now = video('IMG 0042', T + 30 * DAY - 1000);
+  assert.deepEqual(joined([e], [], [old, now]), {
+    ...nothing,
+    unsure: [e.identifier],
+  });
+  const file = { identifier: now.identifier, sound: false };
+  const node = nodeOf({
+    episodes: [e],
+    videos: [old, now],
+    docs: { [e.identifier]: { title: 'Some Show 5', file } },
+  });
+  let shown;
+  await subwireItems(node.ask).refresh((x) => {
+    shown = x;
+  });
+  assert.deepEqual(idsOf(shown), [now.identifier]);
 });
 
 test('two episodes are never the same video', () => {
@@ -585,6 +666,50 @@ test('the document that a page read puts a wrong guess right', async () => {
   shown = null;
   items.learn(a, said(right), show);
   assert.equal(shown, null);
+});
+
+test('a document that has nothing to play is read once', async () => {
+  const media = [{ ...document().media[0], identifier: 'another-kind' }];
+  for (const doc of [
+    document({ media }),
+    document({ media: [] }),
+    document({ groupId: 12 }),
+    null,
+  ]) {
+    const e = episode('Some talk', T);
+    const node = nodeOf({
+      episodes: [e],
+      docs: { [e.identifier]: saidIn(readSubwireEpisode(doc, 'Publisher')) },
+    });
+    const shown = [];
+    for (let visit = 0; visit < 3; visit++)
+      await subwireItems(node.ask).refresh((x) => shown.push(x));
+    const reads = node.asked.filter((x) => x.startsWith('read'));
+    assert.equal(reads.length, 1);
+    assert.deepEqual(shown.at(-1), []);
+  }
+  assert.deepEqual(saidIn(readSubwireEpisode(document(), 'Publisher')), {
+    title: 'Some Show Episode 4',
+    file: { identifier: 'qtube_vid_some_1_metadata', sound: false },
+  });
+  // One that did not come is asked for again.
+  const e = episode('Some talk', T);
+  const node = nodeOf({ episodes: [e] });
+  for (let visit = 0; visit < 3; visit++)
+    await subwireItems(node.ask).refresh(() => {});
+  assert.equal(node.asked.filter((x) => x.startsWith('read')).length, 3);
+});
+
+test('a deleted video is remembered: no document is read for it', async () => {
+  const e = episode('Some Show', T);
+  const node = nodeOf({
+    episodes: [e],
+    videos: [video('Some Show', T - 1000, { size: 32 })],
+  });
+  for (let visit = 0; visit < 2; visit++)
+    await subwireItems(node.ask).refresh((x) => assert.deepEqual(x, []));
+  assert.ok(!node.asked.some((x) => x.startsWith('read')));
+  assert.equal(node.kept().videos.length, 1);
 });
 
 // ------------------------------------------------------------ among the podcasts
