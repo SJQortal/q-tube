@@ -24,6 +24,8 @@ export interface QdnLoaderProps {
   whole?: boolean;
   /** It starts further in: 0-1 of its length (startsFrom in lib/startWait.ts). */
   from?: number;
+  /** The place where it was left is still being looked up. */
+  unread?: boolean;
   /** It plays by itself once it can. */
   auto?: boolean;
   /** What to say on a node that does not stream, all along and with nothing but how much is here. */
@@ -66,14 +68,14 @@ function scatter(n: number): number[] {
 /** At most this many cells animate in at a time. */
 const ANIMATED = 24;
 
-export function QdnLoader({ src, whole, from, auto = true, fetching, withPeers = true }: QdnLoaderProps) {
+export function QdnLoader({ src, whole, from, unread, auto = true, fetching, withPeers = true }: QdnLoaderProps) {
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
   // The game (Settings) over a red line takes the place of the squares.
   const hasGame = useSettings((s) => s.waitGame) && look === 'lite';
   const streams = useNodeStreams();
-  let w = useStartWait(src, { whole, from });
+  let w = useStartWait(src, { whole, from, unread });
   if (!streams && fetching && w.phase !== 'connect') {
     const progress = w.progress || null;
     w = { ...w, phase: 'fetch', progress, percent: progress && Math.floor(progress * 100), have: null, need: null };
@@ -89,7 +91,7 @@ export function QdnLoader({ src, whole, from, auto = true, fetching, withPeers =
     streams && withPeers && !here && w.phase !== 'connect' && w.phase !== 'blocked'
   );
 
-  // A cell for each piece when all of them are needed; as many as ever when they show the time.
+  // A cell for each piece when all of them are needed; as many as ever on the way to the start.
   const n = hasGame
     ? 0
     : w.need != null && !w.timed
@@ -189,7 +191,7 @@ export function QdnLoader({ src, whole, from, auto = true, fetching, withPeers =
       className={clsx('qdl', `qdl-${look}`, hasGame && 'qdl-game', !streams && 'qdl-whole')}
       data-phase={here ? 'build' : w.phase}
       data-known={known}
-      data-late={w.phase === 'start' && !words.time}
+      data-late={(w.phase === 'start' || w.phase === 'whole') && !words.time}
       style={{ ['--cols' as string]: Math.min(n, look === 'white' || look === 'lite' ? 24 : 16) }}
     >
       {look === 'hub30' && (

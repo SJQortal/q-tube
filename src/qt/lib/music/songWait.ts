@@ -1,5 +1,5 @@
 // The wait for a song in the words of the music player. Pure, so it can be tested on its own.
-import { inTime, type StartWait } from '../startWait.ts';
+import { inTime, isLastOne, type StartWait } from '../startWait.ts';
 
 export interface SongWait {
   text: string;
@@ -31,10 +31,18 @@ export function songWait(w: StartWait, heard: boolean): SongWait {
     case 'ready':
       return say(heard ? getting : 'Starting…');
     default: {
-      if (w.seconds == null)
-        return w.almost && w.have != null && w.need != null
-          ? say(`Almost there, ${w.have} of ${w.need} pieces`, getting)
-          : say(getting);
+      if (w.seconds == null && w.have != null && w.need != null) {
+        if (w.almost)
+          return say(`Almost there, ${w.have} of ${w.need} pieces`, getting);
+        if (w.last)
+          return say(
+            isLastOne(w)
+              ? 'Waiting for the last piece…'
+              : 'Waiting for the last pieces…',
+            getting
+          );
+      }
+      if (w.seconds == null) return say(getting);
       if (!w.seconds) return say('Any moment now…', getting);
       const time = inTime(w.seconds).join(' ');
       return say(

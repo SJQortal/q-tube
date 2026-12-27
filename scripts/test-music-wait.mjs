@@ -15,6 +15,7 @@ const wait = (phase, more = {}) => ({
   have: null,
   need: null,
   almost: false,
+  last: false,
   unusual: false,
   ...more,
 });
@@ -44,6 +45,15 @@ test('words: later than the seconds said, it is the pieces instead', () => {
     songWait(wait('start', { ...late, have: 2, need: 9, almost: false }), true)
       .text,
     'Getting more of this song…'
+  );
+  const longer = { ...late, almost: false, last: true };
+  assert.equal(
+    songWait(wait('start', longer), false).text,
+    'Waiting for the last piece…'
+  );
+  assert.equal(
+    songWait(wait('whole', { ...longer, have: 40, need: 42 }), false).text,
+    'Waiting for the last pieces…'
   );
   assert.equal(
     songWait(wait('start', late), false).spoken,

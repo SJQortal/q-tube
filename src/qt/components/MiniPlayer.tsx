@@ -101,7 +101,7 @@ const known = (d: number) => d > 0 && Number.isFinite(d);
 
 /** Until the video starts. On its own, as it changes every second. */
 function SecondsLeft({ player, whole }: { player: Session['player']; whole: boolean }) {
-  const { seconds } = useStartWait(player.src, { whole, from: startsFrom(player) });
+  const { seconds } = useStartWait(player.src, { whole, from: startsFrom(player), unread: player.startUnread });
   return seconds ? <span aria-hidden="true">{inTime(seconds).join(' ')}</span> : null;
 }
 

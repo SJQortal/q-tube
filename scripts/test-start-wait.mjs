@@ -32,6 +32,7 @@ const plain = (have, total, status = 'DOWNLOADING') => ({
 /**
  * Plays a download: `answer(second)` is what the node says then, asked every `every` ms, and the
  * screen is read four times a second. Gives what was shown, [second, seconds left, progress, phase].
+ * `waitFor` can be a function of the second as well.
  */
 function watch(
   answer,
@@ -44,7 +45,10 @@ function watch(
   for (let ms = 0; ms <= until * 1000; ms += 50) {
     if (ms % every === 0) clock.note(answer(ms / 1000), T + ms);
     if (ms % 250 === 0) {
-      const w = clock.read(T + ms, waitFor);
+      const w = clock.read(
+        T + ms,
+        typeof waitFor === 'function' ? waitFor(ms / 1000) : waitFor
+      );
       shown.push({ at: ms / 1000, ...w });
     }
   }
@@ -55,9 +59,17 @@ function watch(
 function goesOneWay(shown, name, backToNumbers = false) {
   let least = Infinity;
   let wasWords = false;
+  let almost = 0;
   let bar = 0;
   for (const w of shown) {
     if (w.phase === 'ready' || w.phase === 'build') break;
+    if (waitWords(w).line === 'Almost there…') almost++;
+    // Four looks a second
+    assert.ok(almost <= 34, `${name}: "Almost there" for ${almost / 4} s`);
+    assert.ok(
+      w.seconds == null || !almost,
+      `${name}: at ${w.at} s a number after "Almost there"`
+    );
     if (w.seconds == null) wasWords ||= least < Infinity;
     else {
       assert.ok(
@@ -76,6 +88,17 @@ function goesOneWay(shown, name, backToNumbers = false) {
     );
     bar = w.progress ?? 0;
   }
+}
+
+/** What the screen says, each once: "seconds" for a number, words with their pieces. */
+function saidOf(shown) {
+  const said = [];
+  for (const w of shown) {
+    const { time, line, more } = waitWords(w);
+    const words = time ? 'seconds' : [line, more].filter(Boolean).join(' ');
+    if (words !== said.at(-1)) said.push(words);
+  }
+  return said;
 }
 
 /** A recorded download, as the node tells of it when the first `need` pieces are enough to start. */
@@ -153,19 +176,254 @@ test('one piece comes after a pause, and then another: the seconds do not start 
     20
   );
   goesOneWay(shown, 'late pieces');
-  const said = [];
-  for (const w of shown) {
-    const { time, line, more } = waitWords(w);
-    const words = time ? 'seconds' : [line, more].filter(Boolean).join(' ');
-    if (words !== said.at(-1)) said.push(words);
-  }
-  assert.deepEqual(said, [
+  assert.deepEqual(saidOf(shown), [
     'Looking for the video…',
     'seconds',
     'Waiting for more of the beginning… 4 of 6 pieces',
     'Almost there… 5 of 6 pieces',
+    'Waiting for the last piece… 5 of 6 pieces',
     'Starting…',
   ]);
+});
+
+test('the last piece does not come, although others do: "Almost there" for some seconds only', () => {
+  const shown = watch(
+    (s) => streamed(Math.min(5, Math.floor(2 * s)), 6, Math.floor(2 * s)),
+    60
+  );
+  goesOneWay(shown, 'no last piece');
+  assert.deepEqual(saidOf(shown).slice(-3), [
+    'seconds',
+    'Almost there… 5 of 6 pieces',
+    'Waiting for the last piece… 5 of 6 pieces',
+  ]);
+  // Two are missing
+  const two = watch(
+    (s) => streamed(Math.min(12, Math.floor(2 * s)), 14, Math.floor(2 * s)),
+    60
+  );
+  goesOneWay(two, 'no last two');
+  assert.equal(
+    saidOf(two).at(-1),
+    'Waiting for the last pieces… 12 of 14 pieces'
+  );
+});
+
+test('recorded starts of a video that goes on further in: its first pieces are waited for as well', () => {
+  let moments = 0;
+  let numbers = 0;
+  for (const [i, download] of RECORDED_STARTS.entries())
+    for (const need of [3, 6, 10])
+      for (const pieces of [8, 14, 20]) {
+        // At this many pieces of any kind. (More of them are not recorded.)
+        const name = `recording ${i}, ${need} pieces, place at ${pieces}`;
+        const from = (pieces - 6.5) / download.total;
+        StartClock.forgetPace();
+        const { answer, starts } = recorded(download, need);
+        const shown = watch(answer, starts + 20, 750, new StartClock(), {
+          from,
+        });
+        goesOneWay(shown, name);
+        const opens = shown.find((w) => w.phase === 'ready')?.at;
+        if (opens == null) continue;
+        for (const w of shown) {
+          if (w.at >= opens) break;
+          moments++;
+          if (w.seconds == null) continue;
+          numbers++;
+          const left = opens + 0.8 - w.at;
+          assert.ok(
+            w.seconds > 2 || left <= 5,
+            `${name}: ${w.seconds} s shown, ${left} s left`
+          );
+        }
+        // All of its pieces are here: it names those that are missing
+        const { have, need: of } = shown.findLast((w) => w.at < opens);
+        assert.ok(have == null || have < of, `${name}: ${have} of ${of}`);
+      }
+  assert.ok(numbers > moments / 10, `a number in ${numbers} of ${moments}`);
+});
+
+test('further in, and one of the first pieces is late: it says so, not "17 of 17"', () => {
+  // Four pieces a second, but the sixth of the start only after 40 s
+  const shown = watch(
+    (s) => {
+      const have = Math.min(50, Math.floor(4 * s));
+      const some = Math.min(5, have) + (s >= 40 ? 1 : 0);
+      return { ...streamed(some, 6, have, 50), streamable: some === 6 };
+    },
+    42,
+    700,
+    new StartClock(),
+    { from: 0.21 }
+  );
+  goesOneWay(shown, 'a late piece of the start');
+  const said = saidOf(shown);
+  assert.deepEqual(said.slice(-4), [
+    'seconds',
+    'Almost there… 5 of 6 pieces',
+    'Waiting for the last piece… 5 of 6 pieces',
+    'Starting…',
+  ]);
+  for (const w of shown) {
+    if (w.phase === 'ready') break;
+    assert.ok((w.progress ?? 0) < 0.9, `the bar at ${w.progress}`);
+    assert.ok(w.seconds == null || w.seconds > 2 || w.at > 36);
+    assert.equal(w.need != null && !w.timed, false, 'as many cells as ever');
+  }
+});
+
+test('further in, and nobody sends the very first piece: not almost there', () => {
+  const shown = watch(
+    (s) => streamed(0, 0, Math.min(40, Math.floor(3 * s)), 100),
+    30,
+    700,
+    new StartClock(),
+    { from: 0.2 }
+  );
+  goesOneWay(shown, 'no first piece');
+  const said = saidOf(shown);
+  assert.ok(!said.some((x) => /Almost|Any moment/.test(x)), said.join(' > '));
+  assert.ok(shown.every((w) => (w.progress ?? 0) < 0.9));
+  const waiting = shown.find((w) => w.at === 15);
+  assert.equal(waitWords(waiting).line, 'Waiting for the beginning…');
+});
+
+test('the place where it was left is read later: the same wait, and no higher number', () => {
+  // 240 pieces, 5 in two seconds; it goes on at 30 %
+  const answer = (s) =>
+    streamed(Math.min(13, Math.floor(s * 0.7)), 14, Math.floor(2.5 * s), 240);
+  const watchRead = (at) =>
+    watch(answer, 40, 700, new StartClock(), (s) =>
+      s < at ? { from: 0, unread: true } : { from: 0.3 }
+    );
+  // Read soon: no number before, as it would be the wrong one
+  const soon = watchRead(5);
+  goesOneWay(soon, 'read after 5 s');
+  assert.ok(soon.every((w) => w.at >= 5 || w.seconds == null));
+  assert.equal(
+    waitWords(soon.find((w) => w.at === 4)).line,
+    'Found it, the video is coming…'
+  );
+  assert.ok(soon.find((w) => w.at === 6).seconds > 20);
+  // It gives up as soon as one that knew the place all along
+  const slow = (s) =>
+    streamed(0, 0, s < 12 ? Math.floor(3 * s) : 36 + (s - 12) / 4, 240);
+  const words = [{ from: 0.3 }, null].map((waitFor) => {
+    StartClock.forgetPace();
+    const seen = watch(
+      (s) => ({ ...slow(s), streamable: true }),
+      60,
+      700,
+      new StartClock(),
+      waitFor ?? ((s) => (s < 4 ? { from: 0, unread: true } : { from: 0.3 }))
+    );
+    return seen.find((w) => w.at > 12 && w.seconds == null).at;
+  });
+  assert.equal(words[1], words[0]);
+  // Read late: it has counted already
+  for (const at of [9, 12, 15]) {
+    const late = watchRead(at);
+    goesOneWay(late, `read after ${at} s`);
+    assert.ok(late.some((w) => w.at < at && w.seconds != null));
+    assert.equal(late.find((w) => w.at === 25).need, 78);
+  }
+  // Never read: the number is for the start then
+  const never = watchRead(Infinity);
+  goesOneWay(never, 'never read');
+  assert.ok(never.some((w) => w.seconds != null));
+  // It could start while the place is being looked up: not yet
+  const clock = new StartClock();
+  clock.note({ ...plain(50, 100), streamable: true }, T);
+  assert.equal(clock.read(T, { unread: true }).phase, 'found');
+  assert.notEqual(clock.read(T + 100, { from: 0.8 }).phase, 'ready');
+  assert.equal(clock.read(T + 200).phase, 'ready');
+});
+
+test('somebody goes further in: another wait, with its own seconds', () => {
+  const shown = watch(
+    (s) => ({ ...plain(Math.floor(3 * s), 300), streamable: true }),
+    30,
+    700,
+    new StartClock(),
+    (s) => ({ from: s < 10 ? 0.2 : 0.8 })
+  );
+  goesOneWay(
+    shown.filter((w) => w.at < 10),
+    'to the first place'
+  );
+  goesOneWay(
+    shown.filter((w) => w.at >= 10),
+    'to the second one'
+  );
+  const [before, after] = [9.75, 10.5].map(
+    (at) => shown.find((w) => w.at === at).seconds
+  );
+  assert.ok(before < 20 && after > 60, `${before} s, then ${after} s`);
+});
+
+test('it plays, and stops later for more of it: another wait', () => {
+  const clock = new StartClock();
+  const from = { from: 0.5 };
+  const have = (s) => Math.floor(s < 40 ? 3 * s : 120 + s - 40);
+  const answer = (s) => ({ ...plain(have(s), 200), streamable: true });
+  const first = watch(answer, 38, 700, clock, from);
+  assert.equal(first.at(-1).phase, 'ready');
+  // Nobody looks while it plays
+  const again = [];
+  for (let s = 45; s < 90; s += 0.25) {
+    clock.note(answer(s), T + s * 1000);
+    again.push({ at: s, ...clock.read(T + s * 1000, { from: 0.51 + 0.2 }) });
+  }
+  goesOneWay(again, 'the second wait');
+  assert.ok(again[4].seconds > 5, `${again[4].seconds} s`);
+});
+
+test('the index is at the end, so it needs more pieces than it said at first: it still counts down', () => {
+  // The node counts 4 pieces with the end, until that is there some seconds after the first, and 11 then
+  for (const pace of [0.8, 1, 1.1, 1.5, 2, 3])
+    for (const end of [0.1, 0.6, 1, 2]) {
+      const name = `${pace} a second, the end after ${end} s`;
+      StartClock.forgetPace();
+      const have = (s) => (s < 1 ? 0 : 1 + Math.floor((s - 1) * pace));
+      const shown = watch(
+        (s) => {
+          const isHere = s >= 1 + end;
+          const some = Math.min(have(s), isHere ? 11 : 3);
+          const need = isHere ? 11 : 4;
+          return {
+            ...streamed(some, some && need, have(s), 600),
+            streamable: have(s) >= 11,
+          };
+        },
+        2 + 11 / pace
+      );
+      goesOneWay(shown, name);
+      const said = saidOf(shown).filter((x) => !/^Looking|^Found/.test(x));
+      assert.deepEqual(said, ['seconds', 'Starting…'], name);
+    }
+});
+
+test('most of it was here already: "Almost there" only when it is later than it said', () => {
+  // It broke off with 85 of 100 pieces: one more every 1.2 s, and the last two never
+  const have = (s) => Math.min(98, 85 + Math.floor(s / 1.2));
+  const shown = watch(
+    (s) => ({ ...plain(have(s), 100), streamable: true }),
+    40,
+    700,
+    new StartClock(),
+    { whole: true }
+  );
+  goesOneWay(shown, 'broken off');
+  const early = shown.filter((w) => w.at < 12);
+  assert.ok(
+    early.every((w) => waitWords(w).line === 'Fetching the video…'),
+    saidOf(early).join(' > ')
+  );
+  const said = saidOf(shown);
+  const from = said.indexOf('seconds');
+  assert.ok(from > 0, said.join(' > '));
+  assert.ok(said.slice(from + 1).includes('Almost there… 98 of 100 pieces'));
 });
 
 test('counts down to the start, and is close to right all the way', () => {
@@ -443,11 +701,10 @@ test('due: no zero seconds on the screen', () => {
   clock.read(T, from);
   const texts = new Set();
   for (let ms = 0; ms < 12_000; ms += 250) {
-    if (ms % 750 === 0)
-      clock.note(
-        streamed(Math.min(30, 2 + ms / 125), 0, undefined, 200),
-        T + ms
-      );
+    if (ms % 750 === 0) {
+      const some = Math.min(30, 2 + ms / 125);
+      clock.note(streamed(Math.min(6, some), 6, some, 200), T + ms);
+    }
     texts.add(waitWords(clock.read(T + ms, from)).line);
   }
   assert.equal([...texts].at(-1), 'Any moment now…');
@@ -598,8 +855,10 @@ test('a last piece that is late: it counts down once, and then says what is miss
   const numbers = words.map((w) => parseInt(w)).filter((n) => n >= 0);
   assert.ok(numbers.length && numbers.length <= 6, words.join(' > '));
   assert.ok(numbers.every((n, i) => !i || n < numbers[i - 1]));
-  assert.equal(words[numbers.length], 'Almost there… 13 of 14 pieces');
-  assert.equal(words.length, numbers.length + 1, words.join(' > '));
+  assert.deepEqual(words.slice(numbers.length), [
+    'Almost there… 13 of 14 pieces',
+    'Waiting for the last piece… 13 of 14 pieces',
+  ]);
 });
 
 test('the pieces for the start stay away while others come: no number then, nor one that jumps', () => {

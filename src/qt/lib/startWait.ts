@@ -36,6 +36,10 @@ const OPENING = 800;
 const CATCH_UP = 3000;
 /** Later than shown: its seconds last longer, up to so many times. Longer than that and it is no use. */
 const LONGEST_SECOND = 2.5;
+/** The same once it is known that more is needed than was said: that is no sign of a slow download. */
+const LONGEST_GROWN = 5;
+/** More than so many times what was needed before is such a change (the node's count is off by one at times). */
+const GREW = 1.5;
 /** A number below this only stands there (ms). */
 const LEAST = 1500;
 /** Nobody sent anything for so long: no telling when it goes on. */
@@ -52,22 +56,24 @@ const LOOKED_AWAY = 2000;
 const ANSWERS = 3;
 /** Pieces that a player needs beyond the place where it starts. */
 const BEYOND = 6;
+/** So many are the last few, at most. */
+const FEW = 10;
+/** "Almost there" is said for so long, and while the last piece came no longer ago than that (ms). */
+const ALMOST_FOR = 8000;
+/** The place where it was left may still be read: no number for so long (ms), it would be the wrong one. */
+const UNREAD_FOR = 8000;
+/** So much further in (0-1) is another place. Less than that is the length, which became known better. */
+const ANOTHER_PLACE = 0.02;
 
-/** One countdown to a number of pieces: what is shown never goes up, and the bar never back. */
-class Countdown {
+/** The pieces of a file, or those for its start: how many are here, and how long the others take. */
+class Pieces {
   private counts: { at: number; have: number }[] = [];
   private cameAt = 0;
   /** Milliseconds for one piece, as it was when the last one came. */
   private each = 0;
   private readonly isStart: boolean;
-  /** What is shown (ms), and what it began with. */
-  private shown = 0;
-  private atFirst = 0;
-  private shownAt = 0;
-  /** It takes much longer than was shown: no number any more. */
-  private isLate = false;
   /** So many came while it counted. */
-  came = 0;
+  private came = 0;
   have = 0;
   need = 0;
   /** Pieces a second, once it was long enough to tell. */
@@ -81,7 +87,6 @@ class Countdown {
 
   /** `pace`: pieces a second, as far as known from before. */
   note(have: number, need: number, now: number, pace: number) {
-    this.run(now);
     const isFirst = !this.need;
     const last = this.have;
     const isNew = isFirst || have > last;
@@ -105,73 +110,131 @@ class Countdown {
     if (have > last && came >= 4 && took >= 3) this.pace = came / took;
   }
 
-  get missing() {
-    return Math.max(0, this.need - this.have);
+  // `need`: as many as that, or all of them.
+
+  missing(need = this.need) {
+    return Math.max(0, need - this.have);
   }
 
-  /** Few are missing. */
-  get isAlmost() {
-    return this.missing <= Math.max(1, this.need / (this.isStart ? 5 : 10));
+  /** Only the last few are missing. */
+  isFew(need = this.need) {
+    const few = Math.min(FEW, need / (this.isStart ? 5 : 10));
+    return this.missing(need) <= Math.max(1, few);
   }
 
-  /** So many came that the pace says how long a wait for all of a file takes. */
-  get isKnown() {
-    return this.came >= Math.min(ENOUGH_SEEN, Math.max(3, this.need / 4));
+  /** So many came that the pace says how long a wait for most of a file takes. */
+  isKnown(need = this.need) {
+    return this.came >= Math.min(ENOUGH_SEEN, Math.max(3, need / 4));
   }
 
-  /** How long it takes from now on, as far as the pieces tell (ms). */
-  private rest(now: number): number {
-    if (!this.missing) return OPENING;
-    const paced = this.missing * this.each;
-    const silent = now - this.cameAt;
+  /** For so long none came (ms). */
+  silent(now: number) {
+    return now - this.cameAt;
+  }
+
+  /** How long it takes from now on, as far as the pieces tell (ms); null when none is missing. */
+  rest(now: number, need = this.need): number | null {
+    const missing = this.missing(need);
+    if (!missing) return null;
+    const paced = missing * this.each;
+    const silent = this.silent(now);
     if (!this.isStart) return REST_IS_SLOWER * paced + 2 * silent + OPENING;
     const usual =
       USUAL_REST *
-      this.missing ** MISSING_COUNTS *
+      missing ** MISSING_COUNTS *
       (1 + silent / 1000) ** SILENCE_COUNTS;
     return paced ** PACE_COUNTS * usual ** (1 - PACE_COUNTS) + OPENING;
   }
+}
+
+/** The longer one of two waits; null when neither is one. */
+const longer = (a: number | null, b: number | null): number | null =>
+  a == null || b == null ? (a ?? b) : Math.max(a, b);
+
+/**
+ * What is shown of one wait, whatever it waits for by turns: the seconds never go up, words that took
+ * their place stay, and the bar never goes back. Another wait gets a new one.
+ */
+class Shown {
+  /** The time that is shown (ms), what it began with, and from when it is. */
+  private left = 0;
+  private atFirst = 0;
+  private at = 0;
+  /** How long it takes from a moment on (ms); null when all that it needs is there. */
+  private rest: (now: number) => number | null = () => null;
+  private longest = LONGEST_SECOND;
+  /** It takes much longer than was shown: no number any more. */
+  private isLate = false;
+  /** When it said that it is almost there. */
+  private almostAt: number | null = null;
+  private isAlmostOver = false;
+  /** 0-1. */
+  bar = 0;
 
   /**
    * Lets what is shown run on to now. From the first look at it on it only goes down: faster than the
    * clock when it is sooner, and slower when it is later.
    */
-  private run(now: number) {
-    if (!this.shownAt) return;
+  run(now: number) {
+    if (!this.at) return;
     for (;;) {
-      const rest = this.rest(this.shownAt);
+      const missing = this.rest(this.at);
+      const rest = missing ?? OPENING;
       if (
-        this.missing &&
-        (this.shown < LEAST || rest > LONGEST_SECOND * this.shown)
+        missing != null &&
+        (this.left < LEAST || rest > this.longest * this.left)
       )
         this.isLate = true;
-      const step = Math.min(250, now - this.shownAt);
+      const step = Math.min(250, now - this.at);
       if (step <= 0) return;
-      const over = this.shown - rest;
+      const over = this.left - rest;
       const pace =
-        over > 0 || !this.missing
+        over > 0 || missing == null
           ? 1 + Math.max(0, over) / CATCH_UP
-          : this.shown / rest;
-      this.shown = Math.max(0, this.shown - step * pace);
-      this.shownAt += step;
+          : this.left / rest;
+      this.left = Math.max(0, this.left - step * pace);
+      this.at += step;
     }
   }
 
-  /** The seconds to show, `atMost` as many (ms) at first; null when it is too late for that. */
-  seconds(now: number, atMost = Infinity): number | null {
-    if (!this.shownAt) {
-      this.shownAt = now;
-      this.shown = this.atFirst = Math.min(atMost, this.rest(now));
+  /** The seconds to show, when it takes as long as `rest` says; null when it is too late for that. */
+  seconds(now: number, rest: (now: number) => number | null): number | null {
+    this.run(now);
+    this.rest = rest;
+    if (!this.at) {
+      this.at = now;
+      this.left = this.atFirst = rest(now) ?? OPENING;
     }
     this.run(now);
-    return this.isLate ? null : Math.ceil(this.shown / 1000);
+    return this.isLate ? null : Math.ceil(this.left / 1000);
   }
 
-  /** How much of the wait is over, 0-1. */
-  passed(now: number) {
-    this.run(now);
+  /**
+   * It is known now that it needs much more: the seconds that are shown may last longer than for a slow
+   * download. (With none shown yet the first number is right at once.)
+   */
+  slowDown() {
+    if (this.at) this.longest = LONGEST_GROWN;
+  }
+
+  /** How much of the time is over, 0-1. */
+  passed(): number {
     // A little behind the seconds: it still moves when these were too few.
-    return this.atFirst ? 1 - (this.shown / this.atFirst) ** 0.7 : 0;
+    return this.atFirst ? 1 - (this.left / this.atFirst) ** 0.7 : 0;
+  }
+
+  /** The bar goes on to there, and never back. */
+  goOn(progress: number): number {
+    return (this.bar = Math.max(this.bar, progress));
+  }
+
+  /** What can be said instead of a number, when few pieces are missing and none came for so long. */
+  ending(isFew: boolean, silent: number, now: number) {
+    if (!this.isLate || !isFew) return { almost: false, last: false };
+    this.almostAt ??= now;
+    if (silent > ALMOST_FOR || now - this.almostAt > ALMOST_FOR)
+      this.isAlmostOver = true;
+    return { almost: !this.isAlmostOver, last: this.isAlmostOver };
   }
 }
 
@@ -198,7 +261,7 @@ export interface StartWait {
     | 'ready';
   /** 0-1 on the way to the start, null while that is open. It never goes back within a wait. */
   progress: number | null;
-  /** That is the time, not the share of the pieces that are here. */
+  /** That is the way to the start, not the share of `need` pieces: it is drawn with as many cells as ever. */
   timed: boolean;
   /** Seconds to the start, 0 once it is due; null when nobody can tell. Never more than before within a wait. */
   seconds: number | null;
@@ -207,8 +270,10 @@ export interface StartWait {
   /** Pieces, when all of them are needed, or once it is later than the seconds said. */
   have: number | null;
   need: number | null;
-  /** No seconds any more, but few pieces are missing. */
+  /** No seconds any more, but few pieces are missing: it can start any moment. Said for some seconds only. */
   almost: boolean;
+  /** Few are missing, and it takes longer than that. */
+  last: boolean;
   /**
    * `search`, `found`: it already takes long. `whole`: a node that streams needs all of this one.
    * `stuck`: the node says that pieces are missing.
@@ -222,6 +287,10 @@ export interface WaitFor {
   whole?: boolean;
   /** It starts further in, 0-1 of its length: the node sends that once the download is there. */
   from?: number;
+  /** Pieces that it needs beyond that place, when not as many as a video. */
+  beyond?: number;
+  /** It may still turn out that it starts further in: the place where it was left is not read yet. */
+  unread?: boolean;
 }
 
 const wait = (
@@ -236,6 +305,7 @@ const wait = (
   have: null,
   need: null,
   almost: false,
+  last: false,
   unusual: false,
   ...more,
 });
@@ -288,13 +358,15 @@ export class StartClock {
   private cameAt = 0;
   private foundAt = 0;
   private emptyAt: number | null = null;
-  private toStart: Countdown | null = null;
-  private toPlace: Countdown | null = null;
-  private toEnd: Countdown | null = null;
+  private toStart: Pieces | null = null;
+  private toEnd: Pieces | null = null;
+  /** What is shown of the wait for the start, and of the one for all of it. */
+  private untilStart = new Shown();
+  private untilWhole = new Shown();
+  /** It could start at the last look. */
+  private hasStarted = false;
   private from = 0;
-  private progress = 0;
-  /** The seconds to the start that were said last (ms). */
-  private said = Infinity;
+  private isUnread = false;
   /** Somebody looks at it all the time, from then to then. */
   private looksFrom = 0;
   private lookedAt = 0;
@@ -307,12 +379,15 @@ export class StartClock {
     // Opened again later: another wait. (Not for somebody who waited all along for the node to answer.)
     if (now - this.notedAt > LONG_SILENCE && !this.isWatched(now)) {
       this.first = this.emptyAt = null;
-      this.toStart = this.toPlace = this.toEnd = null;
-      this.progress = 0;
-      this.said = Infinity;
+      this.toStart = this.toEnd = null;
+      this.untilStart = new Shown();
+      this.untilWhole = new Shown();
       this.firstAt = this.cameAt = now;
       this.foundAt = 0;
     }
+    // Up to now it was as the last answer said.
+    this.untilStart.run(now);
+    this.untilWhole.run(now);
     this.answers++;
     this.notedAt = now;
     const have = s.localChunkCount ?? 0;
@@ -325,17 +400,15 @@ export class StartClock {
     if (s.status === 'READY' || !have || !s.totalChunkCount) return;
 
     const total = s.totalChunkCount;
-    this.toEnd ??= new Countdown(this.emptyAt);
+    this.toEnd ??= new Pieces(this.emptyAt);
     this.toEnd.note(have, total, now, StartClock.pace);
     if (this.toEnd.pace) StartClock.pace = this.toEnd.pace;
-    if (this.from) {
-      this.toPlace ??= new Countdown(this.emptyAt);
-      const place = Math.min(total, Math.ceil(this.from * total) + BEYOND);
-      this.toPlace.note(have, place, now, StartClock.pace);
-    }
     const { localStartChunkCount: some, totalStartChunkCount: enough } = s;
     if (some === undefined || !enough) return;
-    this.toStart ??= new Countdown(this.emptyAt, true);
+    // An index at the end of the file tells only then how much a player needs.
+    const before = this.toStart?.need;
+    if (before && enough > GREW * before) this.untilStart.slowDown();
+    this.toStart ??= new Pieces(this.emptyAt, true);
     this.toStart.note(some, enough, now, StartClock.pace);
   }
 
@@ -356,71 +429,107 @@ export class StartClock {
     return total ? Math.max(0, total - have) : null;
   }
 
-  read(now: number, { whole = false, from = 0 }: WaitFor = {}): StartWait {
+  read(
+    now: number,
+    { whole = false, from = 0, beyond = BEYOND, unread = false }: WaitFor = {}
+  ): StartWait {
     const s = this.s;
-    if (from !== this.from) {
-      // Further in is another wait. (Not so far is the same one: the length of the video became known.)
-      if (from > this.from) this.toPlace = null;
-      this.from = from;
+    if (now - this.lookedAt > LOOKED_AWAY) {
+      this.looksFrom = now;
+      // It had started, and stops for more of it: another wait.
+      if (this.hasStarted) this.untilStart = new Shown();
+      this.hasStarted = false;
     }
-    if (now - this.lookedAt > LOOKED_AWAY) this.looksFrom = now;
     this.lookedAt = now;
+    if (from > this.from + ANOTHER_PLACE) {
+      // Somebody went further in: another wait. A place that only became known is the same one.
+      if (this.isUnread) this.untilStart.slowDown();
+      else this.untilStart = new Shown();
+    }
+    this.from = from;
+    this.isUnread = unread;
+    const shown = whole ? this.untilWhole : this.untilStart;
     // The bar as it was, while the node says nothing of the start.
     const before =
-      this.progress && !whole && !from
-        ? { progress: this.progress, timed: true }
-        : {};
+      shown.bar && !whole ? { progress: shown.bar, timed: true } : {};
     if (!s || now - this.notedAt > LONG_SILENCE)
       return wait('connect', this.isWatched(now) ? before : {});
-    const isFurther = !whole && from > 0;
-    const atPlace =
-      this.toPlace != null && this.toPlace.have >= this.toPlace.need;
-    if (s.status === 'READY' || (canStart(s) && !whole && (!from || atPlace)))
-      return wait('ready', { progress: 1 });
+
+    const total = s.totalChunkCount ?? 0;
+    const have = s.localChunkCount ?? 0;
+    const place = from ? Math.min(total, Math.ceil(from * total) + beyond) : 0;
+    const isAtPlace = !from || (total > 0 && have >= place);
+    const isHeld = unread && !whole && now - this.firstAt < UNREAD_FOR;
+    const isReady =
+      s.status === 'READY' || (canStart(s) && !whole && isAtPlace && !isHeld);
+    if (!whole) this.hasStarted = isReady;
+    if (isReady) return wait('ready', { progress: 1 });
     if (TOGETHER.includes(s.status)) return wait('build', { progress: 1 });
     if (s.status === 'BUILD_FAILED') return wait('broken');
     if (s.status === 'BLOCKED') return wait('blocked');
 
-    const total = s.totalChunkCount ?? 0;
-    const have = s.localChunkCount ?? 0;
-    const { toStart, toPlace, toEnd } = this;
+    const { toStart, toEnd } = this;
     // One piece is only the list of the others, which a node often has of a video it never fetched.
     const isComing = have > Math.max(1, this.first ?? 0);
+    if (isHeld && (isComing || canStart(s))) return wait('found', before);
     const stuck =
       isComing && have < total && now - this.cameAt > STUCK
         ? ({
             phase: 'stuck',
             seconds: null,
             almost: false,
+            last: false,
             unusual: s.status === 'MISSING_DATA',
           } as const)
         : null;
-    if (isFurther && this.streams && toPlace && isComing) {
-      const { need } = toPlace;
-      return wait('whole', {
-        have,
-        need,
-        progress: Math.min(1, have / need),
-        seconds: toPlace.isKnown ? toPlace.seconds(now) : null,
-        almost: toPlace.isAlmost,
-        ...stuck,
-      });
-    }
     // The count of all may have one more: the list of them.
     const needsAll = toStart != null && total > 0 && toStart.need >= total - 1;
-    if (isComing && toStart && !needsAll && !whole && s.streamable === false) {
-      const seconds = this.say(toStart, now);
-      return wait('start', {
-        progress: this.goOn(Math.min(0.97, toStart.passed(now))),
-        timed: true,
-        seconds,
-        ...((seconds == null || stuck) && {
-          have: toStart.have,
-          need: toStart.need,
-        }),
-        almost: toStart.isAlmost,
-        ...stuck,
-      });
+    if (!whole && !needsAll && isComing && toEnd && this.streams) {
+      // The first seconds are needed as well, wherever it starts: the node sends nothing before.
+      const needsStart = s.streamable === false;
+      const ofStart = !needsStart
+        ? 1
+        : toStart
+          ? toStart.have / toStart.need
+          : 0.5;
+      const rest = (at: number) =>
+        longer(
+          place ? toEnd.rest(at, place) : null,
+          needsStart && toStart ? toStart.rest(at) : null
+        );
+      if (!isAtPlace) {
+        // Without its first piece nobody can tell.
+        const isKnown = toEnd.isKnown(place) && (toStart || !needsStart);
+        return wait('whole', {
+          have,
+          need: place,
+          progress: shown.goOn(Math.min(have / place, ofStart)),
+          timed: true,
+          seconds: isKnown ? shown.seconds(now, rest) : null,
+          ...shown.ending(
+            toEnd.isFew(place) && ofStart === 1,
+            toEnd.silent(now),
+            now
+          ),
+          ...stuck,
+        });
+      }
+      if (toStart && needsStart) {
+        const seconds = shown.seconds(now, rest);
+        return wait('start', {
+          progress: shown.goOn(
+            Math.min(0.97, place ? ofStart : shown.passed())
+          ),
+          timed: true,
+          seconds,
+          ...((seconds == null || stuck) && {
+            have: toStart.have,
+            need: toStart.need,
+          }),
+          ...shown.ending(toStart.isFew(), toStart.silent(now), now),
+          ...stuck,
+        });
+      }
     }
     const isAll =
       whole || needsAll || (!this.streams && this.answers >= ANSWERS);
@@ -428,13 +537,11 @@ export class StartClock {
       return wait('whole', {
         have,
         need: total,
-        progress: whole ? have / total : this.goOn(have / total),
-        seconds: !toEnd.isKnown
-          ? null
-          : whole
-            ? toEnd.seconds(now)
-            : this.say(toEnd, now),
-        almost: toEnd.isAlmost,
+        progress: shown.goOn(have / total),
+        seconds: toEnd.isKnown()
+          ? shown.seconds(now, (at) => toEnd.rest(at))
+          : null,
+        ...shown.ending(toEnd.isFew(), toEnd.silent(now), now),
         unusual: this.streams && !whole,
         ...stuck,
       });
@@ -446,18 +553,6 @@ export class StartClock {
           unusual: this.streams && now - this.foundAt > LONG_FOUND,
         })
       : wait('search', { unusual: now - this.firstAt > LONG_SEARCH });
-  }
-
-  /** The seconds to the start: never more than those said before, and none once it was too late for them. */
-  private say(count: Countdown, now: number): number | null {
-    const seconds = count.seconds(now, this.said);
-    this.said = (seconds ?? 0) * 1000;
-    return seconds;
-  }
-
-  /** The bar on the way to the start. */
-  private goOn(progress: number): number {
-    return (this.progress = Math.max(this.progress, progress));
   }
 }
 
@@ -474,6 +569,9 @@ export function inTime(seconds: number): [string, string] {
 }
 
 const count = (n: number | null) => (n ?? 0).toLocaleString();
+
+/** One piece is missing. */
+export const isLastOne = (w: StartWait) => (w.need ?? 0) - (w.have ?? 0) === 1;
 
 /** The wait in words. `auto`: it plays by itself then. `fetching`: the words for that on a node that does not stream. */
 export function waitWords(
@@ -548,9 +646,13 @@ export function waitWords(
         return say(
           w.almost
             ? 'Almost there…'
-            : w.phase === 'start'
-              ? 'Waiting for more of the beginning…'
-              : 'Fetching the video…',
+            : w.last
+              ? isLastOne(w)
+                ? 'Waiting for the last piece…'
+                : 'Waiting for the last pieces…'
+              : w.phase === 'start'
+                ? 'Waiting for more of the beginning…'
+                : 'Fetching the video…',
           more
         );
       if (!w.seconds) return say('Any moment now…');
