@@ -583,9 +583,9 @@ export function makeAnew(make: () => void): void {
     return whileItFills(page, back);
   });
   stopKeeping = () => stops.forEach((stop) => stop?.());
-  if (!way || focused!.isConnected) return;
-  const now = alongWay(root, way);
-  if (now instanceof HTMLElement && now.tagName === focused!.tagName) now.focus({ preventScroll: true });
+  // (The player only moved, and lost it on the way.)
+  const now = focused?.isConnected ? focused : way && alongWay(root, way);
+  if (way && now instanceof HTMLElement && now !== document.activeElement && now.tagName === focused!.tagName) now.focus({ preventScroll: true });
 }
 
 window.addEventListener('popstate', () => {
