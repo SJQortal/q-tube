@@ -5,12 +5,12 @@ import { keepMessagesClear } from '../lib/barClear';
 import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
-import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
+import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, moveInBar, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
 import { useNodeStreams } from '../lib/nodeStreams';
-import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
+import { cardsAnew, useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
 import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
-import { isMine, videoSrc } from '../lib/service';
+import { isMine, MovedError, videoSrc } from '../lib/service';
 import { isSubwireEpisode } from '../lib/sources/subwire.ts';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
 import { shortWait, startsFrom } from '../lib/startWait.ts';
@@ -47,28 +47,34 @@ function Follow({ session }: { session: Session }) {
   const known = Boolean(item.metadataId);
   const listing = useVideo(item.name, item.metadataId, known && !item.videoRef);
   const d = listing.data;
+  const moved = listing.error instanceof MovedError ? listing.error.to : null;
   const poster = usePoster(item.name, item.metadataId, known && !player.poster).data;
   const ref = item.videoRef;
   const st = useResourceStatus(ref).data;
   useEffect(() => {
-    if (!d || ref) return;
+    if (!moved || ref) return;
+    cardsAnew(item.name, item.metadataId);
+    moveInBar(moved);
+  }, [moved, ref, item.name, item.metadataId]);
+  useEffect(() => {
+    if (!d || ref || moved) return;
     patch(
       { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
       { title: d.title, created: d.created, category: d.category, videoRef: d.videoRef },
     );
-  }, [d, ref, item.name, player.poster]);
+  }, [d, ref, moved, item.name, player.poster]);
   useEffect(() => {
     if (poster && !player.poster) patch({ poster, meta: player.meta && { ...player.meta, artwork: poster } });
   }, [poster, player.poster, player.meta]);
   useEffect(() => {
-    if (listing.isError && !ref) patch({ failed: true });
+    if (listing.isError && !ref && !moved) patch({ failed: true });
     else if (st) {
       patchFile(
         { ready: canStart(st), complete: st.status === 'READY', failed: st.status === 'NOT_PUBLISHED' },
         { src: player.src ?? (ref ? videoSrc(ref) : null), progress: (st.percentLoaded ?? 0) / 100 },
       );
     }
-  }, [listing.isError, st, ref, player.src]);
+  }, [listing.isError, moved, st, ref, player.src]);
   return null;
 }
 

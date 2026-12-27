@@ -328,6 +328,16 @@ export function patchFile(now: FileState, more: Pick<PlayerData, 'src' | 'progre
   const s = get().session;
   if (s) patch({ ...more, ...fileState(s.player, now, Boolean(s.cut)) });
 }
+/** While in the bar: the episode it was to play is the video `to` now (MovedError in service.ts), which plays instead. */
+export function moveInBar(to: string) {
+  const s = get().session;
+  if (!s) return;
+  const page = s.item.page.replace(encodeURIComponent(s.item.metadataId), encodeURIComponent(to));
+  const item: PlayItem = { ...s.item, identifier: bare(to), metadataId: to, page };
+  // A link's moment stays; any other place was the sound's, and the bar looks up the video's.
+  const start = s.player.startExact ? {} : { startAt: 0, startUnread: true };
+  set({ session: { ...s, key: keyOf(item), item, pages: [pageAddress(page)], player: { ...s.player, ...start, poster: '', sound: false } } });
+}
 /** Play or pause before there is a video: whether it starts by itself once it can. */
 export function holdBack(hold: boolean) {
   const s = get().session;
