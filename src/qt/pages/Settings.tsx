@@ -288,7 +288,7 @@ export function SettingsPage() {
         <LookPicker />
         <Row title={t('Language')} hint={s.language ? undefined : t('As in {app}.', { app: HOST })}>
           <select
-            className="input settings-select"
+            className="select settings-select"
             aria-label={t('Language')}
             value={s.language}
             onChange={(e) => {

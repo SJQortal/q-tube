@@ -1,15 +1,16 @@
 import { Fragment, type ReactNode } from 'react';
-import { partsOf, t, tn, type Part } from '../lib/i18n';
+import { filled, partsOf, t, tn, type Part } from '../lib/i18n';
 
 /** What a <tag> of the text becomes, given what stands inside it. */
 type Tags = Record<string, (inside: ReactNode) => ReactNode>;
 
+const shown = (v: ReactNode) => (typeof v === 'string' || typeof v === 'number' ? filled(v) : v);
 const show = (parts: Part[], tags: Tags, vars: Record<string, ReactNode>): ReactNode =>
   parts.map((p, i) => {
     if (typeof p === 'string')
       return p.split(/(\{\w+\})/).map((s, j) => {
         const name = /^\{(\w+)\}$/.exec(s)?.[1];
-        return <Fragment key={`${i}.${j}`}>{name && name in vars ? vars[name] : s}</Fragment>;
+        return <Fragment key={`${i}.${j}`}>{name && name in vars ? shown(vars[name]) : s}</Fragment>;
       });
     const inside = show(p.parts, tags, vars);
     return <Fragment key={i}>{tags[p.tag] ? tags[p.tag](inside) : inside}</Fragment>;

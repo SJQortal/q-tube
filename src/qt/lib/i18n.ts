@@ -34,9 +34,25 @@ let numbers = new Intl.NumberFormat('en');
 /** The language in use: for dates and numbers too (`toLocaleDateString(locale())`). */
 export const locale = (): string => lang;
 
+/**
+ * The page is laid out from left to right in Arabic too, and each text on it goes in the direction of
+ * its first letter (base.css). One that begins with a name or a Latin word is marked as Arabic here,
+ * and what is filled in stands apart from the words around it.
+ */
+let isRtl = false;
+const RTL_MARK = '\u200F';
+const marked = (text: string): string => (/^(?:<[^>]*>|[^\p{L}{])*\p{Script=Arabic}/u.test(text) ? text : RTL_MARK + text);
+/** What is filled into a text, as it stands in it. */
+export const filled = (v: Given): string => (isRtl && typeof v === 'string' ? `\u2068${v}\u2069` : String(v));
+
 export function setTexts(language: string, dictionary: Texts = {}): void {
   lang = language;
-  texts = dictionary;
+  isRtl = language === 'ar';
+  texts = isRtl
+    ? Object.fromEntries(
+        Object.entries(dictionary).map(([k, v]) => [k, typeof v === 'string' ? marked(v) : Object.fromEntries(Object.entries(v).map(([form, text]) => [form, marked(text)]))])
+      )
+    : dictionary;
   rules = new Intl.PluralRules(language);
   numbers = new Intl.NumberFormat(language);
 }
@@ -44,7 +60,7 @@ export function setTexts(language: string, dictionary: Texts = {}): void {
 const has = (key: string) => Object.prototype.hasOwnProperty.call(texts, key);
 
 const fill = (text: string, vars?: Record<string, Given>): string =>
-  vars ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole)) : text;
+  vars ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.prototype.hasOwnProperty.call(vars, name) ? filled(vars[name]) : whole)) : text;
 
 function find(key: string): string | undefined {
   if (!has(key)) return undefined;

@@ -128,3 +128,15 @@ test('a constant’s text with a meaning, and sizes in the units of the language
   assert.deepEqual([tr('TV Series'), tr('TV Series ## one series'), tr('Like ## verb'), tr('Other ## x')], ['Séries TV', 'Série TV', 'J’aime', 'Other']);
   assert.equal(bytes(3.4 * 1048576).replace(/\s/, ' '), '3,4 Mo');
 });
+
+test('Arabic: a text that begins with a name is still Arabic, and names stand apart in it', () => {
+  setTexts('ar', { Save: 'حفظ', '{name} liked it': '{name} أعجبه', '<b>{name}</b> is new': '<b>{name}</b> جديد', '{n} songs': { one: 'أغنية', other: '{n} أغنية' } });
+  assert.equal(t('Save'), 'حفظ');
+  assert.equal(t('{name} liked it', { name: 'Publisher' }), '\u200F\u2068Publisher\u2069 أعجبه');
+  assert.equal(t('<b>{name}</b> is new'), '\u200F<b>{name}</b> جديد');
+  assert.equal(tn(1, '{n} song', '{n} songs'), 'أغنية');
+  assert.ok(tn(20, '{n} song', '{n} songs').startsWith('\u200F'));
+  assert.equal(t('Not translated'), 'Not translated');
+  setTexts('en');
+  assert.equal(t('{name} liked it', { name: 'Publisher' }), 'Publisher liked it');
+});
