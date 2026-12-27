@@ -1,27 +1,28 @@
 // What a link to another Q-App says (components/SourceLink.tsx): always what really opens, which is
 // not always the very thing it stands beside. One whole sentence each. Pure, so that it can be
 // tested on its own.
+import { t } from '../i18n.ts';
 import type { SourceTarget } from './links.ts';
 
 /** What a press on the app's name opens. */
 export function opensText({ app, opens }: SourceTarget): string {
   switch (opens) {
     case 'song':
-      return `Open this song in ${app}`;
+      return t('Open this song in {app}', { app });
     case 'artist':
-      return `Open the songs of this artist in ${app}`;
+      return t('Open the songs of this artist in {app}', { app });
     case 'publisher':
-      return `Open the songs of this publisher in ${app}`;
+      return t('Open the songs of this publisher in {app}', { app });
     case 'album':
-      return `Open this album in ${app}`;
+      return t('Open this album in {app}', { app });
     case 'title':
-      return `Open this title in ${app}`;
+      return t('Open this title in {app}', { app });
     case 'person':
-      return `Open this person in ${app}`;
+      return t('Open this person in {app}', { app });
     case 'episode':
-      return `Open this episode in ${app}`;
+      return t('Open this episode in {app}', { app });
     case 'comment':
-      return `Open this comment in ${app}`;
+      return t('Open this comment in {app}', { app });
   }
 }
 
@@ -29,13 +30,13 @@ export function opensText({ app, opens }: SourceTarget): string {
 export function entryText({ app, opens }: SourceTarget): string {
   switch (opens) {
     case 'artist':
-      return `Open the artist in ${app}`;
+      return t('Open the artist in {app}', { app });
     case 'publisher':
-      return `Open the publisher in ${app}`;
+      return t('Open the publisher in {app}', { app });
     case 'album':
-      return `Open the album in ${app}`;
+      return t('Open the album in {app}', { app });
     default:
-      return `Open in ${app}`;
+      return t('Open in {app}', { app });
   }
 }
 
@@ -43,10 +44,10 @@ export function entryText({ app, opens }: SourceTarget): string {
 export function writtenText(app: string, { opens }: SourceTarget): string {
   switch (opens) {
     case 'title':
-      return `Written in ${app}. Open this title there.`;
+      return t('Written in {app}. Open this title there.', { app });
     case 'episode':
-      return `Written in ${app}. Open this episode there.`;
+      return t('Written in {app}. Open this episode there.', { app });
     default:
-      return `Written in ${app}. Open this comment there.`;
+      return t('Written in {app}. Open this comment there.', { app });
   }
 }

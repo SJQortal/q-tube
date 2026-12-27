@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { ExternalLink } from 'lucide-react';
 import type { MouseEvent } from 'react';
+import { t } from '../lib/i18n.ts';
 import type { SourceTarget } from '../lib/sources/links';
 import { webAddressHere } from '../lib/sources/web';
 import { entryText, opensText } from '../lib/sources/words';
@@ -61,7 +62,7 @@ export function OpenInSource({ to }: { to: SourceTarget | null }) {
       <Button
         size="sm"
         icon={<ExternalLink />}
-        data-tip="Opens in a new tab"
+        data-tip={t('Opens in a new tab')}
         onClick={() => openWebLink(to.link)}
       >
         {entryText(to)}
