@@ -399,7 +399,7 @@ const Community = memo(function Community({ video, tips, tipsLoading, showCommen
             <Skeleton h={14} w="30%" />
           </section>
         ) : (
-          thread && <Comments metadataId={metadataId ?? thread.primary} owner={owner} thread={thread} superlike={video} title />
+          thread && <Comments metadataId={metadataId ?? thread.primary} owner={owner} thread={thread} superlike={video} />
         ))}
     </div>
   );
@@ -671,7 +671,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
     if (item.ref.service === 'PLAYLIST') return threadFor(item, null, groupedIdOf(item));
     if (target?.listing && !detail && !stage.detailError) return undefined; // the selected video is still loading
     const playing: ThreadSource | null = detail ? { ref: { service: 'DOCUMENT', name: detail.rowName, identifier: detail.metadataId }, commentsId: detail.commentsId, created: detail.created } : null;
-    return threadFor(item, playing);
+    return threadFor({ ...item, screen: true }, playing);
   }, [item, target?.listing, detail, stage.detailError]);
 
   // ------------------------------------------------------------ up next

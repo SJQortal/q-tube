@@ -647,7 +647,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
   // ------------------------------------------------------------ the shared title data (movies, series)
 
-  const thread = useMemo(() => (video ? threadFor({ ref: { service: 'DOCUMENT', name: video.rowName, identifier: metadataId }, commentsId: video.commentsId, created: video.created }) : null), [video, metadataId]);
+  const thread = useMemo(() => (video ? threadFor({ ref: { service: 'DOCUMENT', name: video.rowName, identifier: metadataId }, commentsId: video.commentsId, created: video.created, screen: isScreenCategory(video.category) }) : null), [video, metadataId]);
   // A movie's Subscreen tips (from WatchScreenExtras) join its Super Likes.
   const [tips, setTips] = useState<{ items: SupportItem[]; loading: boolean } | undefined>(undefined);
   const whoId = useId();
@@ -871,7 +871,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
             {display && <display.ui.More nav={display} video={video} />}
             {ref && <SuperLikes v={ref} extra={screen ? tips : undefined} talk={settings.showComments} thread={thread} />}
-            {settings.showComments && <Comments metadataId={metadataId} owner={name} thread={thread} superlike={ref} title={isScreenCategory(video.category)} />}
+            {settings.showComments && <Comments metadataId={metadataId} owner={name} thread={thread} superlike={ref} />}
           </>
         ) : null}
       </div>

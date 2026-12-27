@@ -137,11 +137,15 @@ export function songTarget(
   });
 }
 
-/** The title a thread is about, from its subject (../threads.ts); null for anything else. */
-function titleOf(thread: {
+/** What a comment is about (CommentThread in ../threads.ts). */
+interface Thread {
   subject: string;
   publisher: string;
-}): (Resource & { service: string }) | null {
+  screen?: boolean;
+}
+
+/** The resource a thread is about, from its subject; null for anything else. */
+function aboutOf(thread: Thread): (Resource & { service: string }) | null {
   const put = /^app:subscreen:(subscreen_series_.+)$/s.exec(thread.subject);
   if (put)
     return { service: 'PLAYLIST', name: 'subscreen', identifier: put[1] };
@@ -149,13 +153,17 @@ function titleOf(thread: {
   return m && { service: m[1], name: thread.publisher, identifier: m[2] };
 }
 
+/** What the ids of SubWire's public episodes begin with. */
+const SUBWIRE_EPISODE = '7l1NGsWiY0SgPb-eEGFM7-T60ZadsfPsbLTh-';
+
 /**
- * A comment in the app it was written in: in Torq the comment, in Subscreen the title it is about
- * (`thread`: only where that is a movie or a series). Null for an app whose addresses are not known.
+ * A comment in the app it was written in: in Torq the comment, in Subscreen the movie or series it
+ * is about, in SubWire the episode. Null for an app whose addresses are not known, and where that
+ * app has no page of what the comment is about.
  */
 export function commentTarget(
   c: Resource & { app?: string | null },
-  thread?: { subject: string; publisher: string } | null
+  thread?: Thread | null
 ): SourceTarget | null {
   const app = c.app?.trim().toLowerCase();
   if (app === 'torq')
@@ -164,8 +172,13 @@ export function commentTarget(
       name: c.name,
       identifier: c.identifier,
     });
-  const title = app === 'subscreen' && thread ? titleOf(thread) : null;
-  return title && sourceTarget({ source: 'subscreen', ...title });
+  const about = thread && aboutOf(thread);
+  if (!about) return null;
+  if (app === 'subscreen' && thread.screen)
+    return sourceTarget({ source: 'subscreen', ...about });
+  if (app === 'subwire' && about.identifier.startsWith(SUBWIRE_EPISODE))
+    return sourceTarget({ source: 'subwire', ...about });
+  return null;
 }
 
 /**

@@ -2,6 +2,7 @@
 // what it falls back to, and what never becomes an address.
 // Run: node --experimental-strip-types --no-warnings --test scripts/test-source-links.mjs
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { appAddress } from '../src/qt/lib/appLinks.ts';
 import {
@@ -18,6 +19,18 @@ import {
   webAddress,
 } from '../src/qt/lib/sources/links.ts';
 import { qdnSubject } from '../src/qt/lib/tqc1.ts';
+
+// threads.ts takes one function of core.ts, for the keys of older comments: not asked for here.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === './core'
+      ? {
+          url: 'data:text/javascript,export const qtubeHash = null;',
+          shortCircuit: true,
+        }
+      : next(specifier, context),
+});
+const { threadFor, videoThread } = await import('../src/qt/lib/threads.ts');
 
 const row = (identifier, title, description, more = {}) => ({
   service: 'AUDIO',
@@ -192,6 +205,7 @@ test('a comment opens where it was written: Torq the comment, Subscreen the titl
   const about = (service, identifier) => ({
     subject: qdnSubject(service, 'Some Publisher', identifier),
     publisher: 'Some Publisher',
+    screen: true,
   });
   const film = about('DOCUMENT', 'qtube_vid_some_film_x1_metadata');
   assert.deepEqual(commentTarget({ ...c, app: 'Torq' }, film), {
@@ -215,14 +229,85 @@ test('a comment opens where it was written: Torq the comment, Subscreen the titl
       {
         subject: 'app:subscreen:subscreen_series_some_show',
         publisher: '',
+        screen: true,
       }
     ).link,
     'qortal://APP/Subscreen/title/PLAYLIST/subscreen/subscreen_series_some_show'
   );
   // Not about a title, or an app nobody here knows the addresses of.
   assert.equal(commentTarget({ ...c, app: 'Subscreen' }), null);
+  assert.equal(
+    commentTarget({ ...c, app: 'Subscreen' }, { ...film, screen: false }),
+    null
+  );
   for (const app of ['Some App', '', null, undefined])
     assert.equal(commentTarget({ ...c, app }, film), null);
+});
+
+test('every thread of a movie or series says so: its comments and those under a Super Like', () => {
+  const from = (thread) =>
+    commentTarget(
+      {
+        app: 'Subscreen',
+        name: 'Some Reader',
+        identifier: 'tqc1-0123456789abcdef-0-abcdefghijkl',
+      },
+      thread
+    )?.link ?? null;
+  const video = {
+    name: 'Some Publisher',
+    metadataId: 'qtube_vid_some_film_x1_metadata',
+  };
+  const page =
+    'qortal://APP/Subscreen/title/DOCUMENT/Some%20Publisher/qtube_vid_some_film_x1_metadata';
+  const ref = {
+    service: 'DOCUMENT',
+    name: 'Some Publisher',
+    identifier: 'qtube_vid_some_film_x1_metadata',
+  };
+  // The answers to a Super Like are in the video's own thread, made from the video.
+  assert.equal(from(videoThread({ ...video, screen: true })), page);
+  assert.equal(from(threadFor({ ref, screen: true })), page);
+  assert.equal(from(threadFor({ ref, screen: true }, { ref })), page);
+  // Any other video has no page there.
+  assert.equal(from(videoThread(video)), null);
+  assert.equal(from(threadFor({ ref })), null);
+  // A series is one always.
+  const series = { service: 'PLAYLIST', name: 'Some Publisher' };
+  assert.equal(
+    from(threadFor({ ref: { ...series, identifier: 'qtube_playlist_a_x1' } })),
+    'qortal://APP/Subscreen/title/PLAYLIST/Some%20Publisher/qtube_playlist_a_x1'
+  );
+  assert.equal(
+    from(
+      threadFor({
+        ref: { ...series, identifier: 'subscreen_series_some_show' },
+      })
+    ),
+    'qortal://APP/Subscreen/title/PLAYLIST/subscreen/subscreen_series_some_show'
+  );
+});
+
+test('a comment written in SubWire opens the episode it is about', () => {
+  const c = {
+    app: 'SubWire',
+    name: 'Some Reader',
+    identifier: 'tqc1-0123456789abcdef-0-abcdefghijkl',
+  };
+  const about = (identifier) =>
+    videoThread({ name: 'Some Show', metadataId: identifier });
+  const episode = '7l1NGsWiY0SgPb-eEGFM7-T60ZadsfPsbLTh-aBcDeF-gHiJkL';
+  assert.deepEqual(commentTarget(c, about(episode)), {
+    app: 'SubWire',
+    link: `qortal://APP/SubWire/publication/Some%20Show/${episode}`,
+    opens: 'episode',
+  });
+  // SubWire has no page of anything else that is shown here.
+  assert.equal(
+    commentTarget(c, about('qtube_vid_some_film_x1_metadata')),
+    null
+  );
+  assert.equal(commentTarget(c, null), null);
 });
 
 test('what would lead elsewhere is no link', () => {

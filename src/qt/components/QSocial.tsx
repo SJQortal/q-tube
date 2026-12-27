@@ -20,6 +20,7 @@ import { videoKey } from '../lib/recommend';
 import { commentTarget, type SourceTarget } from '../lib/sources/links';
 import { isMine, nameData, noNameText, sendSuperlike, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
 import { confirmDialog, errorText, isHubDecline, LS, toast } from '../lib/store';
+import { isScreenCategory } from '../lib/subscreen';
 import { videoThread } from '../lib/threads';
 import { LikersCard, LikersSheet } from './Likers';
 import { NameSwitch } from './NameSwitch';
@@ -480,7 +481,7 @@ function useVideoThread(owner: string, metadataId: string, thread?: CommentThrea
   const video = useVideo(owner, metadataId, on && !thread);
   return useMemo<CommentThread | null>(() => {
     if (!on || thread) return (on && thread) || null;
-    if (video.data) return videoThread({ name: video.data.rowName, metadataId: video.data.metadataId, commentsId: video.data.commentsId, created: video.data.created });
+    if (video.data) return videoThread({ name: video.data.rowName, metadataId: video.data.metadataId, commentsId: video.data.commentsId, created: video.data.created, screen: isScreenCategory(video.data.category) });
     return video.isError ? videoThread({ name: owner, metadataId }) : null;
   }, [on, thread, video.data, video.isError, owner, metadataId]);
 }
@@ -495,8 +496,6 @@ const SUPERLIKES_AT_ONCE = 100;
 const FOCUS_MS = 4000;
 /** `?c=`: the comment or Super Like to open the page at. Read once per list, not per comment. */
 const CommentFocus = createContext<string | null>(null);
-/** The comments are about a movie or a series, which has a page in Subscreen too. */
-const AboutTitle = createContext(false);
 const useFocusParam = (): string | null => useRoute().query.get('c');
 
 /**
@@ -1026,7 +1025,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
   const ref = useRef<HTMLDivElement>(null);
   const body = useCommentText(c);
   const lit = useFocused(useContext(CommentFocus) === c.identifier, ref);
-  const from = commentTarget(c, useContext(AboutTitle) ? thread : null);
+  const from = commentTarget(c, thread);
   useEffect(() => {
     // Your new comment is the last one: into view, once.
     if (justPosted !== c.identifier) return;
@@ -1154,9 +1153,9 @@ const SHOWN_AT_FIRST = 50;
  * from the video's details once they are loaded).
  * A new comment can also be sent as a Super Like for `superlike`. Without it, that is the video
  * itself once its details are loaded (so the name to pay is known to be its publisher's); null
- * turns it off. `title`: they are about a movie or a series.
+ * turns it off.
  */
-export function Comments({ metadataId, owner, thread, superlike, title = false }: { metadataId: string; owner: string; thread?: CommentThread | null; superlike?: VideoRefInput | null; title?: boolean }) {
+export function Comments({ metadataId, owner, thread, superlike }: { metadataId: string; owner: string; thread?: CommentThread | null; superlike?: VideoRefInput | null }) {
   const video = useVideo(owner, metadataId, !thread);
   const t = useVideoThread(owner, metadataId, thread);
   const created = video.data?.created ?? null;
@@ -1218,11 +1217,9 @@ export function Comments({ metadataId, owner, thread, superlike, title = false }
       ) : (
         <div className="comment-list">
           <CommentFocus.Provider value={focus}>
-            <AboutTitle.Provider value={title}>
-              {shown.map((c) => (
-                <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
-              ))}
-            </AboutTitle.Provider>
+            {shown.map((c) => (
+              <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
+            ))}
           </CommentFocus.Provider>
         </div>
       )}
