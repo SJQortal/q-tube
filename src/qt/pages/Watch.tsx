@@ -188,6 +188,9 @@ interface RankedOrder {
   seen: Set<string>;
 }
 
+/** Up next of the page shown last: made anew in another language, it goes on with the same list. */
+let upNextWas: { here: string; order: RankedOrder | null; stage: number; shown: number } | null = null;
+
 /** How the Up next list goes on: what its end does, and what to say there. */
 interface Endless {
   /** The list's end came near: show more of it, or ask the node for more. */
@@ -361,13 +364,14 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const channelFeed = useFeed({ names: [name], limit: 16 }, !inDisplay);
   const topic = video ? mainGenre(video) : null;
   const related = useFeed({ categories: topic ? [topic] : [], limit: 16 }, Boolean(topic) && !inDisplay);
+  const [was] = useState(() => (madeAnew() && upNextWas?.here === here ? upNextWas : null));
   // Endless: 1 = more of the category, 2 = the newest videos (Home's For you list: free once Home was open), 3 = done.
-  const [stage, setStage] = useState(1);
+  const [stage, setStage] = useState(was?.stage ?? 1);
   const latest = useFeed({ categories: [], limit: 60 }, stage >= 2 && !inDisplay);
   // Up next (lib/recommend.ts): this channel, this category and the newest videos Home already
   // loaded, ordered by how much they are like this one and how well they fit your taste.
   const reco = useRecoContext();
-  const [order, setOrder] = useState<RankedOrder | null>(null);
+  const [order, setOrder] = useState(was?.order ?? null);
   // The newest videos count for the first order; what it left out waits until the category is done.
   const withNewest = !order || stage >= 2;
   const candidates = useMemo(() => {
@@ -490,7 +494,10 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
   // Endless list: each time its end comes near, it shows a step more of what it has, then asks for
   // one more page from the current source. A page that fails waits for "Try again".
-  const [shown, setShown] = useState(UP_NEXT_STEP);
+  const [shown, setShown] = useState(was?.shown ?? UP_NEXT_STEP);
+  useEffect(() => {
+    upNextWas = { here, order, stage, shown };
+  }, [here, order, stage, shown]);
   const allShown = shown >= upList.length;
   const full = upList.length >= MAX_UP_NEXT || (order?.items.length ?? 0) >= MAX_UP_NEXT;
   const source = stage === 1 ? related : latest;
