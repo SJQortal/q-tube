@@ -42,8 +42,10 @@ const SAME_TITLE = 10 * MINUTE;
 /** … and one with another title right before it. */
 const RIGHT_BEFORE = 35_000;
 const RIGHT_AFTER = 3_000;
-/** Two searches of one publisher's videos that are so close together are one. */
+/** Two searches of one publisher's videos that are so close together are one… */
 const TOGETHER = 7 * 24 * 60 * MINUTE;
+/** … and there are no more than this many of one publisher, with the longest pauses between them. */
+const OF_ONE = 4;
 
 const isThere = (r: FoundRow): boolean => r.size > 64;
 /** When it was published, and when it was changed: that can have given it another video. */
@@ -69,13 +71,21 @@ export function windowsOf(episodes: readonly FoundRow[]): Window[] {
   }
   const out: Window[] = [];
   for (const { name, at } of times.values()) {
-    let last: Window | null = null;
-    for (const t of at.sort((a, b) => b - a)) {
-      if (last && last.after - t < TOGETHER) last.after = t - SAME_TITLE;
-      else
-        out.push(
-          (last = { name, after: t - SAME_TITLE, before: t + SAME_TITLE })
-        );
+    at.sort((a, b) => b - a);
+    const pause = (i: number) => at[i - 1] - at[i];
+    const ends = [...at.keys()]
+      .filter((i) => i > 0 && pause(i) >= TOGETHER)
+      .sort((a, b) => pause(b) - pause(a))
+      .slice(0, OF_ONE - 1)
+      .sort((a, b) => a - b);
+    let from = 0;
+    for (const end of [...ends, at.length]) {
+      out.push({
+        name,
+        after: at[end - 1] - SAME_TITLE,
+        before: at[from] + SAME_TITLE,
+      });
+      from = end;
     }
   }
   return out.sort((a, b) => b.before - a.before);
@@ -257,6 +267,8 @@ export interface KeptEpisodes {
   sounds: FoundRow[];
   videos: FoundRow[];
   learned: [string, Learned][];
+  /** The publishers (small letters), and in which visit their videos were last looked for. */
+  looked?: [string, number][];
 }
 
 export interface SubwireAsk<R> {
@@ -281,6 +293,12 @@ const READ_AT_ONCE = 2;
 /** An episode can reach the node some time after it was published. */
 const LATE = 2 * 24 * 60 * MINUTE;
 const LEARNED_MAX = 1000;
+/**
+ * The videos of the episodes that are known are looked for again, so that one that was deleted or
+ * changed since is not shown as it was: with about so many searches in one visit, those first that
+ * were looked for the longest time ago.
+ */
+const LOOK_AGAIN = 24;
 
 /** The items that SubWire's episodes are: videos of Q-Tube, and episodes of only sound. */
 export function subwireItems<R>(ask: SubwireAsk<R>) {
@@ -295,6 +313,9 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
   /** The times that are still to be asked for, and the episodes that wait for that. */
   let left: Window[] = [];
   const waiting = new Set<string>();
+  /** KeptEpisodes' `looked`, and the publishers whose videos are being looked for. */
+  const looked = new Map<string, number>();
+  const looking = new Set<string>();
   let running: Promise<boolean> | null = null;
   /** Asked for once in a visit. */
   const asked = new Set<string>();
@@ -341,6 +362,7 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
       sounds: [...sounds],
       videos: [...now.videos, ...now.gone].map((x) => x.video),
       learned: [...learned].slice(-LEARNED_MAX),
+      looked: [...looked],
     });
   }
   /** The episodes that are there and are no sound: each is a video. */
@@ -350,6 +372,27 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
       (e) =>
         isThere(e) && !soundOf.has(soundKey(e.name, episodeMark(e.identifier)))
     );
+  }
+  /** Those of the known episodes whose videos are looked for again in this visit. */
+  function toLookAgain(known: readonly FoundRow[]): FoundRow[] {
+    const of = new Map<string, FoundRow[]>();
+    for (const e of withoutSound(known)) {
+      const name = e.name.toLowerCase();
+      const some = of.get(name);
+      if (some) some.push(e);
+      else of.set(name, [e]);
+    }
+    const out: FoundRow[] = [];
+    let searches = 0;
+    for (const [name, some] of [...of].sort(
+      ([a], [b]) => (looked.get(a) ?? 0) - (looked.get(b) ?? 0)
+    )) {
+      searches += windowsOf(some).length;
+      if (out.length && searches > LOOK_AGAIN) break;
+      out.push(...some);
+      looking.add(name);
+    }
+    return out;
   }
   function learn(episode: FoundRow, said: Omit<Learned, 'at'>) {
     const key = keyOfRow(episode);
@@ -424,6 +467,7 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
         add(videos, kept.videos);
         sounds = kept.sounds;
         for (const [key, x] of kept.learned) learned.set(key, x);
+        for (const [name, visit] of kept.looked ?? []) looked.set(name, visit);
         if (episodes.size) show(joined().items);
       }
     }
@@ -434,13 +478,15 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
       ask.sounds(),
     ]);
     sounds = files;
-    const changed = some.filter((r) => {
+    const isKnown = (r: FoundRow) => {
       const old = episodes.get(keyOfRow(r));
-      return !old || stampOf(old) !== stampOf(r);
-    });
-    // The first time they are all of them, and the videos of all are looked at again: those that
-    // were kept can have been changed or deleted since.
-    const look = whole ? changed : some;
+      return old !== undefined && stampOf(old) === stampOf(r);
+    };
+    const changed = some.filter((r) => !isKnown(r));
+    // The first time they are all of them. Those that were kept can have been changed or deleted since.
+    const look = whole
+      ? changed
+      : [...changed, ...toLookAgain(some.filter(isKnown))];
     if (!whole) episodes.clear();
     whole = true;
     add(episodes, some);
@@ -448,6 +494,9 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
     const all = await lookForVideos(look);
     show(joined().items);
     if (!all) return false;
+    const visit = Math.max(0, ...looked.values()) + 1;
+    for (const name of looking) looked.set(name, visit);
+    looking.clear();
     if (await readRest()) show(joined().items);
     if (look.length) keep();
     return true;

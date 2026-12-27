@@ -451,6 +451,43 @@ test('one search for the videos of a week, the latest first', () => {
   );
 });
 
+test('the searches do not grow with the number of episodes', () => {
+  for (const [publishers, every] of [
+    [1, 14],
+    [20, 14],
+    [20, 8],
+  ]) {
+    const all = [];
+    for (let p = 0; p < publishers; p++)
+      for (let t = 0; t < 365; t += every)
+        all.push(episode('a', T + t * DAY, { name: `Publisher ${p}` }));
+    const windows = windowsOf(all);
+    assert.ok(windows.length <= publishers * 4, `${windows.length}`);
+    // Each episode is still in one of them.
+    for (const e of all)
+      assert.ok(
+        windows.some(
+          (w) =>
+            w.name === e.name && e.created > w.after && e.created < w.before
+        )
+      );
+  }
+  // The longest pauses are the ones that are left out.
+  const times = [0, 10, 20, 30, 40, 90, 200, 210, 400];
+  assert.deepEqual(
+    windowsOf(times.map((t) => episode('a', T + t * DAY))).map((w) => [
+      Math.round((w.after - T) / DAY + 1),
+      Math.round((w.before - T) / DAY + 1),
+    ]),
+    [
+      [401, 401],
+      [201, 211],
+      [91, 91],
+      [1, 41],
+    ]
+  );
+});
+
 // ------------------------------------------------------------ asking the node
 
 const item = (row, e) => ({
@@ -698,6 +735,56 @@ test('a document that has nothing to play is read once', async () => {
   for (let visit = 0; visit < 3; visit++)
     await subwireItems(node.ask).refresh(() => {});
   assert.equal(node.asked.filter((x) => x.startsWith('read')).length, 3);
+});
+
+test('a visit looks again for some of the videos, the next one for others', async () => {
+  const episodes = [];
+  for (let p = 0; p < 20; p++)
+    for (let i = 0; i < 3; i++)
+      episodes.push(
+        episode(`Talk ${p} number ${i}`, T + i * 30 * DAY + p * MINUTE, {
+          name: `Publisher ${p}`,
+        })
+      );
+  const videos = episodes.map((e) =>
+    video(e.metadata.title, e.created - 1000, { name: e.name })
+  );
+  const node = nodeOf({ episodes, videos });
+  const names = new Set();
+  let shown;
+  const visit = async () => {
+    node.asked.length = 0;
+    const ask = {
+      ...node.ask,
+      videos: (at) => {
+        names.add(at.name);
+        return node.ask.videos(at);
+      },
+    };
+    await subwireItems(ask).refresh((x) => {
+      shown = x;
+    });
+    return node.asked.filter((x) => x.startsWith('videos')).length;
+  };
+  assert.equal(await visit(), 60);
+  assert.equal(shown.length, 60);
+  names.clear();
+  for (let i = 0; i < 3; i++) {
+    assert.ok((await visit()) <= 24);
+    assert.equal(shown.length, 60);
+  }
+  assert.equal(names.size, 20);
+  // One that was deleted alone goes, at the latest when all of them had their turn.
+  const [one] = videos;
+  node.data.videos[0] = { ...one, size: 32, updated: T + 100 * DAY };
+  for (let i = 0; i < 3; i++) await visit();
+  assert.equal(shown.length, 59);
+  // Few of them are all looked for each time.
+  const few = nodeOf({ episodes: episodes.slice(0, 9), videos });
+  await subwireItems(few.ask).refresh(() => {});
+  few.asked.length = 0;
+  await subwireItems(few.ask).refresh(() => {});
+  assert.equal(few.asked.filter((x) => x.startsWith('videos')).length, 9);
 });
 
 test('a deleted video is remembered: no document is read for it', async () => {
