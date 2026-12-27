@@ -261,6 +261,24 @@ export function joinEpisodes(
 
 // ---------------------------------------------------------------- asking the node
 
+/**
+ * What an episode is called in SubWire, where that is not the title of its video, and the line that
+ * stands under it there. (An episode of only sound has nothing else.)
+ */
+export function besideTitle(
+  v: { title: string; metadataId: string },
+  { identifier, metadata }: FoundRow
+): { sourceTitle?: string; sourceAbout?: string } {
+  if (v.metadataId === identifier) return {};
+  const title = metadata?.title?.trim();
+  const about = metadata?.description?.trim();
+  return {
+    ...(title &&
+      !sameTitle(plain(title), plain(v.title)) && { sourceTitle: title }),
+    ...(about && { sourceAbout: about }),
+  };
+}
+
 /** What is kept on this device: the next visit shows it at once. */
 export interface KeptEpisodes {
   episodes: FoundRow[];
@@ -320,7 +338,10 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
   /** Asked for once in a visit. */
   const asked = new Set<string>();
   let reads = 0;
-  const made = new Map<string, { row: FoundRow; stamp: number; item: R }>();
+  const made = new Map<
+    string,
+    { row: FoundRow; stamp: number; title: string | undefined; item: R }
+  >();
 
   /** An item stays the same object until something in it changes. */
   function itemOf(row: FoundRow, episode: FoundRow): R {
@@ -330,11 +351,13 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
       old?.stamp === stampOf(episode) &&
       stampOf(old.row) === stampOf(row) &&
       old.row.size === row.size &&
-      old.row.metadata?.title === row.metadata?.title
+      old.row.metadata?.title === row.metadata?.title &&
+      old.title === episode.metadata?.title
     )
       return old.item;
     const item = ask.item(row, episode);
-    made.set(key, { row, stamp: stampOf(episode), item });
+    const title = episode.metadata?.title;
+    made.set(key, { row, stamp: stampOf(episode), title, item });
     return item;
   }
   const add = (to: Map<string, FoundRow>, rows: readonly FoundRow[]) => {

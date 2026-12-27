@@ -17,7 +17,7 @@ import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
 import type { RowPage } from './podcasts/rows.ts';
 import { isAskedFor, type RowSearch } from './podcasts/searches.ts';
-import { saidIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
+import { besideTitle, saidIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
 import { isSubwireEpisode, listedBy, readSubwireEpisode, SUBWIRE_EPISODES, SUBWIRE_SOUNDS, type SubwireEpisode } from './sources/subwire.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
@@ -500,7 +500,7 @@ export const askSubwire: SubwireAsk<VideoWithAbout> = {
   },
   item: (row: FoundRow, episode: FoundRow) => {
     const { v, about } = withAbout({ service: 'DOCUMENT', ...row });
-    return { v: { ...v, source: 'subwire', sourceId: episode.identifier }, about };
+    return { v: { ...v, source: 'subwire', sourceId: episode.identifier, ...besideTitle(v, episode) }, about };
   },
 };
 

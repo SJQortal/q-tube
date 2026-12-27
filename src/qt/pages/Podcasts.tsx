@@ -45,7 +45,7 @@ import { num } from '../lib/format';
 import { count } from '../lib/music/words';
 import { withTitle } from '../lib/podcasts/episodes';
 import {
-  aboutLine,
+  aboutIn,
   howMany,
   isAbout,
   sameShows,
@@ -417,10 +417,10 @@ function Feature({
   show: PodcastShow | null;
   onOpen: () => void;
 }) {
-  const { v, about } = listed.row;
+  const { v } = listed.row;
   const { data: card } = useCard(v.name, v.metadataId, true);
   const e = withTitle(listed, card?.title);
-  const text = aboutLine(about);
+  const text = aboutIn(listed.row);
   return (
     <Link
       to={podcastVideoPath(v.name, v.metadataId)}

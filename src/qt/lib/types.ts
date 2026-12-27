@@ -20,6 +20,9 @@ export interface VideoCard {
   /** An episode of SubWire (lib/sources/subwire.ts), and its id there: known only in Podcasts. */
   source?: 'subwire';
   sourceId?: string;
+  /** Its title there, where the video has another one, and the line under it. */
+  sourceTitle?: string;
+  sourceAbout?: string;
 }
 
 export interface FeedQuery {

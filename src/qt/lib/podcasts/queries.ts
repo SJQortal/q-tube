@@ -23,6 +23,7 @@ import {
   readPodcasts,
   readSome,
   showKeyOf,
+  titleIn,
   wholeShow,
   type Episode,
   type Podcasts,
@@ -520,7 +521,8 @@ function channelWith(
       rows,
       joined,
       ({ v }) =>
-        v.name.toLowerCase() === name && v.title.toLowerCase().includes(words)
+        v.name.toLowerCase() === name &&
+        titleIn(v).toLowerCase().includes(words)
     );
     const was = x?.list ?? rows;
     const same =

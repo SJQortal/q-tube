@@ -50,11 +50,19 @@ export function withJoined<R extends Row>(
       continue;
     }
     there.add(videoKeyOf(row.v));
-    const { source, sourceId } = one.v;
+    const { source, sourceId, sourceTitle, sourceAbout } = one.v;
     let now = marked.get(row) as R | undefined;
-    if (now?.v.sourceId !== sourceId || now?.v.source !== source)
-      marked.set(row, (now = { ...row, v: { ...row.v, source, sourceId } }));
-    out.push(now!);
+    if (
+      !now ||
+      now.v.sourceId !== sourceId ||
+      now.v.source !== source ||
+      now.v.sourceTitle !== sourceTitle ||
+      now.v.sourceAbout !== sourceAbout
+    ) {
+      const from = { source, sourceId, sourceTitle, sourceAbout };
+      marked.set(row, (now = { ...row, v: { ...row.v, ...from } }));
+    }
+    out.push(now);
   }
   for (const [key, row] of joined ?? [])
     if (!there.has(key) && (!also || also(row))) out.push(row);

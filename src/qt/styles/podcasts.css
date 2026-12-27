@@ -260,6 +260,10 @@ a.pod-show:focus-visible {
   line-height: 1.32;
   overflow-wrap: anywhere;
 }
+.pod-other-title {
+  color: var(--text-2);
+  font-size: 13px;
+}
 .pod-ep-about {
   color: var(--text-2);
   font-size: 13.5px;
@@ -500,6 +504,11 @@ a.pod-show:focus-visible {
 :root[data-ui-theme='lite'] .pod-title {
   font-weight: 600;
   letter-spacing: 0;
+}
+.pod-head .pod-other-title {
+  display: block;
+  margin-top: 4px;
+  color: var(--lit);
 }
 .pod-guest-chip {
   color: var(--text-1);

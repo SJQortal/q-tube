@@ -4,10 +4,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { goneKindOf, listingId } from '../src/qt/lib/goneRules.ts';
-import { readPodcasts } from '../src/qt/lib/podcasts/episodes.ts';
+import {
+  otherTitle,
+  readPodcasts,
+  titleIn,
+  wholeTitle,
+  withTitle,
+} from '../src/qt/lib/podcasts/episodes.ts';
+import { aboutIn, searchEpisodes } from '../src/qt/lib/podcasts/library.ts';
 import { podcastRows, withJoined } from '../src/qt/lib/podcasts/rows.ts';
 import {
   askUntilWhole,
+  besideTitle,
   joinEpisodes,
   keyOfRow,
   saidIn,
@@ -16,6 +24,7 @@ import {
   videoOf,
   windowsOf,
 } from '../src/qt/lib/podcasts/subwire.ts';
+import { isFileName } from '../src/qt/lib/podcasts/title.ts';
 import { plainMarkdown } from '../src/qt/lib/sources/markdown.ts';
 import {
   episodeMark,
@@ -835,6 +844,90 @@ test('no page waits long for them', async () => {
   assert.ok(slow.all > 100);
 });
 
+// ------------------------------------------------------------ its title there
+
+test('a title that is only what the file is called', () => {
+  for (const file of [
+    '2026-09-12 13-08-45',
+    '20260530_133644',
+    'Downloader_Media_a1B2-c3_001_1080p',
+    'some-talk.mp4',
+    'VID 0042',
+    'IMG_1234',
+    'Screen Recording 2026-01-02 at 10.11.12',
+  ])
+    assert.equal(isFileName(file), true, file);
+  for (const title of [
+    'Some Show 5',
+    'Episode 12',
+    'What happened in 2026',
+    'Разговор о погоде',
+    'Untitled',
+    'Boat-news',
+  ])
+    assert.equal(isFileName(title), false, title);
+});
+
+test('the title and the line of SubWire are kept beside those of the video', () => {
+  const v = { title: 'Some Show 3 - What it is about', metadataId: 'v' };
+  const of = (title, description) =>
+    besideTitle(v, episode('', T, { metadata: { title, description } }));
+  assert.deepEqual(of('Some Show 3: “What it is about”'), {});
+  assert.deepEqual(of('Another name', ' In one line '), {
+    sourceTitle: 'Another name',
+    sourceAbout: 'In one line',
+  });
+  assert.deepEqual(of(undefined, undefined), {});
+  // A sound has only the one.
+  const e = episode('One', T, { metadata: { title: 'One', description: 'x' } });
+  assert.deepEqual(
+    besideTitle({ title: 'One', metadataId: e.identifier }, e),
+    {}
+  );
+});
+
+test('an episode is found by its title in SubWire, too', () => {
+  const as = (title, more) => from(listed(title, T), 'e1', more);
+  const file = as('2026-09-12 13-08-45', {
+    sourceTitle: 'Interview with Ann Example',
+    sourceAbout: 'About the weather',
+  });
+  const talk = as('A talk about boats', { sourceTitle: 'Harbour evening' });
+  const found = (row, words) =>
+    searchEpisodes(readPodcasts([row]), words).length;
+  for (const words of ['ann example', '13-08-45', 'weather'])
+    assert.equal(found(file, words), 1, words);
+  for (const words of ['about boats', 'harbour evening'])
+    assert.equal(found(talk, words), 1, words);
+  assert.equal(found(talk, 'mountain'), 0);
+
+  // Instead of what the file is called, its title stands in Podcasts, and says who is asked.
+  const [e] = readPodcasts([file]).episodes;
+  assert.equal(e.title, 'Interview with Ann Example');
+  assert.equal(e.guest, 'Ann Example');
+  assert.equal(otherTitle(file.v), null);
+  assert.equal(aboutIn(file), 'About the weather');
+  // The whole title of the video does not change that; the whole one of SubWire does.
+  assert.equal(withTitle(e, '2026-09-12 13-08-45 whole'), e);
+  assert.equal(
+    withTitle(e, 'x', 'Interview with Ann Example, on boats').title,
+    'Interview with Ann Example, on boats'
+  );
+  assert.equal(wholeTitle(file.v, 'x'), 'Interview with Ann Example');
+  // The video keeps its own title: Home and the others show the same item.
+  assert.equal(file.v.title, '2026-09-12 13-08-45');
+
+  // One with a title of its own has that one everywhere, and the other one is told beside it.
+  const [t] = readPodcasts([talk]).episodes;
+  assert.equal(t.title, 'A talk about boats');
+  assert.equal(titleIn(talk.v), 'A talk about boats');
+  assert.equal(otherTitle(talk.v), 'Harbour evening');
+  assert.equal(
+    withTitle(t, 'A talk about boats and nets', 'x').title.length,
+    27
+  );
+});
+
 // ------------------------------------------------------------ among the podcasts
 
 const listed = (title, created, more = {}) => ({
@@ -872,6 +965,10 @@ test('a video of both is one item, and says so', () => {
   assert.equal(rows[0], b);
   assert.equal(a.v.source, undefined);
   assert.equal(withJoined([b, a], of)[2], rows[2]);
+  // Its title there comes with it.
+  of.set('publisher/a_metadata', from(a, 'e1', { sourceTitle: 'Its title' }));
+  assert.equal(withJoined([b, a], of)[2].v.sourceTitle, 'Its title');
+  assert.equal(withJoined([b, a], of)[2], withJoined([b, a], of)[2]);
   assert.equal(withJoined([b, a], of, () => false).length, 2);
 });
 
