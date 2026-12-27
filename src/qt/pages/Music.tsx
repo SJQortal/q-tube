@@ -46,6 +46,7 @@ import { MusicVideoRow } from '../components/music/MusicVideoRow';
 import { SectionHead } from '../components/SectionHead';
 import { ShelfRow } from '../components/ShelfRow';
 import { OpenInSource, SourceLink } from '../components/SourceLink';
+import { T } from '../components/T';
 import {
   Banner,
   Button,
@@ -55,6 +56,7 @@ import {
 } from '../components/ui';
 import { bytes } from '../lib/format';
 import { showChannel, useChannelHidden } from '../lib/hidden';
+import { listed, t, tc, tn } from '../lib/i18n.ts';
 import {
   albumsOfArtist,
   albumsOfGenre,
@@ -98,7 +100,6 @@ import {
   useSongState,
 } from '../lib/music/player';
 import { refreshMusic, useMusicLists } from '../lib/music/store';
-import { count } from '../lib/music/words';
 import { cameBack, channelPath, goBack, Link, navigate } from '../lib/router';
 import { scrollerOf } from '../lib/scroller';
 import {
@@ -158,9 +159,11 @@ function Shown({ page }: { page: Page | null }) {
       return (
         <EmptyState
           icon={<Music />}
-          title="There is no such page in Music"
+          title={t('There is no such page in Music')}
           action={
-            <Button onClick={() => navigate(MUSIC_PATH)}>Open Music</Button>
+            <Button onClick={() => navigate(MUSIC_PATH)}>
+              {t('Open Music')}
+            </Button>
           }
         />
       );
@@ -169,6 +172,10 @@ function Shown({ page }: { page: Page | null }) {
 
 // ---------------------------------------------------------------- parts of the pages
 
+const songCount = (n: number): string => tn(n, '{n} song', '{n} songs');
+const albumCount = (n: number): string => tn(n, '{n} album', '{n} albums');
+const videoCount = (n: number): string => tn(n, '{n} video', '{n} videos');
+
 /** The node did not give the lists, and none are kept from before. */
 function NotLoaded({ retry }: { retry: () => void }) {
   return (
@@ -176,11 +183,11 @@ function NotLoaded({ retry }: { retry: () => void }) {
       tone="danger"
       action={
         <Button size="sm" onClick={retry}>
-          Try again
+          {t('Try again')}
         </Button>
       }
     >
-      Music did not load. Your node may be busy or offline.
+      {t('Music did not load. Your node may be busy or offline.')}
     </Banner>
   );
 }
@@ -188,7 +195,7 @@ function NotLoaded({ retry }: { retry: () => void }) {
 /** Rows on their way. */
 function SongsWait({ n = 10 }: { n?: number }) {
   return (
-    <div role="status" aria-label="Loading songs">
+    <div role="status" aria-label={t('Loading songs')}>
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className="song-row wait" style={{ height: SONG_ROW }}>
           <Skeleton w={44} h={44} r={4} />
@@ -204,7 +211,7 @@ function SongsWait({ n = 10 }: { n?: number }) {
 
 function GridWait({ className }: { className?: string }) {
   return (
-    <div className="mu-grid" role="status" aria-label="Loading">
+    <div className="mu-grid" role="status" aria-label={t('Loading')}>
       <CardsWait n={18} className={className} />
     </div>
   );
@@ -221,7 +228,7 @@ function PlayAll({ songs }: { songs: readonly Song[] }) {
         icon={<Play fill="currentColor" />}
         onClick={() => playSongs(songs, { start: 0, shuffle: false })}
       >
-        Play
+        {tc('verb', 'Play')}
       </Button>
       {songs.length > 1 && (
         <Button
@@ -229,7 +236,7 @@ function PlayAll({ songs }: { songs: readonly Song[] }) {
           icon={<Shuffle />}
           onClick={() => playSongs(songs, { shuffle: true })}
         >
-          Shuffle
+          {t('Shuffle')}
         </Button>
       )}
     </>
@@ -265,7 +272,7 @@ const artistCard = (a: Artist) => <ArtistCard key={a.key} artist={a} />;
 
 function AlbumShelf({
   albums,
-  title = 'Albums',
+  title,
   to,
 }: {
   albums: readonly Album[];
@@ -275,7 +282,7 @@ function AlbumShelf({
   if (!albums.length) return null;
   return (
     <ShelfRow
-      title={title}
+      title={title ?? t('Albums')}
       to={to}
       icon={<DiscAlbum />}
       count={albums.length}
@@ -297,7 +304,7 @@ function ArtistShelf({
   if (!artists.length) return null;
   return (
     <ShelfRow
-      title="Artists"
+      title={tc('musicians', 'Artists')}
       to={to}
       icon={<MicVocal />}
       count={artists.length}
@@ -310,12 +317,12 @@ function ArtistShelf({
 }
 
 /** The heading of songs that stand under something else. */
-function SongsHead({ n, title = 'Songs' }: { n: number; title?: string }) {
+function SongsHead({ n, title }: { n: number; title?: string }) {
   return (
     <div className="section-head mu-songs-head">
       <Music />
-      <h2>{title}</h2>
-      <span className="faint">{n ? count(n, 'song') : ''}</span>
+      <h2>{title ?? t('Songs')}</h2>
+      <span className="faint">{n ? songCount(n) : ''}</span>
     </div>
   );
 }
@@ -352,9 +359,9 @@ function newestMixed(songs: readonly Song[]): Song[] {
 function MusicHome({ path, query }: { path: string; query: string }) {
   const music = useMusic();
   const [text, setText] = useState(() => leftText(path) ?? query);
-  const change = (t: string) => {
-    left = { path, text: t };
-    setText(t);
+  const change = (typed: string) => {
+    left = { path, text: typed };
+    setText(typed);
   };
   const words = useDeferredValue(text.trim());
   const { songs, albums } = music.lib;
@@ -362,26 +369,29 @@ function MusicHome({ path, query }: { path: string; query: string }) {
     <div className="music-page">
       <SectionHead
         icon={<Music />}
-        title="Music"
+        title={t('Music')}
         sub={
           songs.length
-            ? `${count(songs.length, 'song')} and ${count(albums.length, 'album')} from Ear-Bump, Q-Music and Q-Share`
-            : 'Songs from Ear-Bump, Q-Music and Q-Share'
+            ? t('{songs} and {albums} from Ear-Bump, Q-Music and Q-Share', {
+                songs: songCount(songs.length),
+                albums: albumCount(albums.length),
+              })
+            : t('Songs from Ear-Bump, Q-Music and Q-Share')
         }
         back={Boolean(query)}
         actions={
           <MusicSearch
             text={text}
             onChange={change}
-            onSubmit={(t) => {
-              const to = musicSearchPath(t);
+            onSubmit={(typed) => {
+              const to = musicSearchPath(typed);
               if (to === path) return;
               // The words go to the page of the search: Back shows this one as it was before them.
               left = null;
               navigate(to);
             }}
-            placeholder="Songs, artists, albums, videos"
-            label="Search in Music"
+            placeholder={t('Songs, artists, albums, videos')}
+            label={t('Search in Music')}
           />
         }
       />
@@ -413,22 +423,22 @@ function Rows({ music }: { music: MusicData }) {
           disabled={!lib.songs.length}
           onClick={() => playSongs(lib.songs, { shuffle: true })}
         >
-          Shuffle all
+          {t('Shuffle all')}
         </Button>
         <Link to={musicPath('liked')} className="btn btn-sm">
           <Heart />
-          Liked songs
+          {t('Liked songs')}
           {liked.songs.length > 0 && (
             <span className="faint">{liked.songs.length}</span>
           )}
         </Link>
         <Link to={musicPath('recent')} className="btn btn-sm">
           <History />
-          Recently played
+          {tc('songs', 'Recently played')}
         </Link>
       </div>
       <MusicVideoRow
-        title="Music videos"
+        title={t('Music videos')}
         to={musicPath('videos')}
         videos={videos.videos}
         loading={videos.loading}
@@ -436,7 +446,7 @@ function Rows({ music }: { music: MusicData }) {
       <Missing />
       {played.length > 0 && (
         <ShelfRow
-          title="Recently played"
+          title={tc('songs', 'Recently played')}
           to={musicPath('recent')}
           icon={<History />}
           count={played.length}
@@ -450,7 +460,7 @@ function Rows({ music }: { music: MusicData }) {
       )}
       {(loading || fresh.length > 0) && (
         <ShelfRow
-          title="New songs"
+          title={t('New songs')}
           to={musicPath('new')}
           icon={<Sparkles />}
           count={fresh.length}
@@ -474,7 +484,7 @@ function Rows({ music }: { music: MusicData }) {
       )}
       {lib.genres.length > 0 && (
         <ShelfRow
-          title="Genres"
+          title={t('Genres')}
           to={musicPath('genres')}
           icon={<LayoutGrid />}
           count={lib.genres.length}
@@ -487,7 +497,7 @@ function Rows({ music }: { music: MusicData }) {
       )}
       {loading ? (
         <ShelfRow
-          title="Albums"
+          title={t('Albums')}
           icon={<DiscAlbum />}
           count={0}
           trackClass="mu-track"
@@ -502,7 +512,7 @@ function Rows({ music }: { music: MusicData }) {
       )}
       {loading ? (
         <ShelfRow
-          title="Artists"
+          title={tc('musicians', 'Artists')}
           icon={<MicVocal />}
           count={0}
           trackClass="mu-track artists"
@@ -530,12 +540,13 @@ function Missing() {
         tone="warning"
         action={
           <Button size="sm" onClick={() => void refreshMusic()}>
-            Try again
+            {t('Try again')}
           </Button>
         }
       >
-        The music of {never.map((s) => SOURCE_NAMES[s]).join(' and ')} did not
-        load.
+        {t('The music of {apps} did not load.', {
+          apps: listed(never.map((s) => SOURCE_NAMES[s])),
+        })}
       </Banner>
     </div>
   );
@@ -565,23 +576,23 @@ function Found({
       icon={<Search />}
       onClick={() => navigate(`/search?q=${encodeURIComponent(words)}`)}
     >
-      Search all of Q-Tube
+      {t('Search all of Q-Tube')}
     </Button>
   );
   if (!songs.length && !albums.length && !artists.length && !videos.length)
     return (
       <EmptyState
         icon={<SearchX />}
-        title={`Nothing in Music for “${words}”`}
+        title={t('Nothing in Music for “{words}”', { words })}
         action={everywhere}
       >
-        Try fewer words, or only the artist’s name.
+        {t('Try fewer words, or only the artist’s name.')}
       </EmptyState>
     );
   return (
     <>
       <MusicVideoRow
-        title="Music videos"
+        title={t('Music videos')}
         to={musicVideosPath(null, words)}
         videos={videos}
       />
@@ -590,7 +601,7 @@ function Found({
       {songs.length > 0 && (
         <>
           <SongsHead n={songs.length} />
-          <SongList songs={songs} label={`Songs for “${words}”`} />
+          <SongList songs={songs} label={t('Songs for “{words}”', { words })} />
         </>
       )}
       <div className="row mt-24" style={{ justifyContent: 'center' }}>
@@ -608,10 +619,14 @@ function NewSongs() {
     <>
       <SectionHead
         icon={<Sparkles />}
-        title="New songs"
+        title={t('New songs')}
         sub={
           lib.songs.length
-            ? `${count(lib.songs.length, 'song')}, the newest first`
+            ? tn(
+                lib.songs.length,
+                '{n} song, the newest first',
+                '{n} songs, the newest first'
+              )
             : undefined
         }
         actions={<PlayAll songs={lib.songs} />}
@@ -621,7 +636,7 @@ function NewSongs() {
       ) : loading ? (
         <SongsWait />
       ) : (
-        <SongList songs={lib.songs} label="New songs" />
+        <SongList songs={lib.songs} label={t('New songs')} />
       )}
     </>
   );
@@ -633,8 +648,8 @@ function Genres() {
     <>
       <SectionHead
         icon={<LayoutGrid />}
-        title="Genres"
-        sub="Songs whose publisher named no genre are in all other lists"
+        title={t('Genres')}
+        sub={t('Songs whose publisher named no genre are in all other lists')}
       />
       {failed ? (
         <NotLoaded retry={retry} />
@@ -657,10 +672,14 @@ function Albums() {
     <>
       <SectionHead
         icon={<DiscAlbum />}
-        title="Albums"
+        title={t('Albums')}
         sub={
           lib.albums.length
-            ? `${count(lib.albums.length, 'album')} from Q-Share, the newest first`
+            ? tn(
+                lib.albums.length,
+                '{n} album from Q-Share, the newest first',
+                '{n} albums from Q-Share, the newest first'
+              )
             : undefined
         }
       />
@@ -681,10 +700,14 @@ function Artists() {
     <>
       <SectionHead
         icon={<MicVocal />}
-        title="Artists"
+        title={tc('musicians', 'Artists')}
         sub={
           lib.artists.length
-            ? `${count(lib.artists.length, 'artist')}, those with the most songs first`
+            ? tn(
+                lib.artists.length,
+                '{n} artist, those with the most songs first',
+                '{n} artists, those with the most songs first'
+              )
             : undefined
         }
       />
@@ -708,23 +731,30 @@ function Liked() {
     <>
       <SectionHead
         icon={<Heart />}
-        title="Liked songs"
-        sub={`${songs.length ? `${count(songs.length, 'song')} · ` : ''}Kept on this device`}
+        title={t('Liked songs')}
+        sub={[
+          songs.length && songCount(songs.length),
+          tc('liked songs', 'Kept on this device'),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={<PlayAll songs={songs} />}
       />
       {!ready ? (
         <SongsWait />
       ) : songs.length ? (
-        <SongList songs={songs} label="Liked songs" />
+        <SongList songs={songs} label={t('Liked songs')} />
       ) : (
         <EmptyState
           icon={<Heart />}
-          title="No liked songs yet"
+          title={t('No liked songs yet')}
           action={
-            <Button onClick={() => navigate(MUSIC_PATH)}>Browse Music</Button>
+            <Button onClick={() => navigate(MUSIC_PATH)}>
+              {t('Browse Music')}
+            </Button>
           }
         >
-          Press the heart of a song and you find it here again.
+          {t('Press the heart of a song and you find it here again.')}
         </EmptyState>
       )}
     </>
@@ -741,8 +771,8 @@ function Recent() {
     <>
       <SectionHead
         icon={<History />}
-        title="Recently played"
-        sub="The last 100 songs, kept on this device"
+        title={tc('songs', 'Recently played')}
+        sub={tc('last played', 'The last 100 songs, kept on this device')}
         actions={
           songs.length > 0 && (
             <>
@@ -753,15 +783,15 @@ function Recent() {
                 icon={<Trash2 />}
                 onClick={async () => {
                   const r = await confirmDialog({
-                    title: 'Clear the songs you played?',
-                    body: 'Only this list. Your liked songs stay.',
-                    confirmLabel: 'Clear',
+                    title: t('Clear the songs you played?'),
+                    body: t('Only this list. Your liked songs stay.'),
+                    confirmLabel: tc('a history', 'Clear'),
                     tone: 'danger',
                   });
                   if (r.ok) clearPlayed();
                 }}
               >
-                Clear
+                {tc('a history', 'Clear')}
               </Button>
             </>
           )
@@ -772,23 +802,26 @@ function Recent() {
       ) : songs.length ? (
         <SongList
           songs={songs}
-          label="Recently played"
+          label={tc('songs', 'Recently played')}
           onRemove={forget}
-          removeLabel="Remove from this list"
+          removeLabel={t('Remove from this list')}
         />
       ) : (
         <EmptyState
           icon={<History />}
-          title={keeps ? 'Nothing played yet' : 'Watch history is off'}
+          title={keeps ? t('Nothing played yet') : t('Watch history is off')}
           action={
             <Button onClick={() => navigate(keeps ? MUSIC_PATH : '/settings')}>
-              {keeps ? 'Browse Music' : 'Open Settings'}
+              {keeps ? t('Browse Music') : t('Open Settings')}
             </Button>
           }
         >
           {keeps
-            ? 'Songs you play show here.'
-            : 'While it is off in Settings, the songs you play are not kept either.'}
+            ? t('Songs you play show here.')
+            : tc(
+                'watch history',
+                'While it is off in Settings, the songs you play are not kept either.'
+              )}
         </EmptyState>
       )}
     </>
@@ -812,9 +845,9 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
     [all, kinds, genre]
   );
   const has = [
-    songs.length && count(songs.length, 'song'),
-    albums.length && count(albums.length, 'album'),
-    videos.length && count(videos.length, 'video'),
+    songs.length && songCount(songs.length),
+    albums.length && albumCount(albums.length),
+    videos.length && videoCount(videos.length),
   ].filter(Boolean);
   return (
     <>
@@ -831,17 +864,17 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
       ) : !has.length ? (
         <EmptyState
           icon={<GenreIcon genre={genre} />}
-          title={`Nothing in ${musicGenreName(genre)} yet`}
+          title={t('Nothing in {genre} yet', { genre: musicGenreName(genre) })}
           action={
             <Button onClick={() => navigate(musicPath('genres'))}>
-              All genres
+              {t('All genres')}
             </Button>
           }
         />
       ) : (
         <>
           <MusicVideoRow
-            title="Music videos"
+            title={t('Music videos')}
             to={musicVideosPath(genre)}
             videos={videos}
           />
@@ -851,7 +884,7 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
               {albums.length + videos.length > 0 && <SongsHead n={0} />}
               <SongList
                 songs={songs}
-                label={`${musicGenreName(genre)} songs`}
+                label={t('{genre} songs', { genre: musicGenreName(genre) })}
               />
             </>
           )}
@@ -879,7 +912,7 @@ function Hero({
     <div className="mu-hero">
       <IconButton
         className="section-back"
-        label="Back"
+        label={t('Back')}
         onClick={() => goBack()}
       >
         <ArrowLeft />
@@ -899,7 +932,7 @@ function Hero({
 
 function HeroWait() {
   return (
-    <div className="mu-hero" role="status" aria-label="Loading">
+    <div className="mu-hero" role="status" aria-label={t('Loading')}>
       <Skeleton className="mu-hero-cover" h="auto" />
       <div className="mu-hero-text col gap-12">
         <Skeleton h={26} w="min(340px, 80%)" />
@@ -914,30 +947,34 @@ function HiddenHere({ name }: { name: string }) {
   return (
     <EmptyState
       icon={<EyeOff />}
-      title={`You hid ${name}`}
-      action={<Button onClick={() => showChannel(name)}>Show again</Button>}
+      title={t('You hid {name}', { name })}
+      action={
+        <Button onClick={() => showChannel(name)}>{t('Show again')}</Button>
+      }
     >
-      Its music does not show while it is hidden.
+      {tc('a channel', 'Its music does not show while it is hidden.')}
     </EmptyState>
   );
 }
 
-/** A link to something that is in none of the lists (any more, or not yet). */
-function NotHere({ what }: { what: string }) {
+/** A link to something that is in none of the lists (any more, or not yet): `title` says so. */
+function NotHere({ title }: { title: string }) {
   return (
     <EmptyState
       icon={<Music />}
-      title={`This ${what} is not in Music`}
+      title={title}
       action={
         <div className="row gap-8" style={{ justifyContent: 'center' }}>
-          <Button onClick={() => void refreshMusic()}>Look again</Button>
+          <Button onClick={() => void refreshMusic()}>
+            {tc('search again', 'Look again')}
+          </Button>
           <Button variant="ghost" onClick={() => navigate(MUSIC_PATH)}>
-            Open Music
+            {t('Open Music')}
           </Button>
         </div>
       }
     >
-      It may have been deleted, or your node has not heard of it yet.
+      {t('It may have been deleted, or your node has not heard of it yet.')}
     </EmptyState>
   );
 }
@@ -953,8 +990,12 @@ const PublishedBy = ({
   to: SourceTarget | null;
 }) => (
   <p className="mu-hero-by">
-    Published by <Link to={channelPath(name)}>{name}</Link> ·{' '}
-    <SourceLink to={to} name={SOURCE_NAMES[source]} />
+    <T
+      text="Published by <a>{name}</a>"
+      tags={{ a: (x) => <Link to={channelPath(name)}>{x}</Link> }}
+      vars={{ name }}
+    />{' '}
+    · <SourceLink to={to} name={SOURCE_NAMES[source]} />
   </p>
 );
 
@@ -991,7 +1032,7 @@ function ArtistPage({ artist: key }: { artist: string }) {
         <SongsWait />
       </>
     );
-  if (!artist) return <NotHere what="artist" />;
+  if (!artist) return <NotHere title={t('This artist is not in Music')} />;
   return (
     <>
       <Hero
@@ -1002,16 +1043,16 @@ function ArtistPage({ artist: key }: { artist: string }) {
       >
         <p className="muted">
           {[
-            songs.length && count(songs.length, 'song'),
-            albums.length && count(albums.length, 'album'),
-            videos.length && count(videos.length, 'video'),
+            songs.length && songCount(songs.length),
+            albums.length && albumCount(albums.length),
+            videos.length && videoCount(videos.length),
           ]
             .filter(Boolean)
             .join(' · ')}
         </p>
       </Hero>
       <MusicVideoRow
-        title="Music videos"
+        title={t('Music videos')}
         to={musicVideosPath(null, artist.name)}
         videos={videos}
       />
@@ -1019,7 +1060,10 @@ function ArtistPage({ artist: key }: { artist: string }) {
       {songs.length > 0 && (
         <>
           {albums.length + videos.length > 0 && <SongsHead n={0} />}
-          <SongList songs={songs} label={`Songs by ${artist.name}`} />
+          <SongList
+            songs={songs}
+            label={t('Songs by {artist}', { artist: artist.name })}
+          />
         </>
       )}
     </>
@@ -1038,9 +1082,9 @@ function AlbumPage({
   const { lib, loading, failed, retry } = useMusic();
   const key = `${name}/${identifier}`;
   // Also one the library leaves out: once it is read, those without a song that plays here are.
-  const listed = useMusicLists((s) => s.qshare.find((a) => a.key === key));
+  const known = useMusicLists((s) => s.qshare.find((a) => a.key === key));
   const reading = useMusicLists((s) => s.reading);
-  const album = lib.albumsByKey.get(key) ?? listed;
+  const album = lib.albumsByKey.get(key) ?? known;
   const hidden = useChannelHidden(name);
   const doc = useAlbumTracks(hidden ? null : album, true, true);
   const { data } = doc;
@@ -1048,7 +1092,7 @@ function AlbumPage({
   const box = useRef<HTMLDivElement>(null);
   // The link was of one track: it is brought into view, once the new page stands at its top (Shell).
   const at =
-    track && tracks ? tracks.findIndex((t) => t.identifier === track) : -1;
+    track && tracks ? tracks.findIndex((x) => x.identifier === track) : -1;
   useEffect(() => {
     const el = box.current;
     if (at < 0 || !el || cameBack()) return;
@@ -1070,7 +1114,7 @@ function AlbumPage({
         <SongsWait />
       </>
     ) : (
-      <NotHere what="album" />
+      <NotHere title={t('This album is not in Music')} />
     );
   const songs = tracks?.length || album.trackCount;
   const share = sourceTarget({ source: 'qshare', name, identifier });
@@ -1089,7 +1133,7 @@ function AlbumPage({
                 icon={<ListEnd />}
                 onClick={() => addToQueue(tracks)}
               >
-                Add to queue
+                {t('Add to queue')}
               </Button>
             </>
           )
@@ -1101,7 +1145,7 @@ function AlbumPage({
           </Link>
         )}
         <p className="muted">
-          {[songs && count(songs, 'song'), album.length, album.year]
+          {[songs && songCount(songs), album.length, album.year]
             .filter(Boolean)
             .map((x) => (
               <span key={x} className="mu-fact">
@@ -1122,35 +1166,38 @@ function AlbumPage({
             tone="warning"
             action={
               <Button size="sm" onClick={doc.retry}>
-                Try again
+                {t('Try again')}
               </Button>
             }
           >
-            Your node has not got the list of songs yet. It keeps trying.
+            {t('Your node has not got the list of songs yet. It keeps trying.')}
           </Banner>
         ) : !tracks ? (
           <>
             <p className="faint mu-note" role="status">
-              Getting the songs of this album…
+              {t('Getting the songs of this album…')}
             </p>
             <SongsWait n={Math.min(12, album.trackCount || 8)} />
           </>
         ) : tracks.length ? (
           <SongList
             songs={tracks}
-            label={`Songs of ${album.title}`}
+            label={t('Songs of {album}', { album: album.title })}
             inAlbum
             marked={at >= 0 ? tracks[at].key : undefined}
           />
         ) : (
           <EmptyState
             icon={<DiscAlbum />}
-            title="Nothing in it can be played here"
+            title={tc('an album', 'Nothing in it can be played here')}
             action={data?.others ? <OpenInSource to={share} /> : undefined}
           >
             {data?.others
-              ? 'Its files are archives or other files that are not songs. Q-Share can download them.'
-              : 'It has no songs any more.'}
+              ? tc(
+                  'an album',
+                  'Its files are archives or other files that are not songs. Q-Share can download them.'
+                )
+              : tc('an album', 'It has no songs any more.')}
           </EmptyState>
         )}
       </div>
@@ -1172,7 +1219,7 @@ function About({ text }: { text: string }) {
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >
-          {all ? 'Show less' : 'Show more'}
+          {all ? t('Show less') : t('Show more')}
         </Button>
       )}
     </div>
@@ -1195,7 +1242,12 @@ function SongPage({ name, identifier }: { name: string; identifier: string }) {
   );
   if (hidden) return <HiddenHere name={name} />;
   if (failed) return <NotLoaded retry={retry} />;
-  if (!song) return loading || reading ? <HeroWait /> : <NotHere what="song" />;
+  if (!song)
+    return loading || reading ? (
+      <HeroWait />
+    ) : (
+      <NotHere title={t('This song is not in Music')} />
+    );
   return (
     <>
       <Hero
@@ -1228,9 +1280,13 @@ function SongPage({ name, identifier }: { name: string; identifier: string }) {
         <>
           <SongsHead
             n={more.length}
-            title={`More ${song.artist ? 'by' : 'from'} ${song.artist ?? song.name}`}
+            title={
+              song.artist
+                ? tc('songs', 'More by {artist}', { artist: song.artist })
+                : tc('songs', 'More from {name}', { name: song.name })
+            }
           />
-          <SongList songs={more} label="More songs" />
+          <SongList songs={more} label={t('More songs')} />
         </>
       )}
     </>
@@ -1251,7 +1307,7 @@ function SongButtons({ song, more }: { song: Song; more: readonly Song[] }) {
         }
         onClick={() => playOrPause([song, ...more], 0)}
       >
-        {plays ? 'Pause' : 'Play'}
+        {tc('verb', plays ? 'Pause' : 'Play')}
       </Button>
       <LikeSong song={song} />
       <SongMenu song={song} playing={plays} />

@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { SOURCE_NAMES } from '../../lib/music/parse';
 import { artistPath } from '../../lib/music/paths';
 import {
@@ -23,6 +24,7 @@ import { channelPath, Link } from '../../lib/router';
 import { scrollerOf } from '../../lib/scroller';
 import { songTarget } from '../../lib/sources/links';
 import { SourceLink } from '../SourceLink';
+import { T } from '../T';
 import { Button } from '../ui';
 import { LongList } from './LongList';
 import {
@@ -42,7 +44,7 @@ export function NowPlaying() {
   if (!song) return null;
   return (
     <div className="mn-body">
-      <section className="mn-song" aria-label="This song">
+      <section className="mn-song" aria-label={t('This song')}>
         <SongCover key={song.key} cover={song.cover} className="mn-cover" />
         <div className="mn-about">
           <div className="mn-names">
@@ -56,8 +58,13 @@ export function NowPlaying() {
             )}
             <span className="mn-by faint">
               <span className="truncate">
-                Published by{' '}
-                <Link to={channelPath(song.name)}>{song.name}</Link>
+                <T
+                  text="Published by <a>{name}</a>"
+                  tags={{
+                    a: (x) => <Link to={channelPath(song.name)}>{x}</Link>,
+                  }}
+                  vars={{ name: song.name }}
+                />
               </span>
               <span aria-hidden="true">·</span>
               <SourceLink
@@ -161,7 +168,9 @@ function Queue() {
     <button
       type="button"
       className="mq-grip"
-      aria-label={`Move “${item.song.title}”: drag, or press the arrow keys`}
+      aria-label={t('Move “{title}”: drag, or press the arrow keys', {
+        title: item.song.title,
+      })}
       onPointerDown={(e) => {
         if (e.button !== 0 || !e.isPrimary) return;
         e.preventDefault();
@@ -202,19 +211,17 @@ function Queue() {
     <section
       className="mn-queue"
       ref={box}
-      aria-label="Queue"
+      aria-label={t('Queue')}
       data-dragging={drag ? '' : undefined}
     >
       <div className="mq-head">
-        <h3>Next</h3>
+        <h3>{tc('in the queue', 'Next')}</h3>
         <span className="faint">
-          {next.length
-            ? `${next.length} song${next.length === 1 ? '' : 's'}`
-            : ''}
+          {next.length ? tn(next.length, '{n} song', '{n} songs') : ''}
         </span>
         {next.length > 0 && (
           <Button size="sm" variant="ghost" onClick={clearNext}>
-            Clear
+            {tc('the queue', 'Clear')}
           </Button>
         )}
       </div>
@@ -223,7 +230,7 @@ function Queue() {
           count={next.length}
           rowHeight={ROW}
           rowKey={(i) => next[i].id}
-          label="Songs that play next"
+          label={t('Songs that play next')}
           keep={drag?.from}
           rowStyle={(i) => placed(drag, i)}
         >
@@ -234,7 +241,10 @@ function Queue() {
                 type="button"
                 className="mq-song"
                 onClick={() => playItem(next[i].id)}
-                aria-label={`Play ${next[i].song.title} by ${artistLabel(next[i].song)}`}
+                aria-label={t('Play {title} by {artist}', {
+                  title: next[i].song.title,
+                  artist: artistLabel(next[i].song),
+                })}
               >
                 <SongCover cover={next[i].song.cover} className="mq-cover" />
                 <span className="mq-text">
@@ -255,8 +265,9 @@ function Queue() {
         <div className="mq-none">
           <AudioLines aria-hidden />
           <p>
-            Nothing after this song. Add songs with Play next or Add to queue in
-            their menu.
+            {t(
+              'Nothing after this song. Add songs with Play next or Add to queue in their menu.'
+            )}
           </p>
         </div>
       )}

@@ -12,6 +12,7 @@ import {
 import { APP_NAME } from '../../lib/appName';
 import { copyAndSay } from '../../lib/clipboard';
 import { hideChannel } from '../../lib/hidden';
+import { t, tc } from '../../lib/i18n.ts';
 import { toggleLiked, useIsLiked } from '../../lib/music/kept';
 import { artistPath, songPath } from '../../lib/music/paths';
 import { addToQueue, playNext } from '../../lib/music/player';
@@ -44,11 +45,11 @@ export function SongMenu({
   return (
     <Menu
       up={up}
-      label={`Actions for ${song.title}`}
+      label={t('Actions for {title}', { title: song.title })}
       trigger={(open) => (
         <IconButton
-          label={`More about “${song.title}”`}
-          data-tip="More"
+          label={t('More about “{title}”', { title: song.title })}
+          data-tip={tc('more actions', 'More')}
           size="sm"
           className="song-more"
           onClick={open}
@@ -74,7 +75,7 @@ function SongActions({
   song,
   playing,
   onRemove,
-  removeLabel = 'Remove from the queue',
+  removeLabel,
   close,
 }: {
   song: Song;
@@ -93,10 +94,10 @@ function SongActions({
       {!playing && (
         <>
           <MenuItem icon={<ListStart />} onClick={act(() => playNext(song))}>
-            Play next
+            {t('Play next')}
           </MenuItem>
           <MenuItem icon={<ListEnd />} onClick={act(() => addToQueue(song))}>
-            Add to queue
+            {t('Add to queue')}
           </MenuItem>
         </>
       )}
@@ -104,11 +105,11 @@ function SongActions({
         icon={<Heart fill={liked ? 'currentColor' : 'none'} />}
         onClick={act(() => toggleLiked(song))}
       >
-        {liked ? 'Remove from Liked songs' : 'Like'}
+        {liked ? t('Remove from Liked songs') : tc('verb', 'Like')}
       </MenuItem>
       {onRemove && (
         <MenuItem icon={<X />} onClick={act(onRemove)}>
-          {removeLabel}
+          {removeLabel ?? t('Remove from the queue')}
         </MenuItem>
       )}
       <div className="menu-sep" role="separator" />
@@ -117,27 +118,27 @@ function SongActions({
           icon={<MicVocal />}
           onClick={act(() => navigate(artistPath(song.artist!)))}
         >
-          Go to artist
+          {t('Go to artist')}
         </MenuItem>
       )}
       <MenuItem
         icon={<User />}
         onClick={act(() => navigate(channelPath(song.name)))}
       >
-        Go to {song.name}’s channel
+        {t('Go to {name}’s channel', { name: song.name })}
       </MenuItem>
       <MenuItem
         icon={<Copy />}
         onClick={act(() =>
-          copyAndSay(songLink(song), () => toast.success('Song link copied'))
+          copyAndSay(songLink(song), () => toast.success(t('Song link copied')))
         )}
       >
-        Copy link
+        {t('Copy link')}
       </MenuItem>
       <OpenInSourceItem to={songTarget(song)} close={close} />
       {!isMine(song.name) && (
         <MenuItem icon={<EyeOff />} onClick={act(() => hideChannel(song.name))}>
-          Hide {song.name}
+          {t('Hide {name}', { name: song.name })}
         </MenuItem>
       )}
     </>
