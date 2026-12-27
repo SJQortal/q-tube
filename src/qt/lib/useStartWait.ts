@@ -51,12 +51,12 @@ export const useLoadedParts = (src: string | null): Part[] | null =>
 
 const NO_CLOCK = new StartClock();
 
-function read(src: string | null, whole: boolean, from: number): StartWait {
+function read(src: string | null, waitFor: WaitFor): StartWait {
   const clock = (src && clocks.get(src)) || NO_CLOCK;
   const streams = nodeStreams();
-  const now = streams ? clock.read(Date.now(), { whole, from }) : wholeWait(clock.last);
+  const now = streams ? clock.read(Date.now(), waitFor) : wholeWait(clock.last);
   if (streams && now.progress != null) now.progress = Math.round(now.progress * 200) / 200;
-  const key = `${whole} ${from} ${src}`;
+  const key = `${JSON.stringify(waitFor)} ${src}`;
   const last = reads.get(key);
   if (last && JSON.stringify(last) === JSON.stringify(now)) return last;
   if (reads.size > 2 * KEEP) reads.clear();
@@ -72,10 +72,8 @@ const everyMoment = (changed: () => void) => {
 const never = () => () => undefined;
 
 /** How far the file at this address is, for a player that waits for it. */
-export const useStartWait = (
-  src: string | null,
-  { whole = false, from = 0 }: WaitFor = {}
-): StartWait => useSyncExternalStore(src ? everyMoment : never, () => read(src, whole, from));
+export const useStartWait = (src: string | null, waitFor: WaitFor = {}): StartWait =>
+  useSyncExternalStore(src ? everyMoment : never, () => read(src, waitFor));
 
 /** How many pieces of the file at this address the node still needs; null while it has not said. */
 export const useMissing = (src: string | null): number | null =>

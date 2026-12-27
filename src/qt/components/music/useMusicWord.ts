@@ -5,7 +5,7 @@ import {
   useSongNow,
 } from '../../lib/music/player';
 import { songSrc } from '../../lib/music/song';
-import { songWait, type SongWait } from '../../lib/music/songWait';
+import { songFrom, songWait, type SongWait } from '../../lib/music/songWait';
 import { useNodeStreams } from '../../lib/nodeStreams';
 import { useStartWait } from '../../lib/useStartWait';
 
@@ -35,7 +35,11 @@ export function useMusicWord(): (SongWait & { bad: boolean }) | null {
   const song = useSongNow();
   // A node that streams says how long it takes, any other how much of the song it has.
   const streams = useNodeStreams();
-  const wait = useStartWait(slow && streams && song ? songSrc(song) : null);
+  const waits = slow && streams && song;
+  // Both stand still while it waits.
+  const at = useMusicTime((s) => (waits ? s.time : 0));
+  const length = useMusicTime((s) => (waits ? s.duration : 0));
+  const wait = useStartWait(waits ? songSrc(song) : null, songFrom(at, length));
   if (problem) return { text: problem, spoken: problem, bad: true };
   if (!slow) return null;
   if (streams) return { ...songWait(wait, heard), bad: false };

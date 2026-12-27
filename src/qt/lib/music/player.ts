@@ -225,7 +225,9 @@ function load(from = 0) {
   still = waited = 0;
   statusAt = 0;
   sign = '';
-  useMusicTime.setState({ time: from, duration: 0 });
+  // On from a place in the same song: its length is known from before, and tells how far that is.
+  const { duration } = useMusicTime.getState();
+  useMusicTime.setState({ time: from, duration: from ? duration : 0 });
   set({ percent: null, problem: null, getting: get().on });
   showCard();
   if (from || !takeSpare(item.song.key)) ask();
