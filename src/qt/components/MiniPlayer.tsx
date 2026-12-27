@@ -5,6 +5,7 @@ import { keepMessagesClear } from '../lib/barClear';
 import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
+import { movedInList } from '../lib/music/videoList';
 import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, moveInBar, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
 import { useNodeStreams } from '../lib/nodeStreams';
 import { cardsAnew, useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
@@ -54,6 +55,8 @@ function Follow({ session }: { session: Session }) {
   useEffect(() => {
     if (!moved || ref) return;
     cardsAnew(item.name, item.metadataId);
+    // (Its page goes on with the list that it was played from.)
+    movedInList(videoKey({ name: item.name, metadataId: item.metadataId }), videoKey({ name: item.name, metadataId: moved }));
     moveInBar(moved);
   }, [moved, ref, item.name, item.metadataId]);
   useEffect(() => {
