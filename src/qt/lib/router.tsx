@@ -475,6 +475,29 @@ function apply(at: Route, animate: boolean, restore?: number) {
 }
 
 /**
+ * Calls `set` again as what is on the page fills in, until it says that is enough, for a short
+ * while, and never against the user's own scrolling.
+ */
+function whileItFills(el: HTMLElement, set: () => boolean): () => void {
+  if (typeof ResizeObserver !== 'function') return () => undefined;
+  const ro = new ResizeObserver(() => {
+    if (set()) stop();
+  });
+  const userScroll = ['touchstart', 'wheel', 'keydown', 'pointerdown'] as const;
+  const stop = () => {
+    ro.disconnect();
+    clearTimeout(timer);
+    userScroll.forEach((t) => el.removeEventListener(t, stop));
+  };
+  const timer = setTimeout(stop, 4000);
+  // (What is on a watch page is longer than its `.page`.)
+  const page = el.firstElementChild;
+  for (const box of page ? [page, ...page.children] : []) ro.observe(box);
+  userScroll.forEach((t) => el.addEventListener(t, stop, { passive: true }));
+  return stop;
+}
+
+/**
  * Called by Shell right after a new page is committed (inside the view transition's update, so
  * the old page is never scrolled by mistake). Lists that fill in after the page shows (skeletons
  * first) are followed until the saved spot can be reached, for a short while, and never against
@@ -485,25 +508,11 @@ export function settleScroll(el: HTMLElement | null): void {
   pendingScroll = null;
   stopKeeping?.();
   if (!el || top == null) return;
-  const set = () => el.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
-  set();
-  if (top <= 0 || Math.abs(el.scrollTop - top) <= 1 || typeof ResizeObserver !== 'function') return;
-  const page = el.firstElementChild;
-  const ro = new ResizeObserver(() => {
-    set();
-    if (Math.abs(el.scrollTop - top) <= 1) stop();
-  });
-  const userScroll = ['touchstart', 'wheel', 'keydown', 'pointerdown'] as const;
-  const stop = () => {
-    ro.disconnect();
-    clearTimeout(timer);
-    userScroll.forEach((t) => el.removeEventListener(t, stop));
-    if (stopKeeping === stop) stopKeeping = null;
+  const set = () => {
+    el.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
+    return Math.abs(el.scrollTop - top) <= 1;
   };
-  const timer = setTimeout(stop, 4000);
-  if (page) ro.observe(page);
-  userScroll.forEach((t) => el.addEventListener(t, stop, { passive: true }));
-  stopKeeping = stop;
+  if (!set() && top > 0) stopKeeping = whileItFills(el, set);
 }
 
 /** The way from `root` down to `el`, child by child: on a page made anew it leads to the same thing. */
@@ -514,16 +523,29 @@ function wayTo(root: Element, el: Element): number[] {
 }
 const alongWay = (root: Element, way: number[]) => way.reduce<Element | undefined>((el, i) => el?.children[i], root);
 
-/** The first thing on a page that begins in view, or what covers its top. */
+/** The first thing on a page that begins in view, or what covers its top. (Not what always stays there: a bar, a heading for screen readers.) */
 function firstInView(page: Element): Element {
   const { top } = page.getBoundingClientRect();
-  let el = page;
+  let el = page.firstElementChild ?? page;
   for (;;) {
-    const next = [...el.children].find((c) => c.getBoundingClientRect().bottom > top);
+    const next = [...el.children].find((c) => c.getBoundingClientRect().bottom > top && /static|relative/.test(getComputedStyle(c).position));
     if (!next) return el;
     el = next;
-    if (el.getBoundingClientRect().top >= top) return el;
+    if (el.matches('a, button') || el.getBoundingClientRect().top >= top) return el;
   }
+}
+
+/**
+ * Where a page is, by what is at its top. `find`: the same thing on the page made anew, by its
+ * link, which is the same in every language (rows can come in later), or else by the way to it.
+ */
+function placeOf(page: HTMLElement) {
+  const first = firstInView(page);
+  const href = first.getAttribute('href');
+  const links = (p: Element) => [...p.querySelectorAll('a')].filter((a) => a.getAttribute('href') === href);
+  const nth = href ? links(page).indexOf(first as HTMLAnchorElement) : 0;
+  const way = wayTo(page, first);
+  return { top: page.scrollTop, at: first.getBoundingClientRect().top, find: (p: Element) => (href ? links(p)[nth] : alongWay(p, way)) };
 }
 
 /**
@@ -536,10 +558,7 @@ export function makeAnew(make: () => void): void {
   const pages = () => [...document.querySelectorAll<HTMLElement>('.page-scroll')];
   // Nothing is drawn yet: the first page is a new one.
   if (!pages().length) return make();
-  const spots = pages().map((page) => {
-    const first = firstInView(page);
-    return { top: page.scrollTop, way: wayTo(page, first), at: first.getBoundingClientRect().top };
-  });
+  const places = pages().map(placeOf);
   const focused = document.activeElement;
   const way = focused && root.contains(focused) ? wayTo(root, focused) : null;
   openedByBack = anew = true;
@@ -548,16 +567,22 @@ export function makeAnew(make: () => void): void {
   } finally {
     anew = false;
   }
-  pages().forEach((page, i) => {
-    const spot = spots[i];
-    if (!spot?.top) return;
-    page.scrollTo({ top: spot.top, behavior: 'instant' });
-    const first = alongWay(page, spot.way);
-    const top = first ? page.scrollTop + first.getBoundingClientRect().top - spot.at : spot.top;
-    if (page.dataset.kept !== undefined) return page.scrollTo({ top, behavior: 'instant' });
-    pendingScroll = top;
-    settleScroll(page);
+  stopKeeping?.();
+  const stops = pages().map((page, i) => {
+    const place = places[i];
+    if (!place?.top) return;
+    const set = (top: number) => Math.abs(page.scrollTop - top) > 1 && page.scrollTo({ top, behavior: 'instant' });
+    // More than once: cards have their own height only once they were drawn, and rows come in later.
+    const back = () => {
+      const now = place.find(page);
+      set(now ? page.scrollTop + now.getBoundingClientRect().top - place.at : place.top);
+      return false;
+    };
+    set(place.top);
+    back();
+    return whileItFills(page, back);
   });
+  stopKeeping = () => stops.forEach((stop) => stop?.());
   if (!way || focused!.isConnected) return;
   const now = alongWay(root, way);
   if (now instanceof HTMLElement && now.tagName === focused!.tagName) now.focus({ preventScroll: true });
