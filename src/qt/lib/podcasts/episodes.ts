@@ -30,6 +30,9 @@ export interface PodcastRow {
     title: string;
     metadataId: string;
     created: number;
+    /** The app that it is an episode of, too, and the id it has there. */
+    source?: 'subwire';
+    sourceId?: string;
   };
   /** The beginning of its description. */
   about: string;
@@ -120,10 +123,14 @@ const PIECE =
 const PODCAST_TOLD =
   /\bpodcast(?:s|ers?)? (?:is|was|gets?|hosts?|bros?|clip|network|app|studio|equipment|setup)\b/;
 
-const filedAs = (v: Filed): 'podcast' | 'interview' | 'never' | null => {
+const filedAs = (
+  v: PodcastRow['v']
+): 'podcast' | 'interview' | 'never' | null => {
   const ids = genresOf(v);
   if (ids.includes(PODCAST)) return 'podcast';
   if (ids.includes(INTERVIEW)) return 'interview';
+  // (Its publisher calls it an episode there, whatever the video is filed as.)
+  if (v.source) return 'podcast';
   return ids.some((id) => NEVER.has(id)) || NEVER.has(v.category ?? 0)
     ? 'never'
     : null;

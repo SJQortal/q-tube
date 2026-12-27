@@ -17,6 +17,9 @@ export interface VideoCard {
   /** The exact categories, when the publisher picked them (genres.ts). */
   genres?: readonly number[] | null;
   size: number;
+  /** An episode of SubWire (lib/sources/subwire.ts), and its id there: known only in Podcasts. */
+  source?: 'subwire';
+  sourceId?: string;
 }
 
 export interface FeedQuery {
