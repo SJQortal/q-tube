@@ -2,13 +2,16 @@ import clsx from 'clsx';
 import { Copy } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { RichText } from '../../components/RichText';
+import { OpenInSource } from '../../components/SourceLink';
 import { Button, Skeleton } from '../../components/ui';
 import { copyAndSay } from '../../lib/clipboard';
 import { channelPath, Link } from '../../lib/router';
+import { sourceTarget } from '../../lib/sources/links';
 import { toast } from '../../lib/store';
 import { CATEGORY_MOVIES, CATEGORY_SERIES } from '../../lib/subscreen';
 import { creditRoleLabel } from '../../lib/subscreen/utils/credits';
 import { personCreditLabel } from '../../lib/subscreen/utils/peopleBrowse';
+import { personNameKey } from '../../lib/subscreen/utils/personName';
 import { personQortalLink } from '../../lib/subscreen/utils/qortalLinks';
 import type { MergedPerson } from '../../lib/subscreen';
 import type { Film, PersonView } from './personLoad';
@@ -72,6 +75,7 @@ export function PersonHead({ view, films, wash, loading }: { view: PersonView; f
             >
               Copy link
             </Button>
+            <OpenInSource to={sourceTarget({ source: 'subscreen', person: personNameKey(name) })} />
           </div>
         )}
       </div>

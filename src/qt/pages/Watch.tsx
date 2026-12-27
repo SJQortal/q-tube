@@ -21,6 +21,7 @@ import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../l
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
 import { SkipNotice } from '../components/SkipNotice';
+import { OpenInSourceItem } from '../components/SourceLink';
 import { VideoLinks } from '../components/VideoLinks';
 import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
@@ -29,6 +30,7 @@ import { categoryPath } from '../lib/music/videoGenres';
 import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
+import { sourceTarget } from '../lib/sources/links';
 import { isMine, video as loadVideo, videoSrc } from '../lib/service';
 import { openWebLink } from '../components/WebLink';
 import { errorText, toast, useSettings, useUi } from '../lib/store';
@@ -869,7 +871,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
             {display && <display.ui.More nav={display} video={video} />}
             {ref && <SuperLikes v={ref} extra={screen ? tips : undefined} talk={settings.showComments} thread={thread} />}
-            {settings.showComments && <Comments metadataId={metadataId} owner={name} thread={thread} superlike={ref} />}
+            {settings.showComments && <Comments metadataId={metadataId} owner={name} thread={thread} superlike={ref} title={isScreenCategory(video.category)} />}
           </>
         ) : null}
       </div>
@@ -1302,6 +1304,7 @@ function MoreMenu({ video, mine, link }: { video: VideoDetail; mine: boolean; li
             >
               Copy video id
             </MenuItem>
+            {isScreenCategory(video.category) && <OpenInSourceItem to={sourceTarget({ source: 'subscreen', service: 'DOCUMENT', name: video.rowName, identifier: video.metadataId })} close={close} />}
             <MenuItem
               icon={<Captions />}
               onClick={() => {
