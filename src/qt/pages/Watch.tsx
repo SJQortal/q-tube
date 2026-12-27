@@ -23,7 +23,7 @@ import { useRunsPast } from '../lib/useRunsPast';
 import { SkipNotice } from '../components/SkipNotice';
 import { OpenInSourceItem } from '../components/SourceLink';
 import { VideoLinks } from '../components/VideoLinks';
-import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
+import { cardsAnew, deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { categoryPath } from '../lib/music/videoGenres';
@@ -299,8 +299,12 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const inDisplay = Boolean(display);
   const pathOf = display?.pathOf ?? watchPath;
   useEffect(() => {
-    if (moved) navigate(`${pathOf(name, moved)}${linkAt == null ? '' : `?t=${linkAt}`}`, { replace: true });
-  }, [moved, name, pathOf, linkAt]);
+    if (!moved) return;
+    cardsAnew(name, metadataId);
+    // (Kept from an earlier visit, the sound may have begun already: the video goes on from there.)
+    const at = linkAt ?? (Math.floor(playback.current.time) || null);
+    navigate(`${pathOf(name, moved)}${at == null ? '' : `?t=${at}`}`, { replace: true });
+  }, [moved, name, metadataId, pathOf, linkAt]);
   const [queue] = useState<WatchQueue>(() => (playlist ? null : useWatchQueue.getState().take(here)) ?? { items: [], played: [] });
   useEffect(() => {
     if (inPlaylist || !useWatchQueue.getState().take(here)) useWatchQueue.getState().clear();
