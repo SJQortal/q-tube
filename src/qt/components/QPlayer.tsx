@@ -198,8 +198,11 @@ function playStep(step: { play: () => void } | null | undefined): void {
   step.play();
 }
 
-/** A short sign over the picture. `long`: its text may be long (a chapter's title), cut to one line. */
-type Flash = { icon: ReactNode; text?: string; key: number; long?: boolean } | null;
+/**
+ * A short sign over the picture. `long`: its text may be long (a chapter's title), cut to one line.
+ * `side`: which way a jump went, for its place (its text cannot tell: Arabic has marks before the sign).
+ */
+type Flash = { icon: ReactNode; text?: string; key: number; long?: boolean; side?: 'back' | 'ahead' } | null;
 
 /**
  * A drag on the seek bar: where it went down, and for a finger where it points (`frac`; the mouse
@@ -338,7 +341,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // After a jump the controls stay up longer, until this moment.
   const longer = useRef(0);
 
-  const showFlash = (icon: ReactNode, text?: string, long = false) => setFlash({ icon, text, key: Date.now(), long });
+  const showFlash = (icon: ReactNode, text?: string, long = false, side?: 'back' | 'ahead') => setFlash({ icon, text, key: Date.now(), long, side });
   const persist = (patch: Partial<Prefs>) => {
     prefs.current = { ...prefs.current, ...patch };
     savePrefs(prefs.current);
@@ -601,7 +604,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       const el = v.current;
       if (!el || !Number.isFinite(el.duration)) return;
       jump(Math.min(el.duration, Math.max(0, el.currentTime + d)), true);
-      showFlash(d < 0 ? <RotateCcw /> : <RotateCw />, label ?? inSeconds(`${d > 0 ? '+' : ''}${d}`));
+      showFlash(d < 0 ? <RotateCcw /> : <RotateCw />, label ?? inSeconds(`${d > 0 ? '+' : ''}${d}`), false, d < 0 ? 'back' : 'ahead');
       poke();
     },
     [poke, jump],
@@ -2056,7 +2059,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             </div>
           )}
           {flash && (
-            <div key={flash.key} className={clsx('qp-flash', flash.text?.startsWith('-') && 'back', flash.text?.startsWith('+') && 'ahead', flash.long && 'long')}>
+            <div key={flash.key} className={clsx('qp-flash', flash.side, flash.long && 'long')}>
               {flash.icon}
               {flash.text && <span>{flash.text}</span>}
             </div>
