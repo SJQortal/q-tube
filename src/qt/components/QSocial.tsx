@@ -18,6 +18,7 @@ import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useB
 import { cameBack, channelPath, Link, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
 import { commentTarget, type SourceTarget } from '../lib/sources/links';
+import { writtenText } from '../lib/sources/words';
 import { isMine, nameData, noNameText, sendSuperlike, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
 import { confirmDialog, errorText, isHubDecline, LS, toast } from '../lib/store';
 import { isScreenCategory } from '../lib/subscreen';
@@ -1076,7 +1077,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
                   </span>
                 )}
                 {from ? (
-                  <SourceLink to={from} name={c.app!} className="comment-app" />
+                  <SourceLink to={from} name={c.app!} says={writtenText(c.app!, from)} className="comment-app" />
                 ) : (
                   c.app && (
                     <span className="comment-app" data-tip={`Written in ${c.app}`}>

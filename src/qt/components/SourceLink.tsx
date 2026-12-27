@@ -3,47 +3,30 @@ import { ExternalLink } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import type { SourceTarget } from '../lib/sources/links';
 import { webAddressHere } from '../lib/sources/web';
+import { entryText, opensText } from '../lib/sources/words';
 import '../styles/source-link.css';
 import { Button, MenuItem } from './ui';
 import { openWebLink } from './WebLink';
 
-/** What a press opens, as a whole sentence. */
-function opensText({ app, opens }: SourceTarget): string {
-  switch (opens) {
-    case 'song':
-      return `Open this song in ${app}`;
-    case 'artist':
-      return `Open the songs of this artist in ${app}`;
-    case 'publisher':
-      return `Open the songs of this publisher in ${app}`;
-    case 'album':
-      return `Open this album in ${app}`;
-    case 'title':
-      return `Open this title in ${app}`;
-    case 'person':
-      return `Open this person in ${app}`;
-    case 'episode':
-      return `Open this episode in ${app}`;
-    case 'comment':
-      return `Open this comment in ${app}`;
-  }
-}
-
 /**
  * The name of the app something comes from, as a link to it there, in a new tab. Without an address
  * (`to` null) it is `name`, as plain text. It can stand in a card or row that opens something else
- * on a press, but not inside of a link or button.
+ * on a press, but not inside of a link or button. `says`: what it says of itself (its tooltip, and
+ * to a screen reader) when that is more than what a press opens.
  */
 export function SourceLink({
   to,
   name,
+  says,
   className,
 }: {
   to: SourceTarget | null;
   name?: string;
+  says?: string;
   className?: string;
 }) {
   if (!to) return <span className={className}>{name}</span>;
+  const label = says ?? opensText(to);
   const web = webAddressHere(to.link);
   const open = (e: MouseEvent) => {
     // Not the card around it, and not Core's own handler, which would leave this page for the link.
@@ -58,8 +41,8 @@ export function SourceLink({
       target="_blank"
       rel="noopener noreferrer"
       className={clsx('source-link', className)}
-      aria-label={opensText(to)}
-      data-tip={opensText(to)}
+      aria-label={label}
+      data-tip={label}
       onClick={open}
       onAuxClick={(e) => {
         if (e.button === 1) open(e);
@@ -71,7 +54,7 @@ export function SourceLink({
   );
 }
 
-/** "Open in Subscreen": a button of its own, where no line names the app. */
+/** "Open in Subscreen": a button of its own, where no line names the app (entryText). */
 export function OpenInSource({ to }: { to: SourceTarget | null }) {
   return (
     to && (
@@ -81,7 +64,7 @@ export function OpenInSource({ to }: { to: SourceTarget | null }) {
         data-tip="Opens in a new tab"
         onClick={() => openWebLink(to.link)}
       >
-        {`Open in ${to.app}`}
+        {entryText(to)}
       </Button>
     )
   );
@@ -104,7 +87,7 @@ export function OpenInSourceItem({
           openWebLink(to.link);
         }}
       >
-        {`Open in ${to.app}`}
+        {entryText(to)}
       </MenuItem>
     )
   );

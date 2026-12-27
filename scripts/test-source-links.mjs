@@ -18,6 +18,11 @@ import {
   sourceTarget,
   webAddress,
 } from '../src/qt/lib/sources/links.ts';
+import {
+  entryText,
+  opensText,
+  writtenText,
+} from '../src/qt/lib/sources/words.ts';
 import { qdnSubject } from '../src/qt/lib/tqc1.ts';
 
 // threads.ts takes one function of core.ts, for the keys of older comments: not asked for here.
@@ -308,6 +313,54 @@ test('a comment written in SubWire opens the episode it is about', () => {
     null
   );
   assert.equal(commentTarget(c, null), null);
+});
+
+test('a menu says when it opens a list or an album, not the song', () => {
+  const says = (s) => entryText(songTarget(s));
+  const song = songFromRow(
+    row('enjoymusic_song_some_song_aaaaaaaa', 'Some Song', 'author=A'),
+    'qmusic'
+  );
+  assert.equal(says(song), 'Open in Q-Music');
+  assert.equal(says(eb('author=Some Artist')), 'Open the artist in Ear-Bump');
+  assert.equal(says(eb('title=Some Song')), 'Open the publisher in Ear-Bump');
+  assert.equal(
+    says({ source: 'qshare', albumKey: 'Some Publisher/qshare_file_a_x1' }),
+    'Open the album in Q-Share'
+  );
+  for (const opens of ['song', 'title', 'person', 'episode', 'comment'])
+    assert.equal(entryText({ app: 'Some App', opens }), 'Open in Some App');
+});
+
+test('the name of an app says what it opens, and on a comment also why it is there', () => {
+  const said = new Set();
+  for (const opens of [
+    'song',
+    'artist',
+    'publisher',
+    'album',
+    'title',
+    'person',
+    'episode',
+    'comment',
+  ]) {
+    const text = opensText({ app: 'Some App', opens });
+    assert.match(text, /^Open .+ in Some App$/);
+    said.add(text);
+  }
+  assert.equal(said.size, 8);
+  assert.equal(
+    writtenText('Torq', { opens: 'comment' }),
+    'Written in Torq. Open this comment there.'
+  );
+  assert.equal(
+    writtenText('Subscreen', { opens: 'title' }),
+    'Written in Subscreen. Open this title there.'
+  );
+  assert.equal(
+    writtenText('SubWire', { opens: 'episode' }),
+    'Written in SubWire. Open this episode there.'
+  );
 });
 
 test('what would lead elsewhere is no link', () => {

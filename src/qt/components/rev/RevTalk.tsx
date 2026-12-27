@@ -30,6 +30,7 @@ import { threadRevReplies, type RevReplyLine } from '../../lib/revThreads.ts';
 import { channelPath, Link } from '../../lib/router';
 import { noNameText, signIn } from '../../lib/service';
 import { commentTarget } from '../../lib/sources/links';
+import { writtenText } from '../../lib/sources/words';
 import { errorText, toast } from '../../lib/store';
 import { NameHints } from '../NameHints';
 import { NameSwitch } from '../NameSwitch';
@@ -251,7 +252,12 @@ export function RevReplyRow({
             {whenOf(r)}
           </span>
           {from ? (
-            <SourceLink to={from} name={r.app!} className="rt-app" />
+            <SourceLink
+              to={from}
+              name={r.app!}
+              says={writtenText(r.app!, from)}
+              className="rt-app"
+            />
           ) : (
             r.app && (
               <span className="rt-app" data-tip={`Written in ${r.app}`}>
