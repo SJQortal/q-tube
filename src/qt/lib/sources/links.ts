@@ -179,14 +179,38 @@ export function webAddress(
   context: string | undefined,
   alone: boolean
 ): string | null {
-  const m = /^qortal:\/\/((?:APP|WEBSITE)\/([^?#]+).*)$/is.exec(link);
+  const m =
+    /^qortal:\/\/(APP|WEBSITE)\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/is.exec(
+      link
+    );
   if (!m || !(context === 'gateway' || (context === 'render' && alone)))
     return null;
+  const [, service, name, path, query = '', hash = ''] = m;
   try {
-    if (m[2].split('/').some((p) => badPart(decodeURIComponent(p))))
+    if ([name, ...path.split('/')].some((p) => badPart(decodeURIComponent(p))))
       return null;
   } catch {
     return null; // a stray % in the link
   }
-  return `${context === 'render' ? '/render' : ''}/${m[1]}`;
+  // A node knows its services in capitals only.
+  const app = `/${service.toUpperCase()}/${name}`;
+  if (context === 'render') return `/render${app}${path}${query}${hash}`;
+  // A gateway reads which of the app's resources is meant (a widget) from the path only.
+  const { identifier, rest } = takeIdentifier(query);
+  if (badPart(identifier)) return null;
+  return `${app}${identifier && `/${encoded(identifier)}`}${path}${rest}${hash}`;
+}
+
+/** Takes `identifier=` out of a query; '' for none, and for the app itself ("default"). */
+function takeIdentifier(query: string): { identifier: string; rest: string } {
+  const said = new URLSearchParams(query).get('identifier') ?? '';
+  const rest = query
+    .slice(1)
+    .split('&')
+    .filter((part) => part && !/^identifier(=|$)/.test(part))
+    .join('&');
+  return {
+    identifier: said === 'default' ? '' : said,
+    rest: rest && `?${rest}`,
+  };
 }

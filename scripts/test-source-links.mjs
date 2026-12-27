@@ -3,6 +3,7 @@
 // Run: node --experimental-strip-types --no-warnings --test scripts/test-source-links.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { appAddress } from '../src/qt/lib/appLinks.ts';
 import {
   albumFromRow,
   albumTracks,
@@ -286,10 +287,61 @@ test('outside Hub and GO: the page of a gateway, or of the node', () => {
     webAddress('qortal://WEBSITE/Some%20Name', 'gateway', true),
     '/WEBSITE/Some%20Name'
   );
+  // Written in small letters: a node answers only to the capitals.
+  const list = 'qortal://app/earbump/playlists/Some%20Publisher/some_id';
+  assert.equal(
+    webAddress(list, 'render', true),
+    '/render/APP/earbump/playlists/Some%20Publisher/some_id'
+  );
+  assert.equal(
+    webAddress(list, 'gateway', true),
+    '/APP/earbump/playlists/Some%20Publisher/some_id'
+  );
+  assert.equal(
+    webAddress('Qortal://website/Some%20Name', 'render', true),
+    '/render/WEBSITE/Some%20Name'
+  );
   // In the frame of Hub or GO, and in a test: the host opens it.
   assert.equal(webAddress(song, 'render', false), null);
   assert.equal(webAddress(song, undefined, true), null);
   assert.equal(webAddress(song, '', true), null);
+});
+
+test('a widget: a gateway has its identifier in the path, a node in the query', () => {
+  const widget = appAddress({
+    kind: 'WIDGET',
+    name: 'Some App',
+    identifier: 'go-widget-some thing',
+  });
+  assert.equal(
+    webAddress(widget, 'gateway', true),
+    '/APP/Some%20App/go-widget-some%20thing'
+  );
+  assert.equal(
+    webAddress(widget, 'render', true),
+    '/render/APP/Some%20App?identifier=go-widget-some%20thing'
+  );
+  // Before the path in it, with the rest of the query kept as it is.
+  assert.equal(
+    webAddress(
+      'qortal://APP/Some%20App/a/b?x=1%202&identifier=some-id&y=3#z',
+      'gateway',
+      true
+    ),
+    '/APP/Some%20App/some-id/a/b?x=1%202&y=3#z'
+  );
+  // The app itself.
+  for (const none of ['', '?identifier=', '?identifier=default', '?identifier'])
+    assert.equal(
+      webAddress(`qortal://APP/Some%20App${none}`, 'gateway', true),
+      '/APP/Some%20App'
+    );
+  for (const bad of ['..', '.', 'a/b', '..%2F..', '%5Ca'])
+    assert.equal(
+      webAddress(`qortal://APP/Some%20App?identifier=${bad}`, 'gateway', true),
+      null,
+      bad
+    );
 });
 
 test('no other kind of link, and none that steps up the path', () => {
