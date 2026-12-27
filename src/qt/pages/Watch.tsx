@@ -219,6 +219,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   // A shared link's moment (t=90, 90s, 1:30, 1m30s, 1h2m3s).
   const [linkAt] = useState(() => parseStart(watchQuery.get('t')));
   const player = useRef<QPlayerHandle>(null);
+  const playback = useRef({ time: 0, duration: 0 });
   // A link with a moment opened for this page while it shows (Hub, a notification): it goes there.
   useEffect(() => onStartAsked((s) => player.current?.seek(s)), []);
   const shell = useRef<HTMLDivElement>(null);
@@ -599,7 +600,6 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
   // ------------------------------------------------------------ history and the mini player
 
-  const playback = useRef({ time: 0 });
   // The account's saved place is still to be read: it is not written over.
   const save = (position: number, duration: number | null, force = false) => {
     if (!(unread && (session || !accountKnown))) saveProgress({ name, identifier: vid, metadataId, title, position, duration, created: video?.created, category: video?.category }, force);
@@ -778,16 +778,17 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           theater={settings.theater}
           onTheater={() => settings.update({ theater: !settings.theater })}
           onTime={(t, d) => {
-            playback.current.time = t;
+            playback.current = { time: t, duration: d };
             askNearEnd(t, d);
             save(t, d || null);
           }}
           onPause={(t, d) => {
-            playback.current.time = t;
+            playback.current = { time: t, duration: d };
             save(t, d || null, true);
           }}
           onEnded={() => {
-            save(video?.duration ?? 0, video?.duration ?? null, true);
+            const end = video?.duration ?? playback.current.duration;
+            save(end || playback.current.time, end || null, true);
             setEndedOnce(true);
             if (playlist && playlist.next == null) setPlaylistEnded(true);
           }}
