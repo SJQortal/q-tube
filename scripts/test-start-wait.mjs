@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
   inTime,
+  shortWait,
   StartClock,
   startsFrom,
   waitWords,
@@ -424,6 +425,16 @@ test('most of it was here already: "Almost there" only when it is later than it 
   const from = said.indexOf('seconds');
   assert.ok(from > 0, said.join(' > '));
   assert.ok(said.slice(from + 1).includes('Almost there… 98 of 100 pieces'));
+});
+
+test('the small player: the seconds, or the pieces', () => {
+  const w = watch((s) => streamed(s < 1 ? 1 : 5, 6), 20);
+  assert.match(shortWait(w.find((x) => x.at === 2)), /^\d+ s$/);
+  assert.equal(shortWait(w.at(-1)), '5/6');
+  const many = { ...w.at(-1), have: 290, need: 400 };
+  assert.equal(shortWait(many), '72%');
+  assert.equal(shortWait({ ...many, seconds: 130 }), '2 min');
+  assert.equal(shortWait(new StartClock().read(T)), null);
 });
 
 test('counts down to the start, and is close to right all the way', () => {

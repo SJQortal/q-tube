@@ -573,6 +573,16 @@ const count = (n: number | null) => (n ?? 0).toLocaleString();
 /** One piece is missing. */
 export const isLastOne = (w: StartWait) => (w.need ?? 0) - (w.have ?? 0) === 1;
 
+/** The wait for the small player: the seconds, or how many pieces are here. Null when nobody can tell. */
+export function shortWait(w: StartWait): string | null {
+  if (w.seconds) return inTime(w.seconds).join(' ');
+  if (w.have == null || !w.need) return null;
+  const have = Math.min(w.have, w.need);
+  return w.need < 100
+    ? `${have}/${w.need}`
+    : `${Math.floor((100 * have) / w.need)}%`;
+}
+
 /** The wait in words. `auto`: it plays by itself then. `fetching`: the words for that on a node that does not stream. */
 export function waitWords(
   w: StartWait,
