@@ -32,7 +32,7 @@ import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
 import { sourceTarget } from '../lib/sources/links';
-import { isMine, video as loadVideo, videoSrc } from '../lib/service';
+import { isMine, MovedError, video as loadVideo, videoSrc } from '../lib/service';
 import { openWebLink } from '../components/WebLink';
 import { errorText, toast, useSettings, useUi } from '../lib/store';
 import { NOT_ON_NETWORK, SOUND_NOT_ON_NETWORK } from '../lib/startWait.ts';
@@ -204,7 +204,11 @@ interface Endless {
 /** `display`: opened from Music or Podcasts, it looks like the rest of them, and what they have next plays after it (watchDisplay.ts). */
 export function WatchPage({ name, identifier, playlist, display }: { name: string; identifier: string; playlist?: PlaylistNav; display?: WatchDisplay }) {
   const videoQuery = useVideo(name, identifier);
-  const { data: video, isLoading, error } = videoQuery;
+  const { data: video } = videoQuery;
+  // A link to an episode that was only sound, and is a video now: it goes on to that one.
+  const moved = videoQuery.error instanceof MovedError ? videoQuery.error.to : null;
+  const isLoading = videoQuery.isLoading || moved !== null;
+  const error = moved ? null : videoQuery.error;
   const settings = useSettings();
   const session = useSession();
   const { data: ch, isLoading: channelLoading } = useChannel(name);
@@ -294,6 +298,9 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const inPlaylist = Boolean(playlist);
   const inDisplay = Boolean(display);
   const pathOf = display?.pathOf ?? watchPath;
+  useEffect(() => {
+    if (moved) navigate(`${pathOf(name, moved)}${linkAt == null ? '' : `?t=${linkAt}`}`, { replace: true });
+  }, [moved, name, pathOf, linkAt]);
   const [queue] = useState<WatchQueue>(() => (playlist ? null : useWatchQueue.getState().take(here)) ?? { items: [], played: [] });
   useEffect(() => {
     if (inPlaylist || !useWatchQueue.getState().take(here)) useWatchQueue.getState().clear();
