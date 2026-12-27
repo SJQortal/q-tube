@@ -31,10 +31,14 @@ export function songWait(w: StartWait, heard: boolean): SongWait {
     case 'ready':
       return say(heard ? getting : 'Starting…');
     default: {
-      if (w.seconds == null) return say(getting);
+      if (w.seconds == null)
+        return w.almost && w.have != null && w.need != null
+          ? say(`Almost there, ${w.have} of ${w.need} pieces`, getting)
+          : say(getting);
       if (!w.seconds) return say('Any moment now…', getting);
+      const time = inTime(w.seconds).join(' ');
       return say(
-        `${heard ? 'Goes on' : 'Starts'} in about ${inTime(w.seconds).join(' ')}`,
+        heard ? `Goes on in about ${time}` : `Starts in about ${time}`,
         getting
       );
     }

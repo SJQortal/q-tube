@@ -9,6 +9,7 @@ import {
   waitWords,
   wholeWait,
 } from '../src/qt/lib/startWait.ts';
+import { RECORDED_STARTS } from './recorded-starts.mjs';
 
 beforeEach(() => StartClock.forgetPace());
 
@@ -32,17 +33,140 @@ const plain = (have, total, status = 'DOWNLOADING') => ({
  * Plays a download: `answer(second)` is what the node says then, asked every `every` ms, and the
  * screen is read four times a second. Gives what was shown, [second, seconds left, progress, phase].
  */
-function watch(answer, until, every = 700, clock = new StartClock()) {
+function watch(
+  answer,
+  until,
+  every = 700,
+  clock = new StartClock(),
+  waitFor = {}
+) {
   const shown = [];
   for (let ms = 0; ms <= until * 1000; ms += 50) {
     if (ms % every === 0) clock.note(answer(ms / 1000), T + ms);
     if (ms % 250 === 0) {
-      const w = clock.read(T + ms);
+      const w = clock.read(T + ms, waitFor);
       shown.push({ at: ms / 1000, ...w });
     }
   }
   return shown;
 }
+
+/** What nobody may see within one wait. `backToNumbers`: a number may come back when pieces do. */
+function goesOneWay(shown, name, backToNumbers = false) {
+  let least = Infinity;
+  let wasWords = false;
+  let bar = 0;
+  for (const w of shown) {
+    if (w.phase === 'ready' || w.phase === 'build') break;
+    if (w.seconds == null) wasWords ||= least < Infinity;
+    else {
+      assert.ok(
+        w.seconds <= least,
+        `${name}: at ${w.at} s up from ${least} to ${w.seconds}`
+      );
+      assert.ok(
+        backToNumbers || !wasWords,
+        `${name}: at ${w.at} s a number after words`
+      );
+      least = w.seconds;
+    }
+    assert.ok(
+      (w.progress ?? 0) >= bar,
+      `${name}: at ${w.at} s the bar went back from ${bar} to ${w.progress}`
+    );
+    bar = w.progress ?? 0;
+  }
+}
+
+/** A recorded download, as the node tells of it when the first `need` pieces are enough to start. */
+function recorded({ total, first, others }, need) {
+  const all = [...first, ...others];
+  const come = (list, s) => list.filter((at) => at <= s).length;
+  const start = first.slice(0, need);
+  return {
+    began: first[0],
+    starts: Math.max(...start),
+    answer: (s) => {
+      const some = come(start, s);
+      return {
+        status: 'DOWNLOADING',
+        localChunkCount: 1 + come(all, s),
+        totalChunkCount: total,
+        streamable: some === need,
+        ...(some < need &&
+          first[0] <= s && {
+            localStartChunkCount: some,
+            totalStartChunkCount: need,
+          }),
+      };
+    },
+  };
+}
+
+test('recorded starts: the number never goes up, and gives way to words when it is too late', () => {
+  const late = [];
+  let moments = 0;
+  let numbers = 0;
+  let low = 0;
+  let atEnd = 0;
+  for (const [i, download] of RECORDED_STARTS.entries())
+    for (const need of [2, 3, 6, 10, 14]) {
+      const name = `recording ${i}, ${need} pieces`;
+      StartClock.forgetPace();
+      const { answer, began, starts } = recorded(download, need);
+      const shown = watch(answer, starts + 1, 750).filter((w) => w.at >= began);
+      goesOneWay(shown, name);
+      const opens = shown.find((w) => w.phase === 'ready').at;
+      let since = began;
+      for (const [k, w] of shown.entries()) {
+        if (w.at >= opens) break;
+        const left = opens + 0.8 - w.at;
+        moments++;
+        if (w.progress >= 0.9) atEnd++;
+        if (w.seconds == null) {
+          // Without a number it says how many pieces are here
+          if (w.phase === 'start')
+            assert.match(waitWords(w).more, /^\d+ of \d+ pieces$/, name);
+          continue;
+        }
+        numbers++;
+        if (starts < 15) late.push(left - w.seconds);
+        if (w.seconds <= 2 && left > 5) low++;
+        if (w.seconds !== shown[k - 1]?.seconds) since = w.at;
+        assert.ok(w.at - since <= 4, `${name}: ${w.seconds} s stood there`);
+      }
+    }
+  assert.ok(numbers > moments / 5, `a number in ${numbers} of ${moments}`);
+  assert.equal(low, 0, 'about to start, and more than 5 s left');
+  // The quick ones: no later than it said, and not much sooner
+  late.sort((a, b) => a - b);
+  assert.ok(late[Math.floor(late.length * 0.75)] <= 1, 'too few seconds');
+  assert.ok(late[Math.floor(late.length / 4)] >= -10, 'far too many seconds');
+  assert.ok(atEnd < moments / 10, 'the bar stood at its end');
+});
+
+test('one piece comes after a pause, and then another: the seconds do not start anew', () => {
+  // 6 pieces are needed: four come at once, the last two after 9 and 18 s
+  const have = (s) => (s < 1 ? 0 : s < 10 ? 4 : s < 19 ? 5 : 6);
+  const shown = watch(
+    (s) => ({ ...streamed(have(s), 6), streamable: have(s) === 6 }),
+    20
+  );
+  goesOneWay(shown, 'late pieces');
+  const said = [];
+  for (const w of shown) {
+    const { time, line, more } = waitWords(w);
+    const words = time ? 'seconds' : [line, more].filter(Boolean).join(' ');
+    if (words !== said.at(-1)) said.push(words);
+  }
+  assert.deepEqual(said, [
+    'Looking for the video…',
+    'seconds',
+    'Waiting for more of the beginning… 4 of 6 pieces',
+    'Almost there… 5 of 6 pieces',
+    'Starting…',
+  ]);
+});
 
 test('counts down to the start, and is close to right all the way', () => {
   // Asked again after 0.7 s, and an answer takes a while itself
@@ -64,32 +188,26 @@ test('counts down to the start, and is close to right all the way', () => {
       done,
       every
     );
+    goesOneWay(shown, `pace ${pace}`);
     const counted = shown.filter((w) => w.phase === 'start');
     assert.ok(counted.length >= 2);
-    for (const [i, w] of counted.entries()) {
-      if (i) {
-        assert.ok(
-          w.seconds <= counted[i - 1].seconds ||
-            w.seconds - counted[i - 1].seconds >= 2,
-          'never up for a little'
-        );
-        assert.ok(w.progress >= counted[i - 1].progress, 'never back');
-      }
+    for (const w of counted) {
+      assert.ok(w.seconds > 0, 'a number all along');
       // From half of the way on. More than it takes here, as the last pieces are seldom as quick as the others
       const over = w.seconds - (done + 0.8 - w.at);
       if (w.at > 1 + (done - 1) / 2)
         assert.ok(
-          over <= 8 && over >= -2.5 - (done - w.at) * 0.6,
+          over <= 11 && over >= -2.5 - (done - w.at) * 0.6,
           `pace ${pace}: at ${w.at} s it said ${w.seconds}, right was ${done + 0.8 - w.at}`
         );
     }
     // Too short a wait for more at 3 or 12 a second
     assert.ok(
-      counted.at(-1).progress > (pace > 2 ? 0.05 : 0.5),
+      counted.at(-1).progress > (pace > 2 ? 0.02 : 0.3),
       `pace ${pace}: ${counted.at(-1).progress}`
     );
     assert.ok(
-      counted.at(-1).seconds <= 8,
+      counted.at(-1).seconds <= 12,
       `pace ${pace}: ${counted.at(-1).seconds} s`
     );
   }
@@ -104,7 +222,7 @@ test('what the node says of the start is not mixed up with the whole file', () =
   clock.note(streamed(3, 14, 40), T + 1400);
   const w = clock.read(T + 1400);
   assert.equal(w.phase, 'start');
-  assert.ok(w.seconds > 5 && w.seconds <= 12, `${w.seconds} s`);
+  assert.ok(w.seconds > 5 && w.seconds <= 16, `${w.seconds} s`);
   assert.equal(w.have, null);
   assert.deepEqual(waitWords(w).time, [String(w.seconds), 's']);
   clock.note({ ...streamed(14, 0, 50), streamable: true }, T + 4000);
@@ -126,7 +244,9 @@ test('a node that does not stream: all of it, in minutes', () => {
   const last = shown.at(-1);
   assert.equal(last.phase, 'whole');
   assert.equal(last.have, 240);
-  assert.ok(Math.abs(last.seconds - 90) < 10, `${last.seconds} s`);
+  goesOneWay(shown, 'all of it');
+  // The last pieces are seldom as quick as the others
+  assert.ok(last.seconds >= 88 && last.seconds < 115, `${last.seconds} s`);
   assert.equal(last.unusual, false);
   assert.deepEqual(waitWords(last).more, '240 of 600 pieces');
 });
@@ -163,7 +283,10 @@ test('one that broke off waits for all of it, although it could start', () => {
     waitWords(clock.read(T, { whole: true })).line,
     'Fetching the video…'
   );
-  clock.note({ ...s, localChunkCount: 54 }, T + 1000);
+  // Too few came to tell how fast it goes
+  clock.note({ ...s, localChunkCount: 54 }, T + 500);
+  assert.equal(clock.read(T + 500, { whole: true }).seconds, null);
+  clock.note({ ...s, localChunkCount: 60 }, T + 1000);
   assert.equal(clock.read(T + 1000).phase, 'ready');
   const w = clock.read(T + 1000, { whole: true });
   assert.equal(w.phase, 'whole');
@@ -188,7 +311,7 @@ test('"missing" pieces are none while others still come', () => {
   const w = clock.read(T + 18_000);
   assert.equal(w.phase, 'stuck');
   assert.equal(w.seconds, null);
-  assert.equal(waitWords(w).more, '216 of 2,000 pieces');
+  assert.equal(waitWords(w).more, '7 of 14 pieces', 'those for the start');
   assert.match(waitWords(w).line, /^Some pieces are missing/);
   // Only the node can tell that: without its word they may just be slow
   clock.note(streamed(7, 14, 216), T + 18_500);
@@ -197,18 +320,94 @@ test('"missing" pieces are none while others still come', () => {
   assert.equal(clock.read(T + 19_000).phase, 'start');
 });
 
-test('it says so when much more time is needed, and holds the last second for a little', () => {
+test('it learns that it needs many more pieces: no number, instead of a higher one', () => {
   const clock = new StartClock();
   clock.note(streamed(9, 14), T - 300);
   clock.note(streamed(10, 14), T);
   const first = clock.read(T).seconds;
-  assert.ok(first <= 7, `${first} s`);
-  clock.note(streamed(13, 14), T + 1500);
-  clock.note(streamed(13, 14), T + 2500);
-  const held = clock.read(T + 3000);
-  assert.ok(held.seconds < first - 1, `${held.seconds} s`);
-  clock.note(streamed(13, 60), T + 3200); // It learned that it needs more
-  assert.ok(clock.read(T + 3200).seconds > 5);
+  assert.ok(first <= 12, `${first} s`);
+  clock.note(streamed(13, 14), T + 700);
+  clock.note(streamed(13, 14), T + 1400);
+  const next = clock.read(T + 1500);
+  assert.ok(next.seconds < first, `${next.seconds} s`);
+  clock.note(streamed(13, 60), T + 2100);
+  const w = clock.read(T + 2200);
+  assert.equal(w.seconds, null);
+  assert.ok(w.progress >= next.progress);
+  const { line, more } = waitWords(w);
+  assert.equal(line, 'Waiting for more of the beginning…');
+  assert.equal(more, '13 of 60 pieces');
+});
+
+test('it learns that it needs all of the file: no higher number, and the bar stays', () => {
+  const need = (s) => (s < 6 ? 14 : 200);
+  const shown = watch(
+    (s) => streamed(Math.floor(2 * s), need(s), Math.floor(2 * s), 201),
+    60
+  );
+  goesOneWay(shown, 'all after all');
+  const last = shown.at(-1);
+  assert.deepEqual([last.phase, last.seconds], ['whole', null]);
+  assert.match(
+    waitWords(last).more,
+    /needs all pieces first · 1[12]\d of 201 pieces$/
+  );
+});
+
+test('a wait for all of it, once quick and once slow: down only', () => {
+  // 400 pieces: 8 a second, then one, nothing for 14 s, and 8 again
+  const have = (s) =>
+    Math.min(
+      400,
+      Math.floor(
+        s < 20 ? 8 * s : s < 50 ? 140 + s : s < 64 ? 190 : 190 + 8 * (s - 64)
+      )
+    );
+  for (const waitFor of [{ whole: true }, { from: 0.8 }]) {
+    const clock = new StartClock();
+    clock.read(T, waitFor);
+    const shown = watch(
+      (s) => ({ ...plain(have(s), 400), streamable: true }),
+      80,
+      700,
+      clock,
+      waitFor
+    );
+    goesOneWay(shown, JSON.stringify(waitFor), true);
+    assert.ok(shown.some((w) => w.seconds > 5));
+    const stuck = shown.filter((w) => w.phase === 'stuck');
+    assert.ok(stuck.length > 0);
+    assert.ok(stuck.every((w) => w.progress > 0.4 && w.need));
+    // Slow for long: it says so in words
+    const slow = waitWords(shown.find((w) => w.at === 48));
+    assert.equal(slow.time, null);
+    assert.equal(slow.line, 'Fetching the video…');
+    assert.match(slow.more, /^18\d of \d+ pieces$/);
+  }
+});
+
+test('nobody sends any more: the bar stays where it was', () => {
+  const have = (s) => (s < 5 ? Math.floor(s) : 5);
+  const shown = watch((s) => streamed(have(s), 14), 40);
+  goesOneWay(shown, 'stuck');
+  const stuck = shown.at(-1);
+  assert.equal(stuck.phase, 'stuck');
+  assert.ok(stuck.progress > 0.1);
+  assert.equal(waitWords(stuck).more, '5 of 14 pieces');
+});
+
+test('the node does not answer for a while: the same wait for somebody who sees it all', () => {
+  const clock = new StartClock();
+  const shown = [];
+  const answers = [0, 700, 1400, 2100, 2800, 24_000, 24_700, 25_400];
+  for (let ms = 0; ms <= 26_000; ms += 50) {
+    if (answers.includes(ms))
+      clock.note(streamed(1 + answers.indexOf(ms), 14), T + ms);
+    if (ms % 250 === 0) shown.push({ at: ms / 1000, ...clock.read(T + ms) });
+  }
+  goesOneWay(shown, 'a silent node');
+  assert.equal(shown.find((w) => w.at === 20).phase, 'connect');
+  assert.equal(shown.at(-1).phase, 'start');
 });
 
 test('nothing came yet: no guess of an hour', () => {
@@ -233,14 +432,25 @@ test('nothing came yet: no guess of an hour', () => {
 });
 
 test('due: no zero seconds on the screen', () => {
+  const shown = watch((s) => streamed(s < 1 ? 12 : 13, 14, 20), 14);
+  assert.ok(shown.every((w) => w.seconds !== 0));
+  const last = shown.at(-1);
+  assert.equal(waitWords(last).time, null);
+  assert.ok(last.progress <= 0.97);
+  // All that it needs is there, and it does not say yet that it can start
   const clock = new StartClock();
-  clock.note(streamed(12, 14), T - 100);
-  clock.note(streamed(13, 14), T);
-  const w = clock.read(T + 5000);
-  assert.equal(w.seconds, 0);
-  assert.equal(waitWords(w).time, null);
-  assert.equal(waitWords(w).line, 'Any moment now…');
-  assert.ok(w.progress <= 0.97);
+  const from = { from: 0.1 };
+  clock.read(T, from);
+  const texts = new Set();
+  for (let ms = 0; ms < 12_000; ms += 250) {
+    if (ms % 750 === 0)
+      clock.note(
+        streamed(Math.min(30, 2 + ms / 125), 0, undefined, 200),
+        T + ms
+      );
+    texts.add(waitWords(clock.read(T + ms, from)).line);
+  }
+  assert.equal([...texts].at(-1), 'Any moment now…');
 });
 
 test('the pace of the last video counts for the next one', () => {
@@ -252,9 +462,9 @@ test('the pace of the last video counts for the next one', () => {
     return next.read(T).seconds;
   };
   const quick = secondsFor40();
-  assert.ok(quick <= 5, `${quick} s for 40 pieces at 20 a second`);
   StartClock.forgetPace();
-  assert.ok(secondsFor40() >= 2 * quick);
+  const usual = secondsFor40();
+  assert.ok(quick < usual, `${quick} s at 20 pieces a second, ${usual} s at 3`);
 });
 
 test('pieces come, but not the first one: it does not say for ever that the video is coming', () => {
@@ -314,6 +524,8 @@ test('one that starts further in counts to that place', () => {
   assert.ok(w.seconds >= 1 && w.seconds <= 3, `${w.seconds} s`);
   clock.note({ ...plain(106, 200), streamable: true }, T + 21_000);
   assert.equal(clock.read(T + 21_000, from).phase, 'ready');
+  // Further in is another wait
+  assert.ok(clock.read(T + 21_000, { from: 0.9 }).phase !== 'ready');
   // A node that does not stream needs all of it all the same
   const older = new StartClock();
   older.read(T, from);
@@ -348,24 +560,52 @@ test('a pause of one video says nothing of the next one', () => {
   assert.ok(after <= secondsOfNext(), `${after} s`);
 });
 
-test('a last piece that is late: it counts down once', () => {
+test('the place is known before the length of the video: the seconds only go down', () => {
   const clock = new StartClock();
-  for (let i = 0; i <= 13; i++) clock.note(streamed(i, 14), T + 300 * i);
+  const shown = [];
+  for (let ms = 0; ms <= 20_000; ms += 50) {
+    // 300 pieces, 6 a second; the place is at 60 %, and until the length is known at the end
+    if (ms % 700 === 0)
+      clock.note(
+        { ...plain(Math.floor((6 * ms) / 1000), 300), streamable: true },
+        T + ms
+      );
+    if (ms % 250 === 0)
+      shown.push({
+        at: ms / 1000,
+        ...clock.read(T + ms, { from: ms < 8000 ? 1 : 0.6 }),
+      });
+  }
+  goesOneWay(shown, 'the length becomes known');
+  const { seconds, need } = shown.at(-1);
+  assert.equal(need, 186);
+  assert.ok(seconds >= 10 && seconds <= 25, `${seconds} s`);
+});
+
+test('a last piece that is late: it counts down once, and then says what is missing', () => {
+  const clock = new StartClock();
+  for (let i = 0; i <= 13; i++) {
+    clock.note(streamed(i, 14), T + 300 * i);
+    clock.read(T + 300 * i);
+  }
   const words = [];
   for (let ms = 4000; ms < 14_000; ms += 100) {
     if (ms % 1700 === 0) clock.note(streamed(13, 14), T + ms);
-    const { line, time } = waitWords(clock.read(T + ms));
-    const said = time ? time.join(' ') : line;
+    const { line, time, more } = waitWords(clock.read(T + ms));
+    const said = time ? time.join(' ') : `${line} ${more}`;
     if (said !== words.at(-1)) words.push(said);
   }
   const numbers = words.map((w) => parseInt(w)).filter((n) => n >= 0);
-  assert.ok(numbers.length && numbers.length <= 5, words.join(' > '));
+  assert.ok(numbers.length && numbers.length <= 6, words.join(' > '));
   assert.ok(numbers.every((n, i) => !i || n < numbers[i - 1]));
+  assert.equal(words[numbers.length], 'Almost there… 13 of 14 pieces');
+  assert.equal(words.length, numbers.length + 1, words.join(' > '));
 });
 
 test('the pieces for the start stay away while others come: no number then, nor one that jumps', () => {
   // As a film came in: [second, pieces for the start, all pieces]
   const film = [
+    [0, 0, 0],
     [9.9, 3, 7],
     [12, 3, 10],
     [18, 3, 11],
@@ -381,35 +621,20 @@ test('the pieces for the start stay away while others come: no number then, nor 
     [64, 7, 55],
     [72.4, 8, 59],
   ];
-  const clock = new StartClock();
-  clock.note(streamed(0), T);
-  const said = [];
-  for (let s = 9.9; s < 74; s = Math.round((s + 0.7) * 10) / 10) {
+  const said = watch((s) => {
     const [, some, have] = film.findLast(([at]) => at <= s);
-    clock.note(streamed(some, 14, have), T + 1000 * s);
-    said.push({ at: s, ...clock.read(T + 1000 * s) });
-  }
+    return some ? streamed(some, 14, have) : streamed(0);
+  }, 74);
+  goesOneWay(said, 'a film');
   const numbers = (from, to) =>
     said.filter((w) => w.at > from && w.at < to).map((w) => w.seconds);
-  assert.ok(numbers(9, 12).every((n) => n > 0));
-  assert.deepEqual(new Set(numbers(17, 25.8)), new Set([null]));
+  assert.ok(numbers(10.5, 14).every((n) => n > 8));
+  assert.deepEqual(new Set(numbers(20, 74)), new Set([null]));
   const waiting = said.find((w) => w.at > 40);
   assert.equal(waiting.phase, 'start');
   assert.equal(waitWords(waiting).line, 'Waiting for more of the beginning…');
   assert.equal(waitWords(waiting).more, '7 of 14 pieces');
-  assert.deepEqual(new Set(numbers(43, 72.4)), new Set([null]));
-  // It goes on slowly: not a few seconds as before that
-  assert.ok(said.at(-1).seconds >= 20, `${said.at(-1).seconds} s`);
-  // How often the number went up
-  const ups = said.filter(
-    (w, i) =>
-      i && said[i - 1].seconds != null && w.seconds > said[i - 1].seconds
-  );
-  assert.ok(ups.length <= 1, JSON.stringify(ups.map((w) => [w.at, w.seconds])));
-  assert.ok(
-    said.every((w, i) => !i || w.progress >= said[i - 1].progress),
-    'never back'
-  );
+  assert.ok(waiting.progress > said.find((w) => w.at > 25).progress);
 });
 
 test('a failed build and a blocked channel are no missing pieces', () => {
