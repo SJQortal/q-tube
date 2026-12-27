@@ -22,8 +22,8 @@ export interface QdnLoaderProps {
   src: string | null;
   /** It broke off, and goes on when the node has all of it. */
   whole?: boolean;
-  /** It starts further in: 0-1 of its length (startsFrom in lib/startWait.ts). */
-  from?: number;
+  /** It starts further in: 0-1 of its length, null where that is not known (startsFrom in lib/startWait.ts). */
+  from?: number | null;
   /** The place where it was left is still being looked up. */
   unread?: boolean;
   /** It plays by itself once it can. */

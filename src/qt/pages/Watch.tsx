@@ -771,7 +771,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           frames={frames}
           startAt={startAt}
           startExact={linkAt != null}
-          length={video?.duration}
+          // (An episode of only sound does not say how long it is: known once it was heard.)
+          length={video?.duration ?? placeIn(history, name, metadataId)?.duration}
           startUnread={unread}
           autoPlay={settings.autoplay || fromMini || replays > 0}
           theater={settings.theater}

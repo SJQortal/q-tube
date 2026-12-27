@@ -76,15 +76,17 @@ function Follow({ session }: { session: Session }) {
  * The place saved last time, for a video that Next started here, or whose page closed before it
  * could be read: the video goes there once it is.
  */
-function LatePlace({ item }: { item: Session['item'] }) {
+function LatePlace({ item, length }: { item: Session['item']; length: number | null | undefined }) {
   const resume = useSettings((s) => s.resume);
   const [goesOn] = useState(() => wentOnTo(videoKey(item)));
   useEffect(() => goOnTo(''), []);
   const place = usePlaceState();
   const { data: history } = useHistory();
   useEffect(() => {
-    if (place === 'read') patch({ startUnread: false, startAt: resume ? startPlace(placeIn(history, item.name, item.metadataId), goesOn) : 0 });
-  }, [place, history, item.name, item.metadataId, resume, goesOn]);
+    if (place !== 'read') return;
+    const was = placeIn(history, item.name, item.metadataId);
+    patch({ startUnread: false, startAt: resume ? startPlace(was, goesOn) : 0, length: length ?? was?.duration });
+  }, [place, history, item.name, item.metadataId, resume, goesOn, length]);
   return null;
 }
 
@@ -334,7 +336,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
       }}
     >
       {!(player.ready && player.complete) && <Follow session={session} />}
-      {player.startUnread && <LatePlace item={item} />}
+      {player.startUnread && <LatePlace item={item} length={player.length} />}
       <div
         className="mini-video"
         onDoubleClick={() => {

@@ -285,8 +285,11 @@ export interface StartWait {
 export interface WaitFor {
   /** It broke off, and goes on when the node has all of it. */
   whole?: boolean;
-  /** It starts further in, 0-1 of its length: the node sends that once the download is there. */
-  from?: number;
+  /**
+   * It starts further in, 0-1 of its length: the node sends that once the download is there. Null: how
+   * long it is, and so how far in that is, is not known.
+   */
+  from?: number | null;
   /** Pieces that it needs beyond that place, when not as many as a video. */
   beyond?: number;
   /** It may still turn out that it starts further in: the place where it was left is not read yet. */
@@ -338,10 +341,10 @@ export function startsFrom(p: {
   startAt?: number;
   startExact?: boolean;
   length?: number | null;
-}): number {
+}): number | null {
   const at = p.startAt ?? 0;
   if (at <= (p.startExact ? 0 : 5)) return 0;
-  return p.length ? Math.min(1, at / p.length) : 1;
+  return p.length ? Math.min(1, at / p.length) : null;
 }
 
 /** What is known of one file, from every answer of the node (`note`). */
@@ -431,8 +434,12 @@ export class StartClock {
 
   read(
     now: number,
-    { whole = false, from = 0, beyond = BEYOND, unread = false }: WaitFor = {}
+    waitFor: WaitFor = {}
   ): StartWait {
+    const { whole = false, beyond = BEYOND, unread = false } = waitFor;
+    const isSomewhere = waitFor.from === null;
+    // (Somewhere: the last piece is the only one that is surely enough.)
+    const from = isSomewhere ? 1 : (waitFor.from ?? 0);
     const s = this.s;
     if (now - this.lookedAt > LOOKED_AWAY) {
       this.looksFrom = now;
@@ -485,6 +492,8 @@ export class StartClock {
     // The count of all may have one more: the list of them.
     const needsAll = toStart != null && total > 0 && toStart.need >= total - 1;
     if (!whole && !needsAll && isComing && toEnd && this.streams) {
+      // How many pieces there are up to there nobody can tell, nor how long these take.
+      if (isSomewhere) return wait('whole', { ...before, ...stuck });
       // The first seconds are needed as well, wherever it starts: the node sends nothing before.
       const needsStart = s.streamable === false;
       const ofStart = !needsStart
