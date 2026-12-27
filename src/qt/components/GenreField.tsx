@@ -34,7 +34,7 @@ import '../styles/names.css';
 /** What stands before the genres of one that may be a video as well. */
 const KIND_NAMES: Partial<Record<FiledKind, { name: string; icon: number }>> = {
   movie: { name: msg('Movie'), icon: MOVIES },
-  series: { name: msg('TV Series'), icon: SERIES },
+  series: { name: msg('TV Series ## one series'), icon: SERIES },
   music: { name: msg('Music'), icon: MUSIC },
 };
 

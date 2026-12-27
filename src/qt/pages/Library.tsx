@@ -174,7 +174,7 @@ export function HistoryPage() {
     <>
       <div className="page-head">
         <div className="titles">
-          <h1>{t('History')}</h1>
+          <h1>{tc('watched videos', 'History')}</h1>
           <p>{t('Videos you watched, with where you stopped. Kept on this device only.')}</p>
         </div>
         {Boolean(data?.length) && (

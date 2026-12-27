@@ -60,7 +60,7 @@ function ContinueWatching() {
       loading={isLoading || (items.length > 0 && !checked)}
       action={
         <Button size="sm" variant="ghost" onClick={() => navigate('/history')}>
-          {t('History')}
+          {tc('watched videos', 'History')}
         </Button>
       }
     />

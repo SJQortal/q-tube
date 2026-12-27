@@ -117,7 +117,7 @@ export function TitleReview({
           {draft.coverImage && <img src={draft.coverImage} alt="" />}
         </div>
         <div className="pub-review-what">
-          <p className="pub-step">{kind === 'movie' ? t('Movie') : kind === 'series' ? (draft.addTo ? t('Episodes for “{title}”', { title: draft.addTo.title }) : t('TV Series')) : t('Trailer')}</p>
+          <p className="pub-step">{kind === 'movie' ? t('Movie') : kind === 'series' ? (draft.addTo ? t('Episodes for “{title}”', { title: draft.addTo.title }) : tc('one series', 'TV Series')) : t('Trailer')}</p>
           <p className="pub-review-title">{draft.title.trim() || t('Untitled')}</p>
           <p className="pub-hint">
             {[draft.year && kind !== 'trailer' ? String(draft.year) : '', genre, series ? tn(draft.episodes.length, '{n} episode', '{n} episodes') : '', credits && !draft.addTo ? t('{count} in cast & crew', { count: credits }) : '', draft.trailer && !draft.addTo && kind !== 'trailer' ? t('trailer') : '', tc('published', 'as {name}', { name })]
