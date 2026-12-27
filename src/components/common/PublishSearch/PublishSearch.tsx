@@ -1,6 +1,7 @@
 import { Box, Button } from '@mui/material';
 import { QortalMetadata, Service } from 'qapp-core';
 import { Dispatch, SetStateAction, useMemo, useState } from 'react';
+import { locale, t, tc } from '../../../qt/lib/i18n.ts';
 import { formatBytes } from '../../../utils/numberFunctions.ts';
 import { formatDate } from '../../../utils/time.ts';
 import { ControlledTextField } from '../Textfields/ControlledTextfield.tsx';
@@ -33,7 +34,7 @@ export const PublishSearch = ({
   ) => {
     const { created, name, size, identifier } = data;
 
-    const date = formatDate(created).toString();
+    const date = formatDate(created, locale()).toString();
 
     return {
       title: (
@@ -42,8 +43,8 @@ export const PublishSearch = ({
         </Button>
       ),
       name,
-      identifier: identifier ? identifier.slice(0, 20) : 'N/A',
-      fileSize: size ? formatBytes(size, 1) : 'N/A',
+      identifier: identifier ? identifier.slice(0, 20) : t('N/A'),
+      fileSize: size ? formatBytes(size, 1) : t('N/A'),
       date,
     };
   };
@@ -70,7 +71,14 @@ export const PublishSearch = ({
     return searchResults?.map((sr) => getColumnData(sr, onClick));
   }, [searchResults]);
 
-  const columnNames = ['ID', 'Title', 'Name', 'Identifier', 'Size', 'Date'];
+  const columnNames = [
+    t('ID'),
+    t('Title'),
+    tc('Qortal name', 'Name'),
+    t('Identifier'),
+    t('Size'),
+    t('Date'),
+  ];
 
   return (
     <Box sx={{ display: 'flex', gap: 0 }}>
@@ -88,13 +96,13 @@ export const PublishSearch = ({
           <ControlledTextField
             value={searchTitle}
             setValue={setSearchTitle}
-            label={`Title`}
+            label={t('Title')}
             onKeyDown={(e) => {
               if (e.key === 'Enter') searchPublishes();
             }}
           />
           <Button variant={'contained'} onClick={searchPublishes}>
-            Search
+            {tc('verb', 'Search')}
           </Button>
         </Box>
         {tableData && (

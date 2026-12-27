@@ -18,6 +18,7 @@ import {
 } from '../../../constants/Identifiers.ts';
 import { maxSize, titleFormatter } from '../../../constants/Misc.ts';
 import { useMediaInfo } from '../../../hooks/useMediaInfo.tsx';
+import { t } from '../../../qt/lib/i18n.ts';
 import {
   getFileExtension,
   getFileName,
@@ -350,9 +351,17 @@ export const useVideoPublishingWorkflow = (
 
         if (isUnsupportedFile) {
           if (notSupportedCodec)
-            showError(`${file.name} uses the unsupported encoding: HEVC`);
+            showError(
+              t('{name} uses the unsupported encoding: HEVC', {
+                name: file.name,
+              })
+            );
           if (isMKV)
-            showError(`${file.name} uses the unsupported file container: MKV`);
+            showError(
+              t('{name} uses the unsupported file container: MKV', {
+                name: file.name,
+              })
+            );
           continue;
         }
         formattedFiles.push({
@@ -376,7 +385,7 @@ export const useVideoPublishingWorkflow = (
       for (const { file, errors } of rejectedFiles) {
         for (const error of errors) {
           if (error.code === 'file-too-large') {
-            errorString = `File must be under 100MB`;
+            errorString = t('File must be under {size}MB', { size: 100 });
           }
           console.error(`Error with file ${file.name}: ${error.message}`);
         }
@@ -555,22 +564,23 @@ export const useVideoPublishingWorkflow = (
 
       // Validation for new playlist
       if (playlistSettingToUse === 'new') {
-        if (!playlistTitleToUse) throw new Error('Please enter a title');
+        if (!playlistTitleToUse) throw new Error(t('Please enter a title'));
         if (!playlistDescriptionToUse)
-          throw new Error('Please enter a description');
+          throw new Error(t('Please enter a description'));
         if (!playlistCoverImageToUse)
-          throw new Error('Please select cover image');
-        if (!selectedCategoryToUse) throw new Error('Please select a category');
+          throw new Error(t('Please select cover image'));
+        if (!selectedCategoryToUse)
+          throw new Error(t('Please select a category'));
       }
 
       // General validation
       if (publishMethod === 'files' && filesToUse?.length === 0)
-        throw new Error('Please select at least one file');
+        throw new Error(t('Please select at least one file'));
       if (publishMethod === 'qortal' && !videoReference)
-        throw new Error('Please select a video reference');
+        throw new Error(t('Please select a video reference'));
       if (isCheckSameCoverImageToUse && !coverImageForAllToUse)
-        throw new Error('Please select cover image');
-      if (!userAddress) throw new Error('Unable to locate user address');
+        throw new Error(t('Please select cover image'));
+      if (!userAddress) throw new Error(t('Unable to locate user address'));
 
       let errorMsg = '';
       let name = '';
@@ -578,12 +588,13 @@ export const useVideoPublishingWorkflow = (
         name = username;
       }
       if (!name) {
-        errorMsg =
-          'Cannot publish without access to your name. Please authenticate.';
+        errorMsg = t(
+          'Cannot publish without access to your name. Please authenticate.'
+        );
       }
 
       if (editId && editContent?.user !== name) {
-        errorMsg = "Cannot publish another user's resource";
+        errorMsg = t("Cannot publish another user's resource");
       }
 
       if (errorMsg) {
@@ -817,7 +828,7 @@ export const useVideoPublishingWorkflow = (
         listOfPublishes.push(requestBodyJson);
       } else if (playlistSettingToUse === 'existing') {
         if (!selectExistingPlaylistToUse) {
-          throw new Error('select a playlist');
+          throw new Error(t('select a playlist'));
         }
 
         // get raw data for playlist
@@ -873,21 +884,21 @@ export const useVideoPublishingWorkflow = (
 
           listOfPublishes.push(requestBodyJson);
         } else {
-          throw new Error('cannot get playlist data');
+          throw new Error(t('cannot get playlist data'));
         }
       }
 
       await publishFromLibrary.publishMultipleResources(listOfPublishes);
       lists.addNewResources('latestVideos', tempResourcesForList);
       const notificationObj = {
-        msg: 'Video published',
+        msg: t('Video published'),
         alertType: 'success' as any,
       };
       setNotification(notificationObj);
       onClose();
     } catch (error: any) {
       const isError = error instanceof Error;
-      const message = isError ? error?.message : 'Failed to publish video';
+      const message = isError ? error?.message : t('Failed to publish video');
       const notificationObj = {
         msg: message,
         alertType: 'error',
@@ -927,7 +938,7 @@ export const useVideoPublishingWorkflow = (
       // Check validation based on publish method
       if (publishMethodToUse === 'files') {
         if (filesToUse?.length === 0) {
-          throw new Error('Please select at least one file');
+          throw new Error(t('Please select at least one file'));
         }
 
         // Check if all videos have both duration and frames extracted
@@ -938,40 +949,42 @@ export const useVideoPublishingWorkflow = (
         });
 
         if (!allVideosComplete) {
-          throw new Error("Some video durations haven't loaded yet");
+          throw new Error(t("Some video durations haven't loaded yet"));
         }
       } else if (publishMethodToUse === 'qortal') {
         if (!videoReference) {
-          throw new Error('Please select a video reference');
+          throw new Error(t('Please select a video reference'));
         }
         if (isVideoDownloading) {
-          throw new Error('Video is still downloading');
+          throw new Error(t('Video is still downloading'));
         }
       }
 
       if (isCheckSameCoverImageToUse && !coverImageForAllToUse)
-        throw new Error('Please select cover image');
+        throw new Error(t('Please select cover image'));
       if (!selectedCategoryVideosToUse)
-        throw new Error('Please select a category');
+        throw new Error(t('Please select a category'));
       filesToUse?.forEach((file) => {
         // For video reference publishing, check videoTitle instead of file.title
         if (publishMethodToUse === 'qortal' && videoReference) {
-          if (!videoTitle) throw new Error('Please enter a title');
+          if (!videoTitle) throw new Error(t('Please enter a title'));
 
           if (!isCheckSameCoverImageToUse && !file.coverImage)
-            throw new Error('Please select cover image');
+            throw new Error(t('Please select cover image'));
         } else {
           // For file publishing, use the original validation
-          if (!file.title) throw new Error('Please enter a title');
+          if (!file.title) throw new Error(t('Please enter a title'));
           if (!isCheckSameCoverImageToUse && !file.coverImage)
-            throw new Error('Please select cover image');
+            throw new Error(t('Please select cover image'));
         }
       });
 
       setStepToUse('playlist');
     } catch (error) {
       const isError = error instanceof Error;
-      const message = isError ? error?.message : 'Please fill out all inputs';
+      const message = isError
+        ? error?.message
+        : t('Please fill out all inputs');
       const notificationObj = {
         msg: message,
         alertType: 'error' as any,

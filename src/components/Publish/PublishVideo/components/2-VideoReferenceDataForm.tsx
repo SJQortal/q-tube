@@ -1,5 +1,6 @@
 import { Box } from '@mui/material';
 import React, { useEffect, useState } from 'react';
+import { t } from '../../../../qt/lib/i18n.ts';
 import { FrameExtractor } from '../../../common/FrameExtractor/FrameExtractor.tsx';
 import { usePublishVideo } from '../PublishVideoContext.tsx';
 import { categoryRowSx } from './editorLayout.ts';
@@ -114,7 +115,7 @@ export const VideoReferenceDataForm: React.FC = () => {
             />
             
             <VideoFilenameDisplay
-              filename={videoTitle || 'Video'}
+              filename={videoTitle || t('Video')}
               fileExtension={videoFileExtension}
             />
             

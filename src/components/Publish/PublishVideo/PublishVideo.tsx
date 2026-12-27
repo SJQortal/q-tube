@@ -5,8 +5,8 @@ import { useSetAtom } from 'jotai';
 import { useAuth } from 'qapp-core';
 
 import React from 'react';
-import { useTranslation } from 'react-i18next';
 import { menuIconSize } from '../../../constants/Misc.ts';
+import { t } from '../../../qt/lib/i18n.ts';
 import { setNotificationAtom } from '../../../state/global/notifications.ts';
 import { AddVideoToPlaylistForm } from './components/3-AddVideoToPlaylistForm.tsx';
 
@@ -38,7 +38,6 @@ interface PublishVideoProps {
 }
 
 export const PublishVideo = ({ afterClose, autoOpen }: PublishVideoProps) => {
-  const { t } = useTranslation(['core', 'category']);
   const theme = useTheme();
   const setNotification = useSetAtom(setNotificationAtom);
   const { name: username } = useAuth();
@@ -92,9 +91,7 @@ export const PublishVideo = ({ afterClose, autoOpen }: PublishVideoProps) => {
               }
               onClick={workflow.openModal}
             >
-              {t('core:publish.video', {
-                postProcess: 'capitalizeFirstChar',
-              })}
+              {t('Video')}
             </StyledButton>
           )}
         </>
@@ -118,23 +115,14 @@ export const PublishVideo = ({ afterClose, autoOpen }: PublishVideoProps) => {
           <EditorHeader>
             {isEditing ? (
               <NewCrowdfundTitle id="modal-title">
-                {t('core:publish.update_video', {
-                  postProcess: 'capitalizeEachFirstChar',
-                })}
+                {t('Update Video')}
               </NewCrowdfundTitle>
             ) : (
               <NewCrowdfundTitle id="modal-title">
-                {t('core:publish.publish_videos', {
-                  postProcess: 'capitalizeEachFirstChar',
-                })}
+                {t('Publish Videos')}
               </NewCrowdfundTitle>
             )}
-            <EditorCloseButton
-              onClick={requestClose}
-              label={t('core:action.close', {
-                postProcess: 'capitalizeFirstChar',
-              })}
-            />
+            <EditorCloseButton onClick={requestClose} label={t('Close')} />
           </EditorHeader>
 
           {/* Cancel asks first too when something would be lost. */}
@@ -163,7 +151,9 @@ export const PublishVideo = ({ afterClose, autoOpen }: PublishVideoProps) => {
       </Modal>
       <DiscardChangesDialog
         {...discardDialog}
-        message="The videos you picked have not been published and will be dropped."
+        message={t(
+          'The videos you picked have not been published and will be dropped.'
+        )}
       />
     </>
   );

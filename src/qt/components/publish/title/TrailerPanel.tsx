@@ -3,6 +3,7 @@
 import { AlertTriangle, CheckCircle2, Clapperboard, Trash2 } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { bytes } from '../../../lib/format';
+import { t, tc } from '../../../lib/i18n.ts';
 import { toast } from '../../../lib/store';
 import { MAX_VIDEO_BYTES, PUBLIC_NODE_FILE_LIMIT } from '../../../lib/publishVideo';
 import { PlaybackWarning } from './PlaybackWarning';
@@ -50,18 +51,18 @@ export function TrailerPanel({
   const choose = (chosen?: File) => {
     if (!chosen) return;
     if (!isVideoFile(chosen)) {
-      toast.error('Trailer', 'Choose a video file for the trailer.');
+      toast.error(t('Trailer'), t('Choose a video file for the trailer.'));
       return;
     }
     if (chosen.size > MAX_VIDEO_BYTES) {
-      toast.error('Trailer', 'The trailer is larger than 2 GB. Choose a smaller file.');
+      toast.error(t('Trailer'), t('The trailer is larger than 2 GB. Choose a smaller file.'));
       return;
     }
     onChange(chosen);
   };
 
   return (
-    <section className="pt-trailer" aria-label="Trailer">
+    <section className="pt-trailer" aria-label={t('Trailer')}>
       <input
         ref={input}
         type="file"
@@ -76,34 +77,34 @@ export function TrailerPanel({
         <>
           <button type="button" className="btn btn-sm btn-block" disabled={disabled} onClick={() => input.current?.click()}>
             <Clapperboard aria-hidden="true" />
-            Add trailer
+            {t('Add trailer')}
           </button>
-          <span className="pt-muted pt-center">Recommended. Published with your title.</span>
+          <span className="pt-muted pt-center">{t('Recommended. Published with your title.')}</span>
         </>
       ) : (
         <>
           <div className="pt-trailer-head">
             <CheckCircle2 aria-hidden="true" />
             <span className="truncate" title={file.name}>
-              Trailer · {file.name}
+              {t('Trailer')} · {file.name}
             </span>
           </div>
           <FilePreview file={file} poster={poster} />
-          <span className="pt-muted">{`${bytes(file.size)} · published with your title`}</span>
+          <span className="pt-muted">{`${bytes(file.size)} · ${t('published with your title')}`}</span>
           {publicNode && file.size > PUBLIC_NODE_FILE_LIMIT && (
             <div className="pub-note warning">
               <AlertTriangle aria-hidden="true" />
-              <div>Public nodes may refuse files over 1 MB, so the trailer may not publish.</div>
+              <div>{t('Public nodes may refuse files over 1 MB, so the trailer may not publish.')}</div>
             </div>
           )}
           <PlaybackWarning port={port} files={problems.length ? [{ name: file.name, problems }] : []} noun="trailer" />
           <div className="pt-row">
             <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => input.current?.click()}>
-              Choose another
+              {tc('trailer', 'Choose another')}
             </button>
             <button type="button" className="btn btn-sm btn-ghost" disabled={disabled} onClick={() => onChange(undefined)}>
               <Trash2 aria-hidden="true" />
-              Remove trailer
+              {t('Remove trailer')}
             </button>
           </div>
         </>

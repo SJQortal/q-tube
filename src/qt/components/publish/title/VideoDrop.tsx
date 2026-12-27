@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { AlertTriangle, Film, FolderOpen } from 'lucide-react';
 import { useRef } from 'react';
 import { isGo } from '../../../lib/core';
+import { t, tn } from '../../../lib/i18n.ts';
 import { isSubtitleFile, SUBTITLE_ACCEPT } from '../../../lib/subtitles/drafts';
 import { toast } from '../../../lib/store';
 import { MAX_VIDEO_BYTES, PUBLIC_NODE_FILE_LIMIT } from '../../../lib/publishVideo';
@@ -16,11 +17,11 @@ function acceptVideos(files: File[]): File[] {
   const ok: File[] = [];
   const refused: string[] = [];
   for (const f of files) {
-    if (!isVideoFile(f)) refused.push(`${f.name}: not a video file`);
-    else if (f.size > MAX_VIDEO_BYTES) refused.push(`${f.name}: larger than 2 GB`);
+    if (!isVideoFile(f)) refused.push(t('{name}: not a video file', { name: f.name }));
+    else if (f.size > MAX_VIDEO_BYTES) refused.push(t('{name}: larger than 2 GB', { name: f.name }));
     else ok.push(f);
   }
-  if (refused.length) toast.error(refused.length === 1 ? 'This file can’t be published' : 'These files can’t be published', refused.slice(0, 4).join('\n'));
+  if (refused.length) toast.error(refused.length === 1 ? t('This file can’t be published') : t('These files can’t be published'), refused.slice(0, 4).join('\n'));
   return ok;
 }
 
@@ -60,16 +61,28 @@ export function VideoDrop({ multiple, disabled, label, hint, onFiles, compact, s
   );
 }
 
+function mayNotPublish(big: number, all: number, noun: 'file' | 'episode'): string {
+  if (noun === 'episode') {
+    if (all === 1) return t('Public nodes may refuse files over 1 MB, so this episode may not publish.');
+    if (big === 1) return t('Public nodes may refuse files over 1 MB, so one of these episodes may not publish.');
+    if (big === all) return t('Public nodes may refuse files over 1 MB, so these episodes may not publish.');
+    return tn(big, 'Public nodes may refuse files over 1 MB, so {n} of these episodes may not publish.', 'Public nodes may refuse files over 1 MB, so {n} of these episodes may not publish.');
+  }
+  // A movie's file and its trailer.
+  if (all === 1) return t('Public nodes may refuse files over 1 MB, so this file may not publish.');
+  if (big === 1) return t('Public nodes may refuse files over 1 MB, so one of these files may not publish.');
+  return t('Public nodes may refuse files over 1 MB, so these files may not publish.');
+}
+
 /** PublishFlow's public-node warning, for the files of this title (video files and trailer). */
-export function PublicNodeNote({ files, noun }: { files: File[]; noun: string }) {
+export function PublicNodeNote({ files, noun }: { files: File[]; noun: 'file' | 'episode' }) {
   const big = files.filter((f) => f.size > PUBLIC_NODE_FILE_LIMIT).length;
   if (!big) return null;
-  const which = files.length === 1 ? `this ${noun}` : big === 1 ? `one of these ${noun}s` : big === files.length ? `these ${noun}s` : `${big} of these ${noun}s`;
   return (
     <div className="pub-note warning pt-public-node">
       <AlertTriangle aria-hidden="true" />
       <div>
-        You are connected through a public node. Public nodes may refuse files over 1 MB, so {which} may not publish. A Qortal node of your own takes large videos.
+        {t('You are connected through a public node.')} {mayNotPublish(big, files.length, noun)} {t('A Qortal node of your own takes large videos.')}
       </div>
     </div>
   );

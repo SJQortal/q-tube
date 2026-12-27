@@ -11,6 +11,7 @@ import {
   Theme,
 } from '@mui/material';
 import { PropsWithChildren } from 'react';
+import { tc } from '../../../qt/lib/i18n.ts';
 
 export interface ModalButtonProps extends ButtonProps {
   label: string;
@@ -105,7 +106,7 @@ export const ModalButton = ({
           <>
             <IconButton
               disabled={isDisableClose}
-              aria-label="close"
+              aria-label={tc('verb', 'close')}
               onClick={(e) => {
                 if (onClick) onClick(e);
                 setIsOpen(false);

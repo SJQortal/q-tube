@@ -16,6 +16,7 @@ import { genresKey, headerCodes, qdnDescription } from './genres';
 import { getJson, getText, query, randomSuffix, search, toBase64, type SearchRow } from './core';
 import { clearGone } from './gone';
 import type { HoverClip } from './hoverClip';
+import { t } from './i18n.ts';
 import { forgetMissing } from './missingDetails';
 import type { WatchNextRef } from './metaDoc';
 import { withFooterLink } from './videoLinks';
@@ -380,8 +381,8 @@ export function playlistHeader(p: {
 /** Builds every request the publish sends, without sending anything. */
 export function buildPlan(input: PlanInput): PublishPlan {
   const name = input.name.trim();
-  if (!name) throw new Error('Your account needs a Qortal name to publish.');
-  if (!input.videos.length) throw new Error('Add a video first.');
+  if (!name) throw new Error(t('Your account needs a Qortal name to publish.'));
+  if (!input.videos.length) throw new Error(t('Add a video first.'));
   const randomId = input.randomId ?? (() => randomSuffix(ID_LENGTH));
   const randomCode = input.randomCode ?? (() => randomSuffix(CODE_LENGTH));
   const category = input.category;
@@ -391,8 +392,8 @@ export function buildPlan(input: PlanInput): PublishPlan {
 
   const videos = input.videos.map((v): PlannedVideo => {
     const title = oneLine(v.title).trim();
-    if (!title) throw new Error('Every video needs a title.');
-    if (!v.cover) throw new Error(`Choose a thumbnail for “${title}”.`);
+    if (!title) throw new Error(t('Every video needs a title.'));
+    if (!v.cover) throw new Error(t('Choose a thumbnail for “{title}”.', { title }));
     const keys = v.keys ?? newVideoKeys(title, randomId, randomCode);
     const { identifier, id, code } = keys;
     // The link goes only into the description viewers read: QDN's short description (for search)
@@ -458,7 +459,7 @@ export function buildPlan(input: PlanInput): PublishPlan {
   const choice = input.playlist;
   if (choice.kind === 'new') {
     const title = oneLine(choice.title).trim();
-    if (!title) throw new Error('Give the new playlist a name.');
+    if (!title) throw new Error(t('Give the new playlist a name.'));
     const text = plainDescription(choice.description);
     const keys = choice.keys ?? newPlaylistKeys(title, randomId);
     playlist = {
@@ -535,7 +536,7 @@ export function playlistBody(
   listed: PlannedVideo[]
 ): Record<string, unknown> & { videos: PlaylistVideo[] } {
   const pl = plan.playlist;
-  if (!pl) throw new Error('This publish has no playlist.');
+  if (!pl) throw new Error(t('This publish has no playlist.'));
   // A Subscreen series or collection numbers and names its entries: new ones follow suit, when
   // the entries it has carry these fields. Its entries are never changed.
   const before = pl.before;
@@ -574,7 +575,7 @@ export function playlistResource(
   listed: PlannedVideo[]
 ): PublishResource {
   const pl = plan.playlist;
-  if (!pl) throw new Error('This publish has no playlist.');
+  if (!pl) throw new Error(t('This publish has no playlist.'));
   const body = playlistBody(plan, listed);
   return {
     action: 'PUBLISH_QDN_RESOURCE',
@@ -605,7 +606,7 @@ export function refreshPlaylist(
   const pl = plan.playlist;
   if (!pl || pl.kind !== 'existing') return;
   if (!doc || !Array.isArray(doc.videos))
-    throw new Error('Could not read that playlist. Try again in a moment.');
+    throw new Error(t('Could not read that playlist. Try again in a moment.'));
   const own = new Set(plan.videos.map((v) => v.metadataId));
   pl.doc = doc;
   pl.before = (doc.videos as PlaylistVideo[]).filter(
@@ -677,10 +678,10 @@ export function packRequests<T extends { file?: Blob }>(
 
 /** QDN's fee for one publish, in QORT. */
 export async function unitFee(): Promise<number> {
-  const t = await getText('/transactions/unitfee?txType=ARBITRARY', 8000).catch(
+  const fee = await getText('/transactions/unitfee?txType=ARBITRARY', 8000).catch(
     () => null
   );
-  const n = Number(t);
+  const n = Number(fee);
   return Number.isFinite(n) && n > 0 ? n / 1e8 : DEFAULT_UNIT_FEE;
 }
 
@@ -763,7 +764,7 @@ function errorMessage(err: unknown): string {
   const e = err as { message?: unknown; error?: unknown } | null;
   if (typeof e?.message === 'string' && e.message) return e.message;
   if (typeof e?.error === 'string' && e.error) return e.error;
-  return 'Publishing failed.';
+  return t('Publishing failed.');
 }
 
 /** Hub's answer to a request that did not fully go through, matched to the resources sent. */
@@ -791,7 +792,7 @@ function outcomeOf(err: unknown, resources: (PublishResource | Tombstone)[]): Pu
           x.identifier === f.identifier &&
           (!f.name || x.name.toLowerCase() === f.name.toLowerCase())
       );
-      if (r) failed[resourceKey(r)] = f.reason || 'Not published';
+      if (r) failed[resourceKey(r)] = f.reason || t('Not published');
     }
   }
   const message = errorMessage(err);
@@ -834,7 +835,7 @@ export async function publishResources(
       ok: false,
       cancelled: false,
       timedOut: false,
-      message: 'Open Q-Tube in Qortal Hub or Qortal GO to publish.',
+      message: t('Open Q-Tube in Qortal Hub or Qortal GO to publish.'),
       failed: {},
     };
   const known = new Set(resources.map(resourceKey));

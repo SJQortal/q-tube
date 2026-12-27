@@ -2,7 +2,7 @@ import AddIcon from '@mui/icons-material/Add';
 import { Box, Button, Input, Typography, useTheme } from '@mui/material';
 import { useAtom } from 'jotai';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
+import { t, tc } from '../../../../qt/lib/i18n.ts';
 import { CardContentContainerComment } from '../../../common/Comments/Comments-styles.tsx';
 import ImageUploader from '../../../common/ImageUploader.tsx';
 import { NameSelector } from '../../../common/NameSelector/NameSelector.tsx';
@@ -25,7 +25,6 @@ import { CategorySelect } from './CategorySelect.tsx';
 import { namesAtom } from '../../../../state/global/names.ts';
 
 export const AddVideoToPlaylistForm: React.FC = () => {
-  const { t } = useTranslation(['core']);
   const theme = useTheme();
   const workflow = usePublishVideo();
   const [allNames] = useAtom(namesAtom);
@@ -62,7 +61,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
           alignItems: 'center',
         }}
       >
-        <Typography>Publish Name:</Typography>
+        <Typography>{t('Publish Name:')}</Typography>
         <NameSelector allNames={allNames} isShowCurrentName={true} />
       </Box>
       <Box
@@ -81,18 +80,14 @@ export const AddVideoToPlaylistForm: React.FC = () => {
             marginTop: '20px',
           }}
         >
-          {t('core:publish.add_vids_playlist', {
-            postProcess: 'capitalizeFirstChar',
-          })}
+          {t('Would you like to add these videos to a playlist?')}
         </Typography>
         <Typography
           sx={{
             fontSize: '16px',
           }}
         >
-          {t('core:publish.add_vids_playlist_optional', {
-            postProcess: 'capitalizeFirstChar',
-          })}
+          {t('Add to a playlist is OPTIONAL')}
         </Typography>
       </Box>
       <Box
@@ -110,9 +105,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
             setPlaylistSetting(null);
           }}
         >
-          {t('core:publish.no_playlist', {
-            postProcess: 'capitalizeFirstChar',
-          })}
+          {t('No playlist')}
         </FormActionButton>
         <FormActionButton
           color={playlistSetting === 'new' ? 'success' : 'primary'}
@@ -121,9 +114,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
             setPlaylistSetting('new');
           }}
         >
-          {t('core:publish.new_playlist', {
-            postProcess: 'capitalizeFirstChar',
-          })}
+          {t('New playlist')}
         </FormActionButton>
         <FormActionButton
           color={playlistSetting === 'existing' ? 'success' : 'primary'}
@@ -132,9 +123,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
             setPlaylistSetting('existing');
           }}
         >
-          {t('core:publish.existing_playlist', {
-            postProcess: 'capitalizeFirstChar',
-          })}
+          {t('Existing playlist')}
         </FormActionButton>
       </Box>
       {playlistSetting === 'existing' && (
@@ -148,9 +137,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
         >
           <CrowdfundSubTitleRow>
             <CrowdfundSubTitle>
-              {t('core:publish.select_existing_playlist', {
-                postProcess: 'capitalizeFirstChar',
-              })}
+              {t('Select existing playlist')}
             </CrowdfundSubTitle>
           </CrowdfundSubTitleRow>
           <Typography>{selectExistingPlaylist?.metadata?.title}</Typography>
@@ -176,9 +163,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
                   setFilterSearch(e.target.value);
                 }}
                 value={filterSearch}
-                placeholder={t('core:publish.playlist_search_by_title', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
+                placeholder={t('Search by title')}
                 sx={{
                   borderBottom: '1px solid white',
                   '&&:before': {
@@ -206,9 +191,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
                 sx={{ color: 'white' }}
                 variant="contained"
               >
-                {t('core:navbar.search', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
+                {tc('verb', 'Search')}
               </Button>
             </Box>
 
@@ -260,9 +243,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
           {!playlistCoverImage ? (
             <ImageUploader onPick={(img: string) => setPlaylistCoverImage(img)}>
               <AddCoverImageButton variant="contained">
-                {t('core:publish.add_cover_image', {
-                  postProcess: 'capitalizeEachFirstChar',
-                })}
+                {t('Add Cover Image')}
                 <AddLogoIcon
                   sx={{
                     height: '25px',
@@ -273,7 +254,10 @@ export const AddVideoToPlaylistForm: React.FC = () => {
             </ImageUploader>
           ) : (
             <LogoPreviewRow>
-              <CoverImagePreview src={playlistCoverImage} alt="logo" />
+              <CoverImagePreview
+                src={playlistCoverImage}
+                alt={tc('cover image', 'logo')}
+              />
               <TimesIcon
                 color={theme.palette.text.primary}
                 onClickFunc={() => setPlaylistCoverImage(null)}
@@ -290,9 +274,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
           />
           <CustomInputField
             name="title"
-            label={t('core:publish.title_playlist', {
-              postProcess: 'capitalizeFirstChar',
-            })}
+            label={t('Title of playlist')}
             variant="filled"
             value={playlistTitle}
             onChange={(e) => {
@@ -312,9 +294,7 @@ export const AddVideoToPlaylistForm: React.FC = () => {
               fontSize: '18px',
             }}
           >
-            {t('core:publish.description_playlist', {
-              postProcess: 'capitalizeFirstChar',
-            })}
+            {t('Description of playlist')}
           </Typography>
           <TextEditor
             inlineContent={playlistDescription}

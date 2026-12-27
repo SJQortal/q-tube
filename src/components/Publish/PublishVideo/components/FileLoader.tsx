@@ -10,15 +10,14 @@ import {
 } from '@mui/material';
 import { QortalGetMetadata, useResourceStatus } from 'qapp-core';
 import React, { useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import * as mime from 'mime-types';
 import { fontSizeLarge, fontSizeMedium } from '../../../../constants/Misc.ts';
+import { t, tc } from '../../../../qt/lib/i18n.ts';
 import { PublishSearch } from '../../../common/PublishSearch/PublishSearch.tsx';
 import { CustomInputField } from '../PublishVideo-styles.tsx';
 import { usePublishVideo } from '../PublishVideoContext.tsx';
 
 export const FileLoader: React.FC = () => {
-  const { t } = useTranslation(['core']);
   const workflow = usePublishVideo();
 
   const {
@@ -260,7 +259,7 @@ export const FileLoader: React.FC = () => {
         <Tooltip
           title={
             isInProcessing
-              ? 'Cannot change publish method while videos are processing'
+              ? t('Cannot change publish method while videos are processing')
               : ''
           }
           disableHoverListener={!isInProcessing}
@@ -284,13 +283,13 @@ export const FileLoader: React.FC = () => {
             <FormControlLabel
               value="files"
               control={<Radio />}
-              label="Publish Video Files"
+              label={t('Publish Video Files')}
               disabled={isInProcessing}
             />
             <FormControlLabel
               value="qortal"
               control={<Radio />}
-              label="Publish Video Reference"
+              label={t('Publish Video Reference')}
               disabled={isInProcessing}
             />
           </RadioGroup>
@@ -302,9 +301,7 @@ export const FileLoader: React.FC = () => {
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
               <Typography>
-                {t('core:publish.same_cover_images', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
+                {t('All videos use the same Cover Image')}
               </Typography>
               <Checkbox
                 checked={isCheckSameCoverImage}
@@ -317,7 +314,7 @@ export const FileLoader: React.FC = () => {
           </Box>
           <CustomInputField
             name="prefix"
-            label="Titles Prefix"
+            label={t('Titles Prefix')}
             variant="filled"
             value={titlesPrefix}
             onChange={(e) =>
@@ -331,7 +328,7 @@ export const FileLoader: React.FC = () => {
 
       {publishMethod === 'files' ? (
         <Tooltip
-          title="Cannot add files while videos are processing"
+          title={t('Cannot add files while videos are processing')}
           disableHoverListener={!isInProcessing}
           arrow
           slotProps={{
@@ -355,9 +352,7 @@ export const FileLoader: React.FC = () => {
           >
             <input {...getInputProps()} disabled={isInProcessing} />
             <Typography>
-              {t('core:publish.drag_drop_videos', {
-                postProcess: 'capitalizeFirstChar',
-              })}
+              {t('Drag and drop a video files here or click to select files')}
             </Typography>
           </Box>
         </Tooltip>
@@ -365,7 +360,7 @@ export const FileLoader: React.FC = () => {
         <Box sx={{ marginBottom: 2 }}>
           <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
             <PublishSearch
-              label="Find a Video"
+              label={t('Find a Video')}
               value={videoReference}
               setValue={setVideoReference}
               service="VIDEO"
@@ -376,12 +371,12 @@ export const FileLoader: React.FC = () => {
                 {!showDownloadComplete && <CircularProgress size={24} />}
                 <Typography variant="body2" sx={{ fontSize: fontSizeLarge }}>
                   {showDownloadComplete
-                    ? 'Download Complete'
+                    ? t('Download Complete')
                     : currentPercent !== undefined
                       ? currentPercent === 100
-                        ? 'Building'
+                        ? tc('the file', 'Building')
                         : `${currentPercent}%`
-                      : 'Downloading...'}
+                      : t('Downloading...')}
                 </Typography>
               </Box>
             )}

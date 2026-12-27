@@ -5,6 +5,7 @@
 import { Film, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bytes, duration as clock } from '../../../lib/format';
+import { t, tc, tn } from '../../../lib/i18n.ts';
 import type { TitleFormProps } from '../../../lib/publishTitle';
 import { useRecentNames, useSession } from '../../../lib/queries';
 import { draftsNeed, useMatchedDrafts } from '../../../lib/subtitles/drafts';
@@ -24,7 +25,7 @@ import { TitleFields } from './TitleFields';
 import { TrailerPanel } from './TrailerPanel';
 import { useKeepFocus } from './useKeepFocus';
 import { useDraftUpdate, useFrameQueue, usePlaybackProblems, useYear } from './useTitleForm';
-import { firstSnapshot, plural, suggestFromFile, titledByFile, yearWithoutFile } from './util';
+import { firstSnapshot, suggestFromFile, titledByFile, yearWithoutFile } from './util';
 import { PublicNodeNote, VideoDrop } from './VideoDrop';
 import '../../../styles/publish-title.css';
 
@@ -73,23 +74,26 @@ function MovieFormBody({ port, name, onNameChange, draft, onDraft, onReview, bus
   };
 
   const yearInvalid = Boolean(year.text) && !port.years.validYear(year.text);
-  const missing = [!draft.title.trim() && 'a title', year.unconfirmed && 'confirmation of the release year', yearInvalid && 'a valid release year', !file && 'a video file'].filter(
-    (x): x is string => Boolean(x),
-  );
+  const missing = [
+    !draft.title.trim() && tc('to add', 'a title'),
+    year.unconfirmed && tc('to add', 'confirmation of the release year'),
+    yearInvalid && tc('to add', 'a valid release year'),
+    !file && tc('to add', 'a video file'),
+  ].filter((x): x is string => Boolean(x));
   const credits = draft.credits ?? [];
   const summary = [
     file && [frames?.status === 'done' && frames.readable ? clock(frames.duration) : '', port.media.formatQuality(frames?.quality), bytes(file.size)].filter(Boolean).join(' · '),
-    subs.length > 0 && plural(subs.length, 'subtitle file'),
-    draft.trailer && 'trailer',
-    credits.length > 0 && `${plural(credits.length, 'person', 'people')} in cast & crew`,
-    draft.collection && `in “${draft.collection.title}”`,
+    subs.length > 0 && tn(subs.length, '{n} subtitle file', '{n} subtitle files'),
+    draft.trailer && t('trailer'),
+    credits.length > 0 && tn(credits.length, '{n} person in cast & crew', '{n} people in cast & crew'),
+    draft.collection && tc('a collection', 'in “{title}”', { title: draft.collection.title }),
   ]
     .filter(Boolean)
     .join(' · ');
 
   // newVideoKeys[0] is this movie's own listing key: never its own pick. Any others are offered first.
   const self = newVideoKeys[0];
-  const local: WatchNextLocal[] = newVideoKeys.slice(1).map((ref, i) => ({ ref, title: `Video ${i + 2} of this publish` }));
+  const local: WatchNextLocal[] = newVideoKeys.slice(1).map((ref, i) => ({ ref, title: t('Video {n} of this publish', { n: i + 2 }) }));
   const snapshots = frames?.status === 'done' && frames.readable ? frames.extracts : undefined;
 
   return (
@@ -101,7 +105,7 @@ function MovieFormBody({ port, name, onNameChange, draft, onDraft, onReview, bus
           </div>
 
           {!file ? (
-            <VideoDrop label="Choose movie file" hint="Drop your movie file here, with its subtitle files if you have them: the title and year fill in from its name." subtitles disabled={busy} onFiles={pickFile} />
+            <VideoDrop label={t('Choose movie file')} hint={t('Drop your movie file here, with its subtitle files if you have them: the title and year fill in from its name.')} subtitles disabled={busy} onFiles={pickFile} />
           ) : (
             <div className="pt-file">
               <div className="pt-file-head">
@@ -114,8 +118,8 @@ function MovieFormBody({ port, name, onNameChange, draft, onDraft, onReview, bus
                     {[bytes(file.size), frames?.status === 'done' && frames.readable ? clock(frames.duration) : ''].filter(Boolean).join(' · ')}
                   </span>
                 </div>
-                <QualitySelect port={port} frames={frames} disabled={busy} label="Quality" onChange={(quality) => update((d) => (d.movieFrames ? { ...d, movieFrames: { ...d.movieFrames, quality } } : d))} />
-                <button type="button" className="icon-btn sm" aria-label={`Remove ${file.name}`} onClick={() => removeFile(file)}>
+                <QualitySelect port={port} frames={frames} disabled={busy} label={t('Quality')} onChange={(quality) => update((d) => (d.movieFrames ? { ...d, movieFrames: { ...d.movieFrames, quality } } : d))} />
+                <button type="button" className="icon-btn sm" aria-label={t('Remove {name}', { name: file.name })} onClick={() => removeFile(file)}>
                   <Trash2 aria-hidden="true" />
                 </button>
               </div>
@@ -139,7 +143,7 @@ function MovieFormBody({ port, name, onNameChange, draft, onDraft, onReview, bus
           </div>
 
           <section className="pt-section" aria-labelledby="pt-movie-credits">
-            <h3 id="pt-movie-credits">Cast & crew</h3>
+            <h3 id="pt-movie-credits">{t('Cast & crew')}</h3>
             <CreditsFields port={port} credits={credits} disabled={busy} onChange={(next) => update((d) => ({ ...d, credits: next }))} />
           </section>
 
@@ -154,7 +158,7 @@ function MovieFormBody({ port, name, onNameChange, draft, onDraft, onReview, bus
           </section>
         </fieldset>
       </div>
-      <FormFoot missing={missing} blocked={posterBusy ? 'Preparing the poster…' : file ? (draftsNeed(subs) ?? undefined) : undefined} summary={summary || 'Ready'} busy={busy} onReview={onReview} />
+      <FormFoot missing={missing} blocked={posterBusy ? t('Preparing the poster…') : file ? (draftsNeed(subs) ?? undefined) : undefined} summary={summary || t('Ready')} busy={busy} onReview={onReview} />
     </>
   );
 }

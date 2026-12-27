@@ -6,6 +6,7 @@
 import { AlertTriangle, ListOrdered, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { bytes } from '../../../lib/format';
+import { t, tc, tn } from '../../../lib/i18n.ts';
 import type { TitleFormProps } from '../../../lib/publishTitle';
 import { useRecentNames, useSession } from '../../../lib/queries';
 import { toast } from '../../../lib/store';
@@ -26,7 +27,7 @@ import { TrailerPanel } from './TrailerPanel';
 import { useJoinedSeries } from './useJoinedSeries';
 import { useKeepFocus } from './useKeepFocus';
 import { useDraftUpdate, useFrameQueue, usePlaybackProblems, useYear } from './useTitleForm';
-import { firstSnapshot, listCodes, MAX_EPISODES, plural, suggestFromFile, titledByFile, yearWithoutFile } from './util';
+import { firstSnapshot, listCodes, MAX_EPISODES, suggestFromFile, titledByFile, yearWithoutFile } from './util';
 import { PublicNodeNote, VideoDrop } from './VideoDrop';
 import '../../../styles/publish-title.css';
 
@@ -70,6 +71,10 @@ function SeriesFormBody({ port, name, onNameChange, draft, onDraft, onReview, bu
   // The series' own episodes count towards the limit, and new ones should not repeat their codes.
   const room = MAX_EPISODES - (joined?.count ?? 0);
   const tooMany = Math.min(episodes.length, episodes.length - room);
+  const atMost =
+    joining && joined
+      ? tn(MAX_EPISODES, 'A series holds at most {n} episode, and “{title}” already has {count}.', 'A series holds at most {n} episodes, and “{title}” already has {count}.', { title: joining.title, count: joined.count })
+      : tn(MAX_EPISODES, 'A series holds at most {n} episode.', 'A series holds at most {n} episodes.');
   const takenCodes = joined ? [...new Set(episodes.map((e) => port.series.formatEpisodeCode(e.season, e.episode, e.episodeKind)).filter((c) => c && joined.codes.has(c)))] : [];
 
   const addFiles = (picked: File[]) => {
@@ -85,7 +90,7 @@ function SeriesFormBody({ port, name, onNameChange, draft, onDraft, onReview, bu
       return { ...d, title, episodes: ep.retitleEpisodeDrafts(ep.addEpisodeFiles(d.episodes, files, title), title) };
     });
     if (guess.year) setYear(guess.year);
-    if (left) toast.error(`${plural(left, 'file')} left out`, `A series holds at most ${MAX_EPISODES} episodes${joining && joined ? `, and “${joining.title}” already has ${joined.count}` : ''}.`);
+    if (left) toast.error(tn(left, '{n} file left out', '{n} files left out'), atMost);
   };
 
   // The title and year their names gave go with them.
@@ -96,21 +101,32 @@ function SeriesFormBody({ port, name, onNameChange, draft, onDraft, onReview, bu
   };
 
   const yearInvalid = Boolean(year.text) && !port.years.validYear(year.text);
-  const missing = [!draft.title.trim() && 'a title', year.unconfirmed && 'confirmation of the release year', yearInvalid && 'a valid release year', !episodes.length && 'at least one episode'].filter(
-    (x): x is string => Boolean(x),
-  );
+  const missing = [
+    !draft.title.trim() && tc('to add', 'a title'),
+    year.unconfirmed && tc('to add', 'confirmation of the release year'),
+    yearInvalid && tc('to add', 'a valid release year'),
+    !episodes.length && tc('to add', 'at least one episode'),
+  ].filter((x): x is string => Boolean(x));
   const credits = draft.credits ?? [];
   const totalBytes = episodes.reduce((sum, e) => sum + e.file.size, 0);
   const summary = [
-    episodes.length && `${plural(episodes.length, 'episode')} · ${bytes(totalBytes)}`,
-    subs.length > 0 && plural(subs.length, 'subtitle file'),
-    joining && `added to “${joining.title}”`,
-    !joining && draft.trailer && 'trailer',
-    !joining && credits.length > 0 && `${plural(credits.length, 'person', 'people')} in cast & crew`,
+    episodes.length && `${tn(episodes.length, '{n} episode', '{n} episodes')} · ${bytes(totalBytes)}`,
+    subs.length > 0 && tn(subs.length, '{n} subtitle file', '{n} subtitle files'),
+    joining && t('added to “{title}”', { title: joining.title }),
+    !joining && draft.trailer && t('trailer'),
+    !joining && credits.length > 0 && tn(credits.length, '{n} person in cast & crew', '{n} people in cast & crew'),
   ]
     .filter(Boolean)
     .join(' · ');
-  const blocked = posterBusy ? 'Preparing the poster…' : reading ? `Reading the episodes of “${joining?.title}”…` : tooMany > 0 ? `Remove ${plural(tooMany, 'episode')} to continue.` : episodes.length ? (draftsNeed(subs) ?? undefined) : undefined;
+  const blocked = posterBusy
+    ? t('Preparing the poster…')
+    : reading
+      ? t('Reading the episodes of “{title}”…', { title: joining?.title ?? '' })
+      : tooMany > 0
+        ? tn(tooMany, 'Remove {n} episode to continue.', 'Remove {n} episodes to continue.')
+        : episodes.length
+          ? (draftsNeed(subs) ?? undefined)
+          : undefined;
   const firstFrames = episodes[0]?.frames;
   const snapshots = firstFrames?.status === 'done' && firstFrames.readable ? firstFrames.extracts : undefined;
 
@@ -125,7 +141,14 @@ function SeriesFormBody({ port, name, onNameChange, draft, onDraft, onReview, bu
           <CollectionPicker port={port} kind="series" owner={name} title={draft.title} value={joining} disabled={busy} onChange={chooseSeries} />
           {joining && (
             <p className="pt-join-note">
-              {`Adding episodes to “${joining.title}”${joined ? `, which has ${plural(joined.count, 'episode')}` : ''}. The series keeps its title, poster and cast & crew.`}
+              {joined
+                ? tn(
+                    joined.count,
+                    'Adding episodes to “{title}”, which has {n} episode. The series keeps its title, poster and cast & crew.',
+                    'Adding episodes to “{title}”, which has {n} episodes. The series keeps its title, poster and cast & crew.',
+                    { title: joining.title },
+                  )
+                : t('Adding episodes to “{title}”. The series keeps its title, poster and cast & crew.', { title: joining.title })}
             </p>
           )}
 
@@ -144,16 +167,16 @@ function SeriesFormBody({ port, name, onNameChange, draft, onDraft, onReview, bu
 
           <section className="pt-section" aria-labelledby="pt-series-episodes">
             <div className="pt-section-head">
-              <h3 id="pt-series-episodes">{episodes.length ? `Episodes (${episodes.length})` : 'Episodes'}</h3>
+              <h3 id="pt-series-episodes">{episodes.length ? t('Episodes ({count})', { count: episodes.length }) : t('Episodes')}</h3>
               <div className="pt-row">
                 <button type="button" className="btn btn-sm" disabled={busy || episodes.length < 2} onClick={() => changeEpisodes(ep.sortEpisodeDrafts)}>
                   <ListOrdered aria-hidden="true" />
-                  Sort by episode
+                  {t('Sort by episode')}
                 </button>
                 {episodes.length > 0 && (
                   <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={clearAll}>
                     <Trash2 aria-hidden="true" />
-                    Clear all
+                    {tc('episodes', 'Clear all')}
                   </button>
                 )}
               </div>
@@ -161,28 +184,28 @@ function SeriesFormBody({ port, name, onNameChange, draft, onDraft, onReview, bu
             <VideoDrop
               multiple
               compact={episodes.length > 0}
-              label="Add episodes"
+              label={t('Add episodes')}
               subtitles
-              hint={episodes.length ? 'Drop more episodes here, or their subtitle files: S01E02 in the name finds the episode.' : 'Drop your episode files here: names like S01E02 set the season and episode numbers.'}
+              hint={episodes.length ? t('Drop more episodes here, or their subtitle files: S01E02 in the name finds the episode.') : t('Drop your episode files here: names like S01E02 set the season and episode numbers.')}
               disabled={busy}
               onFiles={addFiles}
             />
             {duplicates.size > 0 && (
               <div className="pub-note warning pt-dup-codes" role="alert">
                 <AlertTriangle aria-hidden="true" />
-                <div>{`More than one episode uses ${[...duplicates].join(', ')}. Check the season and episode numbers before publishing.`}</div>
+                <div>{t('More than one episode uses {codes}. Check the season and episode numbers before publishing.', { codes: [...duplicates].join(', ') })}</div>
               </div>
             )}
             {joining && takenCodes.length > 0 && (
               <div className="pub-note warning" role="alert">
                 <AlertTriangle aria-hidden="true" />
-                <div>{`“${joining.title}” already has ${listCodes(takenCodes)}. Check the season and episode numbers before publishing.`}</div>
+                <div>{t('“{title}” already has {codes}. Check the season and episode numbers before publishing.', { title: joining.title, codes: listCodes(takenCodes) })}</div>
               </div>
             )}
             {tooMany > 0 && (
               <div className="pub-note danger" role="alert">
                 <AlertTriangle aria-hidden="true" />
-                <div>{`A series holds at most ${MAX_EPISODES} episodes${joining && joined ? `, and “${joining.title}” already has ${joined.count}` : ''}. Remove ${plural(tooMany, 'episode')} to publish.`}</div>
+                <div>{`${atMost} ${tn(tooMany, 'Remove {n} episode to publish.', 'Remove {n} episodes to publish.')}`}</div>
               </div>
             )}
             <PlaybackWarning port={port} files={unplayable} total={episodes.length} noun="episode" />
@@ -202,13 +225,13 @@ function SeriesFormBody({ port, name, onNameChange, draft, onDraft, onReview, bu
 
           {!joining && (
             <section className="pt-section" aria-labelledby="pt-series-credits">
-              <h3 id="pt-series-credits">Cast & crew</h3>
+              <h3 id="pt-series-credits">{t('Cast & crew')}</h3>
               <CreditsFields port={port} credits={credits} disabled={busy} onChange={(next) => update((d) => ({ ...d, credits: next }))} />
             </section>
           )}
         </fieldset>
       </div>
-      <FormFoot missing={missing} blocked={blocked} summary={summary || 'Ready'} busy={busy} onReview={onReview} />
+      <FormFoot missing={missing} blocked={blocked} summary={summary || t('Ready')} busy={busy} onReview={onReview} />
     </>
   );
 }

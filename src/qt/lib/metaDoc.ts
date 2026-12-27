@@ -11,6 +11,7 @@ import { GoneError, markGone } from './gone';
 import { filedFrom, headerCodes, pickedGenres, qdnDescription, sameFiling, type Filed } from './genres';
 import { isGoneDoc, isGoneText } from './goneRules';
 import { CLIP_DOCUMENT_BUDGET, fitClip } from './hoverClip';
+import { t } from './i18n.ts';
 import type { PublishResource } from './publishVideo';
 import { forgetPictures, loadMeta, publish } from './service';
 
@@ -43,7 +44,7 @@ export function parseWatchNext(value: unknown, self?: { name: string; identifier
 /** The whole listing as published (videoImage and extracts included); no caches; throws on tombstone/404. */
 export async function fetchRawVideoDocument(name: string, metadataId: string): Promise<Record<string, unknown>> {
   const res = await request(`/arbitrary/DOCUMENT/${enc(name)}/${enc(metadataId)}`, 60_000);
-  if (!res.ok) throw new HttpError(res.status, res.status === 404 ? 'This video’s listing was not found.' : `The node answered ${res.status}.`);
+  if (!res.ok) throw new HttpError(res.status, res.status === 404 ? t('This video’s listing was not found.') : t('The node answered {status}.', { status: res.status }));
   const text = (await res.text()).trim();
   if (isGoneText(text)) {
     markGone(name, metadataId);
@@ -53,9 +54,9 @@ export async function fetchRawVideoDocument(name: string, metadataId: string): P
   try {
     doc = JSON.parse(text);
   } catch {
-    throw new Error('This video’s listing could not be read.');
+    throw new Error(t('This video’s listing could not be read.'));
   }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('This video’s listing could not be read.');
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error(t('This video’s listing could not be read.'));
   if (isGoneDoc(doc)) {
     markGone(name, metadataId);
     throw new GoneError();
@@ -113,7 +114,7 @@ export async function listingResource(v: ListingChange, rowOf = () => listingRow
   const { cut, DOCUMENT_BUDGET, plainDescription, usesPublicNode } = await import('./publishVideo');
   const data64 = toBase64(JSON.stringify(doc));
   if (data64.length > ('hoverClip' in doc ? CLIP_DOCUMENT_BUDGET : DOCUMENT_BUDGET) && (await usesPublicNode()) === true)
-    throw new Error('This listing is too big for a public node to take (its poster and preview frames). Publish it through your own Qortal node.');
+    throw new Error(t('This listing is too big for a public node to take (its poster and preview frames). Publish it through your own Qortal node.'));
   const row = await rowOf();
   const s = (x: unknown) => (x === undefined || x === null ? '' : String(x));
   const title = row?.metadata?.title ?? cut(s(doc.title).replace(/[\r\n]+/g, ' '), 50);

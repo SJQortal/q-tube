@@ -5,6 +5,7 @@
 import clsx from 'clsx';
 import { UserPlus } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { t, tr } from '../../../lib/i18n.ts';
 import { usePeopleSearch } from '../../../lib/screenQueries';
 import { CREW_ROLES, type CreditRole, type MergedPerson } from '../../../lib/subscreen/types/title';
 import { Avatar, useDebounced } from '../../ui';
@@ -30,7 +31,7 @@ const cleanName = (v: string) => v.trim().replace(/\s+/g, ' ').slice(0, PERSON_N
 export function CreditEntryRow({
   port,
   disabled,
-  submitLabel = 'Add',
+  submitLabel = t('Add'),
   initial,
   autoFocus,
   onSubmit,
@@ -97,7 +98,7 @@ export function CreditEntryRow({
         person: person ?? undefined,
       });
     } catch {
-      result = 'Could not add this person. Try again.';
+      result = t('Could not add this person. Try again.');
     } finally {
       setSubmitting(false);
     }
@@ -154,14 +155,14 @@ export function CreditEntryRow({
   return (
     <div ref={rowRef} className={clsx('pt-credit-row', actor && 'actor')}>
       <label className="pt-credit-role">
-        <span className="sr-only">Role</span>
+        <span className="sr-only">{t('Role')}</span>
         <select className="select" value={role} disabled={locked} onChange={(e) => {
           setRole(e.target.value as CreditRole);
           setHint('');
         }}>
           {CREDIT_ENTRY_ROLES.map((r) => (
             <option key={r} value={r}>
-              {port.credits.CREDIT_ROLE_LABELS[r]}
+              {tr(port.credits.CREDIT_ROLE_LABELS[r])}
             </option>
           ))}
         </select>
@@ -173,8 +174,8 @@ export function CreditEntryRow({
           value={query}
           disabled={locked}
           autoFocus={autoFocus}
-          placeholder="Search a name"
-          aria-label={`${port.credits.CREDIT_ROLE_LABELS[role]} name`}
+          placeholder={t('Search a name')}
+          aria-label={t('{role} name', { role: tr(port.credits.CREDIT_ROLE_LABELS[role]) })}
           role="combobox"
           aria-expanded={showList}
           aria-controls={`${id}-list`}
@@ -197,7 +198,7 @@ export function CreditEntryRow({
           onKeyDown={onNameKey}
         />
         {showList && (
-          <ul id={`${id}-list`} className="pt-suggest" role="listbox" aria-label="People">
+          <ul id={`${id}-list`} className="pt-suggest" role="listbox" aria-label={t('People')}>
             {options.map((o, i) => (
               <li
                 key={o.kind === 'person' ? `p:${o.person.ref.identifier}` : 'new'}
@@ -216,7 +217,7 @@ export function CreditEntryRow({
                 ) : (
                   <>
                     <UserPlus aria-hidden="true" />
-                    <span className="truncate">{`Add “${o.label}” as a new person`}</span>
+                    <span className="truncate">{t('Add “{name}” as a new person', { name: o.label })}</span>
                   </>
                 )}
               </li>
@@ -230,8 +231,8 @@ export function CreditEntryRow({
           className="input pt-credit-character"
           value={character}
           disabled={locked}
-          placeholder="Character (optional)"
-          aria-label="Character name (optional)"
+          placeholder={t('Character (optional)')}
+          aria-label={t('Character name (optional)')}
           maxLength={80}
           autoCapitalize="words"
           enterKeyHint="done"
@@ -250,7 +251,7 @@ export function CreditEntryRow({
       <div className="pt-credit-actions">
         {onCancel && (
           <button type="button" className="btn btn-sm" disabled={submitting} onClick={onCancel}>
-            Cancel
+            {t('Cancel')}
           </button>
         )}
         <button type="button" className="btn btn-sm btn-primary" disabled={locked || !typed} onClick={() => void submit()}>

@@ -15,6 +15,7 @@ import { changeKind, isVideoKind, publishKindAt, type LeftForm, type PublishForm
 import { PublishFlow } from '../qt/components/publish/PublishFlow';
 import { clearDrafts } from '../qt/lib/subtitles/drafts';
 import { HOST } from '../qt/lib/core';
+import { t } from '../qt/lib/i18n.ts';
 import { listingPublished } from '../qt/lib/metaDoc';
 import { queryClient, useActiveName } from '../qt/lib/queries';
 import { routeNow } from '../qt/lib/router';
@@ -25,11 +26,11 @@ import { darkTheme, lightTheme } from '../styles/theme';
 
 // The editors use the app's font (Roboto is not bundled, so it fell back to a serif).
 const FONT = getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || 'Inter, system-ui, sans-serif';
-function withFont(t: Theme): Theme {
+function withFont(theme: Theme): Theme {
   // Every built variant carries its own fontFamily, so each one is replaced.
   const typography: Record<string, unknown> = { fontFamily: FONT };
-  for (const [k, v] of Object.entries(t.typography)) if (v && typeof v === 'object' && 'fontFamily' in v) typography[k] = { ...v, fontFamily: FONT };
-  return createTheme(t, { typography });
+  for (const [k, v] of Object.entries(theme.typography)) if (v && typeof v === 'object' && 'fontFamily' in v) typography[k] = { ...v, fontFamily: FONT };
+  return createTheme(theme, { typography });
 }
 const studioDark = withFont(darkTheme);
 const studioLight = withFont(lightTheme);
@@ -107,9 +108,9 @@ function useClassicName(preset: string | undefined): { ready: boolean; problem: 
     setRefused(null);
     setTries((n) => n + 1);
   };
-  if (signedIn === false) return { ready: false, problem: `The classic editor needs your Qortal account. Allow it in ${HOST}, then try again.`, retry };
+  if (signedIn === false) return { ready: false, problem: t('The classic editor needs your Qortal account. Allow it in {host}, then try again.', { host: HOST }), retry };
   if (signedIn && (!target || (!isLoadingUser && name === target))) return { ready: true, problem: null, retry };
-  return { ready: false, problem: target && refused === target ? 'Switch not possible for this name in the classic editor.' : null, retry };
+  return { ready: false, problem: target && refused === target ? t('Switch not possible for this name in the classic editor.') : null, retry };
 }
 
 function Editors({ presetName }: { presetName?: string }) {
@@ -122,14 +123,14 @@ function Editors({ presetName }: { presetName?: string }) {
       <Notification />
       {!ready && !problem && (
         <div className="studio-loading" role="status">
-          Opening the editor…
+          {t('Opening the editor…')}
         </div>
       )}
       {problem && (
         <div className="pub-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
           <div className="pub classic-name" role="alertdialog" aria-modal="true" aria-labelledby="classic-name-title">
             <header className="pub-head">
-              <h2 id="classic-name-title">Classic editor</h2>
+              <h2 id="classic-name-title">{t('Classic editor')}</h2>
             </header>
             <div className="pub-body">
               <p>{problem}</p>
@@ -137,10 +138,10 @@ function Editors({ presetName }: { presetName?: string }) {
             <footer className="pub-foot end">
               <div className="pub-foot-actions">
                 <button type="button" className="btn" onClick={close}>
-                  Close
+                  {t('Close')}
                 </button>
                 <button type="button" className="btn btn-primary" autoFocus onClick={retry}>
-                  Try again
+                  {t('Try again')}
                 </button>
               </div>
             </footer>
@@ -182,18 +183,18 @@ export default function Studio() {
     setClassic(false);
   }
   if (studio?.kind === 'upload' && !classic) {
-    const switchTo = (t: PublishType, left?: LeftForm) => {
+    const switchTo = (next: PublishType, left?: LeftForm) => {
       if (left) {
-        if (t !== 'trailer') setForms((before) => changeKind(before, left, t));
+        if (next !== 'trailer') setForms((before) => changeKind(before, left, next));
         setRound((n) => n + 1);
       }
-      setType(t);
+      setType(next);
     };
     const presetName = forms?.name ?? preset;
     if (isVideoKind(type))
       return <PublishFlow key={round} kind={type} presetName={presetName} forms={forms} onClose={close} onClassic={() => setClassic(true)} onNamePicked={onNamePicked} onSwitchType={switchTo} />;
     return (
-      <Suspense fallback={<div className="studio-loading">Opening the editor…</div>}>
+      <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
         <TitlePublish
           key={type}
           kind={type}

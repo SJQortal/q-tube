@@ -43,6 +43,7 @@ import {
   documentSize,
   fitClip,
 } from '../../../qt/lib/hoverClip.ts';
+import { t, tc, tr } from '../../../qt/lib/i18n.ts';
 import { refiled } from '../../../qt/lib/metaDoc.ts';
 import { objectToBase64 } from '../../../utils/PublishFormatter.ts';
 import {
@@ -183,10 +184,16 @@ export const EditVideo = () => {
 
       if (isUnsupportedFile) {
         if (notSupportedCodec)
-          showError(`${firstFile.name} uses the unsupported encoding: HEVC`);
+          showError(
+            t('{name} uses the unsupported encoding: HEVC', {
+              name: firstFile.name,
+            })
+          );
         if (isMKV)
           showError(
-            `${firstFile.name} uses the unsupported file container: MKV`
+            t('{name} uses the unsupported file container: MKV', {
+              name: firstFile.name,
+            })
           );
       } else {
         setFile(firstFile);
@@ -200,7 +207,7 @@ export const EditVideo = () => {
         const fileName = getFileName(firstFile?.name || '');
         const filteredTitle = fileName.replace(titleFormatter, '');
         // Its title stays: it is the same video with another file.
-        setTitle((t) => t.trim() || filteredTitle || '');
+        setTitle((was) => was.trim() || filteredTitle || '');
         // Auto-refresh duration when a new file is selected
         const video = document.createElement('video');
         video.preload = 'metadata';
@@ -218,7 +225,9 @@ export const EditVideo = () => {
       rejectedFiles.forEach(({ file, errors }) => {
         errors.forEach((error) => {
           if (error.code === 'file-too-large') {
-            errorString = `File must be under ${videoMaxSize}MB`;
+            errorString = t('File must be under {size}MB', {
+              size: videoMaxSize,
+            });
           }
           console.error(`Error with file ${file.name}: ${error.message}`);
         });
@@ -273,16 +282,16 @@ export const EditVideo = () => {
     const clips = clipsToPublish(file ? [file] : []);
     setPreparing(true);
     try {
-      if (!username) throw new Error('A name is required to publish');
-      if (!title) throw new Error('Please enter a title');
-      if (!coverImage) throw new Error('Please select cover image');
-      if (filed.category == null) throw new Error('Please select a category');
+      if (!username) throw new Error(t('A name is required to publish'));
+      if (!title) throw new Error(t('Please enter a title'));
+      if (!coverImage) throw new Error(t('Please select cover image'));
+      if (filed.category == null) throw new Error(t('Please select a category'));
       if (!editVideoProperties) return;
-      if (!userAddress) throw new Error('Unable to locate user address');
+      if (!userAddress) throw new Error(t('Unable to locate user address'));
 
       // A new file's length is still being read (an old one may never have had it).
       if (file && videoDurations[0] === 0) {
-        showError('Video duration is still loading');
+        showError(t('Video duration is still loading'));
         return;
       }
       let errorMsg = '';
@@ -291,12 +300,13 @@ export const EditVideo = () => {
         name = username;
       }
       if (!name) {
-        errorMsg =
-          'Cannot publish without access to your name. Please authenticate.';
+        errorMsg = t(
+          'Cannot publish without access to your name. Please authenticate.'
+        );
       }
 
       if (editVideoProperties?.user !== username) {
-        errorMsg = "Cannot publish another user's resource";
+        errorMsg = t("Cannot publish another user's resource");
       }
 
       if (errorMsg) {
@@ -438,7 +448,7 @@ export const EditVideo = () => {
         },
       ]);
       const notificationObj: AltertObject = {
-        msg: 'Video updated',
+        msg: t('Video updated'),
         alertType: 'success',
       };
       setNotification(notificationObj);
@@ -446,7 +456,7 @@ export const EditVideo = () => {
       onClose();
     } catch (error: any) {
       const isError = error instanceof Error;
-      const message = isError ? error?.message : 'Failed to publish update';
+      const message = isError ? error?.message : t('Failed to publish update');
       const notificationObj: AltertObject = {
         msg: message,
         alertType: 'error',
@@ -516,7 +526,7 @@ export const EditVideo = () => {
         >
           <EditorHeader>
             <NewCrowdfundTitle id="modal-title">
-              Update Video properties
+              {t('Update Video properties')}
             </NewCrowdfundTitle>
             <EditorCloseButton onClick={requestClose} />
           </EditorHeader>
@@ -530,7 +540,7 @@ export const EditVideo = () => {
             }}
           >
             <Tooltip
-              title="Cannot add files while videos are processing"
+              title={t('Cannot add files while videos are processing')}
               arrow
               disableHoverListener={
                 videoProcessingProgress <= 0 || videoProcessingProgress >= 100
@@ -563,7 +573,9 @@ export const EditVideo = () => {
                     videoProcessingProgress > 0 && videoProcessingProgress < 100
                   }
                 />
-                <Typography>Click to update video file - optional</Typography>
+                <Typography>
+                  {t('Click to update video file - optional')}
+                </Typography>
               </Box>
             </Tooltip>
             <Box sx={{ width: '100%', marginBottom: 2 }}>
@@ -572,7 +584,7 @@ export const EditVideo = () => {
                 htmlFor="edit-video-categories"
                 sx={{ display: 'block', marginBottom: 1 }}
               >
-                {GENRE_WORDS[filedKind(filed)].title}
+                {tr(GENRE_WORDS[filedKind(filed)].title)}
               </Typography>
               <GenreField
                 id="edit-video-categories"
@@ -622,7 +634,7 @@ export const EditVideo = () => {
                   }}
                 >
                   <AddCoverImageButton variant="contained">
-                    Add Cover Image
+                    {t('Add Cover Image')}
                     <AddLogoIcon
                       sx={{
                         height: '25px',
@@ -633,7 +645,7 @@ export const EditVideo = () => {
                 </ImageUploader>
               ) : (
                 <LogoPreviewRow>
-                  <CoverImagePreview src={coverImage} alt="logo" />
+                  <CoverImagePreview src={coverImage} alt={tc('cover image', 'logo')} />
                   <TimesIcon
                     color={theme.palette.text.primary}
                     onClickFunc={() => {
@@ -647,7 +659,7 @@ export const EditVideo = () => {
               )}
               <CustomInputField
                 name="title"
-                label="Title of video"
+                label={t('Title of video')}
                 variant="filled"
                 value={title}
                 onChange={(e) => {
@@ -664,7 +676,7 @@ export const EditVideo = () => {
                 filename={
                   file
                     ? file.name
-                    : editVideoProperties?.filename || 'No file selected'
+                    : editVideoProperties?.filename || t('No file selected')
                 }
                 fileExtension={
                   file
@@ -681,7 +693,7 @@ export const EditVideo = () => {
                   fontSize: '18px',
                 }}
               >
-                Description of video
+                {t('Description of video')}
               </Typography>
               <TextEditor
                 inlineContent={description}
@@ -706,7 +718,7 @@ export const EditVideo = () => {
               variant="contained"
               color="error"
             >
-              Cancel
+              {t('Cancel')}
             </CrowdfundActionButton>
             <Box
               sx={{
@@ -725,12 +737,14 @@ export const EditVideo = () => {
                 }
               >
                 {preparing
-                  ? 'Publishing…'
+                  ? t('Publishing…')
                   : !!file &&
                       videoProcessingProgress > 0 &&
                       videoProcessingProgress < 100
-                    ? `Video Processing ${videoProcessingProgress}%`
-                    : 'Publish'}
+                    ? t('Video Processing {percent}%', {
+                        percent: videoProcessingProgress,
+                      })
+                    : t('Publish')}
               </CrowdfundActionButton>
             </Box>
           </CrowdfundActionButtonRow>
@@ -738,7 +752,9 @@ export const EditVideo = () => {
       </Modal>
       <DiscardChangesDialog
         {...discardDialog}
-        message="Your changes to this video have not been published and will be lost."
+        message={t(
+          'Your changes to this video have not been published and will be lost.'
+        )}
       />
     </>
   );

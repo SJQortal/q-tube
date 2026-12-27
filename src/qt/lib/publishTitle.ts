@@ -20,6 +20,7 @@ import { genreForWrite } from './categories';
 import { filedUnder, genresKey, headerCodes, qdnDescription, type FiledKind } from './genres';
 import { HOST, isGo, toBase64 } from './core';
 import { CLIP_DOCUMENT_BUDGET, documentSize, type HoverClip } from './hoverClip';
+import { msg, t, tc, tr } from './i18n.ts';
 import type { WatchNextRef } from './metaDoc';
 import {
   DOCUMENT_BUDGET,
@@ -294,14 +295,14 @@ export const lacksClip = (plan: TitlePlan, clips: ReadonlyMap<File, HoverClip>):
 
 /** The listing keys the draft's videos will have (in draft order), for "From this publish". */
 export async function draftVideoKeys(draft: PublishDraft, name: string, keys: Map<string, TitleVideoKeys>): Promise<WatchNextRef[]> {
-  const t = await loadTitleTools();
+  const tools = await loadTitleTools();
   const title = draft.title.trim();
   const rows: { file: File; title: string }[] =
     draft.kind === 'movie'
       ? draft.file
         ? [{ file: draft.file, title }]
         : []
-      : draft.episodes.map((e, i) => ({ file: e.file, title: t.episodes.publishedEpisodeTitle(e, i, title) }));
+      : draft.episodes.map((e, i) => ({ file: e.file, title: tools.episodes.publishedEpisodeTitle(e, i, title) }));
   return rows.flatMap((r) => {
     const k = keys.get(fileKey(r.file));
     return k ? [{ service: 'DOCUMENT' as const, name, identifier: `${videoIdentifier(r.title, k)}_metadata` }] : [];
@@ -395,7 +396,6 @@ interface PlannedTitleVideo {
   listing(drop?: Set<string>): PublishResource;
   /** Series only. */
   ref?: VideoRef;
-  label: string;
 }
 
 /**
@@ -404,9 +404,9 @@ interface PlannedTitleVideo {
  * frames for videos that have none yet.
  */
 export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'name' | 'publicNode'>, o: TitlePlanOptions = {}): Promise<TitlePlan> {
-  const t = await loadTitleTools();
+  const tools = await loadTitleTools();
   const name = io.name.trim();
-  if (!name) throw new Error('Your account needs a Qortal name to publish.');
+  if (!name) throw new Error(t('Your account needs a Qortal name to publish.'));
   const kind: TitleKind = o.kind ?? draft.kind;
   const title = draft.title.trim();
   const fee = await unitFee();
@@ -417,18 +417,18 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
   const notices: string[] = [];
   const keys = new Map(o.keys ?? []);
   const checkFile = (file: File) => {
-    if (file.size > MAX_VIDEO_BYTES) tooBig.push(`${file.name} is over 2 GB, the most QDN takes.`);
+    if (file.size > MAX_VIDEO_BYTES) tooBig.push(t('{name} is over 2 GB, the most QDN takes.', { name: file.name }));
     if (io.publicNode && file.size > PUBLIC_NODE_FILE_LIMIT) publicNodeWarnings.push(file.name);
   };
 
   // A trailer for a title already on QDN: one VIDEO.
   if (kind === 'trailer') {
     const ref = o.trailerFor;
-    if (!ref) throw new Error('This trailer has no title to belong to.');
-    if (!draft.trailer) throw new Error('Choose a trailer file.');
+    if (!ref) throw new Error(t('This trailer has no title to belong to.'));
+    if (!draft.trailer) throw new Error(t('Choose a trailer file.'));
     checkFile(draft.trailer);
-    const trailer = trailerResource(t, name, ref, title, draft.trailer);
-    labels[keyOf(trailer)] = 'Trailer';
+    const trailer = trailerResource(tools, name, ref, title, draft.trailer);
+    labels[keyOf(trailer)] = t('Trailer');
     // A title has one trailer per publisher, under a fixed identifier: the one it has now does not
     // count as this one. When QDN cannot say, only one published from now on does.
     const replaced = new Map([[keyOf(trailer), (await listedAt(trailer)) ?? Date.now()]]);
@@ -450,28 +450,28 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
     });
   }
 
-  if (!title) throw new Error('Enter a title.');
-  if (kind === 'movie' && !draft.file) throw new Error('Choose a video file.');
-  if (kind === 'series' && draft.episodes.length === 0) throw new Error('Add at least one episode.');
+  if (!title) throw new Error(t('Enter a title.'));
+  if (kind === 'movie' && !draft.file) throw new Error(t('Choose a video file.'));
+  if (kind === 'series' && draft.episodes.length === 0) throw new Error(t('Add at least one episode.'));
 
   const category = kind === 'movie' ? CATEGORY_MOVIES : CATEGORY_SERIES;
   // The genres picked, and the one older apps file it under.
   const genres = genresKey(draft.genres);
   const subcategory: number | '' = (genres.genres ? filedUnder(genres.genres)?.subcategory : genreForWrite(draft.subcategory ?? null)) || '';
   const codes = headerCodes({ category, subcategory, ...genres });
-  const htmlDescription = t.html.textToHtml(draft.description.trim());
-  const fullDescription = t.html.extractTextFromHtml(htmlDescription);
-  const cover = t.extracts.asImageDataUrl(draft.coverImage);
+  const htmlDescription = tools.html.textToHtml(draft.description.trim());
+  const fullDescription = tools.html.extractTextFromHtml(htmlDescription);
+  const cover = tools.extracts.asImageDataUrl(draft.coverImage);
   // Only a series of the name publishing now (the form keeps a choice made before switching
   // names). Its own title, poster and cast & crew stay as they are.
-  const joining = kind === 'series' && draft.addTo && t.publishers.samePublisher(draft.addTo.ref.name, name) ? draft.addTo : undefined;
+  const joining = kind === 'series' && draft.addTo && tools.publishers.samePublisher(draft.addTo.ref.name, name) ? draft.addTo : undefined;
 
   const sources: { file: File; title: string; frames?: VideoFrames; episode?: EpisodeDraft; index: number }[] =
     kind === 'movie'
       ? [{ file: draft.file!, title, frames: draft.movieFrames, index: 0 }]
       : draft.episodes.map((episode, index) => ({
           file: episode.file,
-          title: t.episodes.publishedEpisodeTitle(episode, index, title),
+          title: tools.episodes.publishedEpisodeTitle(episode, index, title),
           frames: episode.frames,
           episode,
           index,
@@ -485,8 +485,8 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
     // Read once per file while the window is open: a second Review does not read it again.
     const known = framesRead.get(s.file);
     if (known && known.cover === (draft.coverImage ?? '')) return known.frames;
-    o.onProgress?.(toRead > 1 ? `Creating hover snapshots (${read + 1}/${toRead})…` : 'Creating hover snapshots…', read / Math.max(1, toRead));
-    const result = await t.extracts.extractVideoHoverFrames(s.file, draft.coverImage, undefined, o.signal).catch((): HoverFrames => ({ duration: 0, extracts: [], readable: false }));
+    o.onProgress?.(toRead > 1 ? t('Creating hover snapshots ({n}/{total})…', { n: read + 1, total: toRead }) : t('Creating hover snapshots…'), read / Math.max(1, toRead));
+    const result = await tools.extracts.extractVideoHoverFrames(s.file, draft.coverImage, undefined, o.signal).catch((): HoverFrames => ({ duration: 0, extracts: [], readable: false }));
     read += 1;
     if (!o.signal?.aborted) framesRead.set(s.file, { cover: draft.coverImage ?? '', frames: result });
     return result;
@@ -505,7 +505,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
 
   const videos: PlannedTitleVideo[] = [];
   for (const s of sources) {
-    if (sources.length > 1 && s.frames?.status === 'done') o.onProgress?.(`Getting the details ready (${s.index + 1}/${sources.length})…`, s.index / sources.length);
+    if (sources.length > 1 && s.frames?.status === 'done') o.onProgress?.(t('Getting the details ready ({n}/{total})…', { n: s.index + 1, total: sources.length }), s.index / sources.length);
     await giveTurn();
     if (o.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
     checkFile(s.file);
@@ -542,7 +542,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
       ...(kind === 'movie' && watchNext.length ? { watchNext: watchNext.map((p) => ({ service: 'DOCUMENT', name: p.name, identifier: p.identifier })) } : {}),
       ...(hoverClip ? { hoverClip } : {}),
     });
-    const taken = frames.length ? frames : t.extracts.fallbackExtracts(draft.coverImage);
+    const taken = frames.length ? frames : tools.extracts.fallbackExtracts(draft.coverImage);
     let extracts = taken;
     let videoImage = cover || extracts[0];
     let doc: Record<string, unknown> = build(extracts, videoImage, ownPicks);
@@ -572,7 +572,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
         if (size <= budget) break;
       }
     }
-    if (size > budget) tooBig.push(`The details of “${s.title}” are too large to publish. Choose a smaller poster.`);
+    if (size > budget) tooBig.push(t('The details of “{title}” are too large to publish. Choose a smaller poster.', { title: s.title }));
     const metadescription = qdnDescription(`${codes}code:${code}`, fullDescription.slice(0, 150));
     const video = asResource({
       name,
@@ -606,10 +606,11 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
         whole ? finalSize : undefined
       );
     };
-    const episodeCode = s.episode ? t.seriesGroup.formatEpisodeCode(s.episode.season, s.episode.episode, s.episode.episodeKind) : '';
-    const label = kind === 'movie' ? 'Movie' : episodeCode || `Episode ${s.index + 1}`;
-    labels[keyOf(video)] = `${label} file`;
-    labels[keyOf({ service: 'DOCUMENT', name, identifier: metadataId })] = `${label} listing`;
+    const episodeCode = s.episode ? tools.seriesGroup.formatEpisodeCode(s.episode.season, s.episode.episode, s.episode.episodeKind) : '';
+    const n = s.index + 1;
+    labels[keyOf(video)] = kind === 'movie' ? t('Movie file') : episodeCode ? t('{episode} file', { episode: episodeCode }) : t('Episode {n} file', { n });
+    labels[keyOf({ service: 'DOCUMENT', name, identifier: metadataId })] =
+      kind === 'movie' ? t('Movie listing') : episodeCode ? t('{episode} listing', { episode: episodeCode }) : t('Episode {n} listing', { n });
     videos.push({
       file: s.file,
       title: s.title,
@@ -620,7 +621,6 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
       doc,
       video,
       listing,
-      label,
       ref: s.episode
         ? {
             name,
@@ -639,7 +639,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
         : undefined,
     });
   }
-  o.onProgress?.('Getting the details ready…', 1);
+  o.onProgress?.(t('Getting the details ready…'), 1);
 
   // The title's own ref: the movie's listing, a new series playlist, or the series joined.
   let titleRef: TitleRef;
@@ -652,13 +652,13 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
     titleRef = { service: 'DOCUMENT', name, identifier: videos[0].metadataId };
   } else if (joining) {
     // Read fresh just before publishing over it, so nothing changed since is lost.
-    const current = await t.qdn.loadTitleForEdit(joining.ref);
+    const current = await tools.qdn.loadTitleForEdit(joining.ref);
     const now = current?.kind === 'playlist' ? await playlistNow(current) : null;
-    if (current?.kind !== 'playlist' || !now) throw new Error(`Couldn’t read “${joining.title}”. Try again in a moment.`);
+    if (current?.kind !== 'playlist' || !now) throw new Error(t('Couldn’t read “{title}”. Try again in a moment.', { title: joining.title }));
     titleRef = current.ref;
     const key = keyOf({ service: 'PLAYLIST', name: current.ref.name, identifier: current.ref.identifier });
     replaced.set(key, now.at);
-    labels[key] = `Series “${joining.title}”`;
+    labels[key] = t('Series “{title}”', { title: joining.title });
     seriesFinal = (landed) => {
       const r = seriesWithEpisodes(current.ref, now.raw, landed.map((v) => v.ref!));
       if (landed.length < videos.length) partialPlaylists.add(r);
@@ -669,7 +669,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
     const slug = sanitizeIdentifierPart(title) || 'series';
     const identifier = `${QTUBE_PLAYLIST_BASE}${slug}_${playlistId}`;
     titleRef = { service: 'PLAYLIST', name, identifier };
-    labels[keyOf({ service: 'PLAYLIST', name, identifier })] = 'Series';
+    labels[keyOf({ service: 'PLAYLIST', name, identifier })] = tc('one series', 'Series');
     const image = cover || (videos[0]?.doc.videoImage as string | undefined);
     let smallImage: string | undefined;
     const buildPlaylist = (listed: PlannedTitleVideo[], img: string | undefined) => {
@@ -701,7 +701,7 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
       );
     };
     if (image && bodySize(buildPlaylist(videos, image)) > DOCUMENT_BUDGET) smallImage = await shrink(image);
-    if (bodySize(buildPlaylist(videos, smallImage ?? image)) > DOCUMENT_BUDGET) tooBig.push(`The series “${title}” is too large to publish in one listing. Choose a smaller poster or fewer episodes.`);
+    if (bodySize(buildPlaylist(videos, smallImage ?? image)) > DOCUMENT_BUDGET) tooBig.push(t('The series “{title}” is too large to publish in one listing. Choose a smaller poster or fewer episodes.', { title }));
     seriesFinal = (landed) => {
       const r = buildPlaylist(landed, smallImage ?? image);
       if (landed.length < videos.length) partialPlaylists.add(r);
@@ -714,56 +714,56 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
   let creditsResource: PublishResource | null = null;
   const creditDrafts = joining ? [] : cleanCredits(draft.credits);
   if (creditDrafts.length > 0) {
-    o.onProgress?.('Looking up cast & crew…', 1);
+    o.onProgress?.(t('Looking up cast & crew…'), 1);
     const people: CreditEntry[] = [];
     const createdPeople = new Map<string, PersonRef>();
     for (const credit of creditDrafts) {
       const displayName = credit.displayName.trim();
-      const key = t.personName.personNameKey(displayName) || displayName.toLowerCase();
+      const key = tools.personName.personNameKey(displayName) || displayName.toLowerCase();
       // Reuse an existing person with exactly this name rather than publishing a duplicate.
-      let personRef = credit.personRef || createdPeople.get(key) || (await t.people.findPersonByName(displayName))?.ref;
+      let personRef = credit.personRef || createdPeople.get(key) || (await tools.people.findPersonByName(displayName))?.ref;
       if (!personRef) {
-        const person = await t.people.buildPersonResource(name, displayName);
+        const person = await tools.people.buildPersonResource(name, displayName);
         personRef = person.ref;
         const r = asResource({ ...person.resource });
-        labels[keyOf(r)] = `Person: ${person.document.displayName}`;
+        labels[keyOf(r)] = t('Person: {name}', { name: person.document.displayName });
         peopleResources.push(r);
       }
       createdPeople.set(key, personRef);
       people.push({ personRef, role: credit.role, character: credit.character?.trim() || undefined, displayName });
     }
-    const document = t.credits.buildOwnCreditsDocument({ titleRef, publisher: name, current: null, add: people });
+    const document = tools.credits.buildOwnCreditsDocument({ titleRef, publisher: name, current: null, add: people });
     creditsResource = asResource({
       name,
       service: 'DOCUMENT',
-      identifier: t.credits.creditsIdentifier(titleRef),
+      identifier: tools.credits.creditsIdentifier(titleRef),
       data64: b64(document),
-      title: t.credits.creditsTitle(titleRef),
-      description: t.credits.creditsDescription(document.people),
+      title: tools.credits.creditsTitle(titleRef),
+      description: tools.credits.creditsDescription(document.people),
       filename: 'credits.json',
     });
-    labels[keyOf(creditsResource)] = 'Cast & crew';
+    labels[keyOf(creditsResource)] = t('Cast & crew');
   }
 
   // The movie joins one of the publisher's collections (only one of the name publishing now).
-  if (kind === 'movie' && draft.collection && t.publishers.samePublisher(draft.collection.ref.name, name)) {
+  if (kind === 'movie' && draft.collection && tools.publishers.samePublisher(draft.collection.ref.name, name)) {
     const wanted = draft.collection;
-    const current = await t.qdn.loadTitleForEdit(wanted.ref).catch(() => null);
+    const current = await tools.qdn.loadTitleForEdit(wanted.ref).catch(() => null);
     const now = current?.kind === 'playlist' ? await playlistNow(current).catch(() => null) : null;
     const movieRef = titleRef;
     const already =
       now != null &&
       (Array.isArray(now.raw.videos) ? (now.raw.videos as unknown[]) : []).some((row) => {
-        const ref = t.parse.parseVideoRef(row);
-        return ref ? t.seriesGroup.episodeIdentity(ref) === t.seriesGroup.episodeIdentity(movieRef) : false;
+        const ref = tools.parse.parseVideoRef(row);
+        return ref ? tools.seriesGroup.episodeIdentity(ref) === tools.seriesGroup.episodeIdentity(movieRef) : false;
       });
     if (current?.kind === 'playlist' && now && !already) {
       const key = keyOf({ service: 'PLAYLIST', name: current.ref.name, identifier: current.ref.identifier });
       replaced.set(key, now.at);
-      labels[key] = `Collection “${wanted.title}”`;
-      collectionFinal = (movie) => collectionWithMovie(t, current.ref, now.raw, movie);
+      labels[key] = t('Collection “{title}”', { title: wanted.title });
+      collectionFinal = (movie) => collectionWithMovie(tools, current.ref, now.raw, movie);
     } else if (!already) {
-      notices.push(`Couldn’t read “${wanted.title}”, so the movie won’t be added to it now. Add it later from the collection’s page.`);
+      notices.push(t('Couldn’t read “{title}”, so the movie won’t be added to it now. Add it later from the collection’s page.', { title: wanted.title }));
     }
   }
 
@@ -771,8 +771,8 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
   let trailer: PublishResource | null = null;
   if (draft.trailer && !joining) {
     checkFile(draft.trailer);
-    trailer = trailerResource(t, name, titleRef, title, draft.trailer);
-    labels[keyOf(trailer)] = 'Trailer';
+    trailer = trailerResource(tools, name, titleRef, title, draft.trailer);
+    labels[keyOf(trailer)] = t('Trailer');
   }
 
   // Windows of episodes: each file with its listing (the trailer after them in the first). In two
@@ -814,12 +814,12 @@ export async function planTitlePublish(draft: PublishDraft, io: Pick<TitleIO, 'n
   return finishPlan({ titleRef, kind, windows, final, fee, tooBig, publicNodeWarnings, labels, notices, keys, windowSize, draft, name, playlistId, replaced, clips: o.clips });
 }
 
-function trailerResource(t: Tools, name: string, titleRef: TitleRef, title: string, file: File) {
+function trailerResource(tools: Tools, name: string, titleRef: TitleRef, title: string, file: File) {
   const filename = safeFilename(file.name);
   return asResource({
     name,
     service: 'VIDEO',
-    identifier: t.trailer.trailerVideoId(titleRef),
+    identifier: tools.trailer.trailerVideoId(titleRef),
     file,
     title: `${title || 'Title'} trailer`.slice(0, 80),
     description: `trailer:${titleRef.name}:${titleRef.identifier}`,
@@ -895,8 +895,10 @@ export async function checkForNode(plan: TitlePlan, publicNode: boolean): Promis
   );
   if (!big.length || !((await usesPublicNode()) ?? publicNode)) return;
   const refused = big.map((r) => {
-    const smaller = r.service === 'PLAYLIST' ? ', or give it a smaller picture first' : '';
-    return `${plan.labels?.[keyOf(r)] ?? r.identifier} is too big for a public node to take. Publish it through your own Qortal node${smaller}.`;
+    const what = plan.labels?.[keyOf(r)] ?? r.identifier;
+    return r.service === 'PLAYLIST'
+      ? t('{what} is too big for a public node to take. Publish it through your own Qortal node, or give it a smaller picture first.', { what })
+      : t('{what} is too big for a public node to take. Publish it through your own Qortal node.', { what });
   });
   plan.tooBig = [...plan.tooBig, ...refused];
 }
@@ -978,7 +980,7 @@ function nextOrder(rows: unknown[]) {
  * existing entry and field stays as written; a description that only lists the movies (not the
  * publisher's own) lists the new one too, as Subscreen keeps it.
  */
-function collectionWithMovie(t: Tools, ref: TitleRef, raw: Record<string, unknown>, movie: PlannedTitleVideo): PublishResource {
+function collectionWithMovie(tools: Tools, ref: TitleRef, raw: Record<string, unknown>, movie: PlannedTitleVideo): PublishResource {
   const rows: unknown[] = Array.isArray(raw.videos) ? [...(raw.videos as unknown[])] : [];
   const entry = {
     name: movie.video.name,
@@ -991,15 +993,15 @@ function collectionWithMovie(t: Tools, ref: TitleRef, raw: Record<string, unknow
   };
   const videos = [...rows, entry];
   const titles = rows.map((row) => {
-    const v = t.parse.parseVideoRef(row);
+    const v = tools.parse.parseVideoRef(row);
     return v?.label || v?.episodeTitle || v?.identifier || '';
   });
-  const own = t.seriesBundle.hasOwnDescription(raw.description, titles);
+  const own = tools.seriesBundle.hasOwnDescription(raw.description, titles);
   const doc: Record<string, unknown> = { ...raw, videos };
   if (!own) {
     const list = [...titles, movie.title].join('\n');
     doc.description = list.replace(/\s+/g, ' ').trim();
-    doc.htmlDescription = t.html.textToHtml(list.trim());
+    doc.htmlDescription = tools.html.textToHtml(list.trim());
   }
   const title = (typeof raw.title === 'string' && raw.title.trim()) || ref.identifier;
   return docResource(
@@ -1035,15 +1037,15 @@ async function foundOnQdn(resources: PublishResource[], replaced: Map<string, nu
   return { found, unknown };
 }
 
-const DECLINED = 'Cancelled';
-const PARTIAL = 'Sent without the episodes that did not go through.';
+const DECLINED = msg('Cancelled');
+const PARTIAL = msg('Sent without the episodes that did not go through.');
 
 /**
  * Runs the plan; resources in `done` already landed and are not sent again. `unsure` (from the run
  * before) are looked up on QDN first: what Hub published after all is not sent, or paid for, twice.
  */
 export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<string>, unsure: Iterable<string> = []): Promise<TitleRunResult> {
-  const t = await loadTitleTools();
+  const tools = await loadTitleTools();
   const landed = new Set(done);
   const open = new Set(unsure);
   const failed: Record<string, string> = {};
@@ -1082,7 +1084,7 @@ export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<strin
     if (r.service === 'PLAYLIST' && body) rememberPlaylist(r.name, r.identifier, body, { title: r.title ?? '', description: r.description ?? '' });
     if (partialPlaylists.has(r)) {
       partialSent.set(k, sentAs(r));
-      failed[k] = PARTIAL;
+      failed[k] = tr(PARTIAL);
     } else {
       partialSent.delete(k);
       landed.add(k);
@@ -1104,7 +1106,7 @@ export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<strin
       // is not sent again: that would be one more confirmation and fee for the same thing.
       const batch = (renew ? renew(planned) : planned).filter((r) => {
         const same = partialPlaylists.has(r) && partialSent.get(keyOf(r)) === sentAs(r);
-        if (same) failed[keyOf(r)] = PARTIAL;
+        if (same) failed[keyOf(r)] = tr(PARTIAL);
         return !same;
       });
       if (!batch.length) continue;
@@ -1112,10 +1114,10 @@ export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<strin
       const info: TitleStep = { oneRequest: !twoSteps, step, window: w, windows, request: i, requests: todo.length, keys, waiting: false };
       if (flag.cancelled) return stop();
       if (io.publicKey) {
-        const ok = await t.batches.waitForRoom(io.publicKey, batch.length, { signal: flag, onWait: () => io.onStep?.({ ...info, waiting: true }) });
+        const ok = await tools.batches.waitForRoom(io.publicKey, batch.length, { signal: flag, onWait: () => io.onStep?.({ ...info, waiting: true }) });
         if (!ok) {
           if (flag.cancelled) return stop();
-          for (const k of keys) failed[k] = 'The network is busy confirming earlier transactions. Try again in a few minutes.';
+          for (const k of keys) failed[k] = t('The network is busy confirming earlier transactions. Try again in a few minutes.');
           return false;
         }
       }
@@ -1145,7 +1147,7 @@ export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<strin
         // sent. Their transactions stay: those are sent again, and what QDN lists for them until
         // now is not this publish.
         const now = Date.now();
-        for (const k of keys) failed[k] = DECLINED;
+        for (const k of keys) failed[k] = tr(DECLINED);
         for (const k of sentBeforeStop(keys, out.failed, (k) => reported.has(k))) {
           takenBack.add(k);
           replaced.set(k, now);
@@ -1175,7 +1177,7 @@ export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<strin
           through(r);
           continue;
         }
-        failed[k] = out.timedOut ? `No answer from ${HOST} yet: it may still be publishing.` : out.message;
+        failed[k] = out.timedOut ? t('No answer from {host} yet: it may still be publishing.', { host: HOST }) : out.message;
         if (!out.timedOut) continue;
         if (partialPlaylists.has(r)) partialSent.set(k, '');
         else open.add(k);
@@ -1197,7 +1199,7 @@ export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<strin
     io.onLanded?.(new Set(landed));
     if (unknown.length) {
       // Sending it now could publish (and charge for) it a second time.
-      for (const k of unknown) failed[k] = 'Your node could not say whether it went through. Check again in a moment.';
+      for (const k of unknown) failed[k] = t('Your node could not say whether it went through. Check again in a moment.');
       return result();
     }
   }
@@ -1248,16 +1250,16 @@ export async function runTitlePlan(plan: TitlePlan, io: TitleIO, done: Set<strin
 
 /** Clears the caches that could show the title without what was just published. */
 export async function afterTitlePublish(plan: TitlePlan, landed: Set<string>, name: string): Promise<void> {
-  const t = await loadTitleTools();
+  const tools = await loadTitleTools();
   try {
-    t.qdn.invalidateQdnSearches();
-    const creditsKey = keyOf({ service: 'DOCUMENT', name, identifier: t.credits.creditsIdentifier(plan.titleRef) });
-    if (landed.has(creditsKey)) t.qdn.invalidateCredits(plan.titleRef, name);
+    tools.qdn.invalidateQdnSearches();
+    const creditsKey = keyOf({ service: 'DOCUMENT', name, identifier: tools.credits.creditsIdentifier(plan.titleRef) });
+    if (landed.has(creditsKey)) tools.qdn.invalidateCredits(plan.titleRef, name);
     for (const r of plan.resources ?? []) {
       if (r.service !== 'PLAYLIST' || !landed.has(keyOf(r))) continue;
       const ref: TitleRef = { service: 'PLAYLIST', name: r.name, identifier: r.identifier };
-      if (plan.kind === 'series') t.qdn.markSeriesPublished(ref);
-      else t.qdn.markCollectionPublished(ref);
+      if (plan.kind === 'series') tools.qdn.markSeriesPublished(ref);
+      else tools.qdn.markCollectionPublished(ref);
     }
   } catch {
     // Caches only: never fail a publish over them.

@@ -4,6 +4,7 @@
 import clsx from 'clsx';
 import { Crop, ImagePlus, Trash2 } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { t, tc } from '../../../lib/i18n.ts';
 import { toast } from '../../../lib/store';
 import type { TitlePort } from './port';
 import { useFileDrop } from './useTitleForm';
@@ -43,12 +44,12 @@ export function PosterPicker({
   const take = async (files: File[]) => {
     const images = files.filter((f) => f.type.startsWith('image/'));
     if (!images.length) {
-      toast.error('Poster', 'Choose an image file (JPG, PNG or WebP).');
+      toast.error(t('Poster'), t('Choose an image file (JPG, PNG or WebP).'));
       return;
     }
     const fitting = images.filter((f) => f.size <= MAX_IMAGE_BYTES);
     if (!fitting.length) {
-      toast.error('Poster', 'Images up to 10 MB, please.');
+      toast.error(t('Poster'), t('Images up to 10 MB, please.'));
       return;
     }
     setBusy(true);
@@ -61,7 +62,7 @@ export function PosterPicker({
       setCropping(false);
       setOffset(50);
     } catch {
-      toast.error('Poster', 'Could not read that image. Try a JPG or PNG.');
+      toast.error(t('Poster'), t('Could not read that image. Try a JPG or PNG.'));
     } finally {
       setBusy(false);
     }
@@ -75,7 +76,7 @@ export function PosterPicker({
       onChange(await cropToPoster(value, offset));
       setCropping(false);
     } catch {
-      toast.error('Poster', 'Could not crop that image.');
+      toast.error(t('Poster'), t('Could not crop that image.'));
     } finally {
       setBusy(false);
     }
@@ -90,7 +91,7 @@ export function PosterPicker({
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}
-        aria-label={value ? 'Change poster' : 'Choose poster'}
+        aria-label={value ? t('Change poster') : t('Choose poster')}
         aria-disabled={disabled || undefined}
         className={clsx('pt-poster-tile', value && 'has', drop.over && 'over')}
         onClick={open}
@@ -103,21 +104,21 @@ export function PosterPicker({
         {...drop.props}
       >
         {value ? (
-          <img src={value} alt="Poster preview" style={cropping ? { objectPosition: `${offset}% 50%` } : undefined} />
+          <img src={value} alt={t('Poster preview')} style={cropping ? { objectPosition: `${offset}% 50%` } : undefined} />
         ) : (
           <>
             {fallback && <img className="pt-poster-fallback" src={fallback} alt="" />}
             <span className="pt-poster-empty">
               <ImagePlus aria-hidden="true" />
-              <b>Add poster</b>
-              <small>{fallback ? 'Until you add one, the first snapshot is used.' : 'Drop an image or choose one. Vertical 2:3 works best.'}</small>
+              <b>{t('Add poster')}</b>
+              <small>{fallback ? t('Until you add one, the first snapshot is used.') : t('Drop an image or choose one. Vertical 2:3 works best.')}</small>
             </span>
           </>
         )}
         {busy && (
           <span className="pt-poster-busy" role="status">
             <span className="spinner" aria-hidden="true" />
-            <span className="sr-only">Preparing image</span>
+            <span className="sr-only">{t('Preparing image')}</span>
           </span>
         )}
       </div>
@@ -135,29 +136,29 @@ export function PosterPicker({
 
       {cropping && value ? (
         <div className="pt-crop">
-          <label htmlFor={`${id}-crop`}>Slide to choose the part to keep</label>
+          <label htmlFor={`${id}-crop`}>{t('Slide to choose the part to keep')}</label>
           <input id={`${id}-crop`} type="range" min={0} max={100} value={offset} onChange={(e) => setOffset(Number(e.target.value))} />
           <div className="pt-row">
             <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void applyCrop()}>
-              Apply crop
+              {t('Apply crop')}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setCropping(false)}>
-              Cancel
+              {t('Cancel')}
             </button>
           </div>
         </div>
       ) : (
         <div className="pt-row pt-poster-actions">
           <button type="button" className="btn btn-sm" disabled={locked} onClick={open}>
-            {value ? 'Change' : 'Choose image'}
+            {value ? tc('the poster', 'Change') : t('Choose image')}
           </button>
           {value && landscape && (
-            <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setCropping(true)} aria-label="Crop to poster" title="Crop to poster">
+            <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setCropping(true)} aria-label={t('Crop to poster')} title={t('Crop to poster')}>
               <Crop aria-hidden="true" />
             </button>
           )}
           {value && (
-            <button type="button" className="btn btn-sm btn-ghost" disabled={locked} onClick={() => onChange(undefined)} aria-label="Remove poster" title="Remove poster">
+            <button type="button" className="btn btn-sm btn-ghost" disabled={locked} onClick={() => onChange(undefined)} aria-label={t('Remove poster')} title={t('Remove poster')}>
               <Trash2 aria-hidden="true" />
             </button>
           )}
@@ -166,10 +167,10 @@ export function PosterPicker({
 
       {frames && frames.length > 0 && !cropping && (
         <div className="pt-poster-frames">
-          <span>Or pick a frame</span>
+          <span>{t('Or pick a frame')}</span>
           <div className="pt-frames-row">
             {frames.map((image, i) => (
-              <button key={i} type="button" className="pt-frame" disabled={locked} aria-label={`Use frame ${i + 1} as the poster`} onClick={() => {
+              <button key={i} type="button" className="pt-frame" disabled={locked} aria-label={t('Use frame {n} as the poster', { n: i + 1 })} onClick={() => {
                 onChange(image);
                 setOffset(50);
                 setCropping(true);

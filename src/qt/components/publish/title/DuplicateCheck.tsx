@@ -4,17 +4,17 @@
 // under the publish window, which stays open over it.
 import { useQuery } from '@tanstack/react-query';
 import { Copy, Film } from 'lucide-react';
+import { locale, t, tn } from '../../../lib/i18n.ts';
 import type { CatalogItem } from '../../../lib/subscreen/types/title';
 import { useDebounced } from '../../ui';
 import type { TitlePort } from './port';
-import { plural } from './util';
 
 const SHOWN = 3;
 
 function when(created?: number) {
   if (!created) return '';
   try {
-    return new Date(created).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    return new Date(created).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
   } catch {
     return '';
   }
@@ -65,7 +65,7 @@ export function DuplicateCheck({
   const facts = (item: CatalogItem) =>
     [
       port.years.titleYear(item),
-      item.episodes?.length ? plural(item.episodes.length, 'episode') : port.media.formatDuration(item.duration),
+      item.episodes?.length ? tn(item.episodes.length, '{n} episode', '{n} episodes') : port.media.formatDuration(item.duration),
       port.media.formatQuality(item.quality),
     ]
       .filter(Boolean)
@@ -74,7 +74,7 @@ export function DuplicateCheck({
     <div className="pub-note info pt-dup" role="status">
       <Copy aria-hidden="true" />
       <div>
-        <strong>{own.length ? 'You may have published this already' : 'This may already be on QDN'}</strong>
+        <strong>{own.length ? t('You may have published this already') : t('This may already be on QDN')}</strong>
         <ul className="pt-dup-list">
           {shown.slice(0, SHOWN).map((item) => {
             const date = when(item.created);
@@ -87,13 +87,14 @@ export function DuplicateCheck({
                 <span className="pt-dup-text">
                   <b>{item.title}</b>
                   {known && <span>{known}</span>}
-                  <span>{`by ${item.ref.name}${date ? ` · ${date}` : ''}`}</span>
+                  <span>{[t('by {name}', { name: item.ref.name }), date].filter(Boolean).join(' · ')}</span>
                 </span>
               </li>
             );
           })}
         </ul>
-        {`${shown.length > SHOWN ? `And ${shown.length - SHOWN} more. ` : ''}Publishing again adds another copy.`}
+        {shown.length > SHOWN && `${tn(shown.length - SHOWN, 'And {n} more.', 'And {n} more.')} `}
+        {t('Publishing again adds another copy.')}
       </div>
     </div>
   );

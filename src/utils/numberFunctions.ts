@@ -1,3 +1,5 @@
+import { locale } from "../qt/lib/i18n.ts";
+
 export const truncateNumber = (value: string | number, sigDigits: number) => {
   return Number(value).toFixed(sigDigits);
 };
@@ -34,7 +36,15 @@ export function formatBytes(
 
   const i = Math.floor(Math.log(bytes) / Math.log(k));
 
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + " " + sizes[i];
+  const value = parseFloat((bytes / Math.pow(k, i)).toFixed(dm));
+  return (
+    value.toLocaleString(locale(), {
+      maximumFractionDigits: dm,
+      useGrouping: false,
+    }) +
+    " " +
+    sizes[i]
+  );
 }
 
 export function formatTime(seconds: number): string {

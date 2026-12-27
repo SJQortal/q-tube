@@ -1,6 +1,7 @@
 import { Box, CircularProgress, Typography, useTheme } from '@mui/material';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
+import { T } from '../../../../qt/components/T';
+import { t, tc } from '../../../../qt/lib/i18n.ts';
 import ImageUploader from '../../../common/ImageUploader.tsx';
 import { TextEditor } from '../../../common/TextEditor/TextEditor.tsx';
 import { formatTime } from '../../../../utils/numberFunctions';
@@ -40,15 +41,12 @@ export const VideoCoverImage: React.FC<{
   coverImage: string;
   onCoverImageChange: (image: string) => void;
 }> = ({ coverImage, onCoverImageChange }) => {
-  const { t } = useTranslation(['core']);
   const theme = useTheme();
 
   return !coverImage ? (
     <ImageUploader onPick={onCoverImageChange}>
       <AddCoverImageButton variant="contained">
-        {t('core:publish.add_cover_image', {
-          postProcess: 'capitalizeEachFirstChar',
-        })}
+        {t('Add Cover Image')}
         <AddLogoIcon
           sx={{
             height: '25px',
@@ -59,7 +57,7 @@ export const VideoCoverImage: React.FC<{
     </ImageUploader>
   ) : (
     <LogoPreviewRow>
-      <CoverImagePreview src={coverImage} alt="logo" />
+      <CoverImagePreview src={coverImage} alt={tc('cover image', 'logo')} />
       <TimesIcon
         color={theme.palette.text.primary}
         onClickFunc={() => onCoverImageChange('')}
@@ -72,7 +70,6 @@ export const VideoCoverImage: React.FC<{
 
 // Shared Cover Image Component for all videos
 export const VideoCoverImageForAll: React.FC = () => {
-  const { t } = useTranslation(['core']);
   const theme = useTheme();
   const workflow = usePublishVideo();
   const { coverImageForAll, setCoverImageForAll } = workflow;
@@ -80,9 +77,7 @@ export const VideoCoverImageForAll: React.FC = () => {
   return !coverImageForAll ? (
     <ImageUploader onPick={(img: string) => setCoverImageForAll(img)}>
       <AddCoverImageButton variant="contained">
-        {t('core:publish.add_cover_image', {
-          postProcess: 'capitalizeEachFirstChar',
-        })}
+        {t('Add Cover Image')}
         <AddLogoIcon
           sx={{
             height: '25px',
@@ -93,7 +88,7 @@ export const VideoCoverImageForAll: React.FC = () => {
     </ImageUploader>
   ) : (
     <LogoPreviewRow>
-      <CoverImagePreview src={coverImageForAll} alt="logo" />
+      <CoverImagePreview src={coverImageForAll} alt={tc('cover image', 'logo')} />
       <TimesIcon
         color={theme.palette.text.primary}
         onClickFunc={() => setCoverImageForAll(null)}
@@ -112,7 +107,7 @@ export const VideoTitleInput: React.FC<{
   return (
     <CustomInputField
       name="title"
-      label="Title of video"
+      label={t('Title of video')}
       variant="filled"
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -127,8 +122,6 @@ export const VideoDescriptionEditor: React.FC<{
   value: string;
   onChange: (value: string) => void;
 }> = ({ value, onChange }) => {
-  const { t } = useTranslation(['core']);
-
   return (
     <>
       <Typography
@@ -136,9 +129,7 @@ export const VideoDescriptionEditor: React.FC<{
           fontSize: '18px',
         }}
       >
-        {t('core:publish.description_video', {
-          postProcess: 'capitalizeFirstChar',
-        })}
+        {t('Description of video')}
       </Typography>
       <TextEditor inlineContent={value} setInlineContent={onChange} />
     </>
@@ -172,7 +163,17 @@ export const VideoDurationDisplay: React.FC<{
       }}
     >
       <Typography variant="body2" color="textSecondary">
-        Duration: {duration > 0 ? formatTime(duration) : <CircularProgress size={14} />}
+        <T
+          text="Duration: {duration}"
+          vars={{
+            duration:
+              duration > 0 ? (
+                formatTime(duration)
+              ) : (
+                <CircularProgress size={14} />
+              ),
+          }}
+        />
       </Typography>
     </Box>
   );

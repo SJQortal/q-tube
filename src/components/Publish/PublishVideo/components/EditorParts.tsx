@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import type { ReactNode } from 'react';
+import { t } from '../../../../qt/lib/i18n.ts';
 import { PHONE_SHEET } from './editorLayout.ts';
 
 const HeaderRow = styled(Box)(({ theme }) => ({
@@ -42,7 +43,7 @@ export function EditorHeader({ children }: { children: ReactNode }) {
 
 export function EditorCloseButton({
   onClick,
-  label = 'Close',
+  label = t('Close'),
 }: {
   onClick: () => void;
   label?: string;
@@ -69,7 +70,7 @@ export function DiscardChangesDialog({
   open,
   onKeep,
   onDiscard,
-  message = 'Your changes have not been published and will be lost.',
+  message = t('Your changes have not been published and will be lost.'),
 }: {
   open: boolean;
   onKeep: () => void;
@@ -83,7 +84,9 @@ export function DiscardChangesDialog({
       aria-labelledby="discard-changes-title"
       aria-describedby="discard-changes-text"
     >
-      <DialogTitle id="discard-changes-title">Discard changes?</DialogTitle>
+      <DialogTitle id="discard-changes-title">
+        {t('Discard changes?')}
+      </DialogTitle>
       <DialogContent>
         <DialogContentText id="discard-changes-text">
           {message}
@@ -94,10 +97,10 @@ export function DiscardChangesDialog({
         sx={{ padding: '0 24px 16px', gap: '8px', flexWrap: 'wrap' }}
       >
         <Button variant="contained" onClick={onKeep} autoFocus>
-          Keep editing
+          {t('Keep editing')}
         </Button>
         <Button variant="contained" color="error" onClick={onDiscard}>
-          Discard
+          {t('Discard')}
         </Button>
       </DialogActions>
     </Dialog>

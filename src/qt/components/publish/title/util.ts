@@ -1,6 +1,7 @@
 // Small helpers shared by the Movie and TV Series forms (ported from Subscreen's PublishPage and
 // publishDraft.ts, without the jotai form atom: the forms edit a PublishDraft directly).
 import Compressor from 'compressorjs';
+import { listed, tn } from '../../../lib/i18n.ts';
 import type { EpisodeDraft, PublishDraft } from '../../../lib/subscreen/types/publish';
 import type { VideoFrames } from '../../../lib/subscreen/utils/videoExtracts';
 import type { TitlePort } from './port';
@@ -123,8 +124,8 @@ export function yearFromTypedTitle(p: TitlePort, ui: YearUi, title: string): Yea
 export function listCodes(codes: string[]) {
   const shown = codes.slice(0, 4);
   const more = codes.length - shown.length;
-  if (more > 0) return `${shown.join(', ')} and ${more} more`;
-  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0] || '';
+  if (more > 0) return tn(more, '{codes} and {n} more', '{codes} and {n} more', { codes: shown.join(', ') });
+  return listed(shown);
 }
 
 /** Collections whose name starts the movie's title, such as "Iron Sky" for "Iron Sky 2". */
@@ -132,8 +133,6 @@ export function matchesCollection(collection: string, title: string) {
   const name = collection.trim().toLowerCase();
   return name.length >= 3 && title.trim().toLowerCase().startsWith(name);
 }
-
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // ---------------------------------------------------------------- hover snapshots
 

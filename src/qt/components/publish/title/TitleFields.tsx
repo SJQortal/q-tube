@@ -5,6 +5,7 @@ import { CalendarCheck } from 'lucide-react';
 import { useId } from 'react';
 import type { PublishDraft } from '../../../lib/subscreen/types/publish';
 import type { FiledKind } from '../../../lib/genres';
+import { t, tc } from '../../../lib/i18n.ts';
 import { MentionBox } from '../../MentionBox';
 import { draftFiling } from '../../../lib/titleDraft';
 import { GenreField } from '../../GenreField';
@@ -57,7 +58,7 @@ export function TitleFields({
     <div className="pt-fields">
       <div className="pub-field">
         <div className="pub-label-row">
-          <label htmlFor={`${id}-title`}>{series ? 'Series title' : 'Title'}</label>
+          <label htmlFor={`${id}-title`}>{series ? t('Series title') : t('Title')}</label>
           <span className={clsx('pub-count', draft.title.length > 50 && 'near')} aria-hidden="true">
             {draft.title.length}/{TITLE_INPUT_MAX}
           </span>
@@ -70,31 +71,31 @@ export function TitleFields({
           autoComplete="off"
           disabled={disabled}
           readOnly={Boolean(joining)}
-          placeholder={series ? 'Series title' : 'Movie title'}
+          placeholder={series ? t('Series title') : t('Movie title')}
           onChange={(e) => changeTitle(e.target.value)}
         />
         {joining ? null : draft.title.trim().length > 50 ? (
-          <p className="pub-hint">Search results show the first 50 characters.</p>
+          <p className="pub-hint">{t('Search results show the first 50 characters.')}</p>
         ) : null}
       </div>
 
       <div className="pt-row pt-year-genre">
         <div className="pub-field pt-year">
-          <label htmlFor={`${id}-year`}>{series ? 'First year' : 'Release year'}</label>
+          <label htmlFor={`${id}-year`}>{series ? tc('of a series', 'First year') : t('Release year')}</label>
           <input
             id={`${id}-year`}
             className={clsx('input', yearInvalid && 'invalid')}
             value={year.text}
             inputMode="numeric"
             maxLength={4}
-            placeholder={series ? 'First year' : 'Year'}
+            placeholder={series ? tc('of a series', 'First year') : t('Year')}
             disabled={disabled}
             aria-invalid={yearInvalid}
             onChange={(e) => setYear({ text: e.target.value.replace(/\D/g, '').slice(0, 4), unconfirmed: false, rejected: year.rejected, forYear: undefined })}
           />
         </div>
         <div className="pub-field pt-genre">
-          <label htmlFor={`${id}-genre`}>Genres</label>
+          <label htmlFor={`${id}-genre`}>{t('Genres')}</label>
           <GenreField
             id={`${id}-genre`}
             value={draftFiling(draft)}
@@ -105,15 +106,15 @@ export function TitleFields({
           />
         </div>
       </div>
-      {yearInvalid && <p className="pub-error">Enter a four-digit year, such as 1999.</p>}
+      {yearInvalid && <p className="pub-error">{t('Enter a four-digit year, such as 1999.')}</p>}
       {year.unconfirmed && year.text && (
         <div className="pub-note info pt-year-confirm" role="status">
           <CalendarCheck aria-hidden="true" />
           <div>
-            <span>{`Year ${year.text} (from the ${year.source === 'title' ? 'title' : 'file name'})`}</span>
+            <span>{year.source === 'title' ? t('Year {year} (from the title)', { year: year.text }) : t('Year {year} (from the file name)', { year: year.text })}</span>
             <span className="pt-row">
               <button type="button" className="btn btn-sm btn-primary" disabled={disabled} onClick={() => setYear({ ...year, unconfirmed: false })}>
-                Confirm
+                {t('Confirm')}
               </button>
               <button
                 type="button"
@@ -121,7 +122,7 @@ export function TitleFields({
                 disabled={disabled}
                 onClick={() => setYear({ text: '', unconfirmed: false, rejected: Number(year.text), forYear: undefined })}
               >
-                Not the year
+                {tc('of release', 'Not the year')}
               </button>
             </span>
           </div>
@@ -130,14 +131,14 @@ export function TitleFields({
 
       <div className="pub-field">
         <label htmlFor={`${id}-desc`}>
-          Description <span className="pub-optional">optional</span>
+          {t('Description')} <span className="pub-optional">{t('optional')}</span>
         </label>
         <MentionBox
           id={`${id}-desc`}
           rows={4}
           value={draft.description}
           disabled={disabled}
-          placeholder={`What is ${series ? 'the series' : 'the movie'} about? Who is in it, and why watch it?`}
+          placeholder={series ? t('What is the series about? Who is in it, and why watch it?') : t('What is the movie about? Who is in it, and why watch it?')}
           onText={(description) => update((d) => ({ ...d, description }))}
         />
       </div>
