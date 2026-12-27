@@ -11,6 +11,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { compact } from '../../lib/format';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { useLikersCard } from '../../lib/likers';
 import { scrollMotion } from '../../lib/motion';
 import { useActiveName, useSession } from '../../lib/queries';
@@ -19,6 +20,7 @@ import { reactionsOf } from '../../lib/revGrid.ts';
 import { useRevRow } from '../../lib/revQueries';
 import type { RevReply } from '../../lib/revSocial';
 import { threadRevReplies } from '../../lib/revThreads.ts';
+import { T } from '../T';
 import { RevReactionsCard } from './RevCountCards';
 import { RevFace } from './RevFace';
 import { RepliesIcon } from './RevRail';
@@ -34,9 +36,6 @@ import {
 const FACES = [26, 22] as const;
 /** Who reacted opens after the mouse rests this long on the likes; its code is here already. */
 const CARD = { wait: 140, load: () => undefined };
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 /**
  * Scrolls the grid until this is in view. Now and then a browser drops a smooth scroll asked for
@@ -175,11 +174,14 @@ export function RevRowPanel({
 
   const placeholder = !several
     ? own
-      ? 'Reply…'
-      : `Reply to ${owner}…`
+      ? tc('verb', 'Reply…')
+      : t('Reply to {name}…', { name: owner })
     : own
-      ? `Reply on your ${labelOf(aimed)} Rev…`
-      : `Reply to ${owner}’s ${labelOf(aimed)} Rev…`;
+      ? t('Reply on your {time} Rev…', { time: labelOf(aimed) })
+      : t('Reply to {name}’s {time} Rev…', {
+          name: owner,
+          time: labelOf(aimed),
+        });
   const lines = (rev: Rev, replies: RevReply[]) =>
     threadRevReplies(replies).map((line) => (
       <RevReplyRow
@@ -200,7 +202,7 @@ export function RevRowPanel({
       <div
         className="rg-sum"
         role="group"
-        aria-label={`Likes and replies on ${owner}’s Revs`}
+        aria-label={t('Likes and replies on {name}’s Revs', { name: owner })}
         data-open={open || undefined}
       >
         <button
@@ -208,8 +210,8 @@ export function RevRowPanel({
           className="rg-count"
           aria-label={
             likesKnown
-              ? `${plural(likeCount, 'like', 'likes')}. Who reacted`
-              : 'Counting likes'
+              ? tn(likeCount, '{n} like. Who reacted', '{n} likes. Who reacted')
+              : t('Counting likes')
           }
           aria-expanded={card.open}
           aria-haspopup="dialog"
@@ -226,20 +228,28 @@ export function RevRowPanel({
           }}
         >
           <Heart className="rg-heart" aria-hidden />
-          <b>{likesKnown ? compact(likeCount) : '–'}</b>
-          <span>{likeCount === 1 ? 'like' : 'likes'}</span>
+          <T
+            n={likeCount}
+            one="<b>{n}</b> <word>like</word>"
+            text="<b>{n}</b> <word>likes</word>"
+            tags={{
+              // The short form of the number: 1.2K.
+              b: () => <b>{likesKnown ? compact(likeCount) : '–'}</b>,
+              word: (x) => <span>{x}</span>,
+            }}
+          />
         </button>
         <button
           type="button"
           className="rg-count"
           aria-label={
             replyCount === null
-              ? 'Replies'
-              : plural(replyCount, 'reply', 'replies')
+              ? t('Replies')
+              : tn(replyCount, '{n} reply', '{n} replies')
           }
           aria-expanded={open}
           aria-controls={open ? threadId : undefined}
-          data-tip={open ? 'Hide the replies' : 'Show the replies'}
+          data-tip={t(open ? 'Hide the replies' : 'Show the replies')}
           onPointerEnter={(e) => {
             // The mouse on its way to a press: they are read already.
             if (byMouse(e)) setWanted(true);
@@ -250,8 +260,15 @@ export function RevRowPanel({
           }}
         >
           <RepliesIcon />
-          <b>{replyCount === null ? '–' : compact(replyCount)}</b>
-          <span>{replyCount === 1 ? 'reply' : 'replies'}</span>
+          <T
+            n={replyCount ?? 0}
+            one="<b>{n}</b> <word>reply</word>"
+            text="<b>{n}</b> <word>replies</word>"
+            tags={{
+              b: () => <b>{replyCount === null ? '–' : compact(replyCount)}</b>,
+              word: (x) => <span>{x}</span>,
+            }}
+          />
           <ChevronDown className="rg-chev" aria-hidden />
         </button>
         {card.open && (
@@ -268,20 +285,22 @@ export function RevRowPanel({
           className="rg-thread"
           data-talk="row"
           role="region"
-          aria-label={`Replies on ${owner}’s Revs`}
+          aria-label={t('Replies on {name}’s Revs', { name: owner })}
           onKeyDown={onKeyDown}
         >
           <div className="rg-thread-list">
             {row.failed ? (
               <RevTalkEmpty
-                title="The replies did not load"
+                title={t('The replies did not load')}
                 onRetry={row.reload}
               />
             ) : !read || (row.loading && !talked.length) ? (
               <RevTalkWait what="replies" />
             ) : !talked.length ? (
-              <RevTalkEmpty title="No replies yet">
-                {own ? undefined : `Be the first to reply to ${owner}.`}
+              <RevTalkEmpty title={t('No replies yet')}>
+                {own
+                  ? undefined
+                  : t('Be the first to reply to {name}.', { name: owner })}
               </RevTalkEmpty>
             ) : several ? (
               talked.map(({ rev, replies }) => (
@@ -294,8 +313,10 @@ export function RevRowPanel({
                   <button
                     type="button"
                     className="rg-thumb"
-                    aria-label={`Play the ${labelOf(rev)} Rev`}
-                    data-tip="Play this Rev"
+                    aria-label={t('Play the {time} Rev', {
+                      time: labelOf(rev),
+                    })}
+                    data-tip={t('Play this Rev')}
                     onClick={() => onPick(rev.identifier)}
                   >
                     <RevFace rev={rev} near />
@@ -303,17 +324,23 @@ export function RevRowPanel({
                   <div className="rg-group-talk">
                     <div className="rg-group-head">
                       <span>
-                        On the <b>{labelOf(rev)}</b> Rev ·{' '}
-                        {plural(replies.length, 'reply', 'replies')}
+                        <T
+                          text="On the <b>{time}</b> Rev"
+                          tags={{ b: (x) => <b>{x}</b> }}
+                          vars={{ time: labelOf(rev) }}
+                        />{' '}
+                        · {tn(replies.length, '{n} reply', '{n} replies')}
                       </span>
                       {me && (
                         <button
                           type="button"
                           className="rt-answer"
-                          aria-label={`Reply on the ${labelOf(rev)} Rev`}
+                          aria-label={t('Reply on the {time} Rev', {
+                            time: labelOf(rev),
+                          })}
                           onClick={() => answer(rev, null)}
                         >
-                          Reply
+                          {tc('verb', 'Reply')}
                         </button>
                       )}
                     </div>
@@ -326,9 +353,9 @@ export function RevRowPanel({
             )}
             {read && row.partial && (
               <div className="rt-partial">
-                Other replies did not load
+                {t('Other replies did not load')}
                 <button type="button" onClick={row.reload}>
-                  Try again
+                  {t('Try again')}
                 </button>
               </div>
             )}

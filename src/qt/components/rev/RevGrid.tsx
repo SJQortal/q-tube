@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import { compact, dateTime } from '../../lib/format';
+import { locale, t, tc, tn } from '../../lib/i18n.ts';
 import { REV_REPLY_EVENT, revAttr } from '../../lib/longPress';
 import { revAgo, useRevs, type Rev } from '../../lib/rev';
 import { useRevCounts } from '../../lib/revQueries';
@@ -25,21 +26,22 @@ import { RepliesIcon } from './RevRail';
 import { RevRowPanel } from './RevRowPanel';
 import '../../styles/rev-overview.css';
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 /** "2 h ago", or "just now". */
-const since = (t: number) => {
-  const ago = revAgo(t);
-  return ago === 'now' ? 'just now' : `${ago} ago`;
-};
-const dayOf = (t: number) =>
-  new Date(t).toLocaleDateString('en', {
+const since = (at: number) =>
+  Date.now() - at < 60_000
+    ? t('just now')
+    : t('{time} ago', { time: revAgo(at) });
+const dayOf = (at: number) =>
+  new Date(at).toLocaleDateString(locale(), {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
   });
-const timeOf = (t: number) =>
-  new Date(t).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+const timeOf = (at: number) =>
+  new Date(at).toLocaleTimeString(locale(), {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 
 /** What scrolls the grid. */
 const scrollerOf = (el: Element) => el.closest('.rg-scroll, .page-scroll');
@@ -92,8 +94,8 @@ const RevTile = memo(function RevTile({
   const likes = counts?.likes ?? null;
   const replies = counts?.replies ?? null;
   const said = [
-    likes !== null && plural(likes, 'like', 'likes'),
-    replies !== null && plural(replies, 'reply', 'replies'),
+    likes !== null && tn(likes, '{n} like', '{n} likes'),
+    replies !== null && tn(replies, '{n} reply', '{n} replies'),
   ].filter((s) => s !== false);
   return (
     <button
@@ -108,7 +110,11 @@ const RevTile = memo(function RevTile({
       data-tip={[rev.created && dateTime(rev.created), ...said]
         .filter(Boolean)
         .join(' · ')}
-      aria-label={[`${heading}, Rev ${at} of ${of}`, ...said].join(', ')}
+      aria-label={[
+        heading,
+        t('Rev {place} of {count}', { place: at, count: of }),
+        ...said,
+      ].join(', ')}
       aria-current={playing || undefined}
       onClick={() => onPick(rev.identifier)}
     >
@@ -134,7 +140,7 @@ const RevTile = memo(function RevTile({
       </span>
       {playing && (
         <span className="rg-now" aria-hidden>
-          Playing
+          {tc('now', 'Playing')}
         </span>
       )}
     </button>
@@ -171,7 +177,7 @@ const RevGridRow = memo(function RevGridRow({
           <Link
             to={channelPath(name)}
             className="rg-who"
-            data-tip={`Open ${name}’s channel`}
+            data-tip={t('Open {name}’s channel', { name })}
           >
             <Avatar name={name} size={26} ring={false} />
             <span>{name}</span>
@@ -180,8 +186,10 @@ const RevGridRow = memo(function RevGridRow({
         <span className="rg-meta">{revs.length}</span>
         {!days && newest > 0 && (
           <span className="rg-meta" title={dateTime(newest)}>
-            · {revs.length > 1 && 'newest '}
-            {since(newest)}
+            ·{' '}
+            {revs.length > 1
+              ? t('newest {when}', { when: since(newest) })
+              : since(newest)}
           </span>
         )}
       </h3>
@@ -302,7 +310,7 @@ export function RevGrid({
 /** Still tiles while the Revs are listed and made ready. */
 export function RevGridWait({ rows = 2 }: { rows?: number }) {
   return (
-    <div className="rg" role="status" aria-label="Loading Revs">
+    <div className="rg" role="status" aria-label={t('Loading Revs')}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="rg-row" aria-hidden>
           <div className="rg-head">

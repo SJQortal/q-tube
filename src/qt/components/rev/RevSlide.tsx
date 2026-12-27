@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { useIsGone } from '../../lib/gone';
+import { t } from '../../lib/i18n.ts';
 import { letGo } from '../../lib/letGo';
 import type { MediaClaim } from '../../lib/mediaKeys';
 import {
@@ -554,7 +555,7 @@ export const RevSlide = memo(function RevSlide({
         )}
         {on && failed && (
           <div className="rv-note rv-note-failed" role="status">
-            This Rev isn’t available right now.
+            {t('This Rev isn’t available right now.')}
           </div>
         )}
       </div>
@@ -580,7 +581,7 @@ export const RevSlide = memo(function RevSlide({
             <button
               type="button"
               className="rv-face"
-              aria-label={`Open ${rev.name}’s channel`}
+              aria-label={t('Open {name}’s channel', { name: rev.name })}
               onClick={openChannel}
             >
               <Avatar name={rev.name} size={36} ring={false} />

@@ -7,6 +7,7 @@ import { Heart, MessageCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { HOST } from '../../lib/core';
 import { compact } from '../../lib/format';
+import { listed, t, tn } from '../../lib/i18n.ts';
 import {
   useHold,
   useLikersCard,
@@ -27,6 +28,7 @@ import {
   saveRevPending,
 } from '../../lib/revSocial';
 import { errorText, toast } from '../../lib/store';
+import { T } from '../T';
 import { Banner, Button, Modal } from '../ui';
 import { RevLikesCard, RevRepliesCard } from './RevCountCards';
 
@@ -120,8 +122,17 @@ export function RevCardCounts({
             aria-describedby={`${hint}-likes`}
             {...countProps(likeCard, likeHold, onOpen)}
           >
-            <Heart aria-hidden /> {compact(likes)}
-            <span className="sr-only"> {likes === 1 ? 'like' : 'likes'}</span>
+            <Heart aria-hidden />{' '}
+            <T
+              n={likes}
+              one="<b>{n}</b> <word>like</word>"
+              text="<b>{n}</b> <word>likes</word>"
+              tags={{
+                // The short form of the number: 1.2K.
+                b: () => compact(likes),
+                word: (x) => <span className="sr-only">{x}</span>,
+              }}
+            />
           </button>
         ) : null}
         {replies ? (
@@ -133,11 +144,16 @@ export function RevCardCounts({
             aria-describedby={`${hint}-replies`}
             {...countProps(replyCard, replyHold, onOpen)}
           >
-            <MessageCircle aria-hidden /> {compact(replies)}
-            <span className="sr-only">
-              {' '}
-              {replies === 1 ? 'reply' : 'replies'}
-            </span>
+            <MessageCircle aria-hidden />{' '}
+            <T
+              n={replies}
+              one="<b>{n}</b> <word>reply</word>"
+              text="<b>{n}</b> <word>replies</word>"
+              tags={{
+                b: () => compact(replies),
+                word: (x) => <span className="sr-only">{x}</span>,
+              }}
+            />
           </button>
         ) : null}
         {likes > 0 && likeCard.open && (
@@ -150,20 +166,17 @@ export function RevCardCounts({
       {/* Outside the counts, so the Rev card's description does not read them. */}
       {likes > 0 && (
         <span id={`${hint}-likes`} hidden>
-          Opens the Rev. The down arrow key shows who liked it.
+          {t('Opens the Rev. The down arrow key shows who liked it.')}
         </span>
       )}
       {replies > 0 && (
         <span id={`${hint}-replies`} hidden>
-          Opens the Rev. The down arrow key shows the newest replies.
+          {t('Opens the Rev. The down arrow key shows the newest replies.')}
         </span>
       )}
     </>
   );
 }
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 /**
  * On the Revs row: likes and reactions given while watching that wait for approval, under any of
@@ -176,13 +189,18 @@ export function RevPendingNotice({ alone }: { alone?: boolean }) {
     <button
       type="button"
       className="btn btn-sm btn-ghost rev-pending-note"
-      data-tip="Likes and reactions waiting for your approval"
+      data-tip={t('Likes and reactions waiting for your approval')}
       onClick={() => openRevSummary(false, p.names)}
     >
       <Heart />
       <span>
-        {alone && 'From watching Revs: '}
-        {p.count} waiting
+        {alone
+          ? tn(
+              p.count,
+              'From watching Revs: {n} waiting',
+              'From watching Revs: {n} waiting'
+            )
+          : tn(p.count, '{n} waiting', '{n} waiting')}
       </span>
     </button>
   );
@@ -212,7 +230,7 @@ export function RevSummaryHost() {
     setState('saving');
     const out = await saveRevPending(p.name);
     if (out.result === 'saved' || out.result === 'nothing') {
-      if (out.result === 'saved') toast.success('Saved on QDN');
+      if (out.result === 'saved') toast.success(t('Saved on QDN'));
       closeRevSummary();
       setState('idle');
     } else {
@@ -243,7 +261,7 @@ export function RevSummaryHost() {
       onClose={closeRevSummary}
       closeOnBackdrop={!busy}
       icon={<Heart />}
-      title="From watching Revs"
+      title={t('From watching Revs')}
       footer={
         <>
           <Button
@@ -253,28 +271,35 @@ export function RevSummaryHost() {
               if (discardRevPendingFor(p.name)) closeRevSummary();
             }}
           >
-            Discard
+            {t('Discard')}
           </Button>
           <Button variant="ghost" onClick={closeRevSummary}>
-            Not now
+            {t('Not now')}
           </Button>
           <Button variant="primary" loading={busy} onClick={() => void save()}>
-            {state === 'failed' ? 'Try again' : 'Save'}
+            {t(state === 'failed' ? 'Try again' : 'Save')}
           </Button>
         </>
       }
     >
       <p style={{ marginTop: 0 }}>
-        {[
-          likes.length ? plural(likes.length, 'like', 'likes') : '',
-          reactions.length
-            ? plural(reactions.length, 'reaction', 'reactions')
-            : '',
-        ]
-          .filter(Boolean)
-          .join(' and ')}{' '}
-        as <b>{p.name}</b>, saved together with one approval:{' '}
-        {plural(p.count, 'small publish fee', 'small publish fees')}.
+        <T
+          n={p.count}
+          one="{what} as <b>{name}</b>, saved together with one approval: {n} small publish fee."
+          text="{what} as <b>{name}</b>, saved together with one approval: {n} small publish fees."
+          tags={{ b: (x) => <b>{x}</b> }}
+          vars={{
+            what: listed(
+              [
+                likes.length ? tn(likes.length, '{n} like', '{n} likes') : '',
+                reactions.length
+                  ? tn(reactions.length, '{n} reaction', '{n} reactions')
+                  : '',
+              ].filter(Boolean)
+            ),
+            name: p.name,
+          }}
+        />
       </p>
       <ul className="rev-summary-list">
         {likes.map(([id, l]) => (
@@ -282,7 +307,7 @@ export function RevSummaryHost() {
             <span className="rev-summary-mark" aria-hidden>
               {l.emoji ?? '❤️'}
             </span>
-            Liked {l.revName}’s Rev
+            {t('Liked {name}’s Rev', { name: l.revName })}
           </li>
         ))}
         {reactions.map((r) => (
@@ -290,19 +315,25 @@ export function RevSummaryHost() {
             <span className="rev-summary-mark" aria-hidden>
               {r.emoji}
             </span>
-            Reacted to {r.revName}’s Rev
+            {t('Reacted to {name}’s Rev', { name: r.revName })}
           </li>
         ))}
       </ul>
       {busy ? (
-        <Banner tone="info">Approve in {HOST} to save them all at once.</Banner>
+        <Banner tone="info">
+          {t('Approve in {host} to save them all at once.', { host: HOST })}
+        </Banner>
       ) : state === 'declined' ? (
         <Banner tone="warning">
-          Not saved yet. They wait on this device: save them at the top of Home.
+          {t(
+            'Not saved yet. They wait on this device: save them at the top of Home.'
+          )}
         </Banner>
       ) : state === 'failed' ? (
         <Banner tone="danger">
-          Could not save them: {errorText(error)} They wait on this device.
+          {t('Could not save them: {why} They wait on this device.', {
+            why: errorText(error),
+          })}
         </Banner>
       ) : null}
     </Modal>

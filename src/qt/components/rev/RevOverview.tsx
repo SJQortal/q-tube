@@ -1,10 +1,12 @@
 // All Revs, over the one that plays, as in Torq: picking one plays it, the X goes back.
 import { Clapperboard, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { t, tc } from '../../lib/i18n.ts';
 import type { Rev } from '../../lib/rev';
 import type { Story } from '../../lib/revStories.ts';
 import { channelPath, Link } from '../../lib/router';
 import { useLayer } from '../../lib/store';
+import { T } from '../T';
 import { Avatar, IconButton } from '../ui';
 import { keepTabIn } from './keepTab';
 import { RevGrid, RevGridWait } from './RevGrid';
@@ -78,7 +80,7 @@ export default function RevOverview({
       ref={panel}
       className="rv-grid"
       role="region"
-      aria-label={owner ? `${owner}’s Revs` : 'All Revs'}
+      aria-label={owner ? t('{name}’s Revs', { name: owner }) : t('All Revs')}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Tab' && panel.current) keepTabIn(e, panel.current);
@@ -87,20 +89,28 @@ export default function RevOverview({
       <div className="rv-grid-head">
         <h2>
           {owner ? (
-            <>
-              <Link to={channelPath(owner)} className="rg-who">
-                <Avatar name={owner} size={32} ring={false} />
-                <span>{owner}</span>
-              </Link>
-              ’s Revs
-            </>
+            <T
+              text="<a>{name}</a>’s Revs"
+              tags={{
+                a: (x) => (
+                  <Link to={channelPath(owner)} className="rg-who">
+                    <Avatar name={owner} size={32} ring={false} />
+                    <span>{x}</span>
+                  </Link>
+                ),
+              }}
+              vars={{ name: owner }}
+            />
           ) : (
             <>
               <Clapperboard aria-hidden /> Revs
             </>
           )}
         </h2>
-        <IconButton label="Close all Revs" onClick={onClose}>
+        <IconButton
+          label={tc('the page of them', 'Close all Revs')}
+          onClick={onClose}
+        >
           <X />
         </IconButton>
       </div>
@@ -113,7 +123,7 @@ export default function RevOverview({
         <div ref={end} />
         {some && loading && (
           <p className="rg-loading" role="status">
-            Getting more Revs ready…
+            {t('Getting more Revs ready…')}
           </p>
         )}
       </div>

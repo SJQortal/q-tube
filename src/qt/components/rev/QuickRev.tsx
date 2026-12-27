@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HOST } from '../../lib/core';
 import { bytes } from '../../lib/format';
+import { t, tc } from '../../lib/i18n.ts';
 import { useActiveName, useRecentNames, useSession, useSetActiveName } from '../../lib/queries';
 import {
   captionLayer,
@@ -79,8 +80,13 @@ interface AutoStop {
 
 const autoStopNote = (s: AutoStop) =>
   s.why === 'size'
-    ? `The recording stopped at ${clock(s.ms)}: a Rev can be at most ${bytes(REV_MAX_BYTES)}.`
-    : `The recording stopped at ${clock(REV_MAX_MS)}, the longest a Rev can be.`;
+    ? t('The recording stopped at {time}: a Rev can be at most {size}.', {
+        time: clock(s.ms),
+        size: bytes(REV_MAX_BYTES),
+      })
+    : t('The recording stopped at {time}, the longest a Rev can be.', {
+        time: clock(REV_MAX_MS),
+      });
 
 /**
  * Records up to 3 minutes from the camera, in a 9:16 frame. It stops by itself at 3:00, or
@@ -252,7 +258,7 @@ function Recorder({
         />
         {!stream && (
           <div className="qrev-camera-wait">
-            <Spinner /> Starting the camera…
+            <Spinner /> {t('Starting the camera…')}
           </div>
         )}
         {recording && (
@@ -261,7 +267,11 @@ function Recorder({
             {full.bySize && (
               <>
                 {' '}
-                · {bytes(recorded)} of {bytes(REV_MAX_BYTES)}
+                ·{' '}
+                {t('{size} of {most}', {
+                  size: bytes(recorded),
+                  most: bytes(REV_MAX_BYTES),
+                })}
               </>
             )}
           </span>
@@ -275,7 +285,7 @@ function Recorder({
         <button
           type="button"
           className="rev-round"
-          aria-label="Switch camera"
+          aria-label={t('Switch camera')}
           disabled={recording || busy}
           onClick={() => {
             setStream(null);
@@ -287,7 +297,7 @@ function Recorder({
         <button
           type="button"
           className={clsx('qrev-rec-btn', recording && 'on')}
-          aria-label={recording ? 'Stop recording' : 'Start recording'}
+          aria-label={t(recording ? 'Stop recording' : 'Start recording')}
           disabled={!stream || busy}
           onClick={recording ? () => stop() : start}
         >
@@ -302,7 +312,7 @@ function Recorder({
 
 const Checking = () => (
   <div className="qrev-reading" role="status">
-    <Spinner /> Checking the video…
+    <Spinner /> {t('Checking the video…')}
   </div>
 );
 
@@ -330,7 +340,7 @@ export default function QuickRev() {
   const pickName = (n: string) => {
     try {
       setActiveName(n);
-      toast.info(`Now posting as ${n}`);
+      toast.info(t('Now posting as {name}', { name: n }));
     } catch (e) {
       setError(errorText(e));
     }
@@ -402,8 +412,12 @@ export default function QuickRev() {
       const denied = (e as { name?: string })?.name === 'NotAllowedError';
       setError(
         denied
-          ? 'The camera is blocked here. Allow it, or record with another app and choose the video.'
-          : `The camera could not start (${errorText(e)}). Choose a video instead.`
+          ? t(
+              'The camera is blocked here. Allow it, or record with another app and choose the video.'
+            )
+          : t('The camera could not start ({why}). Choose a video instead.', {
+              why: errorText(e),
+            })
       );
     },
     []
@@ -419,10 +433,10 @@ export default function QuickRev() {
       const r = await publishRev(prepared, caption, sentAs ?? name ?? undefined);
       closeQuickRev();
       toast.success(
-        'Your Rev is posted',
-        'It shows in Torq and on Q-Tube for a week.',
+        t('Your Rev is posted'),
+        t('It shows in Torq and on Q-Tube for a week.'),
         {
-          label: 'Open in Torq',
+          label: t('Open in Torq'),
           onClick: () => openWebLink(revLink(r.name, r.identifier)),
         }
       );
@@ -435,7 +449,10 @@ export default function QuickRev() {
       const why = errorText(e);
       setError(
         sent
-          ? `Your Rev wasn't fully posted (${why.replace(/\.$/, '')}). Press Post Rev again to finish it: it goes to the same Rev, so nothing is posted twice.`
+          ? t(
+              "Your Rev wasn't fully posted ({why}). Press Post Rev again to finish it: it goes to the same Rev, so nothing is posted twice.",
+              { why: why.replace(/\.$/, '') }
+            )
           : why
       );
     }
@@ -458,16 +475,17 @@ export default function QuickRev() {
         tone: 'danger',
       })
     ).ok;
-  const unfinished =
-    'Part of it is already published. Without posting it again, it stays unfinished.';
+  const unfinished = t(
+    'Part of it is already published. Without posting it again, it stays unfinished.'
+  );
   const close = async () => {
     if (step === 'posting') return;
     if (
       holding &&
       !(await mayDrop(
-        'Discard this Rev?',
-        sentAs ? unfinished : 'The video and its caption are not kept.',
-        'Discard'
+        t('Discard this Rev?'),
+        sentAs ? unfinished : t('The video and its caption are not kept.'),
+        t('Discard')
       ))
     )
       return;
@@ -477,9 +495,9 @@ export default function QuickRev() {
     if (
       (sentAs || recorded) &&
       !(await mayDrop(
-        'Choose another video?',
-        sentAs ? unfinished : 'The clip you recorded is not kept.',
-        'Choose another'
+        t('Choose another video?'),
+        sentAs ? unfinished : t('The clip you recorded is not kept.'),
+        tc('video', 'Choose another')
       ))
     )
       return;
@@ -521,7 +539,7 @@ export default function QuickRev() {
       <Modal
         open
         onClose={() => void close()}
-        title="Quick Rev"
+        title={t('Quick Rev')}
         icon={<Clapperboard />}
         footer={
           !session && (
@@ -530,7 +548,7 @@ export default function QuickRev() {
               icon={<LogIn />}
               onClick={() => void signIn()}
             >
-              Sign in
+              {t('Sign in')}
             </Button>
           )
         }
@@ -538,9 +556,12 @@ export default function QuickRev() {
         <p className="muted">
           {session
             ? noNameText(
-                `Posting a Rev needs a Qortal name. Register one in ${HOST}, then come back.`
+                t(
+                  'Posting a Rev needs a Qortal name. Register one in {host}, then come back.',
+                  { host: HOST }
+                )
               )
-            : 'Sign in to post a Rev.'}
+            : t('Sign in to post a Rev.')}
         </p>
       </Modal>
     );
@@ -552,7 +573,7 @@ export default function QuickRev() {
       wide={step === 'edit' || step === 'posting'}
       onClose={() => void close()}
       closeOnBackdrop={step === 'pick'}
-      title="Quick Rev"
+      title={t('Quick Rev')}
       icon={<Clapperboard />}
       footer={
         step === 'pick' || step === 'record' ? (
@@ -566,7 +587,7 @@ export default function QuickRev() {
               setStep('pick');
             }}
           >
-            {step === 'record' ? 'Back' : 'Cancel'}
+            {t(step === 'record' ? 'Back' : 'Cancel')}
           </Button>
         ) : (
           <>
@@ -576,14 +597,14 @@ export default function QuickRev() {
               disabled={step === 'posting'}
               onClick={() => void changeVideo()}
             >
-              Change video
+              {t('Change video')}
             </Button>
             <Button
               variant="primary"
               loading={step === 'posting'}
               onClick={() => void post()}
             >
-              {step === 'posting' ? 'Posting…' : 'Post Rev'}
+              {t(step === 'posting' ? 'Posting…' : 'Post Rev')}
             </Button>
           </>
         )
@@ -593,8 +614,9 @@ export default function QuickRev() {
       {step === 'pick' && (
         <div className="qrev-pick">
           <p className="muted">
-            A short vertical video, up to 3 minutes. It shows in Torq&apos;s
-            Revs and at the top of Q-Tube&apos;s home for a week.
+            {t(
+              "A short vertical video, up to 3 minutes. It shows in Torq's Revs and at the top of Q-Tube's home for a week."
+            )}
           </p>
           <div className="qrev-choices">
             <button
@@ -604,8 +626,8 @@ export default function QuickRev() {
               onClick={() => pick.current?.click()}
             >
               <FileVideo />
-              <b>Choose a video</b>
-              <span>MP4 or WebM, up to 3 min and 100 MB</span>
+              <b>{t('Choose a video')}</b>
+              <span>{t('MP4 or WebM, up to 3 min and 100 MB')}</span>
             </button>
             <button
               type="button"
@@ -614,11 +636,13 @@ export default function QuickRev() {
               onClick={record}
             >
               <Video />
-              <b>Record</b>
+              <b>{tc('verb', 'Record')}</b>
               <span>
-                {recordsWithCameraApp()
-                  ? 'With your camera app, up to 100 MB (about 1 min in Full HD)'
-                  : 'With your camera, up to 3 min'}
+                {t(
+                  recordsWithCameraApp()
+                    ? 'With your camera app, up to 100 MB (about 1 min in Full HD)'
+                    : 'With your camera, up to 3 min'
+                )}
               </span>
             </button>
           </div>
@@ -652,7 +676,7 @@ export default function QuickRev() {
               <button
                 type="button"
                 className="rev-round qrev-sound"
-                aria-label={muted ? 'Sound on' : 'Sound off'}
+                aria-label={tc('action', muted ? 'Sound on' : 'Sound off')}
                 onClick={() => setMuted((m) => !m)}
               >
                 {muted ? <VolumeX /> : <Volume2 />}
@@ -661,7 +685,7 @@ export default function QuickRev() {
           </div>
           <div className="qrev-side">
             <div className="field">
-              <label htmlFor="qrev-caption">Caption (optional)</label>
+              <label htmlFor="qrev-caption">{t('Caption (optional)')}</label>
               <MentionBox
                 id="qrev-caption"
                 className="input"
@@ -670,11 +694,11 @@ export default function QuickRev() {
                 maxLength={500}
                 value={caption}
                 disabled={step === 'posting'}
-                placeholder="Say something about it"
+                placeholder={t('Say something about it')}
                 onText={setCaption}
               />
               <div className="hint">
-                Shown over the video. @names and #tags work as in Torq.
+                {t('Shown over the video. @names and #tags work as in Torq.')}
               </div>
             </div>
             <div className="qrev-facts">
@@ -686,24 +710,28 @@ export default function QuickRev() {
             </div>
             {note && <Banner tone="info">{note}</Banner>}
             <div className="qrev-as">
-              <span>Post as</span>
+              <span>{t('Post as')}</span>
               <NameSwitch
                 value={sentAs ?? name ?? ''}
                 names={session?.names ?? []}
                 primary={session?.primaryName ?? null}
                 recent={recentNames}
-                heading="Post as"
+                heading={t('Post as')}
                 disabled={step === 'posting' || Boolean(sentAs)}
                 onChange={pickName}
               />
             </div>
             <p className="faint qrev-note">
-              Revs are public. After a week they leave the Revs rows; Torq keeps
-              them on your profile.
+              {t(
+                'Revs are public. After a week they leave the Revs rows; Torq keeps them on your profile.'
+              )}
             </p>
             {step === 'posting' && (
               <Banner tone="info">
-                Approve the Rev in {HOST}. Large videos take a moment to send.
+                {t(
+                  'Approve the Rev in {host}. Large videos take a moment to send.',
+                  { host: HOST }
+                )}
               </Banner>
             )}
           </div>

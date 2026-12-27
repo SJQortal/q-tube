@@ -4,6 +4,7 @@
 import clsx from 'clsx';
 import { Clapperboard, Eye, EyeOff } from 'lucide-react';
 import { useMemo } from 'react';
+import { t, tn } from '../../lib/i18n.ts';
 import { useRecentRevs, useRevs, type Rev } from '../../lib/rev';
 import { mixOfRevs } from '../../lib/revMix';
 import { pageScroll } from '../../lib/router';
@@ -20,23 +21,23 @@ function showRevs() {
 
 function hideRevs() {
   useSettings.getState().update({ homeRevs: false });
-  toast.brief('Revs are hidden', 'Show Revs, at the end of the first row, brings them back');
+  toast.brief(t('Revs are hidden'), t('Show Revs, at the end of the first row, brings them back'));
 }
 
 export function HideRevsButton() {
   return (
-    <button type="button" className="btn btn-sm btn-ghost rev-shelf-add rev-hide" onClick={hideRevs} aria-label="Hide Revs" title="Take the Revs row off Home">
+    <button type="button" className="btn btn-sm btn-ghost rev-shelf-add rev-hide" onClick={hideRevs} aria-label={t('Hide Revs')} title={t('Take the Revs row off Home')}>
       <EyeOff />
-      <span>Hide Revs</span>
+      <span>{t('Hide Revs')}</span>
     </button>
   );
 }
 
 export function ShowRevsButton() {
   return (
-    <button type="button" className="btn btn-sm btn-ghost rev-shelf-add" onClick={showRevs} title="Bring the Revs row back to the top of Home">
+    <button type="button" className="btn btn-sm btn-ghost rev-shelf-add" onClick={showRevs} title={t('Bring the Revs row back to the top of Home')}>
       <Eye />
-      <span>Show Revs</span>
+      <span>{t('Show Revs')}</span>
     </button>
   );
 }
@@ -68,7 +69,7 @@ export function ShowRevsCard() {
           ))}
           <span className="rev-reveal-mark">
             <Eye />
-            Show Revs
+            {t('Show Revs')}
           </span>
         </span>
         <span className="vmeta">
@@ -76,8 +77,8 @@ export function ShowRevsCard() {
             <Clapperboard />
           </span>
           <span className="grow">
-            <span className="vtitle">Show Revs</span>
-            <span className="vsub">{fresh ? `${fresh} new this week` : 'Short videos from Torq'}</span>
+            <span className="vtitle">{t('Show Revs')}</span>
+            <span className="vsub">{fresh ? tn(fresh, '{n} new this week', '{n} new this week') : t('Short videos from Torq')}</span>
           </span>
         </span>
       </button>

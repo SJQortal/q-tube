@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import { plainMentions } from '../../lib/appLinks.ts';
 import { num, timeAgo } from '../../lib/format';
 import { hostTop } from '../../lib/hostBars';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import {
   swallowLift,
   useLikerRows,
@@ -28,6 +29,7 @@ import { useRevLikes, useRevRepliesPeek } from '../../lib/revQueries';
 import type { RevReply } from '../../lib/revSocial';
 import { channelPath, Link, useRoute } from '../../lib/router';
 import { useLayer } from '../../lib/store';
+import { T } from '../T';
 import { Avatar, Skeleton, useLayerRoot } from '../ui';
 import '../../styles/likers-list.css';
 import '../../styles/rev-count-cards.css';
@@ -216,7 +218,7 @@ function CountCard({
 
 function Loading() {
   return (
-    <div className="likers-list" role="status" aria-label="Loading">
+    <div className="likers-list" role="status" aria-label={t('Loading')}>
       {['58%', '74%', '46%'].map((w) => (
         <div key={w} className="likers-row">
           <Skeleton w={28} h={28} r={14} style={{ flex: 'none' }} />
@@ -245,8 +247,16 @@ export function RevLikesCard({
       <div className="likers-head">
         <Heart className="likers-heart" aria-hidden />
         <h2 id={id}>
-          Liked by
-          {!loading && <span className="tabular"> {num(rows.length)}</span>}
+          {loading ? (
+            tc('heading of a list of people', 'Liked by')
+          ) : (
+            <T
+              n={rows.length}
+              one="Liked by <count>{n}</count>"
+              text="Liked by <count>{n}</count>"
+              tags={{ count: (x) => <span className="tabular">{x}</span> }}
+            />
+          )}
         </h2>
       </div>
       {loading ? (
@@ -271,7 +281,11 @@ export function RevLikesCard({
                 <span className="likers-who">
                   <span className="likers-name">
                     <span>{r.name}</span>
-                    {r.own && <span className="likers-you">You</span>}
+                    {r.own && (
+                      <span className="likers-you">
+                        {tc('your own name', 'You')}
+                      </span>
+                    )}
                   </span>
                 </span>
               </Link>
@@ -279,7 +293,11 @@ export function RevLikesCard({
           ))}
         </ul>
       )}
-      {more > 0 && <p className="likers-note">and {num(more)} more</p>}
+      {more > 0 && (
+        <p className="likers-note">
+          {tn(more, 'and {n} more', 'and {n} more')}
+        </p>
+      )}
     </CountCard>
   );
 }
@@ -303,10 +321,8 @@ export function RevReactionsCard({
         <Heart className="likers-heart" aria-hidden />
         <h2 id={id}>
           {n
-            ? `${num(n)} ${n === 1 ? 'person' : 'people'} reacted`
-            : loading
-              ? 'Who reacted'
-              : 'No likes or reactions yet'}
+            ? tn(n, '{n} person reacted', '{n} people reacted')
+            : t(loading ? 'Who reacted' : 'No likes or reactions yet')}
         </h2>
       </div>
       {n > 0 && (
@@ -332,7 +348,9 @@ export function RevReactionsCard({
                   </span>
                 </span>
                 <span className="rev-reacted">
-                  {p.liked && <Heart role="img" aria-label="liked" />}
+                  {p.liked && (
+                    <Heart role="img" aria-label={tc('gave a like', 'liked')} />
+                  )}
                   {p.emojis.join(' ')}
                 </span>
               </Link>
@@ -342,7 +360,7 @@ export function RevReactionsCard({
       )}
       {loading &&
         (n ? (
-          <p className="likers-note">Looking for reactions…</p>
+          <p className="likers-note">{t('Looking for reactions…')}</p>
         ) : (
           <Loading />
         ))}
@@ -352,9 +370,9 @@ export function RevReactionsCard({
 
 const when = (r: RevReply) =>
   r.state === 'sending'
-    ? 'Sending…'
+    ? t('Sending…')
     : r.state === 'waiting'
-      ? 'Waiting for approval'
+      ? t('Waiting for approval')
       : r.createdAt
         ? timeAgo(r.createdAt)
         : '';
@@ -389,11 +407,13 @@ export function RevRepliesCard({
   else if (!list)
     body = (
       <p className="likers-note rev-count-empty">
-        The replies did not load. Is your node running?
+        {t('The replies did not load. Is your node running?')}
       </p>
     );
   else if (!list.length)
-    body = <p className="likers-note rev-count-empty">No replies to show.</p>;
+    body = (
+      <p className="likers-note rev-count-empty">{t('No replies to show.')}</p>
+    );
   else
     body = (
       <ul className="likers-list" aria-labelledby={id}>
@@ -438,7 +458,7 @@ export function RevRepliesCard({
       <div className="likers-head">
         <MessageCircle aria-hidden />
         <h2 id={id}>
-          Replies
+          {t('Replies')}
           {replies.total !== null && (
             <span className="tabular"> {num(replies.total)}</span>
           )}
@@ -451,7 +471,7 @@ export function RevRepliesCard({
           className="likers-note rev-count-more"
           onClick={() => openAt()}
         >
-          and {num(more)} more
+          {tn(more, 'and {n} more', 'and {n} more')}
         </button>
       )}
     </CountCard>

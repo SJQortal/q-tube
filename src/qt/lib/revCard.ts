@@ -1,5 +1,7 @@
 // A Rev's title on the system's media card. Pure (scripts/test-media-keys.mjs tests it).
 
+import { t } from './i18n.ts';
+
 /** The longest title of a Rev on the system's media card. */
 export const CARD_TITLE_MAX = 100;
 
@@ -17,7 +19,7 @@ export function revCardTitle(caption: string, name: string): string {
         .trim()
     )
     .find(Boolean);
-  if (!line) return `Rev by ${name}`;
+  if (!line) return t('Rev by {name}', { name });
   return line.length > CARD_TITLE_MAX
     ? `${line.slice(0, CARD_TITLE_MAX - 1).trimEnd()}…`
     : line;

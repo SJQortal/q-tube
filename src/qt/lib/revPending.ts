@@ -6,6 +6,7 @@
 // is checked again when read: other apps on the same node share this storage, and only Rev likes
 // and Torq's quick reactions to Revs may come out of it.
 // Nothing here touches React or the node (scripts/test-revsocial.mjs tests it).
+import { t } from './i18n.ts';
 import {
   cleanReplyText,
   isRevId,
@@ -286,10 +287,12 @@ export function queueRevReaction(
     at: now,
   };
   if (!isTorqName(name))
-    throw new Error(`Replies from “${name}” cannot be shown in Torq.`);
+    throw new Error(
+      t('Replies from “{name}” cannot be shown in Torq.', { name })
+    );
   // As it would be checked when read back.
   if (!reactionOk(name, r) || !cleanReplyText(emoji))
-    throw new Error('This reaction cannot be sent.');
+    throw new Error(t('This reaction cannot be sent.'));
   update(name, (s) => ({ ...s, reactions: [...s.reactions, r] }));
   queuedNow.add(name);
   return r;
@@ -410,7 +413,7 @@ export function flushRevPending(
             () =>
               reject(
                 new Error(
-                  deps.timeoutMessage ?? 'No answer in time. Try again.'
+                  deps.timeoutMessage ?? t('No answer in time. Try again.')
                 )
               ),
             deps.timeoutMs ?? 300_000
