@@ -12,7 +12,8 @@ import { PeerPanel } from './PeerPanel';
 
 /**
  * What the player shows until a video starts, drawn in the current look's own style
- * (styles/loading.css): how many seconds are left, and cells that fill in until then. A video that
+ * (styles/loading.css): how many seconds are left (or how many pieces, when it is later than that),
+ * and cells that fill in until then. A video that
  * needs all of its pieces first counts these (lib/startWait.ts), and a node that does not stream
  * shows how much of the file is here. Lite can have a small game instead of the cells.
  */
@@ -88,10 +89,10 @@ export function QdnLoader({ src, whole, from, auto = true, fetching, withPeers =
     streams && withPeers && !here && w.phase !== 'connect' && w.phase !== 'blocked'
   );
 
-  // A cell for each piece when all of them are needed.
+  // A cell for each piece when all of them are needed; as many as ever when they show the time.
   const n = hasGame
     ? 0
-    : w.need != null
+    : w.need != null && !w.timed
       ? Math.min(lay.max, Math.max(lay.min, w.need))
       : lay.max;
   const lit = frac >= 1 ? n : Math.floor(frac * n);
@@ -188,6 +189,7 @@ export function QdnLoader({ src, whole, from, auto = true, fetching, withPeers =
       className={clsx('qdl', `qdl-${look}`, hasGame && 'qdl-game', !streams && 'qdl-whole')}
       data-phase={here ? 'build' : w.phase}
       data-known={known}
+      data-late={w.phase === 'start' && !words.time}
       style={{ ['--cols' as string]: Math.min(n, look === 'white' || look === 'lite' ? 24 : 16) }}
     >
       {look === 'hub30' && (
