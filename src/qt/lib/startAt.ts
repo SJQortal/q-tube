@@ -71,11 +71,11 @@ export function startOf(query: string | URLSearchParams): number | null {
   return parseStart(q.get('t'));
 }
 
-const VIDEO_LINK = /^qortal:\/\/APP\/([^/?#]+)\/video\/([^/?#]+)\/([^/?#]+)(?:\/[^?#]*)?(\?[^#]*)?/i;
+const VIDEO_LINK = /^qortal:\/\/APP\/([^/?#]+)\/(?:(?:music|podcasts)\/)?video\/([^/?#]+)\/([^/?#]+)(?:\/[^?#]*)?(\?[^#]*)?/i;
 
 /**
- * A link to a video (`qortal://APP/<app>/video/<name>/<id>`, a comment after it allowed) and its
- * moment: `t=` after a '?' or typed after an '&'. Null for any other link.
+ * A link to a video (`qortal://APP/<app>/video/<name>/<id>`, a comment after it allowed, or the
+ * same after `music/` or `podcasts/`) and its moment: `t=` after a '?' or typed after an '&'. Null for any other link.
  */
 export function videoAt(link: string): { app: string; name: string; id: string; at: number | null } | null {
   const m = VIDEO_LINK.exec(link.trim());

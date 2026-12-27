@@ -85,6 +85,10 @@ test('a video link read back: app, name, id and moment', () => {
   assert.deepEqual(videoAt('qortal://APP/Q-Tube/video/Alice%20B/qtube_vid_x_metadata?t=1m30s'), { app: 'Q-Tube', name: 'Alice B', id: 'qtube_vid_x_metadata', at: 90 });
   assert.deepEqual(videoAt('qortal://APP/Copy/video/Alice/qtube_vid_x_metadata&t=90'), { app: 'Copy', name: 'Alice', id: 'qtube_vid_x_metadata', at: 90 });
   assert.deepEqual(videoAt('qortal://app/Q-Tube/video/Alice/qtube_vid_x_metadata'), { app: 'Q-Tube', name: 'Alice', id: 'qtube_vid_x_metadata', at: null });
+  // In the display of Podcasts or Music.
+  assert.deepEqual(videoAt('qortal://APP/Q-Tube/podcasts/video/Alice/some-id?t=90'), { app: 'Q-Tube', name: 'Alice', id: 'some-id', at: 90 });
+  assert.equal(videoAt('qortal://APP/Q-Tube/music/video/Alice/qtube_vid_x_metadata&t=5')?.at, 5);
+  assert.equal(videoAt('qortal://APP/Q-Tube/shorts/video/Alice/x?t=5'), null);
   // A comment's link, and other parameters beside t.
   assert.equal(videoAt('qortal://APP/Q-Tube/video/Alice/qtube_vid_x_metadata/comment1?i=2&t=1:00')?.at, 60);
   assert.equal(videoAt(videoLink('Tom & Jerry', 'qtube_vid_y', 45))?.name, 'Tom & Jerry');

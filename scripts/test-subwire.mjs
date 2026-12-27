@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { goneKindOf, listingId } from '../src/qt/lib/goneRules.ts';
+import { appPathOf } from '../src/qt/lib/appLink.ts';
 import {
   otherTitle,
   readPodcasts,
@@ -12,6 +13,10 @@ import {
   withTitle,
 } from '../src/qt/lib/podcasts/episodes.ts';
 import { aboutIn, searchEpisodes } from '../src/qt/lib/podcasts/library.ts';
+import {
+  podcastPageOf,
+  podcastVideoPath,
+} from '../src/qt/lib/podcasts/paths.ts';
 import { podcastRows, withJoined } from '../src/qt/lib/podcasts/rows.ts';
 import {
   askUntilWhole,
@@ -38,7 +43,7 @@ import {
   subwireHash,
   subwireLink,
 } from '../src/qt/lib/sources/subwire.ts';
-import { videoLink } from '../src/qt/lib/startAt.ts';
+import { videoAt, videoLink } from '../src/qt/lib/startAt.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -125,6 +130,33 @@ test('the addresses of an episode, in SubWire and here', () => {
     videoLink('Some Publisher', identifier, 90),
     `qortal://APP/Q-Tube/podcasts/video/Some%20Publisher/${identifier}?t=90`
   );
+});
+
+test('the link to a sound is read again: pasted into the search, and at a moment', () => {
+  const { identifier } = episode('One', T);
+  for (const id of [identifier, 'qtube_vid_some_1_metadata']) {
+    const read = videoAt(videoLink('Some Publisher', id, 90));
+    assert.deepEqual(read, {
+      app: 'Q-Tube',
+      name: 'Some Publisher',
+      id,
+      at: 90,
+    });
+    assert.equal(videoAt(videoLink('Some Publisher', id)).at, null);
+    const link = appPathOf(videoLink('Some Publisher', id, 90), ['Q-Tube']);
+    assert.equal(link.page, 'video');
+    assert.equal(link.name, 'Some Publisher');
+    assert.equal(link.id, id);
+  }
+  const { path } = appPathOf(videoLink('Some Publisher', identifier), [
+    'Q-Tube',
+  ]);
+  assert.equal(path, podcastVideoPath('Some Publisher', identifier));
+  assert.deepEqual(podcastPageOf(path), {
+    page: 'video',
+    name: 'Some Publisher',
+    identifier,
+  });
 });
 
 // ------------------------------------------------------------ the document
