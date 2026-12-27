@@ -1,5 +1,20 @@
 // The wait for a song in the words of the music player. Pure, so it can be tested on its own.
-import { inTime, isLastOne, type StartWait } from '../startWait.ts';
+import {
+  inTime,
+  isLastOne,
+  startsFrom,
+  type StartWait,
+  type WaitFor,
+} from '../startWait.ts';
+
+/** What a song needs beyond the place where it goes on: a few seconds are less than a piece (512 KB). */
+const BEYOND = 2;
+
+/** A song that is to go on at this second waits for the pieces up to there, not only for its first ones. */
+export const songFrom = (time: number, duration: number): WaitFor => ({
+  from: startsFrom({ startAt: time, length: duration }),
+  beyond: BEYOND,
+});
 
 export interface SongWait {
   text: string;

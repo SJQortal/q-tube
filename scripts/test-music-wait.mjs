@@ -3,7 +3,7 @@
 // Run: node --experimental-strip-types --no-warnings --test scripts/test-music-wait.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { songWait } from '../src/qt/lib/music/songWait.ts';
+import { songFrom, songWait } from '../src/qt/lib/music/songWait.ts';
 import { nextLook } from '../src/qt/lib/streaming.ts';
 import { StartClock, wholeWait } from '../src/qt/lib/startWait.ts';
 
@@ -91,6 +91,40 @@ test('words: a song whose last pieces come late never says more seconds than bef
     texts.join(' > ')
   );
   assert.ok(texts.includes('Almost there, 3 of 4 pieces'), texts.join(' > '));
+});
+
+test('words: an episode goes on from a place: the seconds are until that is here', () => {
+  assert.deepEqual(songFrom(3, 600), { from: 0, beyond: 2 });
+  assert.deepEqual(songFrom(360, 600), { from: 0.6, beyond: 2 });
+  StartClock.forgetPace();
+  const clock = new StartClock();
+  const texts = [];
+  // 120 pieces, 3 a second. It can start with 4, and goes on at 60 %: 74 pieces, after 24.7 s
+  for (let ms = 0; ms <= 26_000; ms += 250) {
+    const have = Math.floor((3 * ms) / 1000);
+    if (ms % 750 === 0)
+      clock.note(
+        {
+          status: 'DOWNLOADING',
+          localChunkCount: have,
+          totalChunkCount: 120,
+          streamable: have >= 4,
+          ...(have &&
+            have < 4 && {
+              localStartChunkCount: have,
+              totalStartChunkCount: 4,
+            }),
+        },
+        1000 + ms
+      );
+    const { text } = songWait(clock.read(1000 + ms, songFrom(360, 600)), true);
+    const seconds = /^Goes on in about (\d+) s$/.exec(text)?.[1];
+    if (seconds) texts.push([ms / 1000, +seconds]);
+  }
+  assert.ok(texts.length > 60, `${texts.length} looks with a number`);
+  assert.ok(texts.every(([, n], i) => !i || n <= texts[i - 1][1]));
+  for (const [at, n] of texts)
+    assert.ok(Math.abs(25 - at - n) <= 6, `at ${at} s it said ${n} s`);
 });
 
 test('words: the seconds are not read out one by one', () => {
