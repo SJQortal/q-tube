@@ -2,6 +2,7 @@
 // and the clean text Q-Tube publishes. Based on Subscreen src/utils/subtitleCues.ts and
 // srtWebVtt.ts @ ee4455e; changed: the format from the content, ASS tags stripped with italics
 // kept, positions, hour-less times, and no markup ever reaching the page as HTML.
+import { msg } from '../i18n.ts';
 
 export interface Span {
   text: string;
@@ -20,7 +21,8 @@ export type SubFormat = 'srt' | 'vtt' | 'ass';
 
 export const MAX_CUES = 20_000;
 const MAX_CUE_CHARS = 500;
-export const NO_CUES = 'No subtitle lines found in this file';
+/** Why a file is refused: compared, so tr() where it is shown. */
+export const NO_CUES = msg('No subtitle lines found in this file');
 
 /** The format, from the content (the file name and type are only hints). */
 export function formatOf(text: string): SubFormat {

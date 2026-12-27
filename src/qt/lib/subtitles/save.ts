@@ -1,5 +1,6 @@
 // Subtitle tracks saved as files that go with a video (lib/downloadVideo.ts): read from the node,
 // then handed to the host one after the other, which asks about each.
+import { msg, t, tn, tr } from '../i18n.ts';
 import { saveBlob } from '../service';
 import { errorText, isHubDecline, toast } from '../store';
 import { fetchBody, LOAD_FAIL, pool, readBody } from './body';
@@ -12,8 +13,8 @@ import { subtitleStems } from './saveNames';
 const TYPES: Record<SubFormat, string> = { srt: 'application/x-subrip', vtt: 'text/vtt', ass: 'text/x-ssa' };
 
 /** A track's text, `shift` seconds later (the timing set in the player). */
-async function read(t: Track, shift: number, signal: AbortSignal): Promise<{ text: string; format: SubFormat }> {
-  const raw = await fetchBody(t, { wait: true, signal });
+async function read(track: Track, shift: number, signal: AbortSignal): Promise<{ text: string; format: SubFormat }> {
+  const raw = await fetchBody(track, { wait: true, signal });
   if (raw == null) throw new Error(LOAD_FAIL);
   try {
     const { text, format } = readBody(raw);
@@ -22,7 +23,7 @@ async function read(t: Track, shift: number, signal: AbortSignal): Promise<{ tex
     // Some players miss the last line of a file that does not end with a line break.
     return { text: timed.endsWith('\n') ? timed : `${timed}\n`, format };
   } catch {
-    throw new Error('Couldn’t read these subtitles.');
+    throw new Error(msg('Couldn’t read these subtitles.'));
   }
 }
 
@@ -64,5 +65,6 @@ export async function saveSubtitles(v: { name: string; identifier: string }, ste
   );
   if (!failed.length || signal.aborted) return;
   const which = failed.map((f) => trackName(f.track.tag).name).join(', ');
-  toast.error(failed.length === 1 ? 'Could not download the subtitles' : `Could not download ${failed.length} subtitle files`, `${which}: ${errorText(failed[0].why)}`);
+  const what = failed.length === 1 ? t('Could not download the subtitles') : tn(failed.length, 'Could not download {n} subtitle file', 'Could not download {n} subtitle files');
+  toast.error(what, `${which}: ${tr(errorText(failed[0].why))}`);
 }

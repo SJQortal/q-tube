@@ -3,6 +3,7 @@
 // The progress and the end go to Notifications (lib/saveNotes.ts), so the only message at the
 // bottom is a short one at the start and, when it fails, why. A save goes on by itself when the
 // connection breaks (saveWait.ts, steadyRead.ts) and when Q-Tube is opened again (saveRunning.ts).
+import { t } from './i18n.ts';
 import { addSave, finishSave, patchSave, type SaveStage, type SaveTarget } from './saveNotes';
 import { dropRunning, forgetLeft, heldSaves, takeLeft, type RunningSave } from './saveRunning.ts';
 import { waitForFile, type WaitState } from './saveWait.ts';
@@ -12,22 +13,22 @@ import { errorText, isHubDecline, toast } from './store';
 
 /** "MP4", "WebM", "MOV", … from a video's MIME type (MP4 when it is not known). */
 export function containerOf(mimeType?: string | null): string {
-  const t = (mimeType || '').toLowerCase();
-  if (!t || t.includes('mp4') || t.includes('m4v')) return 'MP4';
-  if (t.includes('webm')) return 'WebM';
-  if (t.includes('quicktime')) return 'MOV';
-  if (t.includes('matroska')) return 'MKV';
-  if (t.includes('ogg')) return 'Ogg';
-  if (t.includes('msvideo') || t.includes('avi')) return 'AVI';
-  if (t.includes('3gpp')) return '3GP';
-  const sub = t.split('/')[1]?.replace(/^x-/, '');
+  const type = (mimeType || '').toLowerCase();
+  if (!type || type.includes('mp4') || type.includes('m4v')) return 'MP4';
+  if (type.includes('webm')) return 'WebM';
+  if (type.includes('quicktime')) return 'MOV';
+  if (type.includes('matroska')) return 'MKV';
+  if (type.includes('ogg')) return 'Ogg';
+  if (type.includes('msvideo') || type.includes('avi')) return 'AVI';
+  if (type.includes('3gpp')) return '3GP';
+  const sub = type.split('/')[1]?.replace(/^x-/, '');
   return sub ? sub.toUpperCase() : 'MP4';
 }
 
 /** Null when the sound can be saved as .m4a (MP4 files, as on the Watch page); else why not. */
 export function soundUnavailable(mimeType?: string | null): string | null {
   if (!mimeType || /mp4|m4v|quicktime/i.test(mimeType)) return null;
-  return `Only MP4 videos have sound that can be saved as .m4a. This one is ${containerOf(mimeType)}.`;
+  return t('Only MP4 videos have sound that can be saved as .m4a. This one is {type}.', { type: containerOf(mimeType) });
 }
 
 // ---------------------------------------------------------------- the node gets the file
@@ -77,26 +78,26 @@ const cancelled = (signal: AbortSignal) =>
 
 /** The saves this page runs, by what they save: a second press joins the first. */
 const running = new Map<string, { end: Promise<Ended>; hooks: Set<SaveHooks>; stage: SaveStage; progress: number | null }>();
-const keyOf = (t: SaveTarget) => `${t.what}/${t.service}/${t.name}/${t.identifier}`;
+const keyOf = (x: SaveTarget) => `${x.what}/${x.service}/${x.name}/${x.identifier}`;
 
 /** The host lost its connection to the node while it fetched the file itself (GO's and Java's words). */
 const BROKE = /connect|network|time[d-]?\s?out|reset|unexpected end|abort|unable to resolve|EOF|HTTP 5\d\d|HTTP 408/i;
 const HOST_TRIES = 3;
 
 /**
- * Saves `t` (video file, or its sound as .m4a) with an item in Notifications that follows it and
+ * Saves `target` (video file, or its sound as .m4a) with an item in Notifications that follows it and
  * a short message at the start. Saved: the host took it. Cancelled: the person said no (in the
  * host's window, or Cancel in Notifications), quietly. Failed: a message says why. The one already
  * under way is joined, not started twice. `left`: one cut short when Q-Tube closed. `first`: its
  * subtitles being saved, which the host is asked about before the video.
  */
-export function startSave(t: SaveTarget, hooks: SaveHooks = {}, opts: SaveOptions = {}): Promise<Ended> {
-  const key = keyOf(t);
+export function startSave(target: SaveTarget, hooks: SaveHooks = {}, opts: SaveOptions = {}): Promise<Ended> {
+  const key = keyOf(target);
   const same = running.get(key);
   // The one cut short is this one: it is under way already.
   if (same && opts.left) dropRunning(opts.left.id);
   if (same) {
-    if (!opts.quiet) toast.brief(`Already downloading · see Notifications`, t.title);
+    if (!opts.quiet) toast.brief(t('Already downloading · see Notifications'), target.title);
     same.hooks.add(hooks);
     hooks.onStage?.(same.stage);
     hooks.onProgress?.(same.progress);
@@ -105,15 +106,15 @@ export function startSave(t: SaveTarget, hooks: SaveHooks = {}, opts: SaveOption
   if (!opts.left) forgetLeft((x) => keyOf(x) === key);
   const job = { end: Promise.resolve<Ended>('failed'), hooks: new Set([hooks]), stage: 'wait' as SaveStage, progress: null as number | null };
   running.set(key, job);
-  job.end = run(t, job, opts).finally(() => running.delete(key));
+  job.end = run(target, job, opts).finally(() => running.delete(key));
   return job.end;
 }
 
-async function run(t: SaveTarget, job: { hooks: Set<SaveHooks>; stage: SaveStage; progress: number | null }, opts: SaveOptions): Promise<Ended> {
+async function run(target: SaveTarget, job: { hooks: Set<SaveHooks>; stage: SaveStage; progress: number | null }, opts: SaveOptions): Promise<Ended> {
   const ctl = new AbortController();
-  const id = addSave(t, () => ctl.abort(), opts.left);
-  const sound = t.what === 'audio';
-  if (!opts.quiet) toast.brief(`Downloading the ${sound ? 'sound' : 'video'} · see Notifications`, t.title);
+  const id = addSave(target, () => ctl.abort(), opts.left);
+  const sound = target.what === 'audio';
+  if (!opts.quiet) toast.brief(sound ? t('Downloading the sound · see Notifications') : t('Downloading the video · see Notifications'), target.title);
   // Hundredths are enough: a big file reports thousands of steps.
   let last = -2;
   const progress = (frac: number | null) => {
@@ -138,7 +139,7 @@ async function run(t: SaveTarget, job: { hooks: Set<SaveHooks>; stage: SaveStage
   /** The node has the file: how far it is with it. While the file is read, the part read stays on the bar. */
   const ready = (reading: boolean) =>
     whenReady(
-      t,
+      target,
       ({ note, detail, frac, held }) => {
         patchSave(id, { note, detail, held });
         if (!reading) progress(frac);
@@ -147,29 +148,29 @@ async function run(t: SaveTarget, job: { hooks: Set<SaveHooks>; stage: SaveStage
     );
   try {
     if (sound) {
-      const why = soundUnavailable(t.mimeType);
+      const why = soundUnavailable(target.mimeType);
       if (why) throw new Error(why);
     }
     for (const h of job.hooks) h.onStage?.('wait');
     await ready(false);
     if (opts.first) {
-      patchSave(id, { note: 'Saving its subtitles first', detail: undefined });
+      patchSave(id, { note: t('Saving its subtitles first'), detail: undefined });
       await Promise.race([opts.first, cancelled(ctl.signal)]);
     }
     const req: svc.SaveRequest = {
-      service: t.service,
-      name: t.name,
-      identifier: t.identifier,
-      title: t.title,
-      stem: t.stem,
-      size: t.size,
-      mimeType: t.mimeType,
+      service: target.service,
+      name: target.name,
+      identifier: target.identifier,
+      title: target.title,
+      stem: target.stem,
+      size: target.size,
+      mimeType: target.mimeType,
       signal: ctl.signal,
       onProgress: progress,
       onSize: (size) => patchSave(id, { size }),
       onStage: stage,
       ready: () => ready(true),
-      onHold: (held) => patchSave(id, held ? { held, note: 'The connection broke · goes on by itself' } : { held: undefined, note: undefined, detail: undefined }),
+      onHold: (held) => patchSave(id, held ? { held, note: t('The connection broke · goes on by itself') } : { held: undefined, note: undefined, detail: undefined }),
     };
     for (let tries = 1; ; tries++) {
       try {
@@ -194,13 +195,13 @@ async function run(t: SaveTarget, job: { hooks: Set<SaveHooks>; stage: SaveStage
     }
     const why = errorText(e);
     finishSave(id, { stage: 'failed', error: why });
-    toast.error(sound ? 'Could not download the sound' : 'Could not download the video', why);
+    toast.error(sound ? t('Could not download the sound') : t('Could not download the video'), why);
     return 'failed';
   }
 }
 
 /** The same save again, from Notifications (Try again, Download again): no message to look there. */
-export const saveAgain = (t: SaveTarget) => void startSave(t, {}, { quiet: true });
+export const saveAgain = (target: SaveTarget) => void startSave(target, {}, { quiet: true });
 
 /**
  * Goes on with the saves that were running when Q-Tube closed. One the host had already been asked

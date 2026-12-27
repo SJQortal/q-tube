@@ -3,11 +3,14 @@
 // Based on Subscreen src/utils/qTubeSubtitleResources.ts @ ee4455e; changed: metadata first and
 // cached, bodies on pick only, one build request and a 30 s wait instead of a fetch per track.
 import { idb, request } from '../core';
+import { msg } from '../i18n.ts';
 import type { Meta } from './describe';
 import type { SubRow } from './find';
 
 const enc = encodeURIComponent;
-export const LOAD_FAIL = 'Couldn’t load these subtitles. Try again';
+// Thrown in English, as they are compared: tr() where they are shown.
+export const LOAD_FAIL = msg('Couldn’t load these subtitles. Try again');
+const TOO_LARGE = msg('These subtitles are too large to show.');
 const BODY_MAX = 4_000_000;
 
 // ---------------------------------------------------------------- the body
@@ -17,9 +20,9 @@ export { readBody, type BodyText } from './read';
 async function getCapped(path: string, timeoutMs: number): Promise<string | null> {
   const res = await request(path, timeoutMs);
   if (!res.ok) return null;
-  if (Number(res.headers.get('content-length') || 0) > BODY_MAX) throw new Error('These subtitles are too large to show.');
+  if (Number(res.headers.get('content-length') || 0) > BODY_MAX) throw new Error(TOO_LARGE);
   const t = await res.text();
-  if (t.length > BODY_MAX) throw new Error('These subtitles are too large to show.');
+  if (t.length > BODY_MAX) throw new Error(TOO_LARGE);
   return t;
 }
 
@@ -33,7 +36,7 @@ export async function fetchBody(t: { name: string; identifier: string }, opts: {
   const path = `/arbitrary/FILE/${enc(t.name)}/${enc(t.identifier)}`;
   if (!opts.wait) return getCapped(`${path}?async=true`, 15_000).catch(() => null);
   let body = await getCapped(path, 30_000).catch((e: unknown) => {
-    if (e instanceof Error && /too large/.test(e.message)) throw e;
+    if (e instanceof Error && e.message === TOO_LARGE) throw e;
     return null;
   });
   if (body != null) return body;

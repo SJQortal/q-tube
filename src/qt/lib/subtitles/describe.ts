@@ -2,6 +2,7 @@
 // its body; the QDN title and machine description new tracks carry; dedupe, grouping and order.
 // Based on Subscreen src/utils/qTubeSubtitleResources.ts @ ee4455e; changed: read from search and
 // /arbitrary/metadata instead of every body, v2 description, kinds, dedupe and groups.
+import { locale } from '../i18n.ts';
 import type { MetaEntry } from './body';
 import type { SubKind, SubRow } from './find';
 import { baseName, baseOf, canonicalTag, trackName } from './languages';
@@ -74,6 +75,7 @@ export function cleanLabel(s: string | null | undefined): string {
     .trim();
 }
 
+// In the published title, so the same in every language (on screen: components/subtitles/KindIcon.tsx).
 export const KIND_WORD: Record<SubKind, string> = { subtitles: '', sdh: 'CC', forced: 'Forced', commentary: 'Commentary' };
 export const AUTO_WORD: Record<AutoKind, string> = { transcribed: 'Auto', translated: 'Translated' };
 
@@ -81,7 +83,7 @@ const cut = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 1).tri
 
 /** The QDN title: "English (India) · CC", "English · Commentary · Director" (≤ 50, never empty). */
 export function qdnTitle(f: { tag: string | null; kind: SubKind; auto?: AutoKind; label?: string }): string {
-  const parts = [trackName(f.tag).title, KIND_WORD[f.kind], f.auto ? AUTO_WORD[f.auto] : '', cleanLabel(f.label)].filter(Boolean);
+  const parts = [trackName(f.tag).english, KIND_WORD[f.kind], f.auto ? AUTO_WORD[f.auto] : '', cleanLabel(f.label)].filter(Boolean);
   return cut(parts.join(' · '), 50) || 'Subtitles';
 }
 
@@ -281,13 +283,13 @@ export function compareTracks(viewer: string[], failed?: Set<string>) {
     const ra = va < 0 ? 999 : va;
     const rb = vb < 0 ? 999 : vb;
     if (ra !== rb) return ra - rb;
-    const n = baseName(a.tag).localeCompare(baseName(b.tag));
+    const n = baseName(a.tag).localeCompare(baseName(b.tag), locale());
     if (n) return n;
     const xa = a.tag && a.tag !== baseOf(a.tag) ? 1 : 0;
     const xb = b.tag && b.tag !== baseOf(b.tag) ? 1 : 0;
     if (xa !== xb) return xa - xb;
-    const tn = trackName(a.tag).name.localeCompare(trackName(b.tag).name);
-    if (tn) return tn;
+    const byName = trackName(a.tag).name.localeCompare(trackName(b.tag).name, locale());
+    if (byName) return byName;
     const k = kindRank(a) - kindRank(b);
     if (k) return k;
     return stamp(b) - stamp(a);

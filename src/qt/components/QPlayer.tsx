@@ -3,7 +3,8 @@ import { Captions, ChevronDown, Expand, FastForward, Gauge, Loader2, Maximize, M
 import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { hostSaving, videoFirst } from '../lib/core';
-import { duration as fmt, type Chapter } from '../lib/format';
+import { duration as fmt, num, type Chapter } from '../lib/format';
+import { locale, t, tc, tn } from '../lib/i18n.ts';
 import { useLetGo } from '../lib/letGo';
 import { holdOnPlayer } from '../lib/longPress';
 import { claimMediaKeys, type MediaClaim, type MediaHandlers } from '../lib/mediaKeys';
@@ -29,6 +30,7 @@ import { useSubtitleTarget } from '../lib/subtitles/target';
 import '../styles/subtitles.css';
 import { QdnLoader } from './QdnLoader';
 import { BackTo, ReturnButton, ReturnTick } from './ReturnMarker';
+import { T } from './T';
 import type { PlayerMenuAt } from './PlayerMenu';
 import type { SubsCommand } from './subtitles/SubsLayer';
 
@@ -85,12 +87,18 @@ function savePrefs(p: Prefs): void {
 
 /** Time as m:ss (or h:mm:ss); 0:00 for nothing. */
 const clock = (s: number) => fmt(Math.max(0, Math.floor(s))) || '0:00';
-/** A time of day as the system's clock shows it ("21:47" or "9:47 PM"), the last one kept; '' for no time. */
-let dayFmt: Intl.DateTimeFormat | null = null;
+/** So many seconds, short: "+10 s". */
+const inSeconds = (n: string) => t('{n} s', { n });
+/** A time of day as the system's clock shows it ("21:47" or "9:47 PM"; in another language than English, as that writes it), the last one kept; '' for no time. */
+let dayFmt: { language: string; it: Intl.DateTimeFormat } | null = null;
 let dayLast = { at: NaN, text: '' };
 const dayClock = (at: number) => {
   if (!Number.isFinite(at)) return '';
-  if (at !== dayLast.at) dayLast = { at, text: (dayFmt ??= new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })).format(at) };
+  if (dayFmt?.language !== locale()) {
+    dayFmt = { language: locale(), it: new Intl.DateTimeFormat(locale() === 'en' ? undefined : locale(), { hour: 'numeric', minute: '2-digit' }) };
+    dayLast = { at: NaN, text: '' };
+  }
+  if (at !== dayLast.at) dayLast = { at, text: dayFmt.it.format(at) };
   return dayLast.text;
 };
 
@@ -429,11 +437,11 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     <button
       className={clsx('qp-btn qp-cc-btn', subsOn && 'on')}
       onClick={(e) => openSubs(mode, e.currentTarget)}
-      aria-label="Subtitles"
+      aria-label={t('Subtitles')}
       aria-pressed={subsOn}
       aria-haspopup="menu"
       aria-expanded={openMenu === 'subs' && subsMode === mode}
-      data-tip="Subtitles (c)"
+      data-tip={t('Subtitles (c)')}
       data-tip-pos={mode === 'sheet' ? 'bottom' : undefined}
     >
       <Captions />
@@ -593,7 +601,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       const el = v.current;
       if (!el || !Number.isFinite(el.duration)) return;
       jump(Math.min(el.duration, Math.max(0, el.currentTime + d)), true);
-      showFlash(d < 0 ? <RotateCcw /> : <RotateCw />, label ?? `${d > 0 ? '+' : ''}${d} s`);
+      showFlash(d < 0 ? <RotateCcw /> : <RotateCw />, label ?? inSeconds(`${d > 0 ? '+' : ''}${d}`));
       poke();
     },
     [poke, jump],
@@ -885,7 +893,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       el.currentTime = 0;
       void el.play().catch(() => undefined);
     }
-    showFlash(<Repeat />, on ? 'Loop on' : 'Loop off');
+    showFlash(<Repeat />, on ? t('Loop on') : t('Loop off'));
     poke();
   };
 
@@ -973,7 +981,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   keyHandler.current = (e: KeyboardEvent) => {
     // Autofill sends keydown events without a key.
     if (typeof e.key !== 'string') return;
-    const t = e.target as HTMLElement | null;
+    const on = e.target as HTMLElement | null;
     const k = e.key.toLowerCase();
     // Ctrl+Z (Cmd+Z) undoes a jump while its marker is there.
     const undo = mark != null && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'z';
@@ -981,14 +989,14 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     const byChapter = e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright');
     if (e.defaultPrevented || ((e.ctrlKey || e.metaKey || e.altKey) && !undo && !byChapter)) return;
     // Typing: the keys are the field's. A slider (speed, volume) keeps its arrows, Home and End.
-    if (t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t instanceof HTMLInputElement && t.type !== 'range'))) return;
-    if (t instanceof HTMLInputElement && /^(arrow|home$|end$|page)/.test(k)) return;
+    if (on && (on.isContentEditable || /^(TEXTAREA|SELECT)$/.test(on.tagName) || (on instanceof HTMLInputElement && on.type !== 'range'))) return;
+    if (on instanceof HTMLInputElement && /^(arrow|home$|end$|page)/.test(k)) return;
     // Not under a dialog (a window, a sheet, the Revs) or the player's own menu: their keys are their own.
     if (p.mini || ctx || document.querySelector('.modal-backdrop, [aria-modal="true"]')) return;
     // The subtitle menu has its own keys.
-    if (t?.closest?.('.qp-subs-menu, .qp-subs-sheet, .qdl-panel')) return;
+    if (on?.closest?.('.qp-subs-menu, .qp-subs-sheet, .qdl-panel')) return;
     // Space presses a button reached with the keyboard; after a click it plays or pauses.
-    if (k === ' ' && spacePresses(t)) return;
+    if (k === ' ' && spacePresses(on)) return;
     const el = v.current;
     const known = Boolean(el && Number.isFinite(el.duration) && el.readyState >= 1);
     const handled = (() => {
@@ -1008,7 +1016,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             return true;
           }
           if (!subRows.length) {
-            showFlash(<Captions />, subRowsLoading ? 'Looking for subtitles…' : 'No subtitles for this video');
+            showFlash(<Captions />, subRowsLoading ? t('Looking for subtitles…') : t('No subtitles for this video'));
             return true;
           }
           setSubsAsked(true);
@@ -1055,7 +1063,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           return true;
         case 'home':
         case 'end':
-          if (!el || !known || !inView() || inOwnScroller(t)) return false;
+          if (!el || !known || !inView() || inOwnScroller(on)) return false;
           // The end is a slip there (lib/returnPoint.ts): not watched, and nothing plays next by itself.
           jump(k === 'home' ? 0 : el.duration);
           setTime(el.currentTime);
@@ -1404,7 +1412,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     if (s && side === s.side && now < s.until) {
       s.until = now + 700;
       s.total += step;
-      seekBy(side * step, `${side > 0 ? '+' : '-'}${s.total} s`);
+      seekBy(side * step, inSeconds(`${side > 0 ? '+' : '-'}${s.total}`));
       return;
     }
     t.streak = undefined;
@@ -1609,7 +1617,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       if (next.fill !== pinch.fill) {
         setFill(next.fill);
         persist({ fill: next.fill });
-        showFlash(next.fill ? <Expand /> : <Shrink />, next.fill ? 'Zoomed to fill' : 'Original');
+        showFlash(next.fill ? <Expand /> : <Shrink />, next.fill ? t('Zoomed to fill') : tc('the picture as it is', 'Original'));
       }
       pinch = next;
     };
@@ -1895,15 +1903,15 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {error || p.failed ? (
                 <>
                   <X className="qp-cover-icon" />
-                  <div className="qp-cover-text">{error ? 'Your node could not play this video.' : p.problem}</div>
+                  <div className="qp-cover-text">{error ? t('Your node could not play this video.') : p.problem}</div>
                   {error && (
                     <button className="qp-chip" onClick={() => setError(false)}>
-                      <RotateCw /> Try again
+                      <RotateCw /> {t('Try again')}
                     </button>
                   )}
                 </>
               ) : (
-                <button className="qp-bigplay" onClick={start} aria-label="Play">
+                <button className="qp-bigplay" onClick={start} aria-label={tc('verb', 'Play')}>
                   <Play fill="currentColor" />
                 </button>
               )}
@@ -1934,7 +1942,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   if (!tooSoon() && document.fullscreenElement) toggleFull();
                 }}
               />
-              <button className="qp-btn" onClick={toggleFull} aria-label="Exit full screen" aria-keyshortcuts="f">
+              <button className="qp-btn" onClick={toggleFull} aria-label={t('Exit full screen')} aria-keyshortcuts="f">
                 <ChevronDown />
               </button>
             </>
@@ -1982,14 +1990,14 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {/* Past what the node has of the video so far. */}
               {!p.complete && p.progress ? (
                 <span className="qp-spinner-note" aria-hidden="true">
-                  {Math.floor(p.progress * 100)}% downloaded
+                  {t('{n}% downloaded', { n: Math.floor(p.progress * 100) })}
                 </span>
               ) : null}
             </div>
           )}
           {!p.complete && (
             <span className="sr-only" role="status">
-              {waiting && !opening ? 'Waiting for the download' : ''}
+              {waiting && !opening ? t('Waiting for the download') : ''}
             </span>
           )}
           {/* Used with a finger: play and pause in the middle, with the controls (player-taps.css).
@@ -2000,7 +2008,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               ref={centre}
               className={clsx('qp-center', showCentre && 'show')}
               onClick={(e) => (e.detail ? onTap(e) : toggle())}
-              aria-label={playing && !pausing ? 'Pause' : ended ? 'Replay' : 'Play'}
+              aria-label={playing && !pausing ? tc('verb', 'Pause') : ended ? tc('verb', 'Replay') : tc('verb', 'Play')}
             >
               {playing && !pausing ? <Pause fill="currentColor" /> : ended ? <RefreshCcw /> : <Play fill="currentColor" className="qp-nudge" />}
             </button>
@@ -2017,25 +2025,25 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   e.stopPropagation();
                   // Finger taps here join the double-tap seek's run (tap-tap-tap): the flash keeps the
                   // running total, and taps on the picture beside it carry the run on.
-                  const t = tap.current;
+                  const taps = tap.current;
                   const now = Date.now();
                   if (e.detail && lastPointer.current !== 'mouse') {
-                    t.touchAt = now;
-                    const s = t.streak;
+                    taps.touchAt = now;
+                    const s = taps.streak;
                     if (s && s.side === d && now < s.until) {
                       s.until = now + 700;
                       s.total += step;
-                      seekBy(d * step, `${d > 0 ? '+' : '-'}${s.total} s`);
+                      seekBy(d * step, inSeconds(`${d > 0 ? '+' : '-'}${s.total}`));
                       return;
                     }
-                    t.streak = { side: d, until: now + 700, total: step };
+                    taps.streak = { side: d, until: now + 700, total: step };
                   }
                   seekBy(d * step);
                 }}
                 onFocus={poke}
-                aria-label={d < 0 ? `Back ${step} seconds` : `Forward ${step} seconds`}
+                aria-label={d < 0 ? tn(step, 'Back {n} second', 'Back {n} seconds') : tn(step, 'Forward {n} second', 'Forward {n} seconds')}
                 aria-keyshortcuts={d < 0 ? 'j' : 'l'}
-                data-tip={d < 0 ? `Back ${step} s (j)` : `Forward ${step} s (l)`}
+                data-tip={d < 0 ? t('Back {n} s (j)', { n: step }) : t('Forward {n} s (l)', { n: step })}
               >
                 {d < 0 ? <RotateCcw /> : <RotateCw />}
                 <span aria-hidden="true">{step}</span>
@@ -2056,7 +2064,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           {/* (Not under the preview of a finger seeking finer, which sits at the top then.) */}
           {resumed != null && !hover?.pin && (
             <div className="qp-resume">
-              Resumed at {clock(resumed)}
+              {t('Resumed at {time}', { time: clock(resumed) })}
               <button
                 onClick={() => {
                   if (v.current) v.current.currentTime = 0;
@@ -2064,7 +2072,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   setResumed(null);
                 }}
               >
-                Start over
+                {t('Start over')}
               </button>
             </div>
           )}
@@ -2082,7 +2090,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               )}
               <div className="qp-upnext-body">
                 <div className="qp-upnext-head truncate">
-                  <span className="faint">Up next{countdown != null && countdown > 0 ? ` in ${countdown}` : ''}</span>
+                  <span className="faint">{countdown != null && countdown > 0 ? tc('seconds until it starts', 'Up next in {n}', { n: countdown }) : t('Up next')}</span>
                 </div>
                 {/* Who picked the video, on its own line. A phone's player has no height for it:
                     there it takes the line above and the count shows in Play now (qtube.css). */}
@@ -2091,7 +2099,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 <div className="row gap-8">
                   {slip?.back != null && <BackTo at={slip.back} onBack={goBack} />}
                   <button className={clsx('qp-chip', slip?.back == null && 'primary')} onClick={() => playStep(p.upNext)}>
-                    <SkipForward /> Play now
+                    <SkipForward /> {t('Play now')}
                     {p.upNext.label && countdown != null && countdown > 0 && (
                       <span className="qp-upnext-count">· {countdown}</span>
                     )}
@@ -2104,7 +2112,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                         setCountdown(null);
                       }}
                     >
-                      Cancel
+                      {t('Cancel')}
                     </button>
                   )}
                 </div>
@@ -2192,7 +2200,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 <div className={clsx('qp-preview', hover.pin && 'pinned')} style={hover.pin ? { left: hover.pin.left, top: hover.pin.top, bottom: 'auto' } : { left: previewX(hover.x) }}>
                   {p.frames && p.frames.length > 0 && !hover.pin?.short && <img src={p.frames[Math.min(p.frames.length - 1, Math.floor((hover.t / dur) * p.frames.length))]} alt="" />}
                   {chapters.length > 0 && <b className="qp-preview-chap truncate">{chapterAt(hover.t)?.title}</b>}
-                  {fine > 0 && <b className="qp-preview-fine">Precise · {fineText(fine)}</b>}
+                  {fine > 0 && <b className="qp-preview-fine">{tc('finer seeking', 'Precise')} · {fineText(fine)}</b>}
                   <span>
                     {hover.back && <Undo2 />}
                     {fine > 0 ? tenthsClock(hover.t) : clock(hover.t)}
@@ -2209,24 +2217,24 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             />
             <div className="qp-row">
               {/* At the end it plays the video again from the start (toggle does), and says so. */}
-              <button className="qp-btn" onClick={toggle} aria-label={playing ? 'Pause (k)' : ended ? 'Replay (k)' : 'Play (k)'} data-tip={playing ? 'Pause (k)' : ended ? 'Replay (k)' : 'Play (k)'}>
+              <button className="qp-btn" onClick={toggle} aria-label={playing ? tc('verb', 'Pause (k)') : ended ? tc('verb', 'Replay (k)') : tc('verb', 'Play (k)')} data-tip={playing ? tc('verb', 'Pause (k)') : ended ? tc('verb', 'Replay (k)') : tc('verb', 'Play (k)')}>
                 {playing ? <Pause fill="currentColor" /> : ended ? <RefreshCcw /> : <Play fill="currentColor" />}
               </button>
               {p.previous && (
-                <button className="qp-btn" onClick={() => playStep(p.previous)} aria-label="Previous video" aria-keyshortcuts="Shift+P" data-tip={`Previous (Shift+P): ${p.previous.title}`}>
+                <button className="qp-btn" onClick={() => playStep(p.previous)} aria-label={t('Previous video')} aria-keyshortcuts="Shift+P" data-tip={t('Previous (Shift+P): {title}', { title: p.previous.title })}>
                   <SkipBack fill="currentColor" />
                 </button>
               )}
               {p.upNext && (
-                <button className="qp-btn" onClick={() => playStep(p.upNext)} aria-label="Next video" aria-keyshortcuts="Shift+N" data-tip={`Next (Shift+N): ${p.upNext.title}`}>
+                <button className="qp-btn" onClick={() => playStep(p.upNext)} aria-label={t('Next video')} aria-keyshortcuts="Shift+N" data-tip={t('Next (Shift+N): {title}', { title: p.upNext.title })}>
                   <SkipForward fill="currentColor" />
                 </button>
               )}
               <div className="qp-volume" ref={setVolBox}>
-                <button className="qp-btn" onClick={toggleMute} aria-label={silent ? 'Unmute (m)' : 'Mute (m)'} data-tip={silent ? 'Unmute (m)' : 'Mute (m)'}>
+                <button className="qp-btn" onClick={toggleMute} aria-label={silent ? t('Unmute (m)') : t('Mute (m)')} data-tip={silent ? t('Unmute (m)') : t('Mute (m)')}>
                   <VolIcon />
                 </button>
-                <input type="range" min={0} max={1} step={0.02} value={muted ? 0 : volume} onChange={(e) => setVol(Number(e.target.value))} aria-label="Volume" style={{ ['--v' as string]: `${(muted ? 0 : volume) * 100}%` }} />
+                <input type="range" min={0} max={1} step={0.02} value={muted ? 0 : volume} onChange={(e) => setVol(Number(e.target.value))} aria-label={t('Volume')} style={{ ['--v' as string]: `${(muted ? 0 : volume) * 100}%` }} />
               </div>
               {/* Played and the length, or the time left; the tip says when the video ends at this speed. */}
               <button
@@ -2234,8 +2242,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 onClick={toggleRemaining}
                 onPointerEnter={() => clockSeen(Date.now())}
                 onFocus={() => clockSeen(Date.now())}
-                aria-label={remaining && known ? `${clock(timeLeft(dur, time))} left` : known ? `${clock(time)} of ${clock(dur)}` : clock(time)}
-                aria-description="Switches between the time played and the time left"
+                aria-label={remaining && known ? t('{time} left', { time: clock(timeLeft(dur, time)) }) : known ? tc('the time played', '{time} of {length}', { time: clock(time), length: clock(dur) }) : clock(time)}
+                aria-description={t('Switches between the time played and the time left')}
                 aria-pressed={remaining}
                 data-tip={known ? endsText(dayClock(endsAt(Date.now(), dur, time, rate)), rate) : undefined}
               >
@@ -2250,11 +2258,11 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {/* The chapter playing; pressed, the list of all of them. */}
               {chapter && (
                 <div className="qp-chapters" ref={chapBox}>
-                  <button ref={chapBtn} className="qp-chapter truncate" onClick={(e) => openChapters(e.detail === 0)} aria-haspopup="menu" aria-expanded={chapOpen} data-tip="Chapters">
+                  <button ref={chapBtn} className="qp-chapter truncate" onClick={(e) => openChapters(e.detail === 0)} aria-haspopup="menu" aria-expanded={chapOpen} data-tip={t('Chapters')}>
                     {chapter.title}
                   </button>
                   {chapOpen && (
-                    <div ref={chapMenu} className="qp-menu qp-chap-menu" role="menu" aria-label="Chapters" style={{ maxHeight: menuMax, maxWidth: chapW }} onKeyDown={onChapKey}>
+                    <div ref={chapMenu} className="qp-menu qp-chap-menu" role="menu" aria-label={t('Chapters')} style={{ maxHeight: menuMax, maxWidth: chapW }} onKeyDown={onChapKey}>
                       {chapters.map((c) => (
                         <button key={c.start} role="menuitemradio" aria-checked={c === chapter} onClick={() => pickChapter(c)}>
                           <span className="qp-chap-at">{clock(c.start)}</span>
@@ -2268,7 +2276,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               <span className="grow" />
               {/* Loop is turned on in the right-click menu: while on, it shows here, and a press turns it off. */}
               {looping && (
-                <button className="qp-btn on qp-loop" onClick={toggleLoop} aria-label="Loop" aria-pressed="true" data-tip="Loop is on · press to turn it off">
+                <button className="qp-btn on qp-loop" onClick={toggleLoop} aria-label={tc('play it again and again', 'Loop')} aria-pressed="true" data-tip={t('Loop is on · press to turn it off')}>
                   <Repeat />
                 </button>
               )}
@@ -2291,17 +2299,17 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                     showSpeed(!speedOpen);
                     poke();
                   }}
-                  aria-label="Playback speed"
+                  aria-label={t('Playback speed')}
                   aria-expanded={speedOpen}
-                  data-tip="Speed (< >)"
+                  data-tip={t('Speed (< >)')}
                 >
                   {rate !== 1 ? <b className="qp-rate">{rateText(rate)}</b> : <Gauge />}
                 </button>
                 {speedOpen && (
-                  <div className="qp-menu qp-speed-menu" role="menu" aria-label="Playback speed" style={{ maxHeight: menuMax }}>
+                  <div className="qp-menu qp-speed-menu" role="menu" aria-label={t('Playback speed')} style={{ maxHeight: menuMax }}>
                     {SPEEDS.map((s) => (
                       <button key={s} role="menuitemradio" aria-checked={s === rate} onClick={() => setSpeed(s)}>
-                        {s === 1 ? 'Normal' : rateText(s)}
+                        {s === 1 ? tc('playback speed', 'Normal') : rateText(s)}
                       </button>
                     ))}
                     {/* Any speed in 0.05 steps, saved like the others; it changes as the slider moves.
@@ -2310,17 +2318,17 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                     <label className={clsx('qp-speed-custom', !SPEEDS.includes(rate) && 'on', byTouch && 'stepper')}>
                       {byTouch ? (
                         <>
-                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(-1)} disabled={rate <= RATE_MIN} aria-label="Slower by 0.05">
+                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(-1)} disabled={rate <= RATE_MIN} aria-label={t('Slower by {n}', { n: num(0.05) })}>
                             <Minus />
                           </button>
                           <b>{rateText(rate)}</b>
-                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(1)} disabled={rate >= RATE_MAX} aria-label="Faster by 0.05">
+                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(1)} disabled={rate >= RATE_MAX} aria-label={t('Faster by {n}', { n: num(0.05) })}>
                             <Plus />
                           </button>
                         </>
                       ) : (
                         <span>
-                          Custom <b>{rateText(rate)}</b>
+                          <T text="Custom <b>{speed}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ speed: rateText(rate) }} />
                         </span>
                       )}
                       <input
@@ -2333,7 +2341,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                           applyRate(Number(e.target.value));
                           poke();
                         }}
-                        aria-label="Custom speed"
+                        aria-label={t('Custom speed')}
                         aria-valuetext={rateText(rate)}
                         style={{ ['--v' as string]: `${((rate - RATE_MIN) / (RATE_MAX - RATE_MIN)) * 100}%` }}
                       />
@@ -2342,16 +2350,16 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 )}
               </div>
               {document.pictureInPictureEnabled && (
-                <button className="qp-btn qp-wide-only" onClick={() => void togglePip()} aria-label="Picture in picture" data-tip="Picture in picture">
+                <button className="qp-btn qp-wide-only" onClick={() => void togglePip()} aria-label={t('Picture in picture')} data-tip={t('Picture in picture')}>
                   <PictureInPicture2 />
                 </button>
               )}
               {!full && (
-                <button className={clsx('qp-btn qp-wide-only qp-theater', p.theater && 'on')} onClick={p.onTheater} aria-label="Theater mode (t)" data-tip="Theater mode (t)">
+                <button className={clsx('qp-btn qp-wide-only qp-theater', p.theater && 'on')} onClick={p.onTheater} aria-label={t('Theater mode (t)')} data-tip={t('Theater mode (t)')}>
                   <RectangleHorizontal />
                 </button>
               )}
-              <button className="qp-btn" onClick={toggleFull} aria-label="Full screen (f)" data-tip="Full screen (f)">
+              <button className="qp-btn" onClick={toggleFull} aria-label={t('Full screen (f)')} data-tip={t('Full screen (f)')}>
                 {full ? <Minimize /> : <Maximize />}
               </button>
             </div>

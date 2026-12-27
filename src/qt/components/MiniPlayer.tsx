@@ -6,6 +6,7 @@ import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
 import { useLanguage } from '../lib/language';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
 import { useNodeStreams } from '../lib/nodeStreams';
 import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
@@ -143,19 +144,19 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   const hideTimer = useRef(0);
   const drag = useRef<{ id: number; left: number; width: number; mouse: boolean; frac: number } | null>(null);
 
-  /** The seek bar, the thin line and the time at `t` of `d` (without a render). */
-  const draw = useCallback((t: number, d: number) => {
-    const f = known(d) ? Math.min(1, Math.max(0, t / d)) : 0;
+  /** The seek bar, the thin line and the time at `at` of `d` (without a render). */
+  const draw = useCallback((at: number, d: number) => {
+    const f = known(d) ? Math.min(1, Math.max(0, at / d)) : 0;
     if (line.current) line.current.style.transform = `scaleX(${f})`;
     if (played.current) played.current.style.transform = `scaleX(${f})`;
     if (handle.current) handle.current.style.left = `${f * 100}%`;
-    const text = known(d) ? `${clock(t)} / ${clock(d)}` : clock(t);
+    const text = known(d) ? `${clock(at)} / ${clock(d)}` : clock(at);
     if (timeEl.current && timeEl.current.textContent !== text) timeEl.current.textContent = text;
     const s = seekEl.current;
     if (s) {
-      s.setAttribute('aria-valuenow', String(Math.floor(t)));
+      s.setAttribute('aria-valuenow', String(Math.floor(at)));
       s.setAttribute('aria-valuemax', String(known(d) ? Math.floor(d) : 0));
-      s.setAttribute('aria-valuetext', known(d) ? `${clock(t)} of ${clock(d)}` : clock(t));
+      s.setAttribute('aria-valuetext', known(d) ? tc('the time played', '{time} of {length}', { time: clock(at), length: clock(d) }) : clock(at));
     }
   }, []);
   const redraw = useCallback(() => {
@@ -312,7 +313,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   const streams = useNodeStreams();
   const pct = !player.complete && player.progress ? Math.round(player.progress * 100) : null;
   const next = failed ? null : player.upNext;
-  const playLabel = broken ? 'Try again' : on ? 'Pause' : 'Play';
+  const playLabel = broken ? t('Try again') : on ? tc('verb', 'Pause') : tc('verb', 'Play');
   const playIcon = broken ? <RotateCw /> : on ? <Pause fill="currentColor" /> : <Play fill="currentColor" className="mini-nudge" />;
   return (
     <div
@@ -324,7 +325,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
       data-seeking={seeking ? '' : undefined}
       data-pip={floating ? '' : undefined}
       role="region"
-      aria-label="Mini player"
+      aria-label={t('Mini player')}
       onPointerDownCapture={(e) => {
         pointer.current = e.pointerType;
       }}
@@ -347,11 +348,11 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
         <button className="mini-tap" onClick={onPicture} tabIndex={-1} aria-hidden="true" />
         {failed ? (
           <div className="mini-loading failed" role="status">
-            Not available
+            {t('Not available')}
           </div>
         ) : (
           (loading || (waiting && on)) && (
-            <div className="mini-loading" role="status" aria-label="Loading the video">
+            <div className="mini-loading" role="status" aria-label={t('Loading the video')}>
               <Loader2 aria-hidden />
               {loading && streams ? <SecondsLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
@@ -364,15 +365,15 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
             if (e.target === e.currentTarget) poke();
           }}
         >
-          <button className="mini-btn mini-open" onClick={open} aria-label="Open the video" aria-keyshortcuts="i" data-tip="Open (i)">
+          <button className="mini-btn mini-open" onClick={open} aria-label={t('Open the video')} aria-keyshortcuts="i" data-tip={tc('verb', 'Open (i)')}>
             <Maximize2 />
           </button>
-          <button className="mini-btn mini-close" onClick={close} aria-label="Close" data-tip="Close">
+          <button className="mini-btn mini-close" onClick={close} aria-label={t('Close')} data-tip={t('Close')}>
             <X />
           </button>
           {/* Back and forward by the player's step, around play. */}
           {v && !failed && (
-            <button className="mini-skip back" onClick={() => skip(-step)} aria-label={`Back ${step} seconds`} data-tip={`Back ${step} s`}>
+            <button className="mini-skip back" onClick={() => skip(-step)} aria-label={tn(step, 'Back {n} second', 'Back {n} seconds')} data-tip={t('Back {n} s', { n: step })}>
               <RotateCcw />
               <span aria-hidden="true">{step}</span>
             </button>
@@ -381,13 +382,13 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
             {playIcon}
           </button>
           {v && !failed && (
-            <button className="mini-skip ahead" onClick={() => skip(step)} aria-label={`Forward ${step} seconds`} data-tip={`Forward ${step} s`}>
+            <button className="mini-skip ahead" onClick={() => skip(step)} aria-label={tn(step, 'Forward {n} second', 'Forward {n} seconds')} data-tip={t('Forward {n} s', { n: step })}>
               <RotateCw />
               <span aria-hidden="true">{step}</span>
             </button>
           )}
           {next && (
-            <button className="mini-btn mini-next" onClick={next.play} aria-label={`Next: ${next.title}`} data-tip={`Next: ${next.title}`}>
+            <button className="mini-btn mini-next" onClick={next.play} aria-label={t('Next: {title}', { title: next.title })} data-tip={t('Next: {title}', { title: next.title })}>
               <SkipForward fill="currentColor" />
             </button>
           )}
@@ -398,7 +399,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
                 ref={seekEl}
                 role="slider"
                 tabIndex={0}
-                aria-label="Seek"
+                aria-label={tc('move to another moment', 'Seek')}
                 aria-valuemin={0}
                 onPointerDown={onSeekDown}
                 onPointerMove={(e) => {
@@ -425,7 +426,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
         </div>
       </div>
       <button className="mini-meta" onClick={open}>
-        <b className="truncate">{item.title || 'Loading…'}</b>
+        <b className="truncate">{item.title || t('Loading…')}</b>
         <span className="faint truncate">{item.name}</span>
       </button>
     </div>

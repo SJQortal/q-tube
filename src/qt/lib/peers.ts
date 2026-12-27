@@ -1,6 +1,8 @@
 // The peers that a video comes from, for the loading screen (components/PeerPanel.tsx). A node knows
 // another node by its id only: nothing in the network says whose it is, so there are no names and
 // no pictures. Pure, so it can be tested on its own.
+import { num } from './format.ts';
+import { t, tc, tn } from './i18n.ts';
 
 /** As the node lists them (GET /arbitrary/resource/request/peers/…). */
 export interface PeerAnswer {
@@ -63,10 +65,8 @@ export class PeerWatch {
 /** "From 3 peers", or how many have it while none sent anything (or it is not known). */
 export function peersLine(peers: Peer[]): string {
   const senders = peers.filter((p) => p.chunksReceived).length;
-  const n = senders || peers.length;
-  const some = n === 1 ? '1 peer' : `${n} peers`;
-  if (senders) return `From ${some}`;
-  return `${some} ${n === 1 ? 'has' : 'have'} it`;
+  if (senders) return tn(senders, 'From {n} peer', 'From {n} peers');
+  return tn(peers.length, '{n} peer has it', '{n} peers have it');
 }
 
 /**
@@ -80,9 +80,6 @@ export function missingNow(peers: Peer[], missing: number | null) {
   const few = Math.min(20, Math.ceil(missing / 20));
   return most && missing - most <= few ? most : missing;
 }
-
-const count = (n: number) => n.toLocaleString();
-const pieces = (n: number) => (n === 1 ? '1 piece' : `${count(n)} pieces`);
 
 /** What is known of a peer, in words. `missing`: see `missingNow`. */
 export function peerWords(
@@ -99,21 +96,32 @@ export function peerWords(
   const it = p.chunksAvailable;
   const state = p.isSending
     ? p.speed === 'LOW'
-      ? 'Sending, slowly'
-      : 'Sending'
-    : 'Waiting';
+      ? t('Sending, slowly')
+      : tc('a peer', 'Sending')
+    : tc('a peer', 'Waiting');
   return {
-    name: `Peer ${p.id}`,
-    way: p.isDirect ? 'Has them itself' : 'Passes them on from others',
+    name: t('Peer {id}', { id: p.id }),
+    way: p.isDirect
+      ? tc('the pieces of the video', 'Has them itself')
+      : tc('the pieces of the video', 'Passes them on from others'),
     has: !missing
-      ? `Has ${pieces(it)}`
+      ? tn(it, 'Has {n} piece', 'Has {n} pieces')
       : it < missing
-        ? `Has ${count(it)} of ${count(missing)} missing pieces`
+        ? tn(
+            missing,
+            'Has {some} of {n} missing pieces',
+            'Has {some} of {n} missing pieces',
+            { some: num(it) }
+          )
         : missing === 1
-          ? 'Has the missing piece'
-          : `Has all ${count(missing)} missing pieces`,
+          ? t('Has the missing piece')
+          : tn(
+              missing,
+              'Has all {n} missing pieces',
+              'Has all {n} missing pieces'
+            ),
     state: p.chunksReceived
-      ? `${state} · sent ${pieces(p.chunksReceived)}`
+      ? `${state} · ${tn(p.chunksReceived, 'sent {n} piece', 'sent {n} pieces')}`
       : state,
     share: missing ? it / missing : null,
   };

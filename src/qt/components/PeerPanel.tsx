@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { t } from '../lib/i18n.ts';
 import { missingNow, peersLine, peerWords, type Peer } from '../lib/peers.ts';
 import { useLayer } from '../lib/store';
 import { useMissing } from '../lib/useStartWait.ts';
@@ -37,7 +38,7 @@ export function PeerPanel({
       ref={panel}
       className="qdl-panel"
       role="dialog"
-      aria-label="Peers that have this video"
+      aria-label={t('Peers that have this video')}
     >
       <div className="pp-head">
         <b>{peersLine(peers)}</b>
@@ -45,7 +46,7 @@ export function PeerPanel({
           type="button"
           className="pp-close"
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t('Close')}
           autoFocus
         >
           <X />
@@ -75,7 +76,7 @@ export function PeerPanel({
           })}
         </ul>
         <p className="pp-note">
-          A peer is another Qortal node. Nobody can see whose node it is.
+          {t('A peer is another Qortal node. Nobody can see whose node it is.')}
         </p>
       </div>
     </div>

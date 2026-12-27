@@ -5,12 +5,13 @@ import clsx from 'clsx';
 import { AlertTriangle, Captions, ChevronDown, Lightbulb, Plus, Trash2 } from 'lucide-react';
 import { useId, useMemo, useRef, useState, type DragEvent } from 'react';
 import { isGo } from '../../lib/core';
+import { locale, t, tc, tn, tr } from '../../lib/i18n.ts';
 import { cueText } from '../../lib/subtitles/cues';
 import { addSubtitleFiles, removeDraft, setEncoding, SUBTITLE_ACCEPT, updateDraft, useSubDrafts, type SubDraft, type SubTarget } from '../../lib/subtitles/drafts';
 import { viewerLanguages, type AutoKind } from '../../lib/subtitles/describe';
 import type { SubKind } from '../../lib/subtitles/find';
 import { advertLines, hintsFor } from '../../lib/subtitles/hints';
-import { ALLOW3, baseOf, COMMON_VARIANTS, ISO1, trackName } from '../../lib/subtitles/languages';
+import { ALLOW3, baseOf, capital, COMMON_VARIANTS, ISO1, trackName } from '../../lib/subtitles/languages';
 import { addRecentTag, recentTags } from '../../lib/subtitles/prefs';
 import { toast } from '../../lib/store';
 import { kindInfo, KindIcon } from './KindIcon';
@@ -19,21 +20,26 @@ import '../../styles/subtitles-edit.css';
 /** Adds files and says which were refused. */
 export async function takeSubtitleFiles(files: readonly File[], target: SubTarget | null = null): Promise<void> {
   const refused = await addSubtitleFiles(files, target);
-  if (refused.length) toast.error(refused.length === 1 ? 'This file can’t be used' : 'These files can’t be used', refused.slice(0, 4).join('\n'));
+  if (refused.length) toast.error(refused.length === 1 ? t('This file can’t be used') : t('These files can’t be used'), refused.slice(0, 4).join('\n'));
 }
 
 // ---------------------------------------------------------------- language
 
-let allTags: { tag: string; title: string }[] | null = null;
+let allTags: { shownIn: string; list: { tag: string; title: string }[] } | null = null;
 function languages() {
-  return (allTags ??= [...new Set([...ISO1, ...ALLOW3, ...COMMON_VARIANTS])]
-    .map((tag) => ({ tag, title: trackName(tag).title }))
-    .filter((x) => x.title && x.title !== 'Unknown language')
-    .sort((a, b) => a.title.localeCompare(b.title)));
+  if (allTags?.shownIn !== locale())
+    allTags = {
+      shownIn: locale(),
+      list: [...new Set([...ISO1, ...ALLOW3, ...COMMON_VARIANTS])]
+        .filter((tag) => !trackName(tag).unknown)
+        .map((tag) => ({ tag, title: capital(trackName(tag).title) }))
+        .sort((a, b) => a.title.localeCompare(b.title, locale())),
+    };
+  return allTags.list;
 }
 
 export function LanguageSelect({ id, value, onChange, invalid }: { id?: string; value: string | null; onChange: (tag: string) => void; invalid?: boolean }) {
-  const [near] = useState(() => [...new Set([...recentTags(), ...viewerLanguages(null), 'en'])].filter((t) => trackName(t).title !== 'Unknown language').slice(0, 8));
+  const [near] = useState(() => [...new Set([...recentTags(), ...viewerLanguages(null), 'en'])].filter((tag) => !trackName(tag).unknown).slice(0, 8));
   // Variants of the chosen language come right after it: English → India, United Kingdom, …
   const variants = value ? languages().filter((l) => l.tag !== value && baseOf(l.tag) === baseOf(value)) : [];
   const known = value && languages().some((l) => l.tag === value);
@@ -49,11 +55,11 @@ export function LanguageSelect({ id, value, onChange, invalid }: { id?: string; 
       }}
     >
       <option value="" disabled>
-        Choose the language
+        {t('Choose the language')}
       </option>
-      {value && !known && <option value={value}>{trackName(value).title}</option>}
+      {value && !known && <option value={value}>{capital(trackName(value).title)}</option>}
       {variants.length > 0 && (
-        <optgroup label={`Other kinds of ${trackName(baseOf(value)).name}`}>
+        <optgroup label={t('Other kinds of {language}', { language: trackName(baseOf(value)).name })}>
           {variants.map((l) => (
             <option key={l.tag} value={l.tag}>
               {l.title}
@@ -61,14 +67,14 @@ export function LanguageSelect({ id, value, onChange, invalid }: { id?: string; 
           ))}
         </optgroup>
       )}
-      <optgroup label="Suggested">
-        {near.map((t) => (
-          <option key={t} value={t}>
-            {trackName(t).title}
+      <optgroup label={tc('languages', 'Suggested')}>
+        {near.map((tag) => (
+          <option key={tag} value={tag}>
+            {capital(trackName(tag).title)}
           </option>
         ))}
       </optgroup>
-      <optgroup label="All languages">
+      <optgroup label={t('All languages')}>
         {languages().map((l) => (
           <option key={l.tag} value={l.tag}>
             {l.title}
@@ -89,11 +95,11 @@ export interface KindFields {
   label?: string;
 }
 
-const KINDS: { kind: SubKind; name: string; text: string }[] = [
-  { kind: 'subtitles', name: 'Normal', text: 'what is said' },
-  { kind: 'sdh', name: 'Deaf and hard of hearing (CC)', text: 'also sounds and who is speaking' },
-  { kind: 'forced', name: 'Forced', text: 'only signs and lines in other languages' },
-  { kind: 'commentary', name: 'Commentary', text: 'someone talking about the video' },
+const kinds = (): { kind: SubKind; name: string; text: string }[] => [
+  { kind: 'subtitles', name: tc('subtitles', 'Normal'), text: t('what is said') },
+  { kind: 'sdh', name: t('Deaf and hard of hearing (CC)'), text: t('also sounds and who is speaking') },
+  { kind: 'forced', name: tc('subtitles', 'Forced'), text: t('only signs and lines in other languages') },
+  { kind: 'commentary', name: tc('subtitles', 'Commentary'), text: t('someone talking about the video') },
 ];
 
 /** Language, type, made by a program, label: for a picked file and for a published track. */
@@ -102,12 +108,12 @@ export function TrackFieldsForm({ value, onChange, showErrors }: { value: KindFi
   return (
     <>
       <div className="pub-field">
-        <label htmlFor={`${id}-lang`}>Language</label>
+        <label htmlFor={`${id}-lang`}>{t('Language')}</label>
         <LanguageSelect id={`${id}-lang`} value={value.tag} invalid={showErrors && !value.tag} onChange={(tag) => onChange({ tag })} />
       </div>
       <fieldset className="subs-kinds">
-        <legend>Type</legend>
-        {KINDS.map((k) => (
+        <legend>{tc('kind of subtitles', 'Type')}</legend>
+        {kinds().map((k) => (
           <label key={k.kind} className={clsx('subs-kind', value.kind === k.kind && 'on')}>
             <input type="radio" name={`${id}-kind`} checked={value.kind === k.kind} onChange={() => onChange({ kind: k.kind })} />
             <KindIcon kind={k.kind} />
@@ -120,24 +126,24 @@ export function TrackFieldsForm({ value, onChange, showErrors }: { value: KindFi
       </fieldset>
       <div className="subs-two">
         <div className="pub-field">
-          <label htmlFor={`${id}-auto`}>Written by</label>
+          <label htmlFor={`${id}-auto`}>{t('Written by')}</label>
           <select id={`${id}-auto`} className="select" value={value.auto ?? ''} onChange={(e) => onChange({ auto: (e.target.value || undefined) as AutoKind | undefined, from: e.target.value === 'translated' ? value.from : undefined })}>
-            <option value="">A person</option>
-            <option value="transcribed">A program, from the sound</option>
-            <option value="translated">A program, translated</option>
+            <option value="">{tc('written by', 'A person')}</option>
+            <option value="transcribed">{tc('written by', 'A program, from the sound')}</option>
+            <option value="translated">{tc('written by', 'A program, translated')}</option>
           </select>
         </div>
         {value.auto === 'translated' && (
           <div className="pub-field">
-            <label htmlFor={`${id}-from`}>Translated from</label>
+            <label htmlFor={`${id}-from`}>{t('Translated from')}</label>
             <LanguageSelect id={`${id}-from`} value={value.from ?? null} onChange={(from) => onChange({ from })} />
           </div>
         )}
         <div className="pub-field">
           <label htmlFor={`${id}-label`}>
-            Label <span className="pub-optional">optional</span>
+            {tc('noun', 'Label')} <span className="pub-optional">{t('optional')}</span>
           </label>
-          <input id={`${id}-label`} className="input" value={value.label ?? ''} maxLength={40} autoComplete="off" placeholder="Director, song lyrics…" onChange={(e) => onChange({ label: e.target.value.replace(/[\r\n]+/g, ' ') })} />
+          <input id={`${id}-label`} className="input" value={value.label ?? ''} maxLength={40} autoComplete="off" placeholder={t('Director, song lyrics…')} onChange={(e) => onChange({ label: e.target.value.replace(/[\r\n]+/g, ' ') })} />
         </div>
       </div>
     </>
@@ -163,7 +169,7 @@ function DraftDetails({ draft, duration, showErrors }: { draft: SubDraft; durati
           <div>{h.text}</div>
           {h.apply && (
             <button type="button" className="btn btn-sm" onClick={() => updateDraft(draft.id, { ...h.apply, ...(h.apply!.tag ? { tagFrom: 'user' as const } : {}) })}>
-              {h.key === 'script' ? 'Use that' : 'Yes'}
+              {h.key === 'script' ? t('Use that') : t('Yes')}
             </button>
           )}
         </div>
@@ -172,14 +178,14 @@ function DraftDetails({ draft, duration, showErrors }: { draft: SubDraft; durati
         <label className="subs-ads">
           <input type="checkbox" checked={draft.removeAds} onChange={(e) => updateDraft(draft.id, { removeAds: e.target.checked })} />
           <span>
-            Remove {ads.length === 1 ? 'the advert line' : `${ads.length} advert lines`}
+            {ads.length === 1 ? t('Remove the advert line') : tn(ads.length, 'Remove {n} advert line', 'Remove {n} advert lines')}
             <small>“{cueText(draft.cues[ads[0]]).replace(/\n/g, ' ').slice(0, 90)}”</small>
           </span>
         </label>
       )}
       {draft.candidates.length > 0 && (
         <div className="pub-field">
-          <label htmlFor={`${id}-enc`}>Letters look wrong? Try another encoding</label>
+          <label htmlFor={`${id}-enc`}>{t('Letters look wrong? Try another encoding')}</label>
           <select id={`${id}-enc`} className="select" value={draft.encoding} onChange={(e) => setEncoding(draft, e.target.value)}>
             {[...new Set([draft.encoding, 'utf-8', ...draft.candidates])].map((x) => (
               <option key={x} value={x}>
@@ -198,10 +204,10 @@ function DraftDetails({ draft, duration, showErrors }: { draft: SubDraft; durati
       )}
       <p className="pub-hint subs-facts">
         {draft.sourceName}
-        {draft.cues.length > 0 && ` · ${draft.cues.length.toLocaleString()} lines · ${time(draft.cues[0].start)} to ${time(last)}`}
+        {draft.cues.length > 0 && ` · ${tn(draft.cues.length, '{n} line', '{n} lines')} · ${tc('times', '{from} to {to}', { from: time(draft.cues[0].start), to: time(last) })}`}
       </p>
       <button type="button" className="btn btn-sm btn-ghost subs-remove" onClick={() => removeDraft(draft.id)}>
-        <Trash2 aria-hidden="true" /> Remove
+        <Trash2 aria-hidden="true" /> {t('Remove')}
       </button>
     </div>
   );
@@ -214,9 +220,9 @@ function Chip({ draft, open, onToggle, showErrors }: { draft: SubDraft; open: bo
   return (
     <button type="button" className={clsx('subs-chip', open && 'on', bad && 'bad')} aria-expanded={open} data-pub-invalid={bad && showErrors ? 'true' : undefined} title={draft.sourceName} onClick={onToggle}>
       {bad ? <AlertTriangle aria-hidden="true" /> : <KindIcon kind={draft.kind} auto={draft.auto} size={16} />}
-      <span className="subs-chip-name">{draft.problem ? 'Can’t be used' : draft.tag ? n.title : 'Choose language'}</span>
+      <span className="subs-chip-name">{draft.problem ? t('Can’t be used') : draft.tag ? capital(n.title) : t('Choose language')}</span>
       {!bad && k.pill && <span className="subs-chip-pill">{k.pill}</span>}
-      {!bad && draft.tagFrom === 'name' && <span className="subs-chip-guess">from its name</span>}
+      {!bad && draft.tagFrom === 'name' && <span className="subs-chip-guess">{tc('language read from the file name', 'from its name')}</span>}
       <ChevronDown aria-hidden="true" className="subs-chip-arrow" />
     </button>
   );
@@ -230,7 +236,7 @@ export function AddSubtitlesButton({ target, disabled, children, className }: { 
   return (
     <>
       <button type="button" className={clsx('btn btn-sm', className)} disabled={disabled} onClick={() => input.current?.click()}>
-        <Plus aria-hidden="true" /> {children ?? 'Add subtitles'}
+        <Plus aria-hidden="true" /> {children ?? t('Add subtitles')}
       </button>
       <input
         ref={input}
@@ -249,7 +255,7 @@ export function AddSubtitlesButton({ target, disabled, children, className }: { 
 }
 
 /** A video's subtitle files: chips, the details of the open one, and the button to add more. */
-export function SubsRow({ target, duration, disabled, showErrors, title = 'Subtitles', hint }: { target: SubTarget; duration?: number | null; disabled?: boolean; showErrors?: boolean; title?: string; hint?: string }) {
+export function SubsRow({ target, duration, disabled, showErrors, title, hint }: { target: SubTarget; duration?: number | null; disabled?: boolean; showErrors?: boolean; title?: string; hint?: string }) {
   const all = useSubDrafts();
   const list = useMemo(() => all.filter((d) => d.target === target), [all, target]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -277,7 +283,7 @@ export function SubsRow({ target, duration, disabled, showErrors, title = 'Subti
     >
       <div className="subs-edit-head">
         <span className="subs-edit-title">
-          <Captions aria-hidden="true" /> {title} {!list.length && title === 'Subtitles' && <span className="pub-optional">optional</span>}
+          <Captions aria-hidden="true" /> {title ?? t('Subtitles')} {!list.length && !title && <span className="pub-optional">{t('optional')}</span>}
         </span>
         <AddSubtitlesButton target={target} disabled={disabled} />
       </div>
@@ -293,14 +299,13 @@ export function SubsRow({ target, duration, disabled, showErrors, title = 'Subti
       {open?.problem && (
         <div className="pub-note danger">
           <AlertTriangle aria-hidden="true" />
-          <div>{open.problem}. Is it really a subtitle file?</div>
+          <div>{t('{reason}. Is it really a subtitle file?', { reason: tr(open.problem) })}</div>
         </div>
       )}
       {open && <DraftDetails key={open.id} draft={open} duration={duration} showErrors={showErrors} />}
       {same && (
         <p className="pub-hint">
-          Two files are {trackName(same.tag).title}
-          {kindInfo(same.kind, same.auto).pill ? ` · ${kindInfo(same.kind, same.auto).pill}` : ''}. Give one a label, so viewers can tell them apart.
+          {t('Two files are {track}. Give one a label, so viewers can tell them apart.', { track: [trackName(same.tag).title, kindInfo(same.kind, same.auto).pill].filter(Boolean).join(' · ') })}
         </p>
       )}
     </div>
@@ -312,9 +317,9 @@ export function SubsTray({ videos }: { videos: { target: SubTarget; title: strin
   const loose = useSubDrafts().filter((d) => !d.target);
   if (!loose.length) return null;
   return (
-    <section className="subs-tray" aria-label="Subtitle files without a video">
+    <section className="subs-tray" aria-label={t('Subtitle files without a video')}>
       <p>
-        <Captions aria-hidden="true" /> Which video {loose.length === 1 ? 'is this subtitle file' : 'are these subtitle files'} for?
+        <Captions aria-hidden="true" /> {loose.length === 1 ? t('Which video is this subtitle file for?') : t('Which video are these subtitle files for?')}
       </p>
       <ul>
         {loose.map((d) => (
@@ -324,7 +329,7 @@ export function SubsTray({ videos }: { videos: { target: SubTarget; title: strin
             </span>
             <select
               className="select"
-              aria-label={`Video for ${d.sourceName}`}
+              aria-label={t('Video for {file}', { file: d.sourceName })}
               data-pub-invalid="true"
               value=""
               onChange={(e) => {
@@ -333,7 +338,7 @@ export function SubsTray({ videos }: { videos: { target: SubTarget; title: strin
               }}
             >
               <option value="" disabled>
-                Choose a video
+                {t('Choose a video')}
               </option>
               {videos.map((v, i) => (
                 <option key={i} value={i}>
@@ -341,7 +346,7 @@ export function SubsTray({ videos }: { videos: { target: SubTarget; title: strin
                 </option>
               ))}
             </select>
-            <button type="button" className="icon-btn sm" aria-label={`Remove ${d.sourceName}`} onClick={() => removeDraft(d.id)}>
+            <button type="button" className="icon-btn sm" aria-label={t('Remove {name}', { name: d.sourceName })} onClick={() => removeDraft(d.id)}>
               <Trash2 aria-hidden="true" />
             </button>
           </li>

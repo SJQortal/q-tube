@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Captions, Clock, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HOST } from '../../lib/core';
-import { qort } from '../../lib/format';
+import { num, qort } from '../../lib/format';
+import { locale, t, tc, tn, tr } from '../../lib/i18n.ts';
 import { resourceKey, unitFee, usesPublicNode, type FileTombstone, type PublishResource } from '../../lib/publishVideo';
 import { queryClient, useActiveName, useRecentNames, useSession, useSetActiveName } from '../../lib/queries';
 import { noNameText, signIn } from '../../lib/service';
@@ -18,6 +19,7 @@ import { storageTag, trackName } from '../../lib/subtitles/languages';
 import { inSendOrder, sendTracks, subtitleResource, tombstone, tooLargeForPublicNode, trackResource } from '../../lib/subtitles/publish';
 import { useSubtitleTarget } from '../../lib/subtitles/target';
 import { NameSwitch } from '../NameSwitch';
+import { T } from '../T';
 import { Banner, Button, Modal, Skeleton, Spinner } from '../ui';
 import { SubsRow, TrackFieldsForm, type KindFields } from './SubsEdit';
 import { TrackLabel, trackShort } from './TrackLabel';
@@ -82,15 +84,15 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
     setError(null);
     const ctrl = new AbortController();
     stop.current = ctrl;
-    setBusy(`Confirm in ${HOST}…`);
+    setBusy(t('Confirm in {host}…', { host: HOST }));
     try {
       const big = resources.find((r) => 'title' in r && tooLargeForPublicNode(r));
-      if (big && (await usesPublicNode()) === true) throw new Error('These subtitles are too large for a public node (about 330 KB of text at most). A Qortal node of your own takes them.');
+      if (big && (await usesPublicNode()) === true) throw new Error(t('These subtitles are too large for a public node (about 330 KB of text at most). A Qortal node of your own takes them.'));
       const r = await sendTracks(resources, {
         publicKey: session?.publicKey,
         replaces,
         signal: ctrl.signal,
-        onStep: (s) => setBusy(s === 'room' ? 'Waiting for the network to confirm earlier transactions, about a minute…' : s === 'check' ? 'Checking what went through…' : `Confirm in ${HOST}…`),
+        onStep: (s) => setBusy(s === 'room' ? t('Waiting for the network to confirm earlier transactions, about a minute…') : s === 'check' ? t('Checking what went through…') : t('Confirm in {host}…', { host: HOST })),
       });
       const through = resources.filter((x) => r.landed.has(resourceKey(x)));
       if (through.length) {
@@ -103,8 +105,8 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
         toast.success(done);
         return true;
       }
-      if (r.cancelled) toast.info(`Not published: you declined in ${HOST}.`);
-      else setError(r.error ?? 'Some subtitles were not published.');
+      if (r.cancelled) toast.info(t('Not published: you declined in {host}.', { host: HOST }));
+      else setError(r.error ?? t('Some subtitles were not published.'));
       return false;
     } catch (e) {
       setError(errorText(e));
@@ -119,7 +121,7 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
 
   /** Your track that a picked file would stand next to as a twin: it is replaced instead. */
   const twin = (d: (typeof drafts)[number]) =>
-    kept.find((t) => same(t.name, active) && d.tag && t.tag && storageTag(t.tag) === storageTag(d.tag) && t.kind === d.kind && (t.auto ?? '') === (d.auto ?? '') && (t.label ?? '').trim() === d.label.trim());
+    kept.find((x) => same(x.name, active) && d.tag && x.tag && storageTag(x.tag) === storageTag(d.tag) && x.kind === d.kind && (x.auto ?? '') === (d.auto ?? '') && (x.label ?? '').trim() === d.label.trim());
   const replaced = drafts.filter(twin);
 
   async function add() {
@@ -138,32 +140,32 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
       return;
     }
     const n = resources.length;
-    if (await send(resources, replaced.length > 0, n === 1 ? 'Subtitles published' : `${n} subtitle files published`)) {
+    if (await send(resources, replaced.length > 0, n === 1 ? t('Subtitles published') : tn(n, '{n} subtitle file published', '{n} subtitle files published'))) {
       clearDrafts(token);
       setShowErrors(false);
       setTab('yours');
     }
   }
 
-  async function remove(t: Track) {
+  async function remove(track: Track) {
     const { ok } = await confirmDialog({
-      title: `Delete ${trackShort(t)}?`,
-      body: `Deleting publishes an empty replacement (${qort(fee, 2)}). It cannot be undone, and copies may stay on other nodes.`,
-      confirmLabel: 'Delete',
+      title: t('Delete {name}?', { name: trackShort(track) }),
+      body: t('Deleting publishes an empty replacement ({fee}). It cannot be undone, and copies may stay on other nodes.', { fee: qort(fee, 2) }),
+      confirmLabel: t('Delete'),
       tone: 'danger',
     });
-    if (ok) await send([tombstone(t)], true, 'Subtitles deleted');
+    if (ok) await send([tombstone(track)], true, t('Subtitles deleted'));
   }
 
   const who = !session ? (
     <Banner tone="info">
-      Sign in to add subtitles.{' '}
+      {t('Sign in to add subtitles.')}{' '}
       <Button size="sm" onClick={() => void signIn()}>
-        Sign in
+        {t('Sign in')}
       </Button>
     </Banner>
   ) : !active ? (
-    <Banner tone="info">{noNameText(`You need a Qortal name to publish subtitles. Register one in ${HOST}, then come back.`)}</Banner>
+    <Banner tone="info">{noNameText(t('You need a Qortal name to publish subtitles. Register one in {host}, then come back.', { host: HOST }))}</Banner>
   ) : null;
   const requests = Math.ceil(drafts.length / 20);
 
@@ -173,7 +175,7 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
       onClose={() => !busy && onClose()}
       dirty={drafts.length > 0 || Boolean(busy)}
       wide
-      title="Subtitles"
+      title={t('Subtitles')}
       icon={<Captions />}
       footer={
         <>
@@ -184,11 +186,11 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
           )}
           <span className="grow" />
           <Button variant="ghost" onClick={onClose} disabled={Boolean(busy)}>
-            Close
+            {t('Close')}
           </Button>
           {tab === 'add' && !who && (
             <Button variant="primary" loading={Boolean(busy)} disabled={!drafts.length || !target} onClick={() => void add()}>
-              {drafts.length > 1 ? `Publish ${drafts.length} files` : 'Publish'}
+              {drafts.length > 1 ? tn(drafts.length, 'Publish {n} file', 'Publish {n} files') : t('Publish')}
               {drafts.length > 0 && ` · ${qort(drafts.length * fee, 2)}`}
             </Button>
           )}
@@ -198,53 +200,53 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
       <div className="subs-manager">
         {video.title && (
           <p className="faint">
-            For <b>{video.title}</b>
+            <T text="For <b>{title}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ title: video.title }} />
           </p>
         )}
         {who ?? (
           <>
-            <div className="subs-tabs" role="tablist" aria-label="Subtitles">
+            <div className="subs-tabs" role="tablist" aria-label={t('Subtitles')}>
               <button type="button" role="tab" aria-selected={tab === 'add'} onClick={() => setTab('add')}>
-                Add
+                {tc('subtitles', 'Add')}
               </button>
               <button type="button" role="tab" aria-selected={tab === 'yours'} onClick={() => setTab('yours')}>
-                Yours{mineRows.length ? ` (${kept.length || mineRows.length})` : ''}
+                {mineRows.length ? tc('subtitles', 'Yours ({n})', { n: kept.length || mineRows.length }) : tc('subtitles', 'Yours')}
               </button>
             </div>
             {tab === 'add' ? (
               <>
                 {active && session && (
                   <div className="subs-as">
-                    Publish as
+                    {t('Publish as')}
                     <NameSwitch value={active} names={names} primary={session.primaryName} recent={recent} onChange={setActive} disabled={Boolean(busy)} />
                   </div>
                 )}
-                <SubsRow target={token} disabled={Boolean(busy)} showErrors={showErrors} title="Subtitle files" hint="SRT, VTT or ASS files, up to 2 MB each. Names like Movie.en.srt set the language. You can pick or drop several at once." />
+                <SubsRow target={token} disabled={Boolean(busy)} showErrors={showErrors} title={t('Subtitle files')} hint={t('SRT, VTT or ASS files, up to 2 MB each. Names like Movie.en.srt set the language. You can pick or drop several at once.')} />
                 {replaced.map((d) => (
                   <p key={d.id} className="pub-hint">
-                    You already published {trackShort(twin(d)!)} for this video: {d.sourceName} replaces it. Give it a label to keep both.
+                    {t('You already published {track} for this video: {file} replaces it. Give it a label to keep both.', { track: trackShort(twin(d)!), file: d.sourceName })}
                   </p>
                 ))}
-                {requests > 1 && <p className="pub-hint">{`${HOST} will ask you ${requests} times: at most 20 files go in one request.`}</p>}
+                {requests > 1 && <p className="pub-hint">{tn(requests, '{host} will ask you {n} time: at most 20 files go in one request.', '{host} will ask you {n} times: at most 20 files go in one request.', { host: HOST })}</p>}
               </>
             ) : loading || (mineRows.length > 0 && mine.isPending) ? (
               <Skeleton h={90} r={12} />
             ) : !mineRows.length ? (
-              <p className="faint">You have not added subtitles to this video.</p>
+              <p className="faint">{t('You have not added subtitles to this video.')}</p>
             ) : (
               <ul className="subs-list">
-                {kept.map((t) => (
-                  <TrackItem key={t.id} track={t} target={target} fee={fee} busy={Boolean(busy)} several={names.length > 1} onSend={send} onDelete={() => void remove(t)} onError={setError} />
+                {kept.map((track) => (
+                  <TrackItem key={track.id} track={track} target={target} fee={fee} busy={Boolean(busy)} several={names.length > 1} onSend={send} onDelete={() => void remove(track)} onError={setError} />
                 ))}
-                {older.map((t) => (
-                  <li key={t.id} className="subs-item">
+                {older.map((track) => (
+                  <li key={track.id} className="subs-item">
                     <div className="subs-item-row">
                       <span className="subs-item-name">
-                        <TrackLabel track={t} showDate />
+                        <TrackLabel track={track} showDate />
                       </span>
-                      <span className="faint">Older copy</span>
-                      <Button size="sm" icon={<Trash2 />} disabled={Boolean(busy)} onClick={() => void remove(t)}>
-                        Delete
+                      <span className="faint">{tc('subtitles', 'Older copy')}</span>
+                      <Button size="sm" icon={<Trash2 />} disabled={Boolean(busy)} onClick={() => void remove(track)}>
+                        {t('Delete')}
                       </Button>
                     </div>
                   </li>
@@ -261,9 +263,9 @@ export default function SubsManager({ video, onClose }: { video: SubsFor; onClos
 
 // ---------------------------------------------------------------- one published track
 
-function TrackItem({ track: t, target, fee, busy, several, onSend, onDelete, onError }: { track: Track; target: Target | null; fee: number; busy: boolean; several: boolean; onSend: (r: PublishResource[], replaces: boolean, done: string) => Promise<boolean>; onDelete: () => void; onError: (text: string | null) => void }) {
+function TrackItem({ track, target, fee, busy, several, onSend, onDelete, onError }: { track: Track; target: Target | null; fee: number; busy: boolean; several: boolean; onSend: (r: PublishResource[], replaces: boolean, done: string) => Promise<boolean>; onDelete: () => void; onError: (text: string | null) => void }) {
   const [open, setOpen] = useState<'edit' | 'timing' | null>(null);
-  const [fields, setFields] = useState<KindFields>({ tag: t.tag, kind: t.kind, auto: t.auto, from: t.from, label: t.label });
+  const [fields, setFields] = useState<KindFields>({ tag: track.tag, kind: track.kind, auto: track.auto, from: track.from, label: track.label });
   const [shift, setShift] = useState(0);
   const [first, setFirst] = useState<Cue | null>(null);
   const [reading, setReading] = useState(false);
@@ -272,7 +274,7 @@ function TrackItem({ track: t, target, fee, busy, several, onSend, onDelete, onE
   const read = async () => {
     setReading(true);
     try {
-      const raw = await fetchBody(t, { wait: true });
+      const raw = await fetchBody(track, { wait: true });
       const body = raw == null ? null : readBody(raw);
       if (!body || !parseCues(body.text).length) throw new Error(LOAD_FAIL);
       return body;
@@ -288,24 +290,24 @@ function TrackItem({ track: t, target, fee, busy, several, onSend, onDelete, onE
       try {
         setFirst(parseCues((await read()).text)[0]);
       } catch (e) {
-        onError(errorText(e));
+        onError(tr(errorText(e)));
         setOpen(null);
       }
   };
   const save = async () => {
     onError(null);
-    if (!fields.tag) return onError('Choose the language of the subtitles.');
+    if (!fields.tag) return onError(t('Choose the language of the subtitles.'));
     try {
       const body = await read();
-      const change = open === 'timing' ? { tag: t.tag ?? fields.tag, kind: t.kind, auto: t.auto, from: t.from, label: t.label } : { ...fields, tag: fields.tag };
-      const r = trackResource({ ...change, name: t.name, identifier: t.identifier, video: target ?? undefined, text: open === 'timing' ? shiftText(body.text, shift) : body.text, format: body.format, source: t.file ?? `${trackName(t.tag).title}.srt` });
-      if (await onSend([r], true, open === 'timing' ? 'The new timing is published' : 'Subtitles updated')) {
+      const change = open === 'timing' ? { tag: track.tag ?? fields.tag, kind: track.kind, auto: track.auto, from: track.from, label: track.label } : { ...fields, tag: fields.tag };
+      const r = trackResource({ ...change, name: track.name, identifier: track.identifier, video: target ?? undefined, text: open === 'timing' ? shiftText(body.text, shift) : body.text, format: body.format, source: track.file ?? `${trackName(track.tag).english}.srt` });
+      if (await onSend([r], true, open === 'timing' ? t('The new timing is published') : t('Subtitles updated'))) {
         setOpen(null);
         setShift(0);
         setFirst(null);
       }
     } catch (e) {
-      onError(errorText(e));
+      onError(tr(errorText(e)));
     }
   };
   const clock = (s: number) => `${Math.floor(s / 60)}:${(Math.max(0, s) % 60).toFixed(1).padStart(4, '0')}`;
@@ -315,42 +317,45 @@ function TrackItem({ track: t, target, fee, busy, several, onSend, onDelete, onE
     <li className="subs-item">
       <div className="subs-item-row">
         <span className="subs-item-name">
-          <TrackLabel track={t} community={several} />
+          <TrackLabel track={track} community={several} />
         </span>
         <span className="subs-item-tools">
           <Button size="sm" icon={<Pencil />} disabled={busy} aria-expanded={open === 'edit'} onClick={() => void toggle('edit')}>
-            Edit
+            {t('Edit')}
           </Button>
           <Button size="sm" icon={<Clock />} disabled={busy} aria-expanded={open === 'timing'} onClick={() => void toggle('timing')}>
-            Timing
+            {tc('subtitles', 'Timing')}
           </Button>
           <Button size="sm" icon={<Trash2 />} disabled={busy} onClick={onDelete}>
-            Delete
+            {t('Delete')}
           </Button>
         </span>
       </div>
       {open === 'edit' && <TrackFieldsForm value={fields} onChange={(p) => setFields((f) => ({ ...f, ...p }))} />}
       {open === 'timing' && (
         <>
-          <div className="subs-shift" role="group" aria-label="Move every line">
+          <div className="subs-shift" role="group" aria-label={t('Move every line')}>
             {[-5, -1, -0.1].map((d) => (
-              <Button key={d} size="sm" onClick={() => move(d)} aria-label={`${-d} seconds earlier`}>
-                −{-d}
+              <Button key={d} size="sm" onClick={() => move(d)} aria-label={tn(-d, '{n} seconds earlier', '{n} seconds earlier')}>
+                −{num(-d)}
               </Button>
             ))}
             <output aria-live="polite">
-              {shift > 0 ? '+' : shift < 0 ? '−' : ''}
-              {Math.abs(shift).toFixed(1)} s
+              {t('{n} s', { n: `${shift > 0 ? '+' : shift < 0 ? '−' : ''}${Math.abs(shift).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })}` })}
             </output>
             {[0.1, 1, 5].map((d) => (
-              <Button key={d} size="sm" onClick={() => move(d)} aria-label={`${d} seconds later`}>
-                +{d}
+              <Button key={d} size="sm" onClick={() => move(d)} aria-label={tn(d, '{n} seconds later', '{n} seconds later')}>
+                +{num(d)}
               </Button>
             ))}
           </div>
           {first && (
             <p className="pub-hint">
-              First line “{cueText(first).replace(/\n/g, ' ').slice(0, 60)}”: {clock(first.start)} → <b>{clock(Math.max(0, first.start + shift))}</b>. This changes it for everyone.
+              <T
+                text="First line “{text}”: {from} → <b>{to}</b>. This changes it for everyone."
+                tags={{ b: (x) => <b>{x}</b> }}
+                vars={{ text: cueText(first).replace(/\n/g, ' ').slice(0, 60), from: clock(first.start), to: clock(Math.max(0, first.start + shift)) }}
+              />
             </p>
           )}
         </>
@@ -358,10 +363,10 @@ function TrackItem({ track: t, target, fee, busy, several, onSend, onDelete, onE
       {open && (
         <div className="subs-item-tools">
           <Button size="sm" variant="primary" loading={busy || reading} disabled={open === 'timing' && !shift} onClick={() => void save()}>
-            Publish the change · {qort(fee, 2)}
+            {t('Publish the change')} · {qort(fee, 2)}
           </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(null)}>
-            Cancel
+            {t('Cancel')}
           </Button>
         </div>
       )}

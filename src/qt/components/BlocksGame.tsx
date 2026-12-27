@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as Press } from 'react';
 import { Blocks, COLS, playOn, ROWS } from '../lib/blocks.ts';
+import { t, tc } from '../lib/i18n.ts';
 import { spacePresses } from '../lib/keyFocus';
 import { reducedMotion } from '../lib/motion';
 import { coversPage } from '../lib/touchGestures';
+import { T } from './T';
 import '../styles/blocks.css';
 
 /**
@@ -333,21 +335,20 @@ export function BlocksGame({ still }: { still: boolean }) {
       <div className="qbl-side" aria-hidden>
         {isTaken ? (
           <>
-            <b>{blocks.rows}</b>
-            <span>{blocks.rows === 1 ? 'row' : 'rows'}</span>
-            {game.best > 0 && <small>Best {game.best}</small>}
-            {!isOn && <small>Your game goes on when you do</small>}
+            <T n={blocks.rows} one="<b>{n}</b> <s>row</s>" text="<b>{n}</b> <s>rows</s>" tags={{ b: (x) => <b>{x}</b>, s: (x) => <span>{x}</span> }} />
+            {game.best > 0 && <small>{tc('most rows in a game', 'Best {n}', { n: game.best })}</small>}
+            {!isOn && <small>{t('Your game goes on when you do')}</small>}
           </>
         ) : (
           <>
-            <span>Play while you wait</span>
+            <span>{t('Play while you wait')}</span>
             <small className="qbl-keys">
               <kbd>←</kbd>
               <kbd>→</kbd>
               <kbd>↑</kbd>
               <kbd>↓</kbd>
             </small>
-            <small className="qbl-touch">Tap to turn, swipe to move</small>
+            <small className="qbl-touch">{t('Tap to turn, swipe to move')}</small>
           </>
         )}
       </div>

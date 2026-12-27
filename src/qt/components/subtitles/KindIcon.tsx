@@ -1,4 +1,5 @@
 import { Bot, Captions, Ear, Languages, MessageSquareQuote, MicVocal } from 'lucide-react';
+import { t, tc } from '../../lib/i18n.ts';
 import type { AutoKind } from '../../lib/subtitles/describe';
 import type { SubKind } from '../../lib/subtitles/find';
 import { trackName } from '../../lib/subtitles/languages';
@@ -15,19 +16,23 @@ export interface KindInfo {
 /** What a track's kind means. Auto tracks are named by how they were made. */
 export function kindInfo(kind: SubKind, auto?: AutoKind, from?: string | null): KindInfo {
   if (auto === 'translated') {
-    const src = from ? trackName(from).name : '';
-    return { pill: 'Translated', help: src ? `Translated by a program from ${src}` : 'Translated by a program', spoken: src ? `translated by a program from ${src}` : 'translated by a program' };
+    const language = from ? trackName(from).name : '';
+    return {
+      pill: tc('subtitles', 'Translated'),
+      help: language ? t('Translated by a program from {language}', { language }) : t('Translated by a program'),
+      spoken: language ? t('translated by a program from {language}', { language }) : t('translated by a program'),
+    };
   }
-  if (auto === 'transcribed') return { pill: 'Auto', help: 'Made by a program; may have mistakes', spoken: 'made by a program' };
+  if (auto === 'transcribed') return { pill: tc('subtitles made by a program', 'Auto'), help: t('Made by a program; may have mistakes'), spoken: t('made by a program') };
   switch (kind) {
     case 'sdh':
-      return { pill: 'CC', help: 'For deaf and hard of hearing: includes sounds and who is speaking', spoken: 'for deaf and hard of hearing' };
+      return { pill: 'CC', help: t('For deaf and hard of hearing: includes sounds and who is speaking'), spoken: t('for deaf and hard of hearing') };
     case 'forced':
-      return { pill: 'Forced', help: 'Only signs and lines in other languages', spoken: 'forced: only signs and lines in other languages' };
+      return { pill: tc('subtitles', 'Forced'), help: t('Only signs and lines in other languages'), spoken: t('forced: only signs and lines in other languages') };
     case 'commentary':
-      return { pill: 'Commentary', help: 'Someone talking about the video', spoken: 'commentary' };
+      return { pill: tc('subtitles', 'Commentary'), help: t('Someone talking about the video'), spoken: tc('subtitles', 'commentary') };
     default:
-      return { pill: '', help: 'Subtitles: what is said', spoken: '' };
+      return { pill: '', help: t('Subtitles: what is said'), spoken: '' };
   }
 }
 

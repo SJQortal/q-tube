@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Bot, Captions, ChevronLeft, CirclePlus, ChevronRight, Ear, HelpCircle, Languages, Loader2, MessageSquareQuote, MicVocal, Palette, Timer } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { locale, t, tc, tn, tr } from '../../lib/i18n.ts';
 import type { Groups, Track } from '../../lib/subtitles/describe';
 import { trackName } from '../../lib/subtitles/languages';
 import type { SubsBg, SubsColor, SubsPrefs, SubsSize } from '../../lib/subtitles/prefs';
@@ -15,7 +16,7 @@ export interface SubsMenuProps {
   /** The track showing now (null: Off). */
   currentId: string | null;
   loadingId: string | null;
-  /** Notes on rows for this session ("Looks like Traditional Chinese", "Couldn't load…"). */
+  /** Notes on rows for this session ("Looks like Traditional Chinese", "Couldn't load…"), in English. */
   notes: Record<string, string>;
   /** Rows whose body could not be read: at the end, "Couldn't read". */
   failed: Set<string>;
@@ -41,23 +42,25 @@ function move(box: HTMLElement | null, where: 'next' | 'prev' | 'first' | 'last'
   items[k].focus({ preventScroll: false });
 }
 
-const HELP: { icon?: ReactNode; marks?: string[]; text: string }[] = [
-  { icon: <Captions aria-hidden="true" />, text: 'Subtitles: what is said' },
-  { icon: <Ear aria-hidden="true" />, marks: ['CC'], text: 'For deaf and hard of hearing: includes sounds and who is speaking' },
-  { icon: <MessageSquareQuote aria-hidden="true" />, marks: ['Forced'], text: 'Only signs and lines in other languages' },
-  { icon: <MicVocal aria-hidden="true" />, marks: ['Commentary'], text: 'Someone talking about the video' },
-  { icon: <Bot aria-hidden="true" />, marks: ['Auto'], text: 'Made by a program; may have mistakes' },
-  { icon: <Languages aria-hidden="true" />, marks: ['Translated'], text: 'Translated by a program' },
-  { marks: ['简'], text: 'Simplified Chinese characters' },
-  { marks: ['繁'], text: 'Traditional Chinese characters' },
-  { marks: ['Abc'], text: 'Latin letters' },
-  { marks: ['Абв'], text: 'Cyrillic letters' },
-  { marks: ['IN', 'BR', 'TW'], text: 'The country or region (India, Brazil, Taiwan)' },
-  { marks: ['LatAm'], text: 'Latin America' },
-  { marks: ['by …'], text: 'Added by someone other than the channel' },
+const help = (): { icon?: ReactNode; marks?: string[]; text: string }[] => [
+  { icon: <Captions aria-hidden="true" />, text: t('Subtitles: what is said') },
+  { icon: <Ear aria-hidden="true" />, marks: ['CC'], text: t('For deaf and hard of hearing: includes sounds and who is speaking') },
+  { icon: <MessageSquareQuote aria-hidden="true" />, marks: [tc('subtitles', 'Forced')], text: t('Only signs and lines in other languages') },
+  { icon: <MicVocal aria-hidden="true" />, marks: [tc('subtitles', 'Commentary')], text: t('Someone talking about the video') },
+  { icon: <Bot aria-hidden="true" />, marks: [tc('subtitles made by a program', 'Auto')], text: t('Made by a program; may have mistakes') },
+  { icon: <Languages aria-hidden="true" />, marks: [tc('subtitles', 'Translated')], text: t('Translated by a program') },
+  { marks: ['简'], text: t('Simplified Chinese characters') },
+  { marks: ['繁'], text: t('Traditional Chinese characters') },
+  { marks: ['Abc'], text: t('Latin letters') },
+  { marks: ['Абв'], text: t('Cyrillic letters') },
+  { marks: ['IN', 'BR', 'TW'], text: t('The country or region (India, Brazil, Taiwan)') },
+  { marks: [t('LatAm')], text: t('Latin America') },
+  { marks: [t('by {name}', { name: '…' })], text: t('Added by someone other than the channel') },
 ];
 
-const fmtOffset = (s: number) => `${s > 0 ? '+' : s < 0 ? '−' : ''}${Math.abs(s).toFixed(1)} s`;
+/** "0.5", without its sign. */
+const tenths = (s: number) => Math.abs(s).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+const fmtOffset = (s: number) => t('{n} s', { n: `${s > 0 ? '+' : s < 0 ? '−' : ''}${tenths(s)}` });
 
 export function SubsMenu(p: SubsMenuProps) {
   const [page, setPage] = useState<Page>('list');
@@ -93,28 +96,28 @@ export function SubsMenu(p: SubsMenuProps) {
   };
 
   const q = filter.trim().toLowerCase();
-  const match = (t: Track) => {
+  const match = (track: Track) => {
     if (!q) return true;
-    const n = trackName(t.tag);
-    return [n.name, n.title, n.autonym ?? '', t.tag ?? '', t.name, t.label ?? ''].some((x) => x.toLowerCase().includes(q));
+    const n = trackName(track.tag);
+    return [n.name, n.title, n.english, n.autonym ?? '', track.tag ?? '', track.name, track.label ?? ''].some((x) => x.toLowerCase().includes(q));
   };
 
-  const row = (t: Track, community: boolean) => {
-    const checked = p.currentId === t.id;
-    const note = p.failed.has(t.id) ? 'Couldn’t read' : p.notes[t.id];
+  const row = (track: Track, community: boolean) => {
+    const checked = p.currentId === track.id;
+    const note = p.failed.has(track.id) ? t('Couldn’t read') : tr(p.notes[track.id] ?? '');
     return (
       <button
-        key={t.id}
+        key={track.id}
         type="button"
         role="menuitemradio"
         aria-checked={checked}
         tabIndex={checked ? 0 : -1}
-        aria-label={[trackAria(t, { community }), note].filter(Boolean).join('. ')}
-        className={clsx('qp-subs-row', p.failed.has(t.id) && 'qp-subs-failed')}
-        onClick={() => p.onPick(t)}
+        aria-label={[trackAria(track, { community }), note].filter(Boolean).join('. ')}
+        className={clsx('qp-subs-row', p.failed.has(track.id) && 'qp-subs-failed')}
+        onClick={() => p.onPick(track)}
       >
-        <TrackLabel track={t} community={community} showDate={groups.sameLooking.has(t.id)} />
-        {p.loadingId === t.id && <Loader2 className="qp-subs-spin" aria-hidden="true" />}
+        <TrackLabel track={track} community={community} showDate={groups.sameLooking.has(track.id)} />
+        {p.loadingId === track.id && <Loader2 className="qp-subs-spin" aria-hidden="true" />}
         {note && <span className="qp-subs-note">{note}</span>}
       </button>
     );
@@ -155,47 +158,47 @@ export function SubsMenu(p: SubsMenuProps) {
   if (page === 'timing') {
     const step = (d: number) => p.onOffset(Math.round((p.offset + d) * 10) / 10);
     body = (
-      <div role="menu" aria-label="Subtitle timing" className="qp-subs-page">
-        {back('Timing')}
-        <div className="qp-subs-timing" role="group" aria-label="Move the subtitles">
-          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(-0.5)} aria-label="0.5 seconds earlier">
-            −0.5
+      <div role="menu" aria-label={t('Subtitle timing')} className="qp-subs-page">
+        {back(tc('subtitles', 'Timing'))}
+        <div className="qp-subs-timing" role="group" aria-label={t('Move the subtitles')}>
+          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(-0.5)} aria-label={tn(0.5, '{n} seconds earlier', '{n} seconds earlier')}>
+            −{tenths(0.5)}
           </button>
-          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(-0.1)} aria-label="0.1 seconds earlier">
-            −0.1
+          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(-0.1)} aria-label={tn(0.1, '{n} seconds earlier', '{n} seconds earlier')}>
+            −{tenths(0.1)}
           </button>
           <span className="qp-subs-offset" aria-live="polite">
             {fmtOffset(p.offset)}
           </span>
-          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(0.1)} aria-label="0.1 seconds later">
-            +0.1
+          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(0.1)} aria-label={tn(0.1, '{n} seconds later', '{n} seconds later')}>
+            +{tenths(0.1)}
           </button>
-          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(0.5)} aria-label="0.5 seconds later">
-            +0.5
+          <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-opt" onClick={() => step(0.5)} aria-label={tn(0.5, '{n} seconds later', '{n} seconds later')}>
+            +{tenths(0.5)}
           </button>
         </div>
-        <p className="qp-subs-hint">{p.offset === 0 ? 'Subtitles appear on time.' : `Subtitles appear ${Math.abs(p.offset).toFixed(1)} s ${p.offset > 0 ? 'later' : 'earlier'}.`}</p>
+        <p className="qp-subs-hint">{p.offset === 0 ? t('Subtitles appear on time.') : p.offset > 0 ? t('Subtitles appear {n} s later.', { n: tenths(p.offset) }) : t('Subtitles appear {n} s earlier.', { n: tenths(p.offset) })}</p>
         <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-row" disabled={p.offset === 0} onClick={() => p.onOffset(0)}>
-          Reset
+          {t('Reset')}
         </button>
       </div>
     );
   } else if (page === 'style') {
     body = (
-      <div role="menu" aria-label="Subtitle style" className="qp-subs-page">
-        {back('Style')}
-        {radio<SubsSize>('Size', p.prefs.size, [{ value: 'S', label: 'S' }, { value: 'M', label: 'M' }, { value: 'L', label: 'L' }, { value: 'XL', label: 'XL' }], (size) => p.onPrefs({ size }))}
-        {radio<SubsBg>('Background', p.prefs.bg, [{ value: 'box', label: 'Box' }, { value: 'outline', label: 'Outline' }, { value: 'solid', label: 'Solid' }], (bg) => p.onPrefs({ bg }))}
-        {radio<SubsColor>('Colour', p.prefs.color, [{ value: 'white', label: 'White' }, { value: 'yellow', label: 'Yellow' }], (color) => p.onPrefs({ color }))}
+      <div role="menu" aria-label={t('Subtitle style')} className="qp-subs-page">
+        {back(t('Style'))}
+        {radio<SubsSize>(tc('subtitles', 'Size'), p.prefs.size, [{ value: 'S', label: 'S' }, { value: 'M', label: 'M' }, { value: 'L', label: 'L' }, { value: 'XL', label: 'XL' }], (size) => p.onPrefs({ size }))}
+        {radio<SubsBg>(t('Background'), p.prefs.bg, [{ value: 'box', label: tc('subtitle background', 'Box') }, { value: 'outline', label: tc('subtitle background', 'Outline') }, { value: 'solid', label: tc('subtitle background', 'Solid') }], (bg) => p.onPrefs({ bg }))}
+        {radio<SubsColor>(t('Colour'), p.prefs.color, [{ value: 'white', label: tc('subtitle colour', 'White') }, { value: 'yellow', label: tc('subtitle colour', 'Yellow') }], (color) => p.onPrefs({ color }))}
         <SubsSample prefs={p.prefs} />
       </div>
     );
   } else if (page === 'help') {
     body = (
-      <div role="menu" aria-label="What the icons mean" className="qp-subs-page">
-        {back('What do the icons mean?')}
+      <div role="menu" aria-label={t('What the icons mean')} className="qp-subs-page">
+        {back(t('What do the icons mean?'))}
         <dl className="qp-subs-help">
-          {HELP.map(({ icon, marks, text }) => (
+          {help().map(({ icon, marks, text }) => (
             <Fragment key={text}>
               <dt>
                 {icon}
@@ -215,49 +218,49 @@ export function SubsMenu(p: SubsMenuProps) {
     body = (
       <>
         {groups.filter && (
-          <input className="qp-subs-filter" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a language" aria-label="Find a language" />
+          <input className="qp-subs-filter" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Find a language')} aria-label={t('Find a language')} />
         )}
-        <div role="menu" aria-label="Subtitles" className="qp-subs-page">
+        <div role="menu" aria-label={t('Subtitles')} className="qp-subs-page">
           <button type="button" role="menuitemradio" aria-checked={p.currentId === null} tabIndex={p.currentId === null ? 0 : -1} className="qp-subs-row" onClick={() => p.onPick(null)}>
             <span className="qp-subs-label">
               <span className="qp-subs-l1">
                 <span className="qp-subs-kind qp-subs-none" aria-hidden="true" />
-                <span className="qp-subs-name">Off</span>
+                <span className="qp-subs-name">{tc('subtitles', 'Off')}</span>
               </span>
             </span>
           </button>
           {channel.length > 0 && (
-            <div role="group" aria-label={`From ${p.channel}`}>
+            <div role="group" aria-label={t('From {name}', { name: p.channel })}>
               <div className="qp-subs-head" aria-hidden="true">
-                From {p.channel}
+                {t('From {name}', { name: p.channel })}
               </div>
-              {channel.map((t) => row(t, false))}
+              {channel.map((track) => row(track, false))}
             </div>
           )}
           {(community.length > 0 || folded.length > 0) && (
-            <div role="group" aria-label="From the community">
+            <div role="group" aria-label={t('From the community')}>
               <div className="qp-subs-head" aria-hidden="true">
-                From the community
+                {t('From the community')}
               </div>
-              {community.map((t) => row(t, true))}
+              {community.map((track) => row(track, true))}
               {folded.length > 0 &&
-                (more || filtering || folded.some((t) => t.id === p.currentId) ? (
-                  folded.map((t) => row(t, true))
+                (more || filtering || folded.some((track) => track.id === p.currentId) ? (
+                  folded.map((track) => row(track, true))
                 ) : (
                   <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-row qp-subs-more" onClick={() => setMore(true)}>
-                    More from the community ({folded.length})
+                    {t('More from the community ({n})', { n: folded.length })}
                   </button>
                 ))}
             </div>
           )}
-          {filtering && !channel.length && !community.length && !folded.length && <p className="qp-subs-hint">No language matches “{filter.trim()}”.</p>}
+          {filtering && !channel.length && !community.length && !folded.length && <p className="qp-subs-hint">{t('No language matches “{text}”.', { text: filter.trim() })}</p>}
           <div className="qp-subs-sep" role="separator" />
-          {link(<Timer aria-hidden="true" />, 'Timing', 'timing', p.offset ? fmtOffset(p.offset) : undefined)}
-          {link(<Palette aria-hidden="true" />, 'Style', 'style', p.prefs.size)}
-          {link(<HelpCircle aria-hidden="true" />, 'What do the icons mean?', 'help')}
+          {link(<Timer aria-hidden="true" />, tc('subtitles', 'Timing'), 'timing', p.offset ? fmtOffset(p.offset) : undefined)}
+          {link(<Palette aria-hidden="true" />, t('Style'), 'style', p.prefs.size)}
+          {link(<HelpCircle aria-hidden="true" />, t('What do the icons mean?'), 'help')}
           <button type="button" role="menuitem" tabIndex={-1} className="qp-subs-row qp-subs-link" onClick={p.onManage}>
             <CirclePlus aria-hidden="true" />
-            <span className="qp-subs-grow">Add or change subtitles…</span>
+            <span className="qp-subs-grow">{t('Add or change subtitles…')}</span>
           </button>
         </div>
       </>
@@ -278,7 +281,7 @@ export function SubsSample({ prefs }: { prefs: Pick<SubsPrefs, 'size' | 'bg' | '
       <span className={clsx('qp-subs qp-subs-sample', `qp-subs-bg-${prefs.bg}`, prefs.color === 'yellow' && 'qp-subs-yellow')} style={{ ['--qp-subs-scale' as string]: { S: '0.8', M: '1', L: '1.25', XL: '1.5' }[prefs.size] }}>
         <span className="qp-subs-cue">
           <span className="qp-subs-text">
-            <span className="qp-subs-line">This is how subtitles look.</span>
+            <span className="qp-subs-line">{t('This is how subtitles look.')}</span>
           </span>
         </span>
       </span>

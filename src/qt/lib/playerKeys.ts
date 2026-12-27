@@ -2,6 +2,7 @@
 // frame step, chapters, the finer seeking of a drag pulled up above the seek bar, the time left on
 // the clock and the mouse wheel on the volume. Plain values only, so they are tested on their own
 // (scripts/test-player-keys.mjs).
+import { locale, t } from './i18n.ts';
 
 /** The slowest and fastest speeds: the menu, the < > keys and the slider stay within them. */
 export const RATE_MIN = 0.25;
@@ -27,7 +28,7 @@ export function stepRate(rate: number, dir: -1 | 1): number {
 }
 
 /** "1.35×", "2×". */
-export const rateText = (r: number): string => `${Number(r.toFixed(2))}×`;
+export const rateText = (r: number): string => `${Number(r.toFixed(2)).toLocaleString(locale())}×`;
 
 // ------------------------------------------------------------------ frames
 
@@ -169,7 +170,7 @@ export function endsAt(now: number, duration: number, t: number, rate: number): 
 }
 
 /** The clock's tip: "Ends at 21:47", and the speed when it is not 1× ("Ends at 21:47 at 1.5×"). */
-export const endsText = (clockTime: string, rate: number): string => `Ends at ${clockTime}${rate !== 1 ? ` at ${rateText(rate)}` : ''}`;
+export const endsText = (time: string, rate: number): string => (rate !== 1 ? t('Ends at {time} at {speed}', { time, speed: rateText(rate) }) : t('Ends at {time}', { time }));
 
 // ------------------------------------------------------------------ the mouse wheel on the volume
 

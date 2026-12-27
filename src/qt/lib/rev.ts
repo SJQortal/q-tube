@@ -22,6 +22,7 @@ import {
   type Lane,
   type SearchRow,
 } from './core';
+import { t, tc } from './i18n.ts';
 import { goneReady, isGone, markGone, onGone, useKeep } from './gone';
 import { isGoneText } from './goneRules';
 import { isRevId, revLikeEmoji, torqHash } from './torqKeys.ts';
@@ -366,7 +367,7 @@ export function refreshRevs(force = false): Promise<void> {
       // Keep what is shown; try again on the next use.
       useRevs.setState({
         loadedAt: Date.now() - TTL + 15_000,
-        loadError: e ?? new Error('The search failed.'),
+        loadError: e ?? new Error(t('The search failed.')),
       });
     }
   })().finally(() => {
@@ -1163,7 +1164,9 @@ function loadMediaInfo() {
 async function codecProblem(file: File): Promise<string | null> {
   const ext = file.name.toLowerCase().split('.').pop() ?? '';
   if (CONTAINERS[ext])
-    return `${CONTAINERS[ext]} files can't play in Qortal Hub. Save it as MP4 or WebM.`;
+    return t("{type} files can't play in Qortal Hub. Save it as MP4 or WebM.", {
+      type: CONTAINERS[ext],
+    });
   const mi = await loadMediaInfo();
   if (!mi) return null;
   let tracks: Track[];
@@ -1185,14 +1188,22 @@ async function codecProblem(file: File): Promise<string | null> {
         ? 'other'
         : 'mp4';
   if (box === 'other')
-    return `The ${general.toUpperCase()} container can't play in Qortal Hub. Save it as MP4 or WebM.`;
-  if (!video) return 'This file has no video Qortal Hub can play.';
+    return t(
+      "The {type} container can't play in Qortal Hub. Save it as MP4 or WebM.",
+      { type: general.toUpperCase() }
+    );
+  if (!video) return t('This file has no video Qortal Hub can play.');
   if (/hevc|h\.?265/.test(video))
-    return 'This video uses HEVC (H.265), which Qortal Hub cannot play. Export it as H.264 and try again.';
+    return t(
+      'This video uses HEVC (H.265), which Qortal Hub cannot play. Export it as H.264 and try again.'
+    );
   const okVideo =
     box === 'webm' ? ['vp8', 'vp9', 'av1'] : ['avc', 'vp9', 'av1'];
   if (!okVideo.includes(video))
-    return `This video's picture (${video.toUpperCase()}) can't play in Qortal Hub. Re-encode it as ${box === 'webm' ? 'VP9' : 'H.264'}.`;
+    return t(
+      "This video's picture ({codec}) can't play in Qortal Hub. Re-encode it as {better}.",
+      { codec: video.toUpperCase(), better: box === 'webm' ? 'VP9' : 'H.264' }
+    );
   if (audio) {
     const a = /(^|[\s-])aac($|[\s-])/.test(audio)
       ? 'aac'
@@ -1208,7 +1219,10 @@ async function codecProblem(file: File): Promise<string | null> {
     const okAudio =
       box === 'webm' ? ['vorbis', 'opus'] : ['aac', 'mp3', 'opus', 'flac'];
     if (!okAudio.includes(a))
-      return `This video's sound (${audio.toUpperCase()}) can't play in Qortal Hub. Re-encode it as ${box === 'webm' ? 'Opus' : 'AAC'}.`;
+      return t(
+        "This video's sound ({codec}) can't play in Qortal Hub. Re-encode it as {better}.",
+        { codec: audio.toUpperCase(), better: box === 'webm' ? 'Opus' : 'AAC' }
+      );
   }
   return null;
 }
@@ -1244,14 +1258,14 @@ function readVideo(url: string): Promise<{
     };
     const timer = window.setTimeout(
       () =>
-        finish(new Error("This video couldn't be read. Try another video.")),
+        finish(new Error(t("This video couldn't be read. Try another video."))),
       15_000
     );
     v.preload = 'metadata';
     v.muted = true;
     v.playsInline = true;
     v.onerror = () =>
-      finish(new Error("This video couldn't be read. Try another video."));
+      finish(new Error(t("This video couldn't be read. Try another video.")));
     v.onloadedmetadata = () => {
       if (Number.isFinite(v.duration)) return finish();
       inHeader = false;
@@ -1269,7 +1283,7 @@ function captureStill(url: string): Promise<HTMLCanvasElement> {
   return new Promise((resolve, reject) => {
     const v = document.createElement('video');
     let done = false;
-    const fail = () => new Error("This video's picture couldn't be read.");
+    const fail = () => new Error(t("This video's picture couldn't be read."));
     const finish = (err: Error | null, c?: HTMLCanvasElement) => {
       if (done) return;
       done = true;
@@ -1343,7 +1357,7 @@ function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return as('image/webp').then(async (b) => {
     if (b && b.type === 'image/webp') return b;
     const j = await as('image/jpeg');
-    if (!j) throw new Error("The Rev's picture couldn't be made.");
+    if (!j) throw new Error(t("The Rev's picture couldn't be made."));
     return j;
   });
 }
@@ -1358,7 +1372,7 @@ async function makePoster(
   c.width = POSTER.width;
   c.height = POSTER.height;
   const ctx = c.getContext('2d');
-  if (!ctx) throw new Error("The Rev's picture couldn't be made.");
+  if (!ctx) throw new Error(t("The Rev's picture couldn't be made."));
   if (frame.background === 'blur') {
     const tiny = document.createElement('canvas');
     tiny.width = 9;
@@ -1428,9 +1442,9 @@ async function withLengthInHeader(
 
 /** Check a picked or recorded video and make its poster; throws a readable error. */
 export async function prepareRevVideo(input: File): Promise<PreparedRev> {
-  if (!input.size) throw new Error('This file is empty.');
+  if (!input.size) throw new Error(t('This file is empty.'));
   if (input.type && !input.type.startsWith('video/'))
-    throw new Error('This is not a video file.');
+    throw new Error(t('This is not a video file.'));
   const problem = await codecProblem(input);
   if (problem) throw new Error(problem);
   const mimeType = revMimeType(input);
@@ -1451,7 +1465,7 @@ export async function prepareRevVideo(input: File): Promise<PreparedRev> {
     });
     if (tooMuch) throw new Error(tooMuch);
     if (!meta.width || !meta.height)
-      throw new Error("This video's picture couldn't be read.");
+      throw new Error(t("This video's picture couldn't be read."));
     if (mimeType === 'video/webm' && !meta.inHeader) {
       const known = await withLengthInHeader(file, meta.durationMs);
       if (known) {
@@ -1488,12 +1502,12 @@ export function releasePrepared(p: PreparedRev | null | undefined): void {
 }
 
 /** "5 min", "3 h", "2 d": short enough for a narrow card. */
-export function revAgo(t: number): string {
-  const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 60) return 'now';
-  if (s < 3600) return `${Math.floor(s / 60)} min`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h`;
-  return `${Math.floor(s / 86400)} d`;
+export function revAgo(at: number): string {
+  const s = Math.max(0, (Date.now() - at) / 1000);
+  if (s < 60) return tc('how long ago', 'now');
+  if (s < 3600) return t('{n} min', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('{n} h', { n: Math.floor(s / 3600) });
+  return t('{n} d', { n: Math.floor(s / 86400) });
 }
 
 // ---------------------------------------------------------------- publishing
@@ -1739,9 +1753,9 @@ export async function publishRev(
 ): Promise<{ name: string; identifier: string }> {
   const s = currentSession();
   if (as && !s?.names.includes(as))
-    throw new Error(`“${as}” is not one of your names.`);
+    throw new Error(t('“{name}” is not one of your names.', { name: as }));
   const name = as || revAuthor();
-  if (!name) throw new Error(noNameText('Your account needs a Qortal name to post a Rev.'));
+  if (!name) throw new Error(noNameText(t('Your account needs a Qortal name to post a Rev.')));
   const prepared = file instanceof File ? await prepareRevVideo(file) : file;
   const rev = await buildRev(name, prepared, caption);
   try {

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { HOST, hasQortal } from '../../lib/core';
+import { t, tn } from '../../lib/i18n.ts';
 import { queryClient } from '../../lib/queries';
 import { fetchMeta, pool, type MetaEntry } from '../../lib/subtitles/body';
 import { describeRows, groupTracks, needsMeta, viewerLanguages, type Track } from '../../lib/subtitles/describe';
@@ -16,6 +17,7 @@ import type { SubRow } from '../../lib/subtitles/find';
 import { trackName } from '../../lib/subtitles/languages';
 import { bestMatch, keepSavedPicks, savedPicks, subsPrefs } from '../../lib/subtitles/prefs';
 import { likeLastTime, nextPicks, type SavedPick } from '../../lib/subtitles/saveNames';
+import { T } from '../T';
 import { Button, Modal } from '../ui';
 import { TrackLabel, trackAria } from './TrackLabel';
 import '../../styles/subtitles-menu.css';
@@ -120,14 +122,14 @@ function Picker({ ask }: { ask: Ask }) {
   };
 
   const q = filter.trim().toLowerCase();
-  const match = (t: Track) => {
-    const n = trackName(t.tag);
-    return !q || [n.name, n.title, n.autonym ?? '', t.tag ?? '', t.name, t.label ?? ''].some((x) => x.toLowerCase().includes(q));
+  const match = (track: Track) => {
+    const n = trackName(track.tag);
+    return !q || [n.name, n.title, n.english, n.autonym ?? '', track.tag ?? '', track.name, track.label ?? ''].some((x) => x.toLowerCase().includes(q));
   };
-  const row = (t: Track, community: boolean) => (
-    <label key={t.id} className="subs-pick">
-      <input type="checkbox" className="check" checked={ticked.has(t.id)} onChange={() => toggle(t)} aria-label={trackAria(t, { community })} />
-      <TrackLabel track={t} community={community} showDate={groups.sameLooking.has(t.id)} />
+  const row = (track: Track, community: boolean) => (
+    <label key={track.id} className="subs-pick">
+      <input type="checkbox" className="check" checked={ticked.has(track.id)} onChange={() => toggle(track)} aria-label={trackAria(track, { community })} />
+      <TrackLabel track={track} community={community} showDate={groups.sameLooking.has(track.id)} />
     </label>
   );
   const channel = groups.channel.filter(match);
@@ -139,51 +141,52 @@ function Picker({ ask }: { ask: Ask }) {
       open
       pickOnly
       onClose={() => ask.done(null)}
-      title="Download"
+      title={t('Download')}
       icon={<Download />}
       footer={
         <>
           <Button variant="ghost" onClick={() => ask.done(null)}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" onClick={start}>
-            {!picked.length ? 'Video only' : picked.length === 1 ? 'Video and 1 subtitle file' : `Video and ${picked.length} subtitle files`}
+            {!picked.length ? t('Video only') : tn(picked.length, 'Video and {n} subtitle file', 'Video and {n} subtitle files')}
           </Button>
         </>
       }
     >
       <div className="subs-picker">
         <p className="faint">
-          Subtitles to download with <b>{ask.title}</b>
+          <T text="Subtitles to download with <b>{title}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ title: ask.title }} />
         </p>
-        {groups.filter && <input className="input" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a language" aria-label="Find a language" />}
+        {groups.filter && <input className="input" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Find a language')} aria-label={t('Find a language')} />}
         {channel.length > 0 && (
-          <div role="group" aria-label={`From ${ask.channel}`}>
+          <div role="group" aria-label={t('From {name}', { name: ask.channel })}>
             <div className="qp-subs-head" aria-hidden="true">
-              From {ask.channel}
+              {t('From {name}', { name: ask.channel })}
             </div>
-            {channel.map((t) => row(t, false))}
+            {channel.map((track) => row(track, false))}
           </div>
         )}
         {(community.length > 0 || folded.length > 0) && (
-          <div role="group" aria-label="From the community">
+          <div role="group" aria-label={t('From the community')}>
             <div className="qp-subs-head" aria-hidden="true">
-              From the community
+              {t('From the community')}
             </div>
-            {community.map((t) => row(t, true))}
+            {community.map((track) => row(track, true))}
             {folded.length > 0 &&
-              (more || q || folded.some((t) => ticked.has(t.id)) ? (
-                folded.map((t) => row(t, true))
+              (more || q || folded.some((track) => ticked.has(track.id)) ? (
+                folded.map((track) => row(track, true))
               ) : (
                 <Button size="sm" variant="ghost" onClick={() => setMore(true)}>
-                  More from the community ({folded.length})
+                  {t('More from the community ({n})', { n: folded.length })}
                 </Button>
               ))}
           </div>
         )}
-        {q && !channel.length && !community.length && !folded.length && <p className="faint">No language matches “{filter.trim()}”.</p>}
+        {q && !channel.length && !community.length && !folded.length && <p className="faint">{t('No language matches “{text}”.', { text: filter.trim() })}</p>}
         <p className="faint subs-picker-hint">
-          Each is a file of its own, named like the video. Video players find it when both are in one folder.{hasQortal() && ` ${HOST} asks you about every file.`}
+          {t('Each is a file of its own, named like the video. Video players find it when both are in one folder.')}
+          {hasQortal() && ` ${t('{host} asks you about every file.', { host: HOST })}`}
         </p>
       </div>
     </Modal>
