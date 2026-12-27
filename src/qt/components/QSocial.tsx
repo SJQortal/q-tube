@@ -17,6 +17,7 @@ import { activeTime } from '../lib/playerBus';
 import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useBalance, useComments, useCommentText, useLike, useLikes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useVideo } from '../lib/queries';
 import { cameBack, channelPath, Link, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
+import { commentTarget, type SourceTarget } from '../lib/sources/links';
 import { isMine, nameData, noNameText, sendSuperlike, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
 import { confirmDialog, errorText, isHubDecline, LS, toast } from '../lib/store';
 import { videoThread } from '../lib/threads';
@@ -24,6 +25,7 @@ import { LikersCard, LikersSheet } from './Likers';
 import { NameSwitch } from './NameSwitch';
 import { MentionBox } from './MentionBox';
 import { RichText } from './RichText';
+import { SourceLink } from './SourceLink';
 import { Avatar, Banner, Button, Modal, Skeleton, Spinner } from './ui';
 import '../styles/names.css';
 import '../styles/comments.css';
@@ -463,6 +465,8 @@ export interface SupportItem {
   comment: string;
   created: number;
   signature: string;
+  /** Where a tip's title opens in the app it was sent in. */
+  from?: SourceTarget | null;
   /** The Super Like on QDN: what an answer to it answers. */
   row?: SuperLikeRow;
   /** From a channel you hid: shown only for the answers under it, without its name, amount or message. */
@@ -491,6 +495,8 @@ const SUPERLIKES_AT_ONCE = 100;
 const FOCUS_MS = 4000;
 /** `?c=`: the comment or Super Like to open the page at. Read once per list, not per comment. */
 const CommentFocus = createContext<string | null>(null);
+/** The comments are about a movie or a series, which has a page in Subscreen too. */
+const AboutTitle = createContext(false);
 const useFocusParam = (): string | null => useRoute().query.get('c');
 
 /**
@@ -684,6 +690,11 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
                 )}
                 <span className="faint superlike-time">
                   {tips && <span className={clsx('support-tag', s.kind === 'tip' && 'support-tag-tip')}>{s.kind === 'tip' ? 'Tip' : 'Super Like'}</span>}
+                  {s.from && (
+                    <>
+                      <SourceLink to={s.from} /> ·{' '}
+                    </>
+                  )}
                   {timeAgo(s.created)}
                 </span>
               </>
@@ -1015,6 +1026,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
   const ref = useRef<HTMLDivElement>(null);
   const body = useCommentText(c);
   const lit = useFocused(useContext(CommentFocus) === c.identifier, ref);
+  const from = commentTarget(c, useContext(AboutTitle) ? thread : null);
   useEffect(() => {
     // Your new comment is the last one: into view, once.
     if (justPosted !== c.identifier) return;
@@ -1064,10 +1076,14 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
                     legacy
                   </span>
                 )}
-                {c.app && (
-                  <span className="comment-app" data-tip={`Written in ${c.app}`}>
-                    {c.app}
-                  </span>
+                {from ? (
+                  <SourceLink to={from} name={c.app!} className="comment-app" />
+                ) : (
+                  c.app && (
+                    <span className="comment-app" data-tip={`Written in ${c.app}`}>
+                      {c.app}
+                    </span>
+                  )
                 )}
               </div>
               {flat && c.parent && (
@@ -1138,9 +1154,9 @@ const SHOWN_AT_FIRST = 50;
  * from the video's details once they are loaded).
  * A new comment can also be sent as a Super Like for `superlike`. Without it, that is the video
  * itself once its details are loaded (so the name to pay is known to be its publisher's); null
- * turns it off.
+ * turns it off. `title`: they are about a movie or a series.
  */
-export function Comments({ metadataId, owner, thread, superlike }: { metadataId: string; owner: string; thread?: CommentThread | null; superlike?: VideoRefInput | null }) {
+export function Comments({ metadataId, owner, thread, superlike, title = false }: { metadataId: string; owner: string; thread?: CommentThread | null; superlike?: VideoRefInput | null; title?: boolean }) {
   const video = useVideo(owner, metadataId, !thread);
   const t = useVideoThread(owner, metadataId, thread);
   const created = video.data?.created ?? null;
@@ -1202,9 +1218,11 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
       ) : (
         <div className="comment-list">
           <CommentFocus.Provider value={focus}>
-            {shown.map((c) => (
-              <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
-            ))}
+            <AboutTitle.Provider value={title}>
+              {shown.map((c) => (
+                <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
+              ))}
+            </AboutTitle.Provider>
           </CommentFocus.Provider>
         </div>
       )}
