@@ -228,7 +228,7 @@ export function warmNext(name: string, identifier: string): void {
 }
 
 export function useVideo(name: string, identifier: string, enabled = true) {
-  return useQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000, retry: (n, e) => !isGoneError(e) && n < 2, enabled });
+  return useQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000, retry: (n, e) => !(e instanceof svc.MovedError) && !isGoneError(e) && n < 2, enabled });
 }
 
 // Found deleted anywhere: its cached details, poster and frames go (the lists have let it go

@@ -796,6 +796,13 @@ export async function hoverClip(name: string, metadataId: string): Promise<Hover
   return (rec?.clip && (await idb.get<HoverClip>(`c:${key}`))) || null;
 }
 
+/** What is at an address is shown at another one: `to`, of the same publisher. */
+export class MovedError extends Error {
+  constructor(readonly to: string) {
+    super('This is another video now.');
+  }
+}
+
 export async function video(name: string, identifier: string): Promise<VideoDetail> {
   const metadataId = metaIdOf(identifier);
   if (isGone(name, metadataId)) throw new GoneError();
@@ -824,6 +831,11 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
       if (fresh !== meta) posterUrls.delete(key);
       meta = fresh;
     }
+  }
+  if (!meta && row && isSubwireEpisode(metadataId)) {
+    // Its publisher put a video in the place of the sound: then it is that video here.
+    const now = await subwireEpisode(row.name, metadataId).catch(() => null);
+    if (now && !now.media.sound) throw new MovedError(now.media.identifier);
   }
   if (!meta && isSubwireEpisode(metadataId)) throw new Error(row ? 'The details of this episode are not available from the network right now.' : 'This episode could not be found.');
   if (!meta) throw new Error(row ? 'This video’s details are not available from the network right now.' : 'This video could not be found.');
