@@ -1,8 +1,10 @@
 // The wait for a song in the words of the music player. Pure, so it can be tested on its own.
+import { num } from '../format.ts';
+import { t, tc, tn } from '../i18n.ts';
 import {
-  inTime,
   isLastOne,
   startsFrom,
+  timeText,
   type StartWait,
   type WaitFor,
 } from '../startWait.ts';
@@ -25,43 +27,66 @@ export interface SongWait {
 /** `heard`: a part of the song was played already. */
 export function songWait(w: StartWait, heard: boolean): SongWait {
   const say = (text: string, spoken = text) => ({ text, spoken });
-  const getting = heard ? 'Getting more of this song…' : 'Getting this song…';
+  const getting = heard
+    ? t('Getting more of this song…')
+    : t('Getting this song…');
   switch (w.phase) {
     case 'connect':
       return say(getting);
     case 'search':
       return say(
-        w.unusual ? 'Still looking for this song…' : 'Looking for this song…'
+        w.unusual
+          ? t('Still looking for this song…')
+          : t('Looking for this song…')
       );
     case 'stuck':
       return say(
         w.unusual
-          ? 'Some pieces are missing on the network…'
-          : 'Waiting for more pieces…'
+          ? t('Some pieces are missing on the network…')
+          : tc('of a file', 'Waiting for more pieces…')
       );
     case 'build':
-      return say('Preparing this song…');
+      return say(t('Preparing this song…'));
     case 'fetch':
-      return say(`${getting}${w.percent ? ` ${w.percent}%` : ''}`, getting);
+      if (!w.percent) return say(getting);
+      return say(
+        heard
+          ? t('Getting more of this song… {percent}%', { percent: w.percent })
+          : t('Getting this song… {percent}%', { percent: w.percent }),
+        getting
+      );
     case 'ready':
-      return say(heard ? getting : 'Starting…');
+      return say(heard ? getting : tc('a video or song', 'Starting…'));
     default: {
       if (w.seconds == null && w.have != null && w.need != null) {
         if (w.almost)
-          return say(`Almost there, ${w.have} of ${w.need} pieces`, getting);
+          return say(
+            tn(
+              w.need,
+              'Almost there, {have} of {n} pieces',
+              'Almost there, {have} of {n} pieces',
+              { have: num(w.have) }
+            ),
+            getting
+          );
         if (w.last)
           return say(
             isLastOne(w)
-              ? 'Waiting for the last piece…'
-              : 'Waiting for the last pieces…',
+              ? tc('of a file', 'Waiting for the last piece…')
+              : tc('of a file', 'Waiting for the last pieces…'),
             getting
           );
       }
       if (w.seconds == null) return say(getting);
-      if (!w.seconds) return say('Any moment now…', getting);
-      const time = inTime(w.seconds).join(' ');
+      if (!w.seconds)
+        return say(tc('a video or song starts', 'Any moment now…'), getting);
+      const time = timeText(w.seconds);
       return say(
-        heard ? `Goes on in about ${time}` : `Starts in about ${time}`,
+        heard
+          ? tc('the song; time: 12 s', 'Goes on in about {time}', { time })
+          : tc('a video or song; time: 12 s', 'Starts in about {time}', {
+              time,
+            }),
         getting
       );
     }

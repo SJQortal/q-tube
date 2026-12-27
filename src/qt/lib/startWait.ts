@@ -6,6 +6,8 @@
 // Any other node starts a video only when it has all of it: there it is how much of the file is here
 // (wholeWait).
 // Pure, so it can be tested on its own.
+import { num } from './format.ts';
+import { msg, t, tc, tn } from './i18n.ts';
 import { canStart, TOGETHER } from './streaming.ts';
 import type { ResourceStatus } from './types';
 
@@ -556,28 +558,45 @@ export class StartClock {
   }
 }
 
-/** Instead of a wait, when there is nothing to wait for. */
-export const NOT_ON_NETWORK =
-  'This video is not on the network (it may have been removed).';
-export const SOUND_NOT_ON_NETWORK =
-  'This episode is not on the network (it may have been removed).';
+/** Instead of a wait, when there is nothing to wait for. In English: translated where they are drawn (tr). */
+export const NOT_ON_NETWORK = msg(
+  'This video is not on the network (it may have been removed).'
+);
+export const SOUND_NOT_ON_NETWORK = msg(
+  'This episode is not on the network (it may have been removed).'
+);
+
+/** The seconds as they are said: in minutes or hours when they are many. */
+function measured(seconds: number): [number, 's' | 'min' | 'h'] {
+  if (seconds < 100) return [seconds, 's'];
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 100) return [minutes, 'min'];
+  return [Math.round(minutes / 60), 'h'];
+}
 
 /** "8 s", "3 min", "2 h": in two parts, as the number is drawn larger. */
 export function inTime(seconds: number): [string, string] {
-  if (seconds < 100) return [String(seconds), 's'];
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 100) return [String(minutes), 'min'];
-  return [String(Math.round(minutes / 60)), 'h'];
+  const [n, unit] = measured(seconds);
+  if (unit === 's') return [num(n), tc('seconds, small after a number', 's')];
+  if (unit === 'min')
+    return [num(n), tc('minutes, small after a number', 'min')];
+  return [num(n), tc('hours, small after a number', 'h')];
 }
 
-const count = (n: number | null) => (n ?? 0).toLocaleString();
+/** The same in one, for a line of text. */
+export function timeText(seconds: number): string {
+  const [n, unit] = measured(seconds);
+  if (unit === 's') return t('{n} s', { n: num(n) });
+  if (unit === 'min') return t('{n} min', { n: num(n) });
+  return t('{n} h', { n: num(n) });
+}
 
 /** One piece is missing. */
 export const isLastOne = (w: StartWait) => (w.need ?? 0) - (w.have ?? 0) === 1;
 
 /** The wait for the small player: the seconds, or how many pieces are here. Null when nobody can tell. */
 export function shortWait(w: StartWait): string | null {
-  if (w.seconds) return inTime(w.seconds).join(' ');
+  if (w.seconds) return timeText(w.seconds);
   if (w.have == null || !w.need) return null;
   const have = Math.min(w.have, w.need);
   return w.need < 100
@@ -589,7 +608,7 @@ export function shortWait(w: StartWait): string | null {
 export function waitWords(
   w: StartWait,
   auto = true,
-  fetching = 'Fetching from the Qortal network'
+  fetching = t('Fetching from the Qortal network')
 ): {
   /** The time in two parts (or how much is here: "45", "%"), null when there is none. */
   time: [string, string] | null;
@@ -603,14 +622,16 @@ export function waitWords(
   spoken: string;
 } {
   const isCounted = w.have != null && w.need != null;
-  const have = count(Math.min(w.have ?? 0, w.need ?? 0));
-  const need = count(w.need);
-  const pieces = isCounted ? `${have} of ${need} pieces` : null;
+  const need = w.need ?? 0;
+  const have = num(Math.min(w.have ?? 0, need));
+  const pieces = isCounted
+    ? tn(need, '{have} of {n} pieces', '{have} of {n} pieces', { have })
+    : null;
   const say = (
     line: string,
     more: string | null = pieces
   ): ReturnType<typeof waitWords> => ({
-    time: w.percent != null ? [String(w.percent), '%'] : null,
+    time: w.percent != null ? [num(w.percent), '%'] : null,
     line,
     sentence: line,
     more,
@@ -618,65 +639,80 @@ export function waitWords(
   });
   switch (w.phase) {
     case 'connect':
-      return say('Contacting your node…');
+      return say(t('Contacting your node…'));
     case 'search':
       return w.unusual
-        ? say('Still looking for the video…', 'Nobody who has it answered yet')
-        : say('Looking for the video…');
+        ? say(
+            t('Still looking for the video…'),
+            tc('the video', 'Nobody who has it answered yet')
+          )
+        : say(t('Looking for the video…'));
     case 'found':
       return w.unusual
         ? say(
-            'Waiting for the beginning…',
-            'Nobody has sent its first piece yet'
+            tc('of the video', 'Waiting for the beginning…'),
+            tc('of the video', 'Nobody has sent its first piece yet')
           )
-        : say('Found it, the video is coming…');
+        : say(t('Found it, the video is coming…'));
     case 'fetch':
       return say(fetching);
     case 'stuck':
       return say(
         w.unusual
-          ? 'Some pieces are missing on the network — still trying…'
-          : 'Waiting for more pieces…'
+          ? t('Some pieces are missing on the network — still trying…')
+          : tc('of a file', 'Waiting for more pieces…')
       );
     case 'build':
-      return say('Preparing the video…');
+      return say(t('Preparing the video…'));
     case 'broken':
       return say(
-        'Your node could not put the video together.',
-        'It tries again in a few minutes'
+        t('Your node could not put the video together.'),
+        tc('the node', 'It tries again in a few minutes')
       );
     case 'blocked':
-      return say('Your node blocks this channel.');
+      return say(t('Your node blocks this channel.'));
     case 'ready':
-      return say(auto ? 'Starting…' : 'Ready…');
+      return say(
+        auto ? tc('a video or song', 'Starting…') : tc('a video', 'Ready…')
+      );
     default: {
       const more =
         isCounted && w.unusual
-          ? `It needs all pieces first · ${have} of ${need} pieces`
+          ? tn(
+              need,
+              'It needs all pieces first · {have} of {n} pieces',
+              'It needs all pieces first · {have} of {n} pieces',
+              { have }
+            )
           : pieces;
       if (w.seconds == null)
         return say(
           w.almost
-            ? 'Almost there…'
+            ? tc('a video starts soon', 'Almost there…')
             : w.last
               ? isLastOne(w)
-                ? 'Waiting for the last piece…'
-                : 'Waiting for the last pieces…'
+                ? tc('of a file', 'Waiting for the last piece…')
+                : tc('of a file', 'Waiting for the last pieces…')
               : w.phase === 'start'
-                ? 'Waiting for more of the beginning…'
-                : 'Fetching the video…',
+                ? tc('of the video', 'Waiting for more of the beginning…')
+                : t('Fetching the video…'),
           more
         );
-      if (!w.seconds) return say('Any moment now…');
-      const time = inTime(w.seconds);
+      if (!w.seconds)
+        return say(tc('a video or song starts', 'Any moment now…'));
+      const time = timeText(w.seconds);
       return {
-        time,
-        line: auto ? 'until it starts' : 'until it is ready',
+        time: inTime(w.seconds),
+        line: auto
+          ? tc('the video; under a large number: 12 s', 'until it starts')
+          : tc('the video; under a large number: 12 s', 'until it is ready'),
         sentence: auto
-          ? `Starts in about ${time.join(' ')}`
-          : `Ready in about ${time.join(' ')}`,
+          ? tc('a video or song; time: 12 s', 'Starts in about {time}', {
+              time,
+            })
+          : tc('a video; time: 12 s', 'Ready in about {time}', { time }),
         more,
-        spoken: 'The video is on its way…',
+        spoken: t('The video is on its way…'),
       };
     }
   }

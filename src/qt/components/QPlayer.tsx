@@ -4,7 +4,7 @@ import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle
 import { flushSync } from 'react-dom';
 import { hostSaving, videoFirst } from '../lib/core';
 import { duration as fmt, num, type Chapter } from '../lib/format';
-import { locale, t, tc, tn } from '../lib/i18n.ts';
+import { locale, t, tc, tn, tr } from '../lib/i18n.ts';
 import { useLetGo } from '../lib/letGo';
 import { holdOnPlayer } from '../lib/longPress';
 import { claimMediaKeys, type MediaClaim, type MediaHandlers } from '../lib/mediaKeys';
@@ -1903,7 +1903,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {error || p.failed ? (
                 <>
                   <X className="qp-cover-icon" />
-                  <div className="qp-cover-text">{error ? t('Your node could not play this video.') : p.problem}</div>
+                  <div className="qp-cover-text">{error ? t('Your node could not play this video.') : typeof p.problem === 'string' ? tr(p.problem) : p.problem}</div>
                   {error && (
                     <button className="qp-chip" onClick={() => setError(false)}>
                       <RotateCw /> {t('Try again')}

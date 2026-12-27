@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Film, RadioTower } from 'lucide-react';
 import { useMemo, useState, type CSSProperties } from 'react';
+import { tc } from '../lib/i18n.ts';
 import { useNodeStreams } from '../lib/nodeStreams';
 import { peersLine } from '../lib/peers.ts';
 import { waitWords } from '../lib/startWait.ts';
@@ -132,7 +133,7 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, wit
   const pct = known ? Math.floor(frac * 100) : null;
   const meter = {
     role: 'progressbar',
-    'aria-label': streams ? 'Until the video starts' : 'Video download',
+    'aria-label': streams ? tc('name of a progress bar', 'Until the video starts') : tc('name of a progress bar', 'Video download'),
     'aria-valuemin': 0,
     'aria-valuemax': 100,
     'aria-valuenow': pct ?? undefined,
