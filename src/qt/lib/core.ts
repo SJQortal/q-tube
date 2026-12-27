@@ -2,6 +2,7 @@
 // (no request round-trip through the UI that hosts the app), writes go through qortalRequest so the
 // user approves them. Everything here is cached, de-duplicated and rate limited.
 import { createStore, del, get, set, type UseStore } from 'idb-keyval';
+import { t } from './i18n.ts';
 import { nodeFetch } from './nodeFetch.ts';
 import { sha256 } from './sha256.ts';
 
@@ -115,21 +116,21 @@ export type Lane = 'page' | 'background' | 'check';
 /** GET from the node with a timeout. */
 export async function request(path: string, timeoutMs = 20_000): Promise<Response> {
   const ctrl = new AbortController();
-  const t = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     return await nodeFetch(path, { signal: ctrl.signal });
   } catch (e) {
-    if (ctrl.signal.aborted) throw new Error('The node did not answer in time.', { cause: e });
+    if (ctrl.signal.aborted) throw new Error(t('The node did not answer in time.'), { cause: e });
     throw e;
   } finally {
-    clearTimeout(t);
+    clearTimeout(timer);
   }
 }
 
 export async function getJson<T>(path: string, timeoutMs?: number, lane: Lane = 'page'): Promise<T> {
   return (lane === 'background' ? backgroundSlot : readSlot)(async () => {
     const res = await request(path, timeoutMs);
-    if (!res.ok) throw new HttpError(res.status, `The node answered ${res.status}.`);
+    if (!res.ok) throw new HttpError(res.status, t('The node answered {status}.', { status: res.status }));
     return (await res.json()) as T;
   });
 }
@@ -337,7 +338,7 @@ const FETCH_LIMIT_MS = 48 * 3600_000;
 
 export async function qr<T = unknown>(req: Record<string, unknown>): Promise<T> {
   let fn = qortalFn();
-  if (!fn) throw new Error('Open Q-Tube in Qortal Hub or Qortal GO to do this.');
+  if (!fn) throw new Error(t('Open Q-Tube in Qortal Hub or Qortal GO to do this.'));
   if (req.action === 'SAVE_FILE' && req.location && typeof qortalRequestWithTimeout === 'function') {
     fn = (r) => qortalRequestWithTimeout(r as never, FETCH_LIMIT_MS);
   }
@@ -350,7 +351,7 @@ export async function qr<T = unknown>(req: Record<string, unknown>): Promise<T> 
       if (typeof e === 'string') throw new Error(e);
       if (e && typeof e === 'object' && e.cancelled) throw new Error('Cancelled');
       // (What the host says about the files of a publish goes along.)
-      throw Object.assign(new Error(typeof e?.message === 'string' && e.message ? e.message : typeof (r as { message?: unknown }).message === 'string' ? String((r as { message?: unknown }).message) : `${HOST} did not do this request.`), { error: e });
+      throw Object.assign(new Error(typeof e?.message === 'string' && e.message ? e.message : typeof (r as { message?: unknown }).message === 'string' ? String((r as { message?: unknown }).message) : t('{app} did not do this request.', { app: HOST })), { error: e });
     }
     return r;
   } finally {

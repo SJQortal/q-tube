@@ -12,6 +12,7 @@
 import { createStore, get, set } from 'idb-keyval';
 import { create } from 'zustand';
 import { enc, getText, HOST, qr, search, toBase64 } from './core';
+import { msg, t } from './i18n.ts';
 import { buildStatus, currentSession, onSessionChange, status } from './service';
 import { errorText, isHubDecline, toast } from './store';
 import { nameGroups } from './subsOrder';
@@ -58,7 +59,7 @@ interface LegacySub {
 
 export type SyncPhase = 'off' | 'idle' | 'pulling' | 'publishing' | 'waiting' | 'error';
 
-/** What the Settings and Subscriptions pages show. */
+/** What the Settings and Subscriptions pages show (`error` with tr()). */
 export const useSync = create<{ phase: SyncPhase; name: string | null; pending: number; lastSync: number | null; error: string | null }>(() => ({
   phase: 'off',
   name: null,
@@ -238,7 +239,7 @@ async function readRemote(name: string): Promise<Entries | null> {
 async function publishEntries(name: string, entries: Entries): Promise<void> {
   const doc: SyncDoc = { v: 1, app: 'Q-Tube', updated: Date.now(), subs: entries };
   const encrypted = await qr<string>({ action: 'ENCRYPT_DATA', data64: toBase64(JSON.stringify(doc)) });
-  if (typeof encrypted !== 'string' || !encrypted) throw new Error(`${HOST} could not encrypt your subscriptions.`);
+  if (typeof encrypted !== 'string' || !encrypted) throw new Error(t('{app} could not encrypt your subscriptions.', { app: HOST }));
   await qr({ action: 'PUBLISH_QDN_RESOURCE', service: SYNC_SERVICE, name, identifier: SYNC_IDENTIFIER, data64: encrypted, filename: 'subscriptions.dat' });
 }
 
@@ -290,7 +291,7 @@ async function pullInto(st: LocalState, address: string): Promise<'ok' | 'waitin
 
 const waitingState = () =>
   misses >= MISS_LIMIT
-    ? { phase: 'error' as const, error: 'Your list saved from another device has not reached this node yet. Sync now saves this device’s list anyway.' }
+    ? { phase: 'error' as const, error: msg('Your list saved from another device has not reached this node yet. Sync now saves this device’s list anyway.') }
     : { phase: 'waiting' as const, error: null };
 
 // ---------------------------------------------------------------- public API
@@ -397,7 +398,7 @@ export async function push(force = false): Promise<void> {
 let publishTimer: number | undefined;
 function schedulePush() {
   window.clearTimeout(publishTimer);
-  publishTimer = window.setTimeout(() => void push().catch((e) => toast.fail('Could not save your subscriptions to QDN', e)), PUBLISH_DELAY);
+  publishTimer = window.setTimeout(() => void push().catch((e) => toast.fail(t('Could not save your subscriptions to QDN'), e)), PUBLISH_DELAY);
 }
 
 /** Subscribe or unsubscribe on this device now (several channels at once for an import); saved to QDN a moment later. */

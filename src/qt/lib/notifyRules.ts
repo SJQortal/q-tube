@@ -21,6 +21,7 @@ import {
   replyRevKey,
   revKey,
 } from './revSocialFormat.ts';
+import { locale, msg, t, tn, tr } from './i18n.ts';
 import { isRevId, REV_LIKE_PREFIX, REV_REPLY_PREFIX } from './torqKeys.ts';
 import {
   LATE,
@@ -750,6 +751,7 @@ export interface NoteGroup {
   at: number;
 }
 export interface NoteSection {
+  /** Shown with tr(). */
   title: 'Today' | 'Yesterday' | 'This week' | 'Earlier';
   groups: NoteGroup[];
 }
@@ -770,12 +772,12 @@ export function groupNotes(
   const yesterday = new Date(today - 12 * HOUR).setHours(0, 0, 0, 0);
   const sectionOf = (at: number): NoteSection['title'] =>
     at >= today
-      ? 'Today'
+      ? msg('Today')
       : at >= yesterday
-        ? 'Yesterday'
+        ? msg('Yesterday')
         : now - at < WEEK
-          ? 'This week'
-          : 'Earlier';
+          ? msg('This week')
+          : msg('Earlier');
   const sections: NoteSection[] = [];
   for (const n of [...notes].sort((a, b) => b.at - a.at)) {
     const title = sectionOf(n.at);
@@ -798,76 +800,105 @@ export function groupNotes(
 
 /** "Ana", "Ana and Ben", "Ana, Ben and 3 others". */
 export function whoText(names: string[]): string {
-  const u = [...new Set(names)];
-  if (u.length <= 1) return u[0] ?? '';
-  if (u.length === 2) return `${u[0]} and ${u[1]}`;
-  if (u.length === 3) return `${u[0]}, ${u[1]} and ${u[2]}`;
-  return `${u[0]}, ${u[1]} and ${u.length - 2} others`;
+  const [a = '', b, c, ...rest] = [...new Set(names)];
+  if (!b) return a;
+  if (!c) return t('{a} and {b}', { a, b });
+  if (!rest.length) return t('{a}, {b} and {c}', { a, b, c });
+  return tn(
+    rest.length + 1,
+    '{a}, {b} and {n} other',
+    '{a}, {b} and {n} others',
+    { a, b }
+  );
 }
 
 /** "5 QORT", "7.50 QORT". */
 export const qortAmount = (n: number) =>
-  `${n.toLocaleString('en', { minimumFractionDigits: Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2, maximumFractionDigits: Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2 })} QORT`;
+  `${n.toLocaleString(locale(), { minimumFractionDigits: Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2, maximumFractionDigits: Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2 })} QORT`;
 
 /** One of the account's names (without them: the name the note is for). */
 export type IsMine = (name: string) => boolean;
 
-/** "your Rev", or "Juan's Rev" when it is someone else's. */
-const whoseRev = (n: Note, mine: IsMine) =>
-  n.on && !mine(n.on.name) ? `${n.on.name}'s Rev` : 'your Rev';
-
-/** What happened, after the name(s): "liked your video", "replied to your comment". */
-export function noteVerb(
-  g: Pick<NoteGroup, 'kind' | 'notes'>,
-  isMine?: IsMine
+/** The sentences of noteLine. `owner`: whose Rev it is about, when it is someone else's. */
+function lineText(
+  { kind, notes: [n] }: Pick<NoteGroup, 'kind' | 'notes'>,
+  several: boolean,
+  titled: boolean,
+  owner: string | null
 ): string {
-  const n = g.notes[0];
-  const mine = isMine ?? ((name: string) => lower(name) === lower(n.to));
-  const t = n.on?.type;
-  switch (g.kind) {
+  const { on } = n;
+  const rev = on?.type === 'rev';
+  switch (kind) {
     case 'like':
-      return t === 'rev' ? 'liked your Rev' : 'liked your video';
+      if (several)
+        return rev
+          ? msg('<b>{names}</b> liked your Rev')
+          : titled
+            ? msg('<b>{names}</b> liked your video <i>{title}</i>')
+            : msg('<b>{names}</b> liked your video');
+      return rev
+        ? msg('<b>{name}</b> liked your Rev')
+        : titled
+          ? msg('<b>{name}</b> liked your video <i>{title}</i>')
+          : msg('<b>{name}</b> liked your video');
     case 'superlike':
-      return 'Super Liked';
+      return titled
+        ? msg('<b>{name}</b> Super Liked <i>{title}</i>')
+        : msg('<b>{name}</b> Super Liked a video');
     case 'comment':
-      return t === 'rev'
-        ? 'commented on your Rev'
-        : n.on
-          ? 'commented on'
-          : 'commented on something you published';
+      if (rev) return msg('<b>{name}</b> commented on your Rev');
+      if (!on) return msg('<b>{name}</b> commented on something you published');
+      if (titled) return msg('<b>{name}</b> commented on <i>{title}</i>');
+      return on.type === 'title'
+        ? msg('<b>{name}</b> commented on a playlist')
+        : msg('<b>{name}</b> commented on a video');
     case 'reply':
-      return n.parent === 'superlike'
-        ? 'replied to your Super Like'
-        : n.parent === 'revReply'
-          ? n.on
-            ? `replied to your reply on ${whoseRev(n, mine)}`
-            : 'replied to your reply on a Rev'
-          : 'replied to your comment';
+      if (n.parent === 'superlike')
+        return msg('<b>{name}</b> replied to your Super Like');
+      if (n.parent !== 'revReply')
+        return msg('<b>{name}</b> replied to your comment');
+      if (!on) return msg('<b>{name}</b> replied to your reply on a Rev');
+      return owner
+        ? msg("<b>{name}</b> replied to your reply on {owner}'s Rev")
+        : msg('<b>{name}</b> replied to your reply on your Rev');
     case 'mention':
-      return t === 'rev'
-        ? `mentioned you in a comment on ${whoseRev(n, mine)}`
-        : n.on
-          ? 'mentioned you in a comment on'
-          : 'mentioned you in a comment';
+      if (rev)
+        return owner
+          ? msg("<b>{name}</b> mentioned you in a comment on {owner}'s Rev")
+          : msg('<b>{name}</b> mentioned you in a comment on your Rev');
+      if (!on) return msg('<b>{name}</b> mentioned you in a comment');
+      if (titled)
+        return msg('<b>{name}</b> mentioned you in a comment on <i>{title}</i>');
+      // A series put together has no title to look up.
+      if (isGroupedSeries(on))
+        return msg('<b>{name}</b> mentioned you in a comment on a series');
+      return on.type === 'title'
+        ? msg('<b>{name}</b> mentioned you in a comment on a playlist')
+        : msg('<b>{name}</b> mentioned you in a comment on a video');
   }
 }
 
-/** What a title is called until its name is known (a series put together has none to look up). */
-export const untitled = (on: Target | null): string =>
-  on?.type !== 'title'
-    ? 'a video'
-    : isGroupedSeries(on)
-      ? 'a series'
-      : 'a playlist';
-
-/** Whether the line names the title after the verb. */
-export const namesTitle = (g: Pick<NoteGroup, 'kind' | 'notes'>): boolean =>
-  (g.kind === 'like' ||
-    g.kind === 'superlike' ||
-    g.kind === 'comment' ||
-    g.kind === 'mention') &&
-  Boolean(g.notes[0].on) &&
-  g.notes[0].on!.type !== 'rev';
+/**
+ * What happened, as a whole sentence for tr(), and what goes into it: <b> is around who did it and
+ * <i> around the title, which the caller fills in. `{name}` is one person and `{names}` several:
+ * other languages have two forms of "liked". `titled`: the title is known, or on its way; without
+ * it the sentence says "a video".
+ */
+export function noteLine(
+  g: Pick<NoteGroup, 'kind' | 'notes'>,
+  titled: boolean,
+  isMine?: IsMine
+): { text: string; vars: Record<string, string> } {
+  const n = g.notes[0];
+  const names = [...new Set(g.notes.map((x) => x.who))];
+  const who = whoText(names);
+  const mine = isMine ?? ((name: string) => lower(name) === lower(n.to));
+  const owner = n.on && !mine(n.on.name) ? n.on.name : null;
+  return {
+    text: lineText(g, names.length > 1, titled && Boolean(n.on), owner),
+    vars: { name: who, names: who, owner: owner ?? '' },
+  };
+}
 
 /**
  * Where a note opens: 'here' in Q-Tube (a video Rev plays in the Revs, with its replies open at
@@ -905,11 +936,15 @@ export function noteText(
   isMine?: IsMine
 ): string {
   const n = g.notes[0];
-  let s = `${whoText(g.notes.map((x) => x.who))} ${noteVerb(g, isMine)}`;
-  if (namesTitle(g)) s += ` ${title || untitled(n.on)}`;
-  if (g.kind === 'superlike' && n.qort != null) s += ` · ${qortAmount(n.qort)}`;
-  if (forName) s += ` (for ${forName})`;
-  return s;
+  const line = noteLine(g, Boolean(title), isMine);
+  const vars: Record<string, string> = { ...line.vars, title: title ?? '' };
+  let what = tr(line.text).replace(
+    /<\/?\w+>|\{(\w+)\}/g,
+    (whole, name?: string) => (name ? (vars[name] ?? whole) : '')
+  );
+  if (g.kind === 'superlike' && n.qort != null)
+    what += ` · ${qortAmount(n.qort)}`;
+  return forName ? t('{what} (for {name})', { what, name: forName }) : what;
 }
 
 // ---------------------------------------------------------------- Qortal Hub's own notifications
@@ -943,16 +978,22 @@ export const hubAnswers = (on: KindsOn) => on.comment && on.reply;
 function commentsMessage(on: KindsOn): string {
   const answers = hubAnswers(on);
   if (answers && on.mention)
-    return 'New comment, reply or mention for you on Q-Tube';
+    return msg('New comment, reply or mention for you on Q-Tube');
   return answers
-    ? 'New comment or reply for you on Q-Tube'
-    : 'Someone mentioned you in a comment';
+    ? msg('New comment or reply for you on Q-Tube')
+    : msg('Someone mentioned you in a comment');
 }
+
+/** In English, which Hub asks for, and in the language in use: Hub shows the one of its own language. */
+const forHub = (text: string): HubItem['message'] => ({
+  en: text,
+  [locale()]: tr(text),
+});
 
 export interface HubItem {
   notificationId: (typeof HUB_IDS)[number];
   link: string;
-  message: { en: string };
+  message: { en: string; [language: string]: string };
   filters: Record<string, string | boolean | string[]>;
 }
 
@@ -979,7 +1020,7 @@ export function hubItems(
     out.push({
       notificationId: 'qtube-comments',
       link,
-      message: { en: commentsMessage(on) },
+      message: forHub(commentsMessage(on)),
       filters: {
         service: 'COMMENT',
         identifier: 'tqc1-',
@@ -993,7 +1034,9 @@ export function hubItems(
     out.push({
       notificationId: 'qtube-superlikes',
       link,
-      message: { en: 'A Super Like may be waiting for you on Q-Tube' },
+      message: forHub(
+        msg('A Super Like may be waiting for you on Q-Tube')
+      ),
       filters: {
         service: 'BLOG_COMMENT',
         identifier: SUPERLIKE_PREFIX,

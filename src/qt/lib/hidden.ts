@@ -8,6 +8,7 @@ import {
   isHiddenName,
   removeHidden,
 } from './hiddenNames.ts';
+import { t, tn } from './i18n.ts';
 import { currentSession, onSessionChange } from './service';
 import { toast, useSettings } from './store';
 
@@ -46,7 +47,7 @@ export function showChannel(...names: string[]): void {
   const shown = names.filter((n) => isHiddenName(keys, n.trim()));
   if (!shown.length) return;
   s.update({ hidden: shown.reduce<string[]>((list, n) => removeHidden(list, n), [...s.hidden]) });
-  toast.info(shown.length === 1 ? `${shown[0]} shows again` : `${shown.length} channels show again`);
+  toast.info(shown.length === 1 ? t('{name} shows again', { name: shown[0] }) : tn(shown.length, '{n} channel shows again', '{n} channels show again'));
 }
 
 /**
@@ -65,10 +66,10 @@ export function hideChannel(name: string): void {
     if (place === 'mini' && playing && playing.toLowerCase() === name.trim().toLowerCase()) close();
   });
   toast.info(
-    `${name} is hidden`,
-    'Its videos, Revs, playlists and comments no longer show. Show it again from its page or Settings.',
+    t('{name} is hidden', { name }),
+    t('Its videos, Revs, playlists and comments no longer show. Show it again from its page or Settings.'),
     {
-      label: 'Undo',
+      label: t('Undo'),
       onClick: () => showChannel(name),
     }
   );

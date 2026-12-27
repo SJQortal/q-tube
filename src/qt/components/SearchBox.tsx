@@ -20,6 +20,7 @@ import { create } from 'zustand';
 import { appPathOf, type AppLink } from '../lib/appLink';
 import { otherName, Q_TUBE } from '../lib/appName';
 import { genreName, TOP_CATEGORIES } from '../lib/genres';
+import { msg, t, tc, tr } from '../lib/i18n.ts';
 import { CategoryIcon } from './CategoryIcon';
 import { qk, queryClient } from '../lib/queries';
 import { channelPath, navigate, useRoute, watchPath } from '../lib/router';
@@ -77,7 +78,7 @@ export function SearchOpenButton() {
     <button
       type="button"
       className="icon-btn search-open"
-      aria-label="Search"
+      aria-label={tc('verb', 'Search')}
       onClick={() => useSearchPanel.getState().show()}
     >
       <Search />
@@ -91,7 +92,7 @@ export function SearchBackButton() {
     <button
       type="button"
       className="icon-btn search-back"
-      aria-label="Close search"
+      aria-label={t('Close search')}
       onClick={() => useSearchPanel.getState().hide()}
     >
       <ArrowLeft />
@@ -112,10 +113,10 @@ type Row =
 const OWN_APPS = [Q_TUBE, otherName];
 
 const LINK_WORDS: Record<AppLink['page'], string> = {
-  video: 'Open this video',
-  channel: 'Open this channel',
-  playlist: 'Open this playlist',
-  title: 'Open this title',
+  video: msg('Open this video'),
+  channel: msg('Open this channel'),
+  playlist: msg('Open this playlist'),
+  title: msg('Open this title'),
 };
 
 const shown = (el: Element | null | undefined): el is HTMLElement =>
@@ -183,26 +184,28 @@ function rowLabel(row: Row): { l1: ReactNode; l2?: string } {
         page === 'video'
           ? queryClient.getQueryData<{ title?: string }>(qk.card(name, id))?.title
           : undefined;
-      return { l1: LINK_WORDS[page], l2: title ? `${title} · ${name}` : name };
+      return { l1: tr(LINK_WORDS[page]), l2: title ? `${title} · ${name}` : name };
     }
     case 'deep':
       return {
-        l1: `Deep search for “${row.text}”`,
-        l2: 'Descriptions, comments, cast and more',
+        l1: t('Deep search for “{words}”', { words: row.text }),
+        l2: t('Descriptions, comments, cast and more'),
       };
     case 'query':
       return { l1: row.text };
     case 'recent':
       return { l1: marked(row.text, row.hits) };
     case 'channel':
-      return { l1: marked(row.name, row.hits), l2: 'Channel' };
+      return { l1: marked(row.name, row.hits), l2: t('Channel') };
     case 'video':
       return {
         l1: marked(row.title, row.hits),
-        l2: row.watched ? `${row.name} · watched` : row.name,
+        l2: row.watched
+          ? `${row.name} · ${tc('a video', 'watched')}`
+          : row.name,
       };
     case 'category':
-      return { l1: row.label, l2: 'Category' };
+      return { l1: row.label, l2: t('Category') };
   }
 }
 
@@ -440,8 +443,8 @@ export function SearchBox() {
     // The button goes with the list: focus returns to the field.
     if (panel.current?.contains(document.activeElement)) input.current?.focus();
     forgetSearch('all');
-    toast.info('Search history cleared', undefined, {
-      label: 'Undo',
+    toast.info(t('Search history cleared'), undefined, {
+      label: t('Undo'),
       onClick: () => setRecentSearches(saved),
     });
   };
@@ -524,7 +527,7 @@ export function SearchBox() {
           className="sbox-input"
           type="search"
           role="combobox"
-          aria-label="Search Q-Tube"
+          aria-label={t('Search Q-Tube')}
           aria-expanded={listShown}
           aria-controls="sbox-list"
           aria-autocomplete="list"
@@ -534,7 +537,7 @@ export function SearchBox() {
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="search"
-          placeholder="Search Q-Tube"
+          placeholder={t('Search Q-Tube')}
           value={text}
           onChange={(e) => {
             setText(e.target.value);
@@ -571,7 +574,7 @@ export function SearchBox() {
           <button
             type="button"
             className="sbox-clear"
-            aria-label="Clear search"
+            aria-label={t('Clear search')}
             onMouseDown={prevent}
             onClick={clear}
           >
@@ -609,7 +612,7 @@ export function SearchBox() {
             id="sbox-list"
             className="sbox-list"
             role="listbox"
-            aria-label="Search suggestions"
+            aria-label={t('Search suggestions')}
           >
             {rows.map((row, i) => {
               const { l1, l2 } = rowLabel(row);
@@ -643,7 +646,9 @@ export function SearchBox() {
                       type="button"
                       tabIndex={-1}
                       className="sbox-act"
-                      aria-label={`Remove “${row.text}” from recent searches`}
+                      aria-label={t('Remove “{words}” from recent searches', {
+                        words: row.text,
+                      })}
                       onClick={() => forgetSearch(row.text)}
                     >
                       <X />
@@ -654,7 +659,9 @@ export function SearchBox() {
                       type="button"
                       tabIndex={-1}
                       className="sbox-act"
-                      aria-label={`Fill in “${row.fill.trim()}”`}
+                      aria-label={t('Fill in “{words}”', {
+                        words: row.fill.trim(),
+                      })}
                       onClick={() => {
                         setText(row.fill);
                         setActiveKey(null);
@@ -675,16 +682,15 @@ export function SearchBox() {
                 className="btn btn-ghost btn-sm"
                 onClick={clearHistory}
               >
-                Clear search history
+                {t('Clear search history')}
               </button>
             </div>
           )}
           {empty && rows.length === 0 && screen && (
             <div className="sbox-empty">
-              <p>Search videos, channels and playlists</p>
+              <p>{t('Search videos, channels and playlists')}</p>
               <p className="faint">
-                Deep search also looks in descriptions, comments and cast:
-                pick it at the end of the suggestions.
+                {t('Deep search also looks in descriptions, comments and cast: pick it at the end of the suggestions.')}
               </p>
               <div className="sbox-cats">
                 {TOP_CATEGORIES.map((id) => (

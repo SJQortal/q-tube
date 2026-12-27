@@ -12,7 +12,7 @@ import { forgetSearch, setKeepSearches, setNodeSuggest, useKeepSearches, useNode
 import { noNameText, removeHistory, signIn } from '../lib/service';
 import { APP_VERSION, CHANGELOG } from '../lib/changelog';
 import { HOST } from '../lib/core';
-import { t } from '../lib/i18n.ts';
+import { msg, t, tc, tn, tr } from '../lib/i18n.ts';
 import { chooseLanguage } from '../lib/language';
 import { LANGUAGES } from '../lib/languages.ts';
 import { anyKindOn } from '../lib/notify';
@@ -24,27 +24,27 @@ const SubsSettings = lazy(() => import('../components/subtitles/SubsSettings'));
 const PlayerKeys = lazy(() => import('../components/PlayerKeys'));
 
 const ACCENTS: { id: Accent; color: string; label: string }[] = [
-  { id: 'theme', color: 'var(--theme-accent)', label: 'The look’s own colour' },
-  { id: 'red', color: '#ff2e55', label: 'Q-Tube red' },
-  { id: 'violet', color: '#8b6cff', label: 'Violet' },
-  { id: 'blue', color: '#4f7dff', label: 'Blue' },
-  { id: 'teal', color: '#16b8a6', label: 'Teal' },
-  { id: 'amber', color: '#e99a1c', label: 'Amber' },
+  { id: 'theme', color: 'var(--theme-accent)', label: msg('The look’s own colour') },
+  { id: 'red', color: '#ff2e55', label: msg('Q-Tube red') },
+  { id: 'violet', color: '#8b6cff', label: msg('Violet') },
+  { id: 'blue', color: '#4f7dff', label: msg('Blue') },
+  { id: 'teal', color: '#16b8a6', label: msg('Teal') },
+  { id: 'amber', color: '#e99a1c', label: msg('Amber') },
 ];
 
-const LOOKS: { id: UiTheme; label: string; hint: string; dark: [string, string, string]; light: [string, string, string] }[] = [
-  { id: 'lite', label: 'Q-Tube Lite', hint: 'Plain and fast, lists first', dark: ['#181818', '#212121', '#e53935'], light: ['#ffffff', '#f2f2f2', '#cc0000'] },
-  { id: 'hub30', label: 'Q-Tube Premium', hint: `Matches ${HOST}`, dark: ['#0e0f14', '#1d1f27', '#84aff0'], light: ['#eee7dc', '#f6f2ea', '#2a56a5'] },
-  { id: 'hub20', label: 'Q-Tube Classic', hint: 'The original Q-Tube', dark: ['#0c0c10', '#2e2e2e', '#90caf9'], light: ['#f5f7fa', '#ffffff', '#1976d2'] },
-  { id: 'black', label: 'Black', hint: 'True black, dark only', dark: ['#000000', '#16181c', '#1d9bf0'], light: ['#000000', '#16181c', '#1d9bf0'] },
-  { id: 'white', label: 'White', hint: 'Clean white, light only', dark: ['#ffffff', '#f4f4f4', '#111111'], light: ['#ffffff', '#f4f4f4', '#111111'] },
+const LOOKS: { id: UiTheme; label: () => string; hint: () => string; dark: [string, string, string]; light: [string, string, string] }[] = [
+  { id: 'lite', label: () => 'Q-Tube Lite', hint: () => t('Plain and fast, lists first'), dark: ['#181818', '#212121', '#e53935'], light: ['#ffffff', '#f2f2f2', '#cc0000'] },
+  { id: 'hub30', label: () => 'Q-Tube Premium', hint: () => tc('looks like it', 'Matches {app}', { app: HOST }), dark: ['#0e0f14', '#1d1f27', '#84aff0'], light: ['#eee7dc', '#f6f2ea', '#2a56a5'] },
+  { id: 'hub20', label: () => 'Q-Tube Classic', hint: () => t('The original Q-Tube'), dark: ['#0c0c10', '#2e2e2e', '#90caf9'], light: ['#f5f7fa', '#ffffff', '#1976d2'] },
+  { id: 'black', label: () => tc('a look', 'Black'), hint: () => t('True black, dark only'), dark: ['#000000', '#16181c', '#1d9bf0'], light: ['#000000', '#16181c', '#1d9bf0'] },
+  { id: 'white', label: () => tc('a look', 'White'), hint: () => t('Clean white, light only'), dark: ['#ffffff', '#f4f4f4', '#111111'], light: ['#ffffff', '#f4f4f4', '#111111'] },
 ];
 
 function LookPicker() {
   const s = useSettings();
   const host = useHostTheme((h) => h.theme);
   return (
-    <div className="look-grid" role="radiogroup" aria-label="Look">
+    <div className="look-grid" role="radiogroup" aria-label={tc('the colours of the app', 'Look')}>
       {LOOKS.map((l) => {
         const [bg, card, accent] = l[shownMode(l.id, s.theme, host)];
         return (
@@ -54,8 +54,8 @@ function LookPicker() {
               <span style={{ background: card }} />
               <i style={{ background: accent }} />
             </span>
-            <span className="look-label">{l.label}</span>
-            <span className="faint look-hint">{l.hint}</span>
+            <span className="look-label">{l.label()}</span>
+            <span className="faint look-hint">{l.hint()}</span>
           </button>
         );
       })}
@@ -79,9 +79,9 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
 function PlayerKeysRow({ step }: { step: number }) {
   const [open, setOpen] = useState(false);
   return (
-    <Row title="Player gestures and keys" hint="Hold the video for 2×, pull up while dragging the seek bar to seek finer, and every key.">
+    <Row title={t('Player gestures and keys')} hint={t('Hold the video for 2×, pull up while dragging the seek bar to seek finer, and every key.')}>
       <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        Show
+        {tc('verb', 'Show')}
       </Button>
       {open && (
         <Suspense fallback={null}>
@@ -111,10 +111,10 @@ function scrollToTop(el: HTMLElement | null): (() => void) | undefined {
   const stop = () => {
     ro.disconnect();
     window.clearTimeout(timer);
-    byHand.forEach((t) => sc.removeEventListener(t, stop));
+    byHand.forEach((e) => sc.removeEventListener(e, stop));
   };
   const timer = window.setTimeout(stop, 2000);
-  byHand.forEach((t) => sc.addEventListener(t, stop, { passive: true }));
+  byHand.forEach((e) => sc.addEventListener(e, stop, { passive: true }));
   return stop;
 }
 
@@ -141,20 +141,20 @@ function HiddenChannels() {
   return (
     <section className="card settings-card" id="hidden-channels" ref={card}>
       <h3>
-        <EyeOff /> Hidden channels
+        <EyeOff /> {t('Hidden channels')}
       </h3>
       {!hidden.length ? (
-        <div className="faint">None. Use “Hide this channel” on a channel’s page, under a video or in a Rev’s menu to stop seeing a channel’s videos, Revs, playlists and comments.</div>
+        <div className="faint">{t('None. Use “Hide this channel” on a channel’s page, under a video or in a Rev’s menu to stop seeing a channel’s videos, Revs, playlists and comments.')}</div>
       ) : (
         <>
-          <div className="faint settings-hint">Their videos, Revs, playlists and comments show nowhere in Q-Tube on this device. A name opens its page.</div>
+          <div className="faint settings-hint">{t('Their videos, Revs, playlists and comments show nowhere in Q-Tube on this device. A name opens its page.')}</div>
           {hidden.map((n) => (
             <div key={n} className="settings-row">
               <Link to={channelPath(n)} className="grow truncate settings-title">
                 {n}
               </Link>
-              <Button size="sm" icon={<Eye />} aria-label={`Show ${n} again`} onClick={() => showChannel(n)}>
-                Show again
+              <Button size="sm" icon={<Eye />} aria-label={t('Show {name} again', { name: n })} onClick={() => showChannel(n)}>
+                {t('Show again')}
               </Button>
             </div>
           ))}
@@ -167,9 +167,9 @@ function HiddenChannels() {
 /** What Hub shows while Q-Tube is closed, by the kinds that are on (lib/notifyRules.ts hubItems). */
 function hubHint(s: Pick<Settings, 'notifyComments' | 'notifyReplies'>): string {
   return [
-    `Comments, replies, mentions and Super Likes show on your computer or phone even when Q-Tube is closed. ${HOST} asks you once.`,
-    s.notifyComments !== s.notifyReplies ? `${HOST} cannot tell comments from replies, so it shows them only while both are on.` : '',
-    'Likes, replies on your Revs and answers to your Rev replies show only here.',
+    t('Comments, replies, mentions and Super Likes show on your computer or phone even when Q-Tube is closed. {app} asks you once.', { app: HOST }),
+    s.notifyComments !== s.notifyReplies ? t('{app} cannot tell comments from replies, so it shows them only while both are on.', { app: HOST }) : '',
+    t('Likes, replies on your Revs and answers to your Rev replies show only here.'),
   ]
     .filter(Boolean)
     .join(' ');
@@ -194,35 +194,35 @@ function NotifySettings() {
       s.update({ notifyHub: true });
       await hub.refetch();
     } catch (e) {
-      if (!isHubDecline(e)) toast.fail('Could not turn on notifications', e);
+      if (!isHubDecline(e)) toast.fail(t('Could not turn on notifications'), e);
     }
   };
   return (
     <section className="card settings-card" ref={card}>
       <h3>
-        <Bell /> Notifications
+        <Bell /> {t('Notifications')}
       </h3>
-      <Row title="Likes" hint="When someone likes one of your videos or video Revs. Photo Revs show only in Torq, and so do their likes and replies.">
-        <Switch checked={s.notifyLikes} onChange={(notifyLikes) => s.update({ notifyLikes })} label="Notify about likes" />
+      <Row title={t('Likes')} hint={t('When someone likes one of your videos or video Revs. Photo Revs show only in Torq, and so do their likes and replies.')}>
+        <Switch checked={s.notifyLikes} onChange={(notifyLikes) => s.update({ notifyLikes })} label={t('Notify about likes')} />
       </Row>
-      <Row title="Super Likes" hint="With the QORT and the message. Only Super Likes that were paid are shown.">
-        <Switch checked={s.notifySuperLikes} onChange={(notifySuperLikes) => s.update({ notifySuperLikes })} label="Notify about Super Likes" />
+      <Row title={t('Super Likes')} hint={t('With the QORT and the message. Only Super Likes that were paid are shown.')}>
+        <Switch checked={s.notifySuperLikes} onChange={(notifySuperLikes) => s.update({ notifySuperLikes })} label={t('Notify about Super Likes')} />
       </Row>
-      <Row title="Comments" hint="On your videos, movies, series and video Revs, and on your posts in Torq.">
-        <Switch checked={s.notifyComments} onChange={(notifyComments) => s.update({ notifyComments })} label="Notify about comments" />
+      <Row title={t('Comments')} hint={t('On your videos, movies, series and video Revs, and on your posts in Torq.')}>
+        <Switch checked={s.notifyComments} onChange={(notifyComments) => s.update({ notifyComments })} label={t('Notify about comments')} />
       </Row>
-      <Row title="Replies" hint="When someone answers one of your comments, Super Likes or Rev replies.">
-        <Switch checked={s.notifyReplies} onChange={(notifyReplies) => s.update({ notifyReplies })} label="Notify about replies" />
+      <Row title={t('Replies')} hint={t('When someone answers one of your comments, Super Likes or Rev replies.')}>
+        <Switch checked={s.notifyReplies} onChange={(notifyReplies) => s.update({ notifyReplies })} label={t('Notify about replies')} />
       </Row>
-      <Row title="Mentions" hint="When a comment names you with @, in Q-Tube, Torq or another app that writes comments the same way. Not for @ in posts or Rev captions.">
-        <Switch checked={s.notifyMentions} onChange={(notifyMentions) => s.update({ notifyMentions })} label="Notify about mentions" />
+      <Row title={t('Mentions')} hint={t('When a comment names you with @, in Q-Tube, Torq or another app that writes comments the same way. Not for @ in posts or Rev captions.')}>
+        <Switch checked={s.notifyMentions} onChange={(notifyMentions) => s.update({ notifyMentions })} label={t('Notify about mentions')} />
       </Row>
       {hub.data?.supported && (
-        <Row title={`Notifications from ${HOST}`} hint={hubHint(s)}>
-          <Switch checked={s.notifyHub && hub.data.allowed} disabled={!session?.names.length || !anyKindOn(s)} onChange={(on) => void setHub(on)} label={`Notifications from ${HOST}`} />
+        <Row title={t('Notifications from {app}', { app: HOST })} hint={hubHint(s)}>
+          <Switch checked={s.notifyHub && hub.data.allowed} disabled={!session?.names.length || !anyKindOn(s)} onChange={(on) => void setHub(on)} label={t('Notifications from {app}', { app: HOST })} />
         </Row>
       )}
-      <div className="faint settings-hint">Kept on this device: what you mark read here stays new on your other ones.</div>
+      <div className="faint settings-hint">{t('Kept on this device: what you mark read here stays new on your other ones.')}</div>
     </section>
   );
 }
@@ -238,36 +238,36 @@ export function SettingsPage() {
     <div className="settings-page">
       <div className="page-head">
         <div className="titles">
-          <h1>Settings</h1>
-          <p>Saved on this device. Subscriptions also follow your account.</p>
+          <h1>{t('Settings')}</h1>
+          <p>{t('Saved on this device. Subscriptions also follow your account.')}</p>
         </div>
       </div>
 
       <section className="card settings-card">
         <h3>
-          <User /> Account
+          <User /> {t('Account')}
         </h3>
         {session ? (
           <>
-            <Row title={active || noNameText('No name yet')} hint={[shortAddress(session.address), session.namesUnread ? '' : `${session.names.length} name${session.names.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}>
+            <Row title={active || noNameText(t('No name yet'))} hint={[shortAddress(session.address), session.namesUnread ? '' : tn(session.names.length, '{n} name', '{n} names')].filter(Boolean).join(' · ')}>
               {active && (
                 <Link to={channelPath(active)} className="btn btn-sm">
-                  <Avatar name={active} size={20} /> Your channel
+                  <Avatar name={active} size={20} /> {t('Your channel')}
                 </Link>
               )}
             </Row>
             {active && (
-              <Row title="Genres of your older titles" hint="Every genre stands alone now, and a title can have up to 4. Pick new ones for many titles in one go.">
+              <Row title={t('Genres of your older titles')} hint={t('Every genre stands alone now, and a title can have up to 4. Pick new ones for many titles in one go.')}>
                 <Link to={channelPath(active, 'genres')} className="btn btn-sm">
-                  Open
+                  {tc('verb', 'Open')}
                 </Link>
               </Row>
             )}
           </>
         ) : (
-          <Row title="Not signed in" hint="Sign in to like, comment, publish and keep your subscriptions per account.">
+          <Row title={t('Not signed in')} hint={t('Sign in to like, comment, publish and keep your subscriptions per account.')}>
             <Button size="sm" variant="primary" onClick={() => void signIn()}>
-              Sign in
+              {t('Sign in')}
             </Button>
           </Row>
         )}
@@ -275,7 +275,7 @@ export function SettingsPage() {
 
       <section className="card settings-card">
         <h3>
-          <RefreshCw /> Subscriptions on all your devices
+          <RefreshCw /> {t('Subscriptions on all your devices')}
         </h3>
         <SyncSettings />
         <SubsFileButtons />
@@ -283,7 +283,7 @@ export function SettingsPage() {
 
       <section className="card settings-card">
         <h3>
-          <Palette /> Appearance
+          <Palette /> {t('Appearance')}
         </h3>
         <LookPicker />
         <Row title={t('Language')} hint={s.language ? undefined : t('As in {app}.', { app: HOST })}>
@@ -306,66 +306,66 @@ export function SettingsPage() {
         </Row>
         {s.ui === 'black' || s.ui === 'white' ? (
           // One look in its two modes, as with the button in the top bar. What the other looks use stays as it was.
-          <Row title="Light or dark" hint="Black is the dark one, White the light one.">
+          <Row title={t('Light or dark')} hint={t('Black is the dark one, White the light one.')}>
             <Segmented<ThemePref>
               value={s.ui === 'black' ? 'dark' : 'light'}
               onChange={(mode) => s.update({ ui: mode === 'dark' ? 'black' : 'white' })}
               options={[
-                { value: 'dark', label: 'Dark' },
-                { value: 'light', label: 'Light' },
+                { value: 'dark', label: tc('colours', 'Dark') },
+                { value: 'light', label: tc('colours', 'Light') },
               ]}
             />
           </Row>
         ) : (
-          <Row title="Light or dark" hint={`Auto follows ${HOST}.`}>
+          <Row title={t('Light or dark')} hint={t('Auto follows {app}.', { app: HOST })}>
             <Segmented<ThemePref>
               value={s.theme}
               onChange={(theme) => s.update({ theme })}
               options={[
-                { value: 'auto', label: 'Auto' },
-                { value: 'dark', label: 'Dark' },
-                { value: 'light', label: 'Light' },
+                { value: 'auto', label: tc('automatic', 'Auto') },
+                { value: 'dark', label: tc('colours', 'Dark') },
+                { value: 'light', label: tc('colours', 'Light') },
               ]}
             />
           </Row>
         )}
-        <Row title="Accent colour">
+        <Row title={t('Accent colour')}>
           <div className="row gap-8">
             {ACCENTS.map((a) => (
-              <button key={a.id} className="swatch" style={{ background: a.color }} aria-label={a.label} aria-pressed={s.accent === a.id} data-tip={a.label} onClick={() => s.update({ accent: a.id })} />
+              <button key={a.id} className="swatch" style={{ background: a.color }} aria-label={tr(a.label)} aria-pressed={s.accent === a.id} data-tip={tr(a.label)} onClick={() => s.update({ accent: a.id })} />
             ))}
           </div>
         </Row>
-        <Row title="Reduce motion" hint="No page animations or growing thumbnails. Videos show pictures instead of moving clips.">
-          <Switch checked={s.reduceMotion} onChange={(reduceMotion) => s.update({ reduceMotion })} label="Reduce motion" />
+        <Row title={t('Reduce motion')} hint={t('No page animations or growing thumbnails. Videos show pictures instead of moving clips.')}>
+          <Switch checked={s.reduceMotion} onChange={(reduceMotion) => s.update({ reduceMotion })} label={t('Reduce motion')} />
         </Row>
       </section>
 
       <section className="card settings-card">
         <h3>
-          <PlayCircle /> Video and audio
+          <PlayCircle /> {t('Video and audio')}
         </h3>
-        <Row title="Start videos automatically" hint="As soon as your node can play them.">
-          <Switch checked={s.autoplay} onChange={(autoplay) => s.update({ autoplay })} label="Autoplay" />
+        <Row title={t('Start videos automatically')} hint={t('As soon as your node can play them.')}>
+          <Switch checked={s.autoplay} onChange={(autoplay) => s.update({ autoplay })} label={t('Autoplay')} />
         </Row>
-        <Row title="Play the next video" hint="When a video ends, the next one starts at once. It is fetched while the one before it plays.">
-          <Switch checked={s.autoplayNext} onChange={(autoplayNext) => s.update({ autoplayNext })} label="Autoplay next" />
+        <Row title={t('Play the next video')} hint={t('When a video ends, the next one starts at once. It is fetched while the one before it plays.')}>
+          <Switch checked={s.autoplayNext} onChange={(autoplayNext) => s.update({ autoplayNext })} label={t('Autoplay next')} />
         </Row>
-        <Row title="Resume playback" hint="Start where you stopped last time.">
-          <Switch checked={s.resume} onChange={(resume) => s.update({ resume })} label="Resume playback" />
+        <Row title={t('Resume playback')} hint={t('Start where you stopped last time.')}>
+          <Switch checked={s.resume} onChange={(resume) => s.update({ resume })} label={t('Resume playback')} />
         </Row>
-        <Row title="Skip forward and back" hint="Double-tap the sides of the video, j / l, or the media keys.">
+        <Row title={t('Skip forward and back')} hint={t('Double-tap the sides of the video, j / l, or the media keys.')}>
           <Segmented<string>
             value={String(s.seekStep)}
             onChange={(v) => s.update({ seekStep: Number(v) })}
-            options={['5', '10', '15', '30'].map((v) => ({ value: v, label: `${v} s` }))}
+            options={['5', '10', '15', '30'].map((v) => ({ value: v, label: tc('seconds', '{s} s', { s: v }) }))}
           />
         </Row>
-        <Row title="Theater mode" hint="Wide player on big screens (t).">
-          <Switch checked={s.theater} onChange={(theater) => s.update({ theater })} label="Theater mode" />
+        <Row title={t('Theater mode')} hint={t('Wide player on big screens (t).')}>
+          <Switch checked={s.theater} onChange={(theater) => s.update({ theater })} label={t('Theater mode')} />
         </Row>
-        <Row title="A game while a video loads" hint="Falling blocks until it starts: arrow keys, or tap and swipe. In the Q-Tube Lite look.">
-          <Switch checked={s.waitGame} onChange={(waitGame) => s.update({ waitGame })} label="A game while a video loads" />
+        <Row title={t('A game while a video loads')} hint={t('Falling blocks until it starts: arrow keys, or tap and swipe. In the Q-Tube Lite look.')}>
+          <Switch checked={s.waitGame} onChange={(waitGame) => s.update({ waitGame })} label={t('A game while a video loads')} />
         </Row>
         <PlayerKeysRow step={s.seekStep} />
       </section>
@@ -376,16 +376,16 @@ export function SettingsPage() {
 
       <section className="card settings-card">
         <h3>
-          <Download /> Downloads
+          <Download /> {t('Downloads')}
         </h3>
-        <Row title="The Download button saves" hint="Audio only is an .m4a file with the video's own sound (no re-encoding), for videos in MP4.">
+        <Row title={t('The Download button saves')} hint={t("Audio only is an .m4a file with the video's own sound (no re-encoding), for videos in MP4.")}>
           <Segmented<DownloadKind>
             value={s.download}
             onChange={(download) => s.update({ download })}
             options={[
-              { value: 'ask', label: 'Ask' },
-              { value: 'video', label: 'Video' },
-              { value: 'audio', label: 'Audio' },
+              { value: 'ask', label: tc('each time', 'Ask') },
+              { value: 'video', label: t('Video') },
+              { value: 'audio', label: t('Audio') },
             ]}
           />
         </Row>
@@ -393,30 +393,30 @@ export function SettingsPage() {
 
       <section className="card settings-card">
         <h3>
-          <LayoutList /> Content
+          <LayoutList /> {tc('videos, lists and comments', 'Content')}
         </h3>
-        <Row title="Video lists" hint="Rows show the thumbnail beside the title; auto uses rows on phones in the Q-Tube Lite look.">
+        <Row title={t('Video lists')} hint={t('Rows show the thumbnail beside the title; auto uses rows on phones in the Q-Tube Lite look.')}>
           <Segmented<ListMode>
             value={s.listMode}
             onChange={(listMode) => s.update({ listMode })}
             options={[
-              { value: 'auto', label: 'Auto' },
-              { value: 'list', label: 'Rows' },
-              { value: 'grid', label: 'Grid' },
+              { value: 'auto', label: tc('automatic', 'Auto') },
+              { value: 'list', label: tc('how lists look', 'Rows') },
+              { value: 'grid', label: tc('how lists look', 'Grid') },
             ]}
           />
         </Row>
-        <Row title="Revs at the top of Home" hint="Without them there, Show Revs is the last card of the first row, and a channel's Revs still open from the ring around its picture and from its page.">
-          <Switch checked={s.homeRevs} onChange={(homeRevs) => s.update({ homeRevs })} label="Revs at the top of Home" />
+        <Row title={t('Revs at the top of Home')} hint={t("Without them there, Show Revs is the last card of the first row, and a channel's Revs still open from the ring around its picture and from its page.")}>
+          <Switch checked={s.homeRevs} onChange={(homeRevs) => s.update({ homeRevs })} label={t('Revs at the top of Home')} />
         </Row>
-        <Row title="Show comments">
-          <Switch checked={s.showComments} onChange={(showComments) => s.update({ showComments })} label="Show comments" />
+        <Row title={t('Show comments')}>
+          <Switch checked={s.showComments} onChange={(showComments) => s.update({ showComments })} label={t('Show comments')} />
         </Row>
-        <Row title="Show “Up next”" hint="The list beside or under the video.">
-          <Switch checked={s.showUpNext} onChange={(showUpNext) => s.update({ showUpNext })} label="Show up next" />
+        <Row title={t('Show “Up next”')} hint={t('The list beside or under the video.')}>
+          <Switch checked={s.showUpNext} onChange={(showUpNext) => s.update({ showUpNext })} label={tc('the list Up next', 'Show up next')} />
         </Row>
-        <Row title="Open descriptions in full">
-          <Switch checked={s.expandDescription} onChange={(expandDescription) => s.update({ expandDescription })} label="Open descriptions in full" />
+        <Row title={t('Open descriptions in full')}>
+          <Switch checked={s.expandDescription} onChange={(expandDescription) => s.update({ expandDescription })} label={t('Open descriptions in full')} />
         </Row>
       </section>
 
@@ -424,48 +424,48 @@ export function SettingsPage() {
 
       <section className="card settings-card">
         <h3>
-          <History /> History
+          <History /> {tc('watched videos', 'History')}
         </h3>
-        <Row title="Keep a watch history" hint="On this device: Continue watching and resume use it.">
-          <Switch checked={s.keepHistory} onChange={(keepHistory) => s.update({ keepHistory })} label="Keep a watch history" />
+        <Row title={t('Keep a watch history')} hint={t('On this device: Continue watching and resume use it.')}>
+          <Switch checked={s.keepHistory} onChange={(keepHistory) => s.update({ keepHistory })} label={t('Keep a watch history')} />
         </Row>
         <Row
-          title="Recommendations from my history"
-          hint="For you and Up next learn from what you watch. Worked out on this device only: nothing about it is published or sent to the node. Off: only your subscriptions and what other viewers liked count."
+          title={t('Recommendations from my history')}
+          hint={t('For you and Up next learn from what you watch. Worked out on this device only: nothing about it is published or sent to the node. Off: only your subscriptions and what other viewers liked count.')}
         >
-          <Switch checked={s.personalRecs && s.keepHistory} disabled={!s.keepHistory} onChange={(personalRecs) => s.update({ personalRecs })} label="Recommendations from my history" />
+          <Switch checked={s.personalRecs && s.keepHistory} disabled={!s.keepHistory} onChange={(personalRecs) => s.update({ personalRecs })} label={t('Recommendations from my history')} />
         </Row>
-        <Row title="Clear watch history">
+        <Row title={t('Clear watch history')}>
           <Button
             size="sm"
             onClick={async () => {
-              const { ok } = await confirmDialog({ title: 'Clear your watch history?', body: 'Continue watching and resume points on this device are removed.', confirmLabel: 'Clear', tone: 'danger' });
+              const { ok } = await confirmDialog({ title: t('Clear your watch history?'), body: t('Continue watching and resume points on this device are removed.'), confirmLabel: tc('a history', 'Clear'), tone: 'danger' });
               if (!ok) return;
               await removeHistory('all');
               void qc.invalidateQueries({ queryKey: ['history'] });
-              toast.success('Watch history cleared');
+              toast.success(t('Watch history cleared'));
             }}
           >
-            Clear
+            {tc('a history', 'Clear')}
           </Button>
         </Row>
-        <Row title="Remember my searches" hint="Only on this device, under the search box.">
-          <Switch checked={keepSearches} onChange={setKeepSearches} label="Remember my searches" />
+        <Row title={t('Remember my searches')} hint={t('Only on this device, under the search box.')}>
+          <Switch checked={keepSearches} onChange={setKeepSearches} label={t('Remember my searches')} />
         </Row>
-        <Row title="Suggestions from the node while typing" hint="Off: suggestions come only from this device; the node is asked only when you search.">
-          <Switch checked={nodeSuggest} onChange={setNodeSuggest} label="Suggestions from the node while typing" />
+        <Row title={t('Suggestions from the node while typing')} hint={t('Off: suggestions come only from this device; the node is asked only when you search.')}>
+          <Switch checked={nodeSuggest} onChange={setNodeSuggest} label={t('Suggestions from the node while typing')} />
         </Row>
-        <Row title="Clear search history">
+        <Row title={t('Clear search history')}>
           <Button
             size="sm"
             onClick={async () => {
-              const { ok } = await confirmDialog({ title: 'Clear your search history?', body: 'Recent searches on this device are removed.', confirmLabel: 'Clear', tone: 'danger' });
+              const { ok } = await confirmDialog({ title: t('Clear your search history?'), body: t('Recent searches on this device are removed.'), confirmLabel: tc('a history', 'Clear'), tone: 'danger' });
               if (!ok) return;
               forgetSearch('all');
-              toast.success('Search history cleared');
+              toast.success(t('Search history cleared'));
             }}
           >
-            Clear
+            {tc('a history', 'Clear')}
           </Button>
         </Row>
       </section>
@@ -474,29 +474,29 @@ export function SettingsPage() {
 
       <section className="card settings-card">
         <h3>
-          <Trash2 /> Storage
+          <Trash2 /> {t('Storage')}
         </h3>
-        <Row title="Clear cached thumbnails and details" hint="Q-Tube keeps video details, thumbnails and checked Super Like payments to load fast. Your history and lists stay.">
+        <Row title={t('Clear cached thumbnails and details')} hint={t('Q-Tube keeps video details, thumbnails and checked Super Like payments to load fast. Your history and lists stay.')}>
           <Button
             size="sm"
             onClick={async () => {
               await clear(createStore('qtube-cache-v2', 'kv'));
               qc.clear();
-              toast.success('Cache cleared');
+              toast.success(t('Cache cleared'));
             }}
           >
-            Clear cache
+            {t('Clear cache')}
           </Button>
         </Row>
       </section>
 
       <section className="card settings-card">
         <h3>
-          <Info /> About
+          <Info /> {tc('about the app', 'About')}
         </h3>
-        <Row title={`Q-Tube ${APP_VERSION}`} hint="Videos on the Qortal Data Network. Compatible with every Q-Tube video, playlist, like, comment and Super Like." />
+        <Row title={`Q-Tube ${APP_VERSION}`} hint={t('Videos on the Qortal Data Network. Compatible with every Q-Tube video, playlist, like, comment and Super Like.')} />
         <details className="changelog">
-          <summary>What’s new</summary>
+          <summary>{t('What’s new')}</summary>
           {CHANGELOG.map((c) => (
             <div key={c.version} className="changelog-entry">
               <div className="settings-title">

@@ -5,6 +5,7 @@
 // not answer at all, so it is asked with a short timeout. Loaded only when Settings opens or the
 // setting is on.
 import { APP_NAME } from './appName';
+import { t } from './i18n.ts';
 import {
   HUB_IDS,
   hubIdOf,
@@ -30,17 +31,17 @@ function asker(): Ask | null {
   if (typeof fn !== 'function') return null;
   return (req, ms) =>
     new Promise((resolve, reject) => {
-      const t = window.setTimeout(
-        () => reject(new Error('The request timed out')),
+      const timer = window.setTimeout(
+        () => reject(new Error(t('The request timed out'))),
         ms
       );
       Promise.resolve(fn(req as never)).then(
         (v) => {
-          clearTimeout(t);
+          clearTimeout(timer);
           resolve(v);
         },
         (e) => {
-          clearTimeout(t);
+          clearTimeout(timer);
           reject(e);
         }
       );
@@ -62,7 +63,7 @@ async function call(
 ): Promise<unknown> {
   const ask = asker();
   if (!ask)
-    throw new Error('Open Q-Tube in Qortal Hub or Qortal GO to do this.');
+    throw new Error(t('Open Q-Tube in Qortal Hub or Qortal GO to do this.'));
   const a = await ask(req, ms);
   // The same shape as a refusal: store.ts's isHubDecline and errorText read it.
   if (isError(a)) throw a;

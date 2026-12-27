@@ -9,6 +9,7 @@
 // tapped again at the top of its page: refreshPage) shows the same spinner, on every screen size.
 import { useEffect, useRef } from 'react';
 import { CancelledError, type Query } from '@tanstack/react-query';
+import { t } from './i18n.ts';
 import { queryClient } from './queries';
 import { pageScroll, useIsShown } from './router';
 import { errorText, toast, useUi } from './store';
@@ -263,7 +264,7 @@ function pullDown() {
     el.className = 'qt-pull';
     el.innerHTML =
       '<span class="qt-pull-ball" aria-hidden="true"><span class="qt-pull-turn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></span></span>' +
-      '<span class="qt-pull-text" aria-hidden="true">Release to refresh</span><span class="sr-only" role="status"></span>';
+      '<span class="qt-pull-text" aria-hidden="true"></span><span class="sr-only" role="status"></span>';
     icon = el.querySelector<HTMLElement>('.qt-pull-turn')!;
     note = el.querySelector<HTMLElement>('[role="status"]')!;
     document.body.append(el);
@@ -291,7 +292,7 @@ function pullDown() {
     set('busy');
     icon.style.transform = '';
     draw(PULL_REST, reducedMotion() ? 0 : 180);
-    note.textContent = 'Refreshing…';
+    note.textContent = t('Refreshing…');
     for (const run of loaders) running.add(run);
     const start = performance.now();
     const work = Promise.all([...running].map(async (run) => run())).then(
@@ -305,10 +306,10 @@ function pullDown() {
     if (early > 0) await new Promise((r) => setTimeout(r, early));
     if (mine !== turn) return;
     running.clear();
-    note.textContent = result === 'done' ? 'Refreshed' : '';
+    note.textContent = result === 'done' ? t('Refreshed') : '';
     away();
-    if (result === 'slow') toast.info('Still loading', 'The node is slow to answer. The page updates once it does.');
-    else if (result !== 'done') toast.error('Could not refresh', errorText(result.e));
+    if (result === 'slow') toast.info(t('Still loading'), t('The node is slow to answer. The page updates once it does.'));
+    else if (result !== 'done') toast.error(t('Could not refresh'), errorText(result.e));
   };
 
   /** Under the top of the page's scroller, centred on it (beside the side bar on computers). */
@@ -325,6 +326,8 @@ function pullDown() {
       build();
       clearTimeout(timer);
       place(scroller);
+      // At each pull, not once with the spinner: the language can have changed.
+      el!.querySelector('.qt-pull-text')!.textContent = t('Release to refresh');
       note.textContent = '';
       set('pull');
       draw(0);

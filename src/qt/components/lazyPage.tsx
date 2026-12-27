@@ -2,12 +2,13 @@
 // is idle (preloadPages): a tap then opens them at once, like a page of the main file.
 import { RotateCw } from 'lucide-react';
 import { createContext, lazy, Suspense, useContext, useState, type ComponentType, type JSX } from 'react';
+import { t } from '../lib/i18n.ts';
 import { Button, EmptyState, Skeleton } from './ui';
 
 /** While a page (or what it needs first) arrives. */
 export function PageWait(): JSX.Element {
   return (
-    <div className="col gap-12 mt-16" role="status" aria-label="Loading">
+    <div className="col gap-12 mt-16" role="status" aria-label={t('Loading')}>
       <Skeleton h={28} w="min(420px, 70%)" />
       <Skeleton h={14} w="min(260px, 45%)" />
       <Skeleton h={220} r={12} />
@@ -21,8 +22,8 @@ const Again = createContext<() => void>(() => undefined);
 function PageMissing(): JSX.Element {
   const again = useContext(Again);
   return (
-    <EmptyState icon={<RotateCw />} title="This page did not load" action={<Button onClick={again}>Try again</Button>}>
-      Your node may be busy or offline.
+    <EmptyState icon={<RotateCw />} title={t('This page did not load')} action={<Button onClick={again}>{t('Try again')}</Button>}>
+      {t('Your node may be busy or offline.')}
     </EmptyState>
   );
 }

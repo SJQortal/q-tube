@@ -1,5 +1,6 @@
 // The rows Notifications shows while its notes are read, on its page and in the list under the bell
 // (there also while the list's file comes). In the main file, so both show the same ones.
+import { t } from '../lib/i18n.ts';
 import { Skeleton } from './ui';
 
 const WAIT = ['58%', '74%', '46%', '66%', '52%'];
@@ -7,7 +8,7 @@ const WAIT = ['58%', '74%', '46%', '66%', '52%'];
 /** Rows while the notes are read: `rows` of them (five on the page). */
 export function Waiting({ rows = WAIT.length }: { rows?: number }) {
   return (
-    <ul className="note-list" role="status" aria-label="Loading">
+    <ul className="note-list" role="status" aria-label={t('Loading')}>
       {WAIT.slice(0, rows).map((w) => (
         <li key={w} className="note-item">
           <div className="note-row">

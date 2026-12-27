@@ -3,6 +3,7 @@
 // show without a name or with the other notifications off. On the Notifications page it does nothing.
 import { Bell } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
+import { t, tn } from '../lib/i18n.ts';
 import { anyKindOn, useUnread } from '../lib/notify';
 import { useSession } from '../lib/queries';
 import { useRoute } from '../lib/router';
@@ -30,8 +31,8 @@ export function NotificationBell() {
   if (!shown) return null;
   const here = path === '/notifications';
   const count = (notes ? unread : 0) + saves.unseen;
-  const going = saves.running > 1 ? `${saves.running} downloads going on` : saves.running ? 'a download going on' : '';
-  const label = ['Notifications', count ? `${count} unread` : '', going].filter(Boolean).join(', ');
+  const going = saves.running ? tn(saves.running, 'a download going on', '{n} downloads going on') : '';
+  const label = [t('Notifications'), count ? tn(count, '{n} unread', '{n} unread') : '', going].filter(Boolean).join(', ');
   return (
     <>
       <button
@@ -43,7 +44,7 @@ export function NotificationBell() {
         aria-expanded={here ? undefined : open}
         aria-controls={open ? panel : undefined}
         // Not over the open list.
-        data-tip={open ? undefined : 'Notifications'}
+        data-tip={open ? undefined : t('Notifications')}
         onClick={() => !here && setOpen((v) => !v)}
       >
         <Bell />

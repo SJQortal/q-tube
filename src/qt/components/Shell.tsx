@@ -2,9 +2,10 @@ import clsx from 'clsx';
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Compass, Film, Heart, History, LogIn, Menu as MenuIcon, Moon, Music, PlaySquare, Podcast, Settings as SettingsIcon, Sun, Tv, Upload, User } from 'lucide-react';
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { byVideos, useVideoCounts } from '../lib/channelStats';
-import { num, qort, shortAddress } from '../lib/format';
+import { qort, shortAddress } from '../lib/format';
 import { useActiveName, useBalance, useFeedNames, useRecentNames, useSession, useSetActiveName } from '../lib/queries';
 import { isHomeSection } from '../lib/homeSections';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { useLanguage } from '../lib/language';
 import { scrollToTop } from '../lib/motion';
 import { isMusicPath, MUSIC_PATH } from '../lib/music/paths';
@@ -153,19 +154,19 @@ function DrawerAccount() {
         <div className="drawer-me">
           <button className="btn btn-sm drawer-signin" onClick={() => void signIn()}>
             <LogIn />
-            Sign in
+            {t('Sign in')}
           </button>
         </div>
       </div>
     );
   }
-  const name = active || 'Account';
+  const name = active || t('Account');
   const me = (
     <>
-      <Avatar name={name} size={36} />
+      <Avatar name={active || 'Account'} size={36} />
       <span className="meta">
         <span className="name truncate">{name}</span>
-        {active && <span className="sub">Your channel</span>}
+        {active && <span className="sub">{t('Your channel')}</span>}
       </span>
       {active && <ChevronRight className="chev" aria-hidden />}
     </>
@@ -173,7 +174,7 @@ function DrawerAccount() {
   return (
     <div className="drawer-account">
       {active ? (
-        <Link to={channelPath(active)} className="drawer-me" aria-label={`Your channel: ${active}`} onClick={() => useUi.getState().setDrawer(false)}>
+        <Link to={channelPath(active)} className="drawer-me" aria-label={t('Your channel: {name}', { name: active })} onClick={() => useUi.getState().setDrawer(false)}>
           {me}
         </Link>
       ) : (
@@ -182,13 +183,13 @@ function DrawerAccount() {
       <div className="drawer-account-info">
         {active && session.names.length > 1 && (
           <div className="drawer-account-as">
-            <span className="faint">Publishing as</span>
+            <span className="faint">{tc('above a name', 'Publishing as')}</span>
             <NameSwitch
               value={active}
               names={session.names}
               primary={session.primaryName}
               recent={recent}
-              heading="Publishing as"
+              heading={tc('above a name', 'Publishing as')}
               onChange={(n) => {
                 try {
                   setActive(n);
@@ -201,7 +202,7 @@ function DrawerAccount() {
         )}
         <div className="faint mono drawer-account-address">{shortAddress(session.address)}</div>
         <div className="muted">
-          {noNameText(`${session.names.length} name${session.names.length === 1 ? '' : 's'}`)} · {qort(balance ?? null)}
+          {noNameText(tn(session.names.length, '{n} name', '{n} names'))} · {qort(balance ?? null)}
         </div>
       </div>
     </div>
@@ -217,7 +218,7 @@ function RailAccount() {
       {session ? (
         <AccountMenu align="left" />
       ) : (
-        <button className="icon-btn" onClick={() => void signIn()} aria-label="Sign in" data-tip="Sign in" data-tip-pos="right">
+        <button className="icon-btn" onClick={() => void signIn()} aria-label={t('Sign in')} data-tip={t('Sign in')} data-tip-pos="right">
           <LogIn />
         </button>
       )}
@@ -255,45 +256,45 @@ function Sidebar() {
         </Link>
       )}
       {hand && !phone && <RailAccount />}
-      <button className="collapse-btn" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+      <button className="collapse-btn" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}>
         {collapsed ? <ChevronRight /> : <ChevronLeft />}
       </button>
       <nav className="nav">
         <div className="nav-group" style={{ marginTop: 4 }}>
-          <NavItem to="/" icon={<Compass />} label="Home" match={(p, q) => (p === '/' && !screenCat(q)) || p === '/search' || isHomeSection(p)} />
-          <NavItem to="/?cat=1" icon={<Film />} label="Movies" match={(p, q) => p === '/' && screenCat(q) === '1'} />
-          <NavItem to="/?cat=2" icon={<Tv />} label="TV Series" match={(p, q) => p === '/' && screenCat(q) === '2'} />
-          <NavItem to={MUSIC_PATH} icon={<Music />} label="Music" match={isMusicPath} />
-          <NavItem to={PODCASTS_PATH} icon={<Podcast />} label="Podcasts" match={isPodcastPath} />
-          <NavItem to="/subscriptions" icon={<Heart />} label="Subscriptions" short="Subs" />
+          <NavItem to="/" icon={<Compass />} label={tc('the first page', 'Home')} match={(p, q) => (p === '/' && !screenCat(q)) || p === '/search' || isHomeSection(p)} />
+          <NavItem to="/?cat=1" icon={<Film />} label={t('Movies')} match={(p, q) => p === '/' && screenCat(q) === '1'} />
+          <NavItem to="/?cat=2" icon={<Tv />} label={t('TV Series')} match={(p, q) => p === '/' && screenCat(q) === '2'} />
+          <NavItem to={MUSIC_PATH} icon={<Music />} label={t('Music')} match={isMusicPath} />
+          <NavItem to={PODCASTS_PATH} icon={<Podcast />} label={t('Podcasts')} match={isPodcastPath} />
+          <NavItem to="/subscriptions" icon={<Heart />} label={t('Subscriptions')} short={tc('short for Subscriptions', 'Subs')} />
         </div>
         <div className="nav-group">
-          <div className="nav-group-label">You</div>
-          <NavItem to="/history" icon={<History />} label="History" />
-          <NavItem to="/bookmarks" icon={<Clock />} label="Saved" />
+          <div className="nav-group-label">{tc('above your own pages', 'You')}</div>
+          <NavItem to="/history" icon={<History />} label={tc('watched videos', 'History')} />
+          <NavItem to="/bookmarks" icon={<Clock />} label={tc('videos for later', 'Saved')} />
           {own.shown.map((n) => (
             <NavItem key={n} to={channelPath(n)} icon={<Avatar name={n} size={22} />} label={n} match={(p) => onChannel(p, n)} />
           ))}
-          {own.more && <NavItem to="/channels" icon={<User />} label={`Your channels (${own.total})`} />}
+          {own.more && <NavItem to="/channels" icon={<User />} label={t('Your channels ({count})', { count: own.total })} />}
         </div>
         {names.length > 0 && (
           <div className="nav-group nav-subs">
             <div className="nav-group-label">
-              <span className="hide-sm">Subscriptions</span>
-              <span className="show-sm">Subs</span>
+              <span className="hide-sm">{t('Subscriptions')}</span>
+              <span className="show-sm">{tc('short for Subscriptions', 'Subs')}</span>
             </div>
             {names.slice(0, 12).map((n) => (
               <NavItem key={n} to={channelPath(n)} icon={<Avatar name={n} size={22} />} label={n} match={(p) => onChannel(p, n)} />
             ))}
             {names.length > 12 && (
               <Link to="/subscriptions" className="nav-item faint" onClick={() => useUi.getState().setDrawer(false)}>
-                <span className="label">+ {num(names.length - 12)} more</span>
+                <span className="label">{tn(names.length - 12, '+ {n} more', '+ {n} more')}</span>
               </Link>
             )}
           </div>
         )}
         <div className="nav-group">
-          <NavItem to="/settings" icon={<SettingsIcon />} label="Settings" />
+          <NavItem to="/settings" icon={<SettingsIcon />} label={t('Settings')} />
         </div>
       </nav>
       {path !== '/settings' && <div className="sidebar-foot faint" style={{ fontSize: 11.5, padding: '10px 18px' }}>Q-Tube · Qortal Data Network</div>}
@@ -311,7 +312,7 @@ function ThemeToggle() {
     else settings.update({ theme: dark ? 'light' : 'dark' });
   };
   return (
-    <button className="icon-btn hide-sm" aria-label="Toggle theme" data-tip={dark ? 'Light theme' : 'Dark theme'} onClick={flip}>
+    <button className="icon-btn hide-sm" aria-label={t('Toggle theme')} data-tip={dark ? t('Light theme') : t('Dark theme')} onClick={flip}>
       {dark ? <Sun /> : <Moon />}
     </button>
   );
@@ -365,7 +366,7 @@ function MenuNameSwitch({ onPicked }: { onPicked: () => void }) {
         names={session.names}
         primary={session.primaryName}
         recent={recent}
-        heading="Publishing as"
+        heading={tc('above a name', 'Publishing as')}
         onChange={(n) => {
           try {
             setActive(n);
@@ -386,13 +387,13 @@ function AccountMenu({ align }: { align?: 'left' | 'right' }) {
   const active = useActiveName();
   const { data: balance } = useBalance(Boolean(session));
   if (!session) return null;
-  const name = active || 'Account';
+  const name = active || t('Account');
   return (
     <Menu
       align={align}
       trigger={(toggle) => (
-        <button className="account-btn" onClick={toggle} aria-label={active ? `Account: publishing as ${active}` : 'Account'}>
-          <Avatar name={name} size={32} />
+        <button className="account-btn" onClick={toggle} aria-label={active ? t('Account: publishing as {name}', { name: active }) : t('Account')}>
+          <Avatar name={active || 'Account'} size={32} />
         </button>
       )}
     >
@@ -402,7 +403,7 @@ function AccountMenu({ align }: { align?: 'left' | 'right' }) {
             {active ? (
               <>
                 <div className="faint" style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                  Publishing as
+                  {tc('above a name', 'Publishing as')}
                 </div>
                 <MenuNameSwitch onPicked={close} />
               </>
@@ -413,7 +414,7 @@ function AccountMenu({ align }: { align?: 'left' | 'right' }) {
               {shortAddress(session.address)}
             </div>
             <div className="muted mt-4" style={{ fontSize: 12.5 }}>
-              {noNameText(`${session.names.length} name${session.names.length === 1 ? '' : 's'}`)} · {qort(balance ?? null)}
+              {noNameText(tn(session.names.length, '{n} name', '{n} names'))} · {qort(balance ?? null)}
             </div>
           </div>
           <div className="menu-sep" role="separator" />
@@ -425,7 +426,7 @@ function AccountMenu({ align }: { align?: 'left' | 'right' }) {
                 navigate(channelPath(active));
               }}
             >
-              Your channel
+              {t('Your channel')}
             </MenuItem>
           )}
           <MenuItem
@@ -435,7 +436,7 @@ function AccountMenu({ align }: { align?: 'left' | 'right' }) {
               navigate('/history');
             }}
           >
-            History
+            {tc('watched videos', 'History')}
           </MenuItem>
           <MenuItem
             icon={<SettingsIcon />}
@@ -444,7 +445,7 @@ function AccountMenu({ align }: { align?: 'left' | 'right' }) {
               navigate('/settings');
             }}
           >
-            Settings
+            {t('Settings')}
           </MenuItem>
         </>
       )}
@@ -459,9 +460,9 @@ function AccountButton() {
   if (!session) {
     if (hand) return null;
     return (
-      <button className="btn btn-sm" onClick={() => void signIn()} aria-label="Sign in">
+      <button className="btn btn-sm" onClick={() => void signIn()} aria-label={t('Sign in')}>
         <LogIn />
-        <span className="hide-sm">Sign in</span>
+        <span className="hide-sm">{t('Sign in')}</span>
       </button>
     );
   }
@@ -472,9 +473,9 @@ function AccountButton() {
         <div className="topbar-publish">
           <PublishMenu
             trigger={(toggle, open) => (
-              <button className="btn btn-primary btn-sm" onClick={toggle} aria-label="Publish" aria-haspopup="menu" aria-expanded={open}>
+              <button className="btn btn-primary btn-sm" onClick={toggle} aria-label={t('Publish')} aria-haspopup="menu" aria-expanded={open}>
                 <Upload />
-                <span className="hide-sm">Publish</span>
+                <span className="hide-sm">{t('Publish')}</span>
               </button>
             )}
           />
@@ -496,14 +497,14 @@ function Topbar() {
       <SearchBackButton />
       {/* Phones: the bottom-bar pages show the menu, every other page a way back (the host has none there). */}
       {!isRootPath(path) && (
-        <button className="icon-btn topbar-back" aria-label="Back" onClick={() => goBack()}>
+        <button className="icon-btn topbar-back" aria-label={t('Back')} onClick={() => goBack()}>
           <ArrowLeft />
         </button>
       )}
-      <button className="icon-btn hamburger" aria-label="Menu" aria-expanded={drawer} aria-controls="qt-drawer" onClick={() => useUi.getState().setDrawer(true)}>
+      <button className="icon-btn hamburger" aria-label={t('Menu')} aria-expanded={drawer} aria-controls="qt-drawer" onClick={() => useUi.getState().setDrawer(true)}>
         <MenuIcon />
       </button>
-      <Link to="/" className="topbar-logo" aria-label="Q-Tube home">
+      <Link to="/" className="topbar-logo" aria-label={t('Q-Tube home')}>
         <Logo />
       </Link>
       <SearchBox />
@@ -532,22 +533,22 @@ function BottomNav() {
     </Link>
   );
   return (
-    <nav className="bottom-nav" aria-label="Main">
-      {item('/', <Compass />, 'Home', (path === '/' && !screenCat(query)) || path === '/search' || isHomeSection(path))}
+    <nav className="bottom-nav" aria-label={tc('navigation', 'Main')}>
+      {item('/', <Compass />, tc('the first page', 'Home'), (path === '/' && !screenCat(query)) || path === '/search' || isHomeSection(path))}
       {/* Short on the phone bar; screen readers still hear the full name. */}
-      {item('/subscriptions', <Heart />, 'Subs', path === '/subscriptions', 'Subscriptions')}
+      {item('/subscriptions', <Heart />, tc('short for Subscriptions', 'Subs'), path === '/subscriptions', t('Subscriptions'))}
       {session && canPublish(session) ? (
         <PublishMenu
           up
           trigger={(toggle, open) => (
-            <button className="bn-item bn-upload" onClick={toggle} aria-label="Publish" aria-haspopup="menu" aria-expanded={open}>
+            <button className="bn-item bn-upload" onClick={toggle} aria-label={t('Publish')} aria-haspopup="menu" aria-expanded={open}>
               <Upload />
             </button>
           )}
         />
       ) : null}
-      {item('/bookmarks', <Clock />, 'Saved', path === '/bookmarks')}
-      {item('/history', <History />, 'History', path === '/history')}
+      {item('/bookmarks', <Clock />, tc('videos for later', 'Saved'), path === '/bookmarks')}
+      {item('/history', <History />, tc('watched videos', 'History'), path === '/history')}
     </nav>
   );
 }

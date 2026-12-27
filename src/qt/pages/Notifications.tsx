@@ -8,6 +8,7 @@ import { NoteSections, NotesGate, noNotes, useNotesView } from '../components/No
 import { SaveList } from '../components/SaveList';
 import { Button } from '../components/ui';
 import { timeAgo } from '../lib/format';
+import { t, tn } from '../lib/i18n.ts';
 import { checkNow, markAllRead, NOTIFY_SETTINGS_PATH } from '../lib/notify';
 import { Link } from '../lib/router';
 import { usePullRefresh } from '../lib/touchGestures';
@@ -20,12 +21,12 @@ export function NotificationsPage() {
   const head = (actions?: ReactNode) => (
     <div className="page-head notify-head">
       <div className="titles">
-        <h1>Notifications</h1>
+        <h1>{t('Notifications')}</h1>
         {names.length > 0 && (
           <p>
             {names.length === 1
-              ? `For ${names[0]}`
-              : `For your ${names.length} names`}
+              ? t('For {name}', { name: names[0] })
+              : tn(names.length, 'For your {n} name', 'For your {n} names')}
           </p>
         )}
       </div>
@@ -52,13 +53,13 @@ export function NotificationsPage() {
             disabled={!unread}
             onClick={markAllRead}
           >
-            Mark all read
+            {t('Mark all read')}
           </Button>
           <Link
             to={NOTIFY_SETTINGS_PATH}
             className="icon-btn"
-            aria-label="Notification settings"
-            data-tip="Settings"
+            aria-label={t('Notification settings')}
+            data-tip={t('Settings')}
           >
             <SettingsIcon />
           </Link>
@@ -69,12 +70,12 @@ export function NotificationsPage() {
       {state && (
         <p className="note-foot">
           {checking
-            ? 'Checking…'
+            ? t('Checking…')
             : missed
-              ? 'Your node did not answer'
+              ? t('Your node did not answer')
               : state.lastCheck
-                ? `Checked ${timeAgo(state.lastCheck)}`
-                : 'Not checked yet'}
+                ? t('Checked {when}', { when: timeAgo(state.lastCheck) })
+                : t('Not checked yet')}
           {' · '}
           <button
             type="button"
@@ -82,7 +83,7 @@ export function NotificationsPage() {
             disabled={checking}
             onClick={() => void checkNow()}
           >
-            {missed && !checking ? 'Try again' : 'Check now'}
+            {missed && !checking ? t('Try again') : t('Check now')}
           </button>
         </p>
       )}

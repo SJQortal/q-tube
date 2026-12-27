@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../lib/i18n.ts';
 import { writingOnPage } from '../lib/store';
 import { Button } from './ui';
 
@@ -18,25 +19,25 @@ export function SkipNotice({ onSkip, onCancel }: { onSkip: () => void; onCancel:
     // As at the end of a video: a comment being written holds the count (the next entry would put
     // its comments in place of these), and once it is posted or left the playlist waits.
     let wrote = false;
-    const t = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       if (writingOnPage()) {
         wrote = true;
         setLeft(SKIP_AFTER_S);
       } else if (wrote) {
-        clearInterval(t);
+        clearInterval(timer);
         cancel.current();
       } else setLeft((n) => n - 1);
     }, 1000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, []);
   useEffect(() => {
     if (left <= 0) skip.current();
   }, [left]);
   return (
     <div className="pl-skip" role="status">
-      <span>Skipping unavailable video{left > 0 ? ` in ${left}` : '…'}</span>
+      <span>{left > 0 ? t('Skipping unavailable video in {seconds}', { seconds: left }) : t('Skipping unavailable video…')}</span>
       <Button size="sm" variant="ghost" onClick={onCancel}>
-        Cancel
+        {t('Cancel')}
       </Button>
     </div>
   );

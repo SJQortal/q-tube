@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { appKindLabel, type AppRef } from '../lib/appLinks.ts';
 import { hostTop } from '../lib/hostBars';
+import { t, tn } from '../lib/i18n.ts';
 import { useLayer } from '../lib/store';
 import { Avatar, Spinner, useLayerRoot } from './ui';
 import type { NameHintsState } from './useNameHints';
@@ -129,14 +130,12 @@ export function NameHints({
     >
       <div className="name-hints-head">
         <AtSign aria-hidden />
-        <b>{withApps ? 'Name, Q-App or website' : 'Mention someone'}</b>
+        <b>{withApps ? t('Name, Q-App or website') : t('Mention someone')}</b>
         <span role="status">
           {searching && !rows.length
-            ? 'Searching…'
+            ? t('Searching…')
             : rows.length
-              ? rows.length === 1
-                ? '1 name'
-                : `${rows.length} names`
+              ? tn(rows.length, '{n} name', '{n} names')
               : ''}
         </span>
         {searching && <Spinner />}
@@ -145,7 +144,7 @@ export function NameHints({
         <div
           id={id}
           role="listbox"
-          aria-label="Names"
+          aria-label={t('Names')}
           className="name-hints-list"
         >
           {rows.map(({ name, apps }, i) => (
@@ -154,7 +153,9 @@ export function NameHints({
               id={`${id}-${i}`}
               role="option"
               aria-selected={i === index}
-              aria-label={isFollowed(name) ? `${name}, subscribed` : name}
+              aria-label={
+                isFollowed(name) ? t('{name}, subscribed', { name }) : name
+              }
               className="name-hint"
               onPointerEnter={(e) => {
                 if (e.pointerType === 'mouse') point(i);
@@ -170,11 +171,11 @@ export function NameHints({
                   <span
                     className="name-hint-as"
                     role="group"
-                    aria-label={`Mention ${name} as`}
+                    aria-label={t('Mention {name} as', { name })}
                   >
                     {[undefined, ...apps].map((app, n) => {
                       const Icon = app ? KIND_ICON[app.kind] : UserRound;
-                      const label = app ? choiceLabel(app, apps) : 'Person';
+                      const label = app ? choiceLabel(app, apps) : t('Person');
                       return (
                         <button
                           key={
@@ -201,7 +202,7 @@ export function NameHints({
                   </span>
                 )}
               </span>
-              {isFollowed(name) && <small>Subscribed</small>}
+              {isFollowed(name) && <small>{t('Subscribed')}</small>}
             </div>
           ))}
         </div>
@@ -209,10 +210,10 @@ export function NameHints({
         !searching && (
           <p className="name-hints-none">
             {failed
-              ? 'The names could not be looked up. Type another letter to try again.'
+              ? t('The names could not be looked up. Type another letter to try again.')
               : query
-                ? `No name with “${query}”`
-                : 'Type a name. Channels you subscribe to show here first.'}
+                ? t('No name with “{words}”', { words: query })
+                : t('Type a name. Channels you subscribe to show here first.')}
           </p>
         )
       )}

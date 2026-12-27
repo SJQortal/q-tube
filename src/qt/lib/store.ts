@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { t } from './i18n.ts';
 
 export interface Toast {
   id: number;
@@ -216,7 +217,7 @@ export function confirmDialog(opts: Omit<ConfirmRequest, 'resolve'>): Promise<{ 
  * `{ error: { unsuccessfulPublishes: [{ reason }] }, message }`.
  */
 export function errorText(err: unknown): string {
-  return publishReason(err) ?? hostText(err);
+  return publishReason(err) ?? hostText(err) ?? t('It did not go through.');
 }
 
 /** Why the first of several files did not go through. */
@@ -226,7 +227,8 @@ function publishReason(err: unknown): string | undefined {
   return left.map((f: { reason?: unknown } | null) => f?.reason).find((r): r is string => typeof r === 'string' && r !== '');
 }
 
-function hostText(err: unknown): string {
+/** Null when it says nothing. */
+function hostText(err: unknown): string | null {
   if (err instanceof Error) return err.message;
   if (typeof err === 'string') return err;
   const e = err as { error?: unknown; message?: unknown } | null;
@@ -235,7 +237,7 @@ function hostText(err: unknown): string {
   const inner = (e?.error as { message?: unknown } | null | undefined)?.message;
   if (typeof inner === 'string' && inner) return inner;
   if (typeof e?.error === 'number') return String(e.error);
-  return e && typeof e === 'object' ? 'It did not go through.' : String(err);
+  return e && typeof e === 'object' ? null : String(err);
 }
 
 // Hub's user_declined_* strings in its twelve languages share these roots, plus "cancel".
@@ -245,7 +247,7 @@ const DECLINE = /declin|cancel|rechaz|refusé|ablehn|abgelehnt|отклон|拒�
 export function isHubDecline(err: unknown): boolean {
   const e = err as { error?: { cancelled?: unknown } } | null;
   if (e && typeof e === 'object' && e.error && typeof e.error === 'object' && e.error.cancelled) return true;
-  return DECLINE.test(hostText(err));
+  return DECLINE.test(hostText(err) ?? '');
 }
 
 // ---------------------------------------------------------------- settings (this device)

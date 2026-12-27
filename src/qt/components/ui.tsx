@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { avatarFailed, useAvatarAddress, watchAvatar } from '../lib/avatars';
 import { hostTop } from '../lib/hostBars';
 import { initials, nameShade } from '../lib/format';
+import { t } from '../lib/i18n.ts';
 import { openUserRevs, useRevRing } from '../lib/rev';
 import { useRoute } from '../lib/router';
 import { isTextField, useLayer, useUi } from '../lib/store';
@@ -220,12 +221,12 @@ export function Avatar({ name, size = 36, src, ring = 'mark', onPlay }: {
         ...(revs ? { '--rev-w': `${wide}px`, '--rev-gap': `${gap}px` } : {}),
       } as React.CSSProperties}
       aria-hidden={plays && ring === 'play' ? undefined : true}
-      {...(plays ? { 'data-rev-of': name.toLowerCase(), 'data-tip': 'Watch Revs', onClick: playRevs } : {})}
+      {...(plays ? { 'data-rev-of': name.toLowerCase(), 'data-tip': t('Watch Revs'), onClick: playRevs } : {})}
       {...(plays && ring === 'play'
         ? {
             role: 'button',
             tabIndex: 0,
-            'aria-label': `Watch ${name}’s Revs`,
+            'aria-label': t('Watch {name}’s Revs', { name }),
             onKeyDown: (e: React.KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && playRevs(e),
           }
         : {})}
@@ -435,7 +436,7 @@ export function Modal({ open, onClose, title, icon, tone, children, footer, wide
         <div className="modal-head">
           {icon && <div className={clsx('modal-icon', tone)}>{icon}</div>}
           <h2 id={titleId}>{title}</h2>
-          <IconButton label="Close" size="sm" onClick={onClose}>
+          <IconButton label={t('Close')} size="sm" onClick={onClose}>
             <X />
           </IconButton>
         </div>
@@ -467,10 +468,10 @@ export function ConfirmHost() {
         // A prompt to delete or discard opens on Cancel: a second Enter changes nothing.
         <>
           <Button autoFocus={c.tone === 'danger'} variant="ghost" onClick={() => c.resolve({ ok: false, checked })}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button autoFocus={c.tone !== 'danger'} variant={c.tone === 'danger' ? 'solid-danger' : 'primary'} onClick={() => c.resolve({ ok: true, checked })}>
-            {c.confirmLabel || 'Continue'}
+            {c.confirmLabel || t('Continue')}
           </Button>
         </>
       }
@@ -496,25 +497,25 @@ export function Toasts() {
   if (placed.root !== root) setPlaced({ root, up: toasts.map((t) => t.id) });
   return createPortal(
     <div className="toasts" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={clsx('toast', t.kind, t.brief && 'brief')} style={placed.up.includes(t.id) ? { animation: 'none' } : undefined}>
-          {t.kind === 'success' ? <CheckCircle2 /> : t.kind === 'error' ? <XCircle /> : <Info />}
+      {toasts.map((x) => (
+        <div key={x.id} className={clsx('toast', x.kind, x.brief && 'brief')} style={placed.up.includes(x.id) ? { animation: 'none' } : undefined}>
+          {x.kind === 'success' ? <CheckCircle2 /> : x.kind === 'error' ? <XCircle /> : <Info />}
           <div className="grow">
-            <div className="toast-title">{t.title}</div>
-            {t.message && <div className="toast-msg">{t.message}</div>}
-            {t.action && (
+            <div className="toast-title">{x.title}</div>
+            {x.message && <div className="toast-msg">{x.message}</div>}
+            {x.action && (
               <button
                 className="btn btn-sm mt-8"
                 onClick={() => {
-                  t.action!.onClick();
-                  dismiss(t.id);
+                  x.action!.onClick();
+                  dismiss(x.id);
                 }}
               >
-                {t.action.label}
+                {x.action.label}
               </button>
             )}
           </div>
-          <IconButton label="Dismiss" size="sm" onClick={() => dismiss(t.id)}>
+          <IconButton label={t('Dismiss')} size="sm" onClick={() => dismiss(x.id)}>
             <X />
           </IconButton>
         </div>

@@ -12,6 +12,7 @@ import {
   findGenres,
   genreKeywords,
   genreName,
+  genreNameEn,
   inEveryGenre,
   MOVIES,
   SERIES,
@@ -861,12 +862,14 @@ interface RowSources {
   live: readonly Slice[];
 }
 
-/** The category of videos those words name: from the start of its name, a later word of it, or another word for it. */
+/**
+ * The category of videos those words name, as shown or in English: from the start of its name, a
+ * later word of it, or another word for it.
+ */
 function categoryCalled(phrase: string): number | undefined {
-  const all = [
-    ...[MOVIES, SERIES].map((id) => ({ id, name: genreName(id) })),
-    ...VIDEO_GENRES,
-  ];
+  const all = [MOVIES, SERIES, ...VIDEO_GENRES.map((g) => g.id)].flatMap(
+    (id) => [genreName(id), genreNameEn(id)].map((name) => ({ id, name }))
+  );
   return (
     all.find((c) => tokens(c.name).join(' ').startsWith(phrase)) ??
     // "series" is TV Series.

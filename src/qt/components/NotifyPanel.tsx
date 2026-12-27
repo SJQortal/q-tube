@@ -7,6 +7,7 @@
 import { CheckCheck, Settings as SettingsIcon } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { t, tc } from '../lib/i18n.ts';
 import { markAllRead, NOTIFY_SETTINGS_PATH } from '../lib/notify';
 import { Link, navigate } from '../lib/router';
 import { useLayer } from '../lib/store';
@@ -183,13 +184,13 @@ export function NotifyPanel({ id, bell, notes, unread, onClose }: { id: string; 
       onKeyDown={onKeyDown}
     >
       <div className="notify-pop-head">
-        <h2 id={headId}>Notifications</h2>
+        <h2 id={headId}>{t('Notifications')}</h2>
         {notes && (
           <>
-            <IconButton size="sm" label="Mark all read" disabled={!unread} onClick={markAllRead}>
+            <IconButton size="sm" label={t('Mark all read')} disabled={!unread} onClick={markAllRead}>
               <CheckCheck />
             </IconButton>
-            <Link to={NOTIFY_SETTINGS_PATH} onClick={opened} className="icon-btn sm" aria-label="Notification settings" data-tip="Settings">
+            <Link to={NOTIFY_SETTINGS_PATH} onClick={opened} className="icon-btn sm" aria-label={t('Notification settings')} data-tip={t('Settings')}>
               <SettingsIcon />
             </Link>
           </>
@@ -199,7 +200,7 @@ export function NotifyPanel({ id, bell, notes, unread, onClose }: { id: string; 
         <PanelNotes onOpen={opened} />
       </div>
       <button type="button" className="notify-pop-all" onClick={() => navigate('/notifications')}>
-        See all
+        {tc('notifications', 'See all')}
       </button>
     </div>,
     root,

@@ -3,6 +3,7 @@
 import { Clapperboard, Film, Mic, Music, Tv, Video } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { FiledKind } from '../lib/genres';
+import { msg, t, tc, tr } from '../lib/i18n.ts';
 import { openQuickRev } from '../lib/rev';
 import { useRoute } from '../lib/router';
 import { useUi } from '../lib/store';
@@ -12,13 +13,13 @@ import { Menu } from './ui';
 
 type Kind = 'rev' | FiledKind;
 
-const KINDS: { id: Kind; label: string; hint: string; icon: typeof Video }[] = [
-  { id: 'video', label: 'Video', hint: 'For your channel', icon: Video },
-  { id: 'rev', label: 'Rev', hint: 'Short and vertical', icon: Clapperboard },
-  { id: 'movie', label: 'Movie', hint: 'With poster and genre', icon: Film },
-  { id: 'series', label: 'TV Series', hint: 'Seasons and episodes', icon: Tv },
-  { id: 'music', label: 'Music', hint: 'Music videos and concerts', icon: Music },
-  { id: 'podcast', label: 'Podcast', hint: 'Talks and interviews', icon: Mic },
+const KINDS: { id: Kind; label: () => string; hint: string; icon: typeof Video }[] = [
+  { id: 'video', label: () => t('Video'), hint: msg('For your channel'), icon: Video },
+  { id: 'rev', label: () => 'Rev', hint: msg('Short and vertical'), icon: Clapperboard },
+  { id: 'movie', label: () => t('Movie'), hint: msg('With poster and genre'), icon: Film },
+  { id: 'series', label: () => tc('one series', 'TV Series'), hint: msg('Seasons and episodes'), icon: Tv },
+  { id: 'music', label: () => t('Music'), hint: msg('Music videos and concerts'), icon: Music },
+  { id: 'podcast', label: () => t('Podcast'), hint: msg('Talks and interviews'), icon: Mic },
 ];
 const COLS = 3;
 
@@ -43,14 +44,14 @@ export function PublishMenu({ trigger, up }: { trigger: (toggle: () => void, ope
     else openStudio({ kind: 'upload', type: kind });
   };
   return (
-    <Menu trigger={trigger} up={up} align={up ? 'center' : 'right'} className="publish-menu" label="Publish">
+    <Menu trigger={trigger} up={up} align={up ? 'center' : 'right'} className="publish-menu" label={t('Publish')}>
       {(close) => (
         <>
           {/* Phones: a tap beside the panel only closes it. */}
           <div className="publish-shade" aria-hidden="true" onClick={close} />
           <div className="publish-panel" role="none">
             <div className="publish-title" aria-hidden="true">
-              What do you want to publish?
+              {t('What do you want to publish?')}
             </div>
             <div className="publish-tiles" role="none" onKeyDown={onGridKey}>
               {kinds.map(({ id, label, hint, icon: Icon }) => (
@@ -69,8 +70,8 @@ export function PublishMenu({ trigger, up }: { trigger: (toggle: () => void, ope
                   <span className="publish-icon" aria-hidden="true">
                     <Icon />
                   </span>
-                  <span className="publish-label">{label}</span>
-                  <span className="publish-hint">{hint}</span>
+                  <span className="publish-label">{label()}</span>
+                  <span className="publish-hint">{tr(hint)}</span>
                 </button>
               ))}
             </div>

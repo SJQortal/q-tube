@@ -4,7 +4,7 @@ import { CardStats, StatsTotal } from '../components/ChannelStats';
 import { Avatar, Badge, Button, EmptyState, Skeleton } from '../components/ui';
 import { byVideos, useChannelStats, useVideoCounts, type ChannelStats } from '../lib/channelStats';
 import { HOST } from '../lib/core';
-import { num } from '../lib/format';
+import { msg, t, tc, tn, tr } from '../lib/i18n.ts';
 import { useAccountKnown, useActiveName, useSession } from '../lib/queries';
 import { channelPath, Link, setQuery, useRoute } from '../lib/router';
 import { noNameText, setActiveName, signIn } from '../lib/service';
@@ -14,19 +14,19 @@ import '../styles/playlist.css';
 
 type Sort = 'videos' | 'likes' | 'superlikes' | 'name';
 const SORTS: { value: Sort; label: string }[] = [
-  { value: 'videos', label: 'Most videos' },
-  { value: 'likes', label: 'Most likes' },
-  { value: 'superlikes', label: 'Most Super Likes' },
-  { value: 'name', label: 'Name' },
+  { value: 'videos', label: msg('Most videos') },
+  { value: 'likes', label: msg('Most likes') },
+  { value: 'superlikes', label: msg('Most Super Likes') },
+  { value: 'name', label: msg('Name') },
 ];
 const NO_NAMES: string[] = [];
 
 function use(n: string): void {
   try {
     setActiveName(n);
-    toast.success(`Now publishing as ${n}`, 'New videos, Revs, playlists, comments, likes and Super Likes use this name.');
+    toast.success(t('Now publishing as {name}', { name: n }), t('New videos, Revs, playlists, comments, likes and Super Likes use this name.'));
   } catch (e) {
-    toast.fail('Could not switch the name', e);
+    toast.fail(t('Could not switch the name'), e);
   }
 }
 
@@ -39,15 +39,15 @@ const ChannelCard = memo(function ChannelCard({ name, primary, active, only, s }
         <b className="truncate">{name}</b>
       </Link>
       <div className="my-name-tags">
-        {primary && <Badge tone="outline">Primary</Badge>}
+        {primary && <Badge tone="outline">{tc('the main name', 'Primary')}</Badge>}
         {active ? (
           <Badge tone="accent" icon={<Check />}>
-            Active
+            {tc('the name in use', 'Active')}
           </Badge>
         ) : (
           !only && (
-            <Button size="sm" className="my-name-use" onClick={() => use(name)} aria-label={`Use ${name}`}>
-              Use
+            <Button size="sm" className="my-name-use" onClick={() => use(name)} aria-label={t('Use {name}', { name })}>
+              {tc('verb', 'Use')}
             </Button>
           )
         )}
@@ -86,10 +86,10 @@ export function MyChannelsPage() {
     return known ? (
       <EmptyState
         icon={<Users />}
-        title="Sign in to see your channels"
+        title={t('Sign in to see your channels')}
         action={
           <Button variant="primary" onClick={() => void signIn()}>
-            Sign in
+            {t('Sign in')}
           </Button>
         }
       />
@@ -101,8 +101,8 @@ export function MyChannelsPage() {
     <>
       <div className="page-head my-names-head">
         <div className="titles">
-          <h1>Your channels</h1>
-          <p>Every Qortal name on your account is a Q-Tube channel. The active one is the name you publish, comment and like as.</p>
+          <h1>{t('Your channels')}</h1>
+          <p>{t('Every Qortal name on your account is a Q-Tube channel. The active one is the name you publish, comment and like as.')}</p>
         </div>
       </div>
       {all.length > 0 && (
@@ -111,16 +111,16 @@ export function MyChannelsPage() {
           {all.length > 8 && (
             <div className="input-wrap">
               <Search />
-              <input className="input" placeholder={`Filter ${num(all.length)} channels…`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <input className="input" placeholder={tn(all.length, 'Filter {n} channel…', 'Filter {n} channels…')} value={filter} onChange={(e) => setFilter(e.target.value)} />
             </div>
           )}
           {all.length > 1 && (
             <label className="ch-sort">
-              <span className="faint">Sort</span>
-              <select className="select" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'videos' ? null : e.target.value })} aria-label="Sort channels">
+              <span className="faint">{tc('verb', 'Sort')}</span>
+              <select className="select" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'videos' ? null : e.target.value })} aria-label={t('Sort channels')}>
                 {SORTS.map((s) => (
                   <option key={s.value} value={s.value}>
-                    {s.label}
+                    {tr(s.label)}
                   </option>
                 ))}
               </select>
@@ -129,8 +129,8 @@ export function MyChannelsPage() {
         </div>
       )}
       {!names.length ? (
-        <EmptyState icon={<Users />} title={all.length ? 'No channel matches' : noNameText('Your account has no Qortal name yet')}>
-          {all.length || session.namesUnread ? undefined : `Register a name in ${HOST} to start a channel.`}
+        <EmptyState icon={<Users />} title={all.length ? t('No channel matches') : noNameText(t('Your account has no Qortal name yet'))}>
+          {all.length || session.namesUnread ? undefined : t('Register a name in {app} to start a channel.', { app: HOST })}
         </EmptyState>
       ) : (
         <div className="name-grid with-stats">
