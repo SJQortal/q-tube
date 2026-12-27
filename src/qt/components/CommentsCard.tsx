@@ -9,6 +9,7 @@ import { plainMentions } from '../lib/appLinks.ts';
 import { commentText } from '../lib/comments';
 import { num, timeAgo } from '../lib/format';
 import { hostTop } from '../lib/hostBars';
+import { t, tn } from '../lib/i18n.ts';
 import { swallowLift } from '../lib/likers';
 import { channelPath, Link, useRoute, watchPath } from '../lib/router';
 import { useLayer } from '../lib/store';
@@ -76,7 +77,7 @@ function Row({ c, v, onPick, onPlay }: { c: QComment; v: CommentsCardProps['v'];
           <span className="comments-card-when">{timeAgo(c.created)}</span>
         </div>
         <Link to={at(v, c)} className="comments-card-text" onClick={onPick}>
-          {text ? <span>{plainMentions(text)}</span> : failed ? <span className="comments-card-none">Not on your node yet</span> : text === '' ? <span className="comments-card-none">No text</span> : <Skeleton w="80%" h={11} />}
+          {text ? <span>{plainMentions(text)}</span> : failed ? <span className="comments-card-none">{t('Not on your node yet')}</span> : text === '' ? <span className="comments-card-none">{t('No text')}</span> : <Skeleton w="80%" h={11} />}
         </Link>
       </div>
     </li>
@@ -145,8 +146,8 @@ export function CommentsCard({ card, v, count, newest }: CommentsCardProps) {
     // A press anywhere else closes it. One by a finger (which opened it by being held on the count)
     // only closes it: it does not also open what it landed on.
     const onPress = (e: PointerEvent) => {
-      const t = e.target;
-      if (t instanceof Node && (box()?.contains(t) || anchor()?.contains(t))) return;
+      const at = e.target;
+      if (at instanceof Node && (box()?.contains(at) || anchor()?.contains(at))) return;
       close();
       if (e.pointerType !== 'mouse') swallowLift();
     };
@@ -203,7 +204,7 @@ export function CommentsCard({ card, v, count, newest }: CommentsCardProps) {
       <div className="likers-head">
         <MessageSquare aria-hidden />
         <h2 id={id}>
-          Comments<span className="tabular"> {num(count)}</span>
+          {t('Comments')}<span className="tabular"> {num(count)}</span>
         </h2>
       </div>
       {shown.length ? (
@@ -213,11 +214,11 @@ export function CommentsCard({ card, v, count, newest }: CommentsCardProps) {
           ))}
         </ul>
       ) : (
-        <p className="likers-note comments-card-empty">The comments are hidden by {v.name}.</p>
+        <p className="likers-note comments-card-empty">{t('The comments are hidden by {name}.', { name: v.name })}</p>
       )}
       {more > 0 && shown.length > 0 && (
         <Link to={at(v, shown[shown.length - 1])} className="likers-note comments-card-more" onClick={onPick}>
-          and {num(more)} more
+          {tn(more, 'and {n} more', 'and {n} more')}
         </Link>
       )}
     </div>,

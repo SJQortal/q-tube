@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { limiter } from '../../lib/core';
+import { t } from '../../lib/i18n.ts';
 import { playlistChanged, queryClient } from '../../lib/queries';
 import { inPlaylistOrder, playlistBodyNow, playlistSource, publishPlaylist } from '../../lib/service';
 import { errorText, isHubDecline, toast } from '../../lib/store';
@@ -93,10 +94,10 @@ export async function setInPlaylist(p: PlaylistId & { title: string }, v: VideoI
     queryClient.setQueryData(contentsKey(p), contentsOf(doc));
     if (published) {
       playlistChanged(p.name, p.identifier);
-      toast.success(on ? `Added to “${p.title}”` : `Removed from “${p.title}”`, 'The playlist was published again. Others see it within a minute or so.');
-    } else toast.info(on ? `Already in “${p.title}”` : `Not in “${p.title}”`, 'Nothing was published.');
+      toast.success(on ? t('Added to “{title}”', { title: p.title }) : t('Removed from “{title}”', { title: p.title }), t('The playlist was published again. Others see it within a minute or so.'));
+    } else toast.info(on ? t('Already in “{title}”', { title: p.title }) : t('Not in “{title}”', { title: p.title }), t('Nothing was published.'));
   } catch (e) {
-    if (!isHubDecline(e)) toast.error(on ? `Could not add it to “${p.title}”` : `Could not take it out of “${p.title}”`, errorText(e));
+    if (!isHubDecline(e)) toast.error(on ? t('Could not add it to “{title}”', { title: p.title }) : t('Could not take it out of “{title}”', { title: p.title }), errorText(e));
   } finally {
     mark(p, v, null);
   }

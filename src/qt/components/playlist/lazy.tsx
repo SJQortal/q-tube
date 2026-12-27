@@ -1,5 +1,6 @@
 // Small entry points to the playlist editor and "Save to…": their code loads when first opened.
 import { lazy, Suspense } from 'react';
+import { t } from '../../lib/i18n.ts';
 import type { PlaylistEditorProps } from './PlaylistEditor';
 import type { SaveMenuProps } from './SaveMenu';
 
@@ -18,7 +19,7 @@ export function SaveMenuLazy(props: SaveMenuProps) {
 /** The playlist editor, for the Studio's `kind: 'playlist'`. */
 export function PlaylistEditorLazy(props: PlaylistEditorProps) {
   return (
-    <Suspense fallback={<div className="studio-loading">Opening the editor…</div>}>
+    <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
       <Editor {...props} />
     </Suspense>
   );

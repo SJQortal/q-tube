@@ -7,6 +7,7 @@ import { genreForWrite } from '../../lib/categories';
 import { limiter, search, toBase64 } from '../../lib/core';
 import { cleanCode as firstCode, codeFromHeader, cut, descriptionHtml, DOCUMENT_BUDGET, fullText, newPlaylistKeys, oneLine, playlistHeader, usesPublicNode } from '../../lib/publishVideo';
 import { filedFrom, filedFromHeader, genresKey, sameFiling, type Filed } from '../../lib/genres';
+import { t } from '../../lib/i18n.ts';
 import { htmlToPlainText, loadMeta } from '../../lib/service';
 import type { PlaylistSource } from '../../lib/types';
 import { SHRINK_STEPS, shrinkPicture } from '../publish/media';
@@ -392,7 +393,7 @@ export async function preparePublish(o: ToPrepare): Promise<PlaylistPublish> {
       out = asIs(o, { ...o.body, image: await shrinkPicture(image, step) });
       if (!tooBig()) return out;
     }
-  throw new Error('This playlist is too big for a public node to take. Choose a smaller picture or list fewer videos, or publish it through your own Qortal node.');
+  throw new Error(t('This playlist is too big for a public node to take. Choose a smaller picture or list fewer videos, or publish it through your own Qortal node.'));
 }
 
 /** A new playlist's identifier and comments id. */
@@ -429,7 +430,7 @@ const republished = (src: PlaylistSource, body: Record<string, unknown>, fields:
  * codes cleaned (no lookups for the entries already there), the new entry with the video's code.
  */
 export async function withVideo(src: PlaylistSource, v: { name: string; metadataId: string }, add: boolean): Promise<PlaylistPublish> {
-  if (!src.doc || src.removed) throw new Error('This playlist was removed.');
+  if (!src.doc || src.removed) throw new Error(t('This playlist was removed.'));
   const doc = src.doc;
   const before = keptEntries(doc);
   const videos = add ? before : before.filter((e) => !sameVideo(e, v));
@@ -447,7 +448,7 @@ export async function withVideo(src: PlaylistSource, v: { name: string; metadata
 
 /** A playlist with other genres (or categories), as the editor writes them: everything else as published. */
 export async function withGenres(src: PlaylistSource, v: Filed): Promise<PlaylistPublish> {
-  if (!src.doc || src.removed) throw new Error('This playlist was removed.');
+  if (!src.doc || src.removed) throw new Error(t('This playlist was removed.'));
   const loaded = fieldsOf(src);
   const fields = { ...loaded, ...v };
   return preparePublish(republished(src, buildBody({ doc: src.doc, loaded, fields, videos: keptEntries(src.doc) }), fields));

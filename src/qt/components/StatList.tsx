@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { Count } from '../lib/channelStats';
 import { num, qortShort, qortText, timeAgo } from '../lib/format';
 import { useIsGone } from '../lib/gone';
+import { msg, t, tn, tr } from '../lib/i18n.ts';
 import { useCard } from '../lib/queries';
 import { channelPath, Link, playlistPath, setQuery, watchPath } from '../lib/router';
 import { prettyTitle, titleHint } from '../lib/service';
@@ -17,12 +18,12 @@ import { Thumb, useVisible } from './VideoCard';
 import '../styles/stat-list.css';
 
 const HEAD: Record<ListKind, { title: string; icon: ReactNode }> = {
-  likes: { title: 'Likes received', icon: <ThumbsUp /> },
-  superlikes: { title: 'Super Likes received', icon: <Zap /> },
-  given: { title: 'Super Likes given', icon: <Zap /> },
-  comments: { title: 'Comments received', icon: <MessageCircle /> },
-  liked: { title: 'Videos liked', icon: <ThumbsUp /> },
-  wrote: { title: 'Comments written', icon: <MessageCircle /> },
+  likes: { title: msg('Likes received'), icon: <ThumbsUp /> },
+  superlikes: { title: msg('Super Likes received'), icon: <Zap /> },
+  given: { title: msg('Super Likes given'), icon: <Zap /> },
+  comments: { title: msg('Comments received'), icon: <MessageCircle /> },
+  liked: { title: msg('Videos liked'), icon: <ThumbsUp /> },
+  wrote: { title: msg('Comments written'), icon: <MessageCircle /> },
 };
 /** Lists of what others sent to this channel start with the person; the others with the video. */
 const PEOPLE: ListKind[] = ['likes', 'superlikes', 'comments'];
@@ -60,7 +61,7 @@ function Row({ item, kind }: { item: StatItem; kind: ListKind }) {
     </span>
   );
   const link = deleted ? (
-    <span className="stat-row-gone">A video its publisher deleted</span>
+    <span className="stat-row-gone">{t('A video its publisher deleted')}</span>
   ) : about ? (
     <Link to={aboutPath(about)} className="stat-row-go">
       {title ?? <Skeleton w="60%" h="0.9em" />}
@@ -68,9 +69,9 @@ function Row({ item, kind }: { item: StatItem; kind: ListKind }) {
   ) : about === undefined ? (
     <Skeleton w="70%" h="0.9em" />
   ) : (
-    <span className="stat-row-gone">{item.row?.about?.startsWith('app:') ? 'A series' : item.row?.identifier.startsWith(LEGACY_COMMENT_BASE) ? 'An older video' : 'A video that was not found'}</span>
+    <span className="stat-row-gone">{item.row?.about?.startsWith('app:') ? t('A series') : item.row?.identifier.startsWith(LEGACY_COMMENT_BASE) ? t('An older video') : t('A video that was not found')}</span>
   );
-  const text = item.row && (said.isPending ? <Skeleton w="85%" h="0.9em" /> : said.isError ? <span className="stat-row-gone">This has not reached your node yet.</span> : said.data.text ? <RichText text={said.data.text} mentions elsewhere /> : said.data.media ? <span className="stat-row-gone">A picture</span> : null);
+  const text = item.row && (said.isPending ? <Skeleton w="85%" h="0.9em" /> : said.isError ? <span className="stat-row-gone">{t('This has not reached your node yet.')}</span> : said.data.text ? <RichText text={said.data.text} mentions elsewhere /> : said.data.media ? <span className="stat-row-gone">{t('A picture')}</span> : null);
   const picture = (
     <div className="stat-row-pic">
       {video ? <Thumb name={video.name} metadataId={video.identifier} durationSec={card.data?.duration} visible={visible} hoverable={false} /> : <div className={clsx('stat-row-none', about === undefined && 'skeleton')}>{about === undefined ? null : <ListVideo aria-hidden />}</div>}
@@ -120,7 +121,7 @@ function Row({ item, kind }: { item: StatItem; kind: ListKind }) {
 
 function Waiting({ people }: { people: boolean }) {
   return (
-    <ul className="stat-rows" role="status" aria-label="Loading">
+    <ul className="stat-rows" role="status" aria-label={t('Loading')}>
       {['58%', '74%', '46%', '66%', '52%'].map((w) => (
         <li key={w} className={clsx('stat-row', people ? 'of-people' : 'of-videos')}>
           {people ? <Skeleton w={40} h={40} r={20} /> : <div className="stat-row-pic"><div className="stat-row-none skeleton" /></div>}
@@ -171,7 +172,7 @@ export function StatListDialog({ name, kind, count }: { name: string; kind: List
       icon={icon}
       title={
         <>
-          {title}
+          {tr(title)}
           <span className="stat-list-sub tabular">
             {name}
             {n !== undefined && ` · ${num(n)}${count?.more === 'least' ? '+' : ''}`}
@@ -188,8 +189,8 @@ export function StatListDialog({ name, kind, count }: { name: string; kind: List
             box.current?.scrollTo({ top: 0 });
           }}
           options={[
-            { value: 'new', label: 'Newest' },
-            { value: 'qort', label: 'Most QORT' },
+            { value: 'new', label: t('Newest') },
+            { value: 'qort', label: t('Most QORT') },
           ]}
         />
       )}
@@ -203,8 +204,8 @@ export function StatListDialog({ name, kind, count }: { name: string; kind: List
         }}
       >
         {rows === null ? (
-          <EmptyState icon={icon} title="The list did not load">
-            Your node did not answer. Try again in a moment.
+          <EmptyState icon={icon} title={t('The list did not load')}>
+            {t('Your node did not answer. Try again in a moment.')}
           </EmptyState>
         ) : !rows?.length && reading ? (
           <Waiting people={people} />
@@ -219,14 +220,14 @@ export function StatListDialog({ name, kind, count }: { name: string; kind: List
             )}
             {reading ? (
               <p className="stat-list-note" role="status">
-                <Spinner /> Still looking through the network…
+                <Spinner /> {t('Still looking through the network…')}
               </p>
             ) : (
               <>
-                {removed > 0 && <p className="stat-list-note">{removed === 1 ? '1 more was for a video that is no longer there.' : `${num(removed)} more were for videos that are no longer there.`}</p>}
-                {hidden > 0 && <p className="stat-list-note">{hidden === 1 ? '1 more was for a video of a channel you hid.' : `${num(hidden)} more were for videos of channels you hid.`}</p>}
-                {count?.more === 'least' && <p className="stat-list-note">Not all of them could be read from your node.</p>}
-                {!rows!.length && !removed && !hidden && <p className="stat-list-note">Nothing here yet.</p>}
+                {removed > 0 && <p className="stat-list-note">{tn(removed, '{n} more was for a video that is no longer there.', '{n} more were for videos that are no longer there.')}</p>}
+                {hidden > 0 && <p className="stat-list-note">{tn(hidden, '{n} more was for a video of a channel you hid.', '{n} more were for videos of channels you hid.')}</p>}
+                {count?.more === 'least' && <p className="stat-list-note">{t('Not all of them could be read from your node.')}</p>}
+                {!rows!.length && !removed && !hidden && <p className="stat-list-note">{t('Nothing here yet.')}</p>}
               </>
             )}
           </>

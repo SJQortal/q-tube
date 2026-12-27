@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { Ban, Check, Download, Film, Music, WifiOff, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { bytes, timeAgo } from '../lib/format';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { navigate } from '../lib/router';
 import { cancelSave, clearSaves, dismissSave, isRunning, markSavesSeen, useSaveNotes, type SaveNote } from '../lib/saveNotes';
 import { saveAgain } from '../lib/saves';
@@ -14,8 +15,8 @@ import { hasQortal, isGo } from '../lib/core';
 import { IconButton } from './ui';
 import { Thumb, useVisible } from './VideoCard';
 
-/** Who saves the file: Qortal GO, Qortal Hub, or the browser when Q-Tube runs in neither. */
-const hostName = () => (isGo() ? 'Qortal GO' : hasQortal() ? 'Qortal Hub' : 'the browser');
+/** Who saves the file: Qortal GO, Qortal Hub, or the browser (null) when Q-Tube runs in neither. */
+const hostName = () => (isGo() ? 'Qortal GO' : hasQortal() ? 'Qortal Hub' : null);
 
 /**
  * Handed over, not known to be written: a whole file is answered as soon as the host takes it
@@ -26,22 +27,23 @@ const handedOver = (n: SaveNote) => n.stage === 'saved' && n.written === false;
 /** Where the save is, in words. */
 function stateText(n: SaveNote): string {
   const sound = n.target.what === 'audio';
+  const host = hostName();
   switch (n.stage) {
     case 'wait':
-      return n.note || 'Getting the file ready…';
+      return n.note || t('Getting the file ready…');
     case 'fetch':
-      return n.note || (sound ? 'Taking the sound out of the video' : 'Downloading');
+      return n.note || (sound ? t('Taking the sound out of the video') : t('Downloading'));
     case 'save':
-      return hasQortal() ? `Waiting for ${hostName()} to save it…` : 'Saving…';
+      return hasQortal() && host ? t('Waiting for {host} to save it…', { host }) : t('Saving…');
     case 'saved': {
-      if (n.cut) return `Q-Tube closed while ${hostName()} was saving it · see that it is there`;
-      if (handedOver(n)) return `Handed to ${hostName()}${n.hostNotes ? ' · follow it in its notifications' : ''}`;
-      return `${sound ? 'Sound' : 'Video'} downloaded${n.hostNotes ? ' · open it from Qortal GO’s notifications' : ''}`;
+      if (n.cut) return host ? t('Q-Tube closed while {host} was saving it · see that it is there', { host }) : t('Q-Tube closed while the browser was saving it · see that it is there');
+      if (handedOver(n)) return [host ? t('Handed to {host}', { host }) : t('Handed to the browser'), n.hostNotes && t('follow it in its notifications')].filter(Boolean).join(' · ');
+      return [sound ? t('Sound downloaded') : t('Video downloaded'), n.hostNotes && t('open it from Qortal GO’s notifications')].filter(Boolean).join(' · ');
     }
     case 'failed':
-      return `Could not download${n.error ? ` · ${n.error}` : ''}`;
+      return `${t('Could not download')}${n.error ? ` · ${n.error}` : ''}`;
     case 'cancelled':
-      return 'Cancelled';
+      return t('Cancelled');
   }
 }
 
@@ -50,17 +52,17 @@ function farText(n: SaveNote): string | undefined {
   if (n.detail) return n.detail;
   // The percentage is in the ring.
   if (n.stage !== 'fetch' || n.progress == null || !n.size || n.target.what !== 'video') return undefined;
-  return n.progress > 0 ? `${bytes(n.size * n.progress)} of ${bytes(n.size)}` : bytes(n.size);
+  return n.progress > 0 ? t('{done} of {size}', { done: bytes(n.size * n.progress), size: bytes(n.size) }) : bytes(n.size);
 }
 
 /** Where the file went, or where to look for it. */
 function whereText(n: SaveNote): string | null {
   if (n.stage !== 'saved' || n.cut) return null;
   if (handedOver(n)) {
-    if (isGo()) return n.where ? `saving to ${n.where}` : null;
-    return hasQortal() ? 'choose the folder in Hub’s Save window' : 'see the browser’s downloads';
+    if (isGo()) return n.where ? t('saving to {folder}', { folder: n.where }) : null;
+    return hasQortal() ? t('choose the folder in Hub’s Save window') : t('see the browser’s downloads');
   }
-  return n.where || (isGo() ? null : 'in the folder you picked');
+  return n.where || (isGo() ? null : t('in the folder you picked'));
 }
 
 const STAGE_ICON = {
@@ -76,7 +78,7 @@ const RING = 2 * Math.PI * 16;
 function SaveRing({ value, held }: { value: number | null; held?: boolean }) {
   const p = value == null ? null : Math.round(value * 100);
   return (
-    <span className={clsx('save-ring', value == null && !held && 'turning')} role="progressbar" aria-label="Downloaded" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p ?? undefined}>
+    <span className={clsx('save-ring', value == null && !held && 'turning')} role="progressbar" aria-label={t('Downloaded')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p ?? undefined}>
       <svg viewBox="0 0 38 38" aria-hidden="true">
         <circle cx="19" cy="19" r="16" />
         <circle className="save-ring-on" cx="19" cy="19" r="16" strokeDasharray={RING} strokeDashoffset={RING * (1 - (value ?? (held ? 0 : 0.25)))} />
@@ -127,11 +129,11 @@ function SaveRow({ n, fresh, short }: { n: SaveNote; fresh: boolean; short?: boo
   const open = n.target.open ? () => navigate(n.target.open!) : undefined;
   return (
     <li ref={ref} className="note-item" data-save={n.stage} data-handed={handedOver(n) || undefined} data-held={(running && n.held) || undefined}>
-      <div className={clsx('note-row save-row', fresh && 'unread', running && 'running')} role="group" aria-label={`${sound ? 'Sound' : 'Video'}: ${n.target.title}`}>
+      <div className={clsx('note-row save-row', fresh && 'unread', running && 'running')} role="group" aria-label={sound ? t('Sound: {title}', { title: n.target.title }) : t('Video: {title}', { title: n.target.title })}>
         <SavePic n={n} visible={visible} onOpen={open} />
         <span className="note-main">
           {open ? (
-            <button type="button" className="note-line save-title opens" title={sound ? 'Open its video' : 'Open video'} onClick={open}>
+            <button type="button" className="note-line save-title opens" title={sound ? t('Open its video') : t('Open video')} onClick={open}>
               <strong>{n.target.title}</strong>
             </button>
           ) : (
@@ -152,7 +154,7 @@ function SaveRow({ n, fresh, short }: { n: SaveNote; fresh: boolean; short?: boo
               <span className="note-meta tabular">{far}</span>
               {n.cancellable && (
                 <button type="button" className="link-btn save-cancel" onClick={() => cancelSave(n.id)}>
-                  Cancel
+                  {t('Cancel')}
                 </button>
               )}
             </span>
@@ -168,19 +170,19 @@ function SaveRow({ n, fresh, short }: { n: SaveNote; fresh: boolean; short?: boo
                     saveAgain(n.target);
                   }}
                 >
-                  {handedOver(n) ? 'Download again' : 'Try again'}
+                  {handedOver(n) ? t('Download again') : t('Try again')}
                 </button>
               )}
               {open && !short && (
                 <button type="button" className="link-btn" onClick={open}>
-                  {sound ? 'Open its video' : 'Open video'}
+                  {sound ? t('Open its video') : t('Open video')}
                 </button>
               )}
             </span>
           )}
         </span>
         {!running && (
-          <IconButton className="save-dismiss" size="sm" label="Remove from the list" onClick={() => dismissSave(n.id)}>
+          <IconButton className="save-dismiss" size="sm" label={t('Remove from the list')} onClick={() => dismissSave(n.id)}>
             <X />
           </IconButton>
         )}
@@ -212,11 +214,11 @@ export function SaveList({ max }: { max?: number }) {
     <section className="note-section save-section" aria-labelledby={head}>
       <div className="save-head">
         <h3 className="day-head" id={head}>
-          Downloads
+          {t('Downloads')}
         </h3>
         {ended.length > 0 && (
           <button type="button" className="link-btn" onClick={clearSaves}>
-            Clear
+            {tc('verb', 'Clear')}
           </button>
         )}
       </div>
@@ -227,7 +229,7 @@ export function SaveList({ max }: { max?: number }) {
       </ul>
       {more > 0 && (
         <button type="button" className="link-btn save-more" onClick={() => navigate('/notifications')}>
-          {more === 1 ? '1 more download' : `${more} more downloads`}
+          {tn(more, '{n} more download', '{n} more downloads')}
         </button>
       )}
     </section>

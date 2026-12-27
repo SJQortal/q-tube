@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { bytes, duration } from '../lib/format';
 import { hostTop } from '../lib/hostBars';
+import { locale, t, tc } from '../lib/i18n.ts';
 import { REV_REPLY_EVENT, type VideoActionsRequest } from '../lib/longPress';
 import { queryClient, useActiveName, useCard, usePoster } from '../lib/queries';
 import { askRevReplies, clock, revAgo, revPosterId } from '../lib/rev';
@@ -97,9 +98,12 @@ function focusTarget(el: HTMLElement): HTMLElement | null {
 
 /** The day of the <time> in the pressed item (a card's date: components/Ago.tsx), as "Mar 12, 2026"; '' for none. */
 function dayOf(el: HTMLElement): string {
-  const t = Date.parse(el.querySelector('time[datetime]')?.getAttribute('datetime') ?? '');
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const at = Date.parse(el.querySelector('time[datetime]')?.getAttribute('datetime') ?? '');
+  return Number.isFinite(at) ? new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 }
+
+/** When a Rev was posted, as "3 h ago". */
+const revWhen = (created: number): string => (Date.now() - created < 60_000 ? t('just now') : t('{time} ago', { time: revAgo(created) }));
 
 /** The header: picture, title, channel and length (from the cards' own caches), and the card's date (`day`). */
 function useHead(item: ActionItem, info: FileInfo | null, day: string) {
@@ -117,10 +121,9 @@ function useHead(item: ActionItem, info: FileInfo | null, day: string) {
       portrait: false,
     };
   }
-  const ago = item.rev ? revAgo(item.rev.created) : '';
   return {
-    title: `Rev by ${item.name}`,
-    sub: item.rev ? `${clock(item.rev.durationMs)} · ${ago === 'now' ? 'just now' : `${ago} ago`}` : item.name,
+    title: t('Rev by {name}', { name: item.name }),
+    sub: item.rev ? `${clock(item.rev.durationMs)} · ${revWhen(item.rev.created)}` : item.name,
     picture: revPicture,
     portrait: true,
   };
@@ -241,14 +244,14 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
   }, [sheet, req, onClose]);
 
   const info = file.info;
-  const waiting = file.loading ? 'Reading the video’s details…' : !info ? errorText(file.error) || 'Its details are not available right now.' : undefined;
+  const waiting = file.loading ? t('Reading the video’s details…') : !info ? errorText(file.error) || t('Its details are not available right now.') : undefined;
   const soundWhy = info ? soundUnavailable(info.mimeType) : null;
   const entries: Entry[] = [];
   if (removeBtn)
     entries.push({
       key: 'continue',
       icon: <X />,
-      label: 'Remove from Continue watching',
+      label: t('Remove from Continue watching'),
       run: () => {
         onClose();
         if (removeBtn.isConnected) removeBtn.click();
@@ -258,7 +261,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
     entries.push({
       key: 'like',
       icon: <Heart className={likes.liked ? 'va-liked' : undefined} />,
-      label: likes.liked ? 'Unlike' : 'Like',
+      label: likes.liked ? t('Unlike') : tc('verb', 'Like'),
       // Until it is known, a like could be one on top of another.
       disabled: Boolean(me) && (!likes.known || likes.saving),
       run: () => {
@@ -270,7 +273,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
     entries.push({
       key: 'reply',
       icon: <MessageCircle />,
-      label: 'Reply',
+      label: tc('verb', 'Reply'),
       run: () => {
         onClose();
         const ask = new CustomEvent(REV_REPLY_EVENT, { bubbles: true, cancelable: true, detail: rev.identifier });
@@ -283,7 +286,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
     entries.push({
       key: 'later',
       icon: later.saved ? <Check /> : <Clock />,
-      label: later.saved ? 'Remove from Saved' : 'Save for later',
+      label: later.saved ? t('Remove from Saved') : t('Save for later'),
       on: later.saved,
       disabled: !later.ready,
       run: () => {
@@ -294,14 +297,14 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
     entries.push({
       key: 'playlist',
       icon: <ListPlus />,
-      label: 'Save to playlist…',
+      label: t('Save to playlist…'),
       run: () => onSave({ name: item.name, identifier: item.identifier, metadataId: item.metadataId, title: head.title, created: info?.created }),
     });
   }
   entries.push({
     key: 'link',
     icon: <Link2 />,
-    label: 'Copy link',
+    label: t('Copy link'),
     run: () => {
       onClose();
       copyLink(item);
@@ -310,7 +313,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
   entries.push({
     key: 'video',
     icon: <Film />,
-    label: info ? `Download video (${containerOf(info.mimeType)})` : 'Download video',
+    label: info ? t('Download video ({format})', { format: containerOf(info.mimeType) }) : t('Download video'),
     note: waiting ?? (info?.size ? bytes(info.size) : undefined),
     disabled: !info,
     run: () => {
@@ -321,7 +324,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
   entries.push({
     key: 'audio',
     icon: <Music />,
-    label: 'Download sound (M4A)',
+    label: t('Download sound (M4A)'),
     note: waiting ?? soundWhy ?? undefined,
     disabled: !info || Boolean(soundWhy),
     run: () => {

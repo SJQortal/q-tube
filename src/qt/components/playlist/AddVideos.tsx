@@ -3,6 +3,7 @@
 import { Check, Link2, ListVideo, Plus, Search, Tv, Users } from 'lucide-react';
 import { useState } from 'react';
 import { timeAgo } from '../../lib/format';
+import { t } from '../../lib/i18n.ts';
 import { useCard, useFeed, useSession } from '../../lib/queries';
 import { prettyTitle } from '../../lib/service';
 import { LikeCount } from '../LikeCount';
@@ -54,12 +55,12 @@ function PickRow({ v, has, onAdd }: { v: { name: string; metadataId: string; tit
         </div>
       </div>
       {has ? (
-        <span className="ple-in" aria-label="Already in the list">
-          <Check /> In the list
+        <span className="ple-in" aria-label={t('Already in the list')}>
+          <Check /> {t('In the list')}
         </span>
       ) : (
-        <Button size="sm" icon={<Plus />} onClick={() => onAdd({ name: v.name, metadataId: v.metadataId, title })} aria-label={`Add “${title}”`}>
-          Add
+        <Button size="sm" icon={<Plus />} onClick={() => onAdd({ name: v.name, metadataId: v.metadataId, title })} aria-label={t('Add “{title}”', { title })}>
+          {t('Add')}
         </Button>
       )}
     </li>
@@ -70,7 +71,7 @@ function FeedPicks({ q, enabled, has, onAdd, empty }: { q: { names?: string[]; q
   const feed = useFeed({ ...q, limit: 24 }, enabled);
   if (!enabled) return null;
   if (feed.isLoading) return <Skeleton h={160} r={12} />;
-  if (feed.isError && !feed.items.length) return <LoadError what="The videos could not be loaded." error={feed.error} retry={() => void feed.refetch()} />;
+  if (feed.isError && !feed.items.length) return <LoadError what={t('The videos could not be loaded.')} error={feed.error} retry={() => void feed.refetch()} />;
   if (!feed.items.length) return <EmptyState icon={<ListVideo />} title={empty} />;
   return (
     <>
@@ -79,11 +80,11 @@ function FeedPicks({ q, enabled, has, onAdd, empty }: { q: { names?: string[]; q
           <PickRow key={`${v.name}/${v.metadataId}`} v={v} has={has(v)} onAdd={onAdd} />
         ))}
       </ul>
-      {feed.isFetchNextPageError && <LoadError what="More videos could not be loaded." error={feed.error} busy={feed.isFetching} retry={() => void feed.fetchNextPage()} />}
+      {feed.isFetchNextPageError && <LoadError what={t('More videos could not be loaded.')} error={feed.error} busy={feed.isFetching} retry={() => void feed.fetchNextPage()} />}
       {feed.hasNextPage && !feed.isFetchNextPageError && (
         <div className="row mt-8" style={{ justifyContent: 'center' }}>
           <Button variant="ghost" size="sm" loading={feed.isFetchingNextPage} onClick={() => void feed.fetchNextPage()}>
-            Load more
+            {t('Load more')}
           </Button>
         </div>
       )}
@@ -99,12 +100,12 @@ function LinkPick({ has, onAdd }: { has: (v: { name: string; metadataId: string 
     <div className="col gap-8">
       <div className="input-wrap">
         <Link2 />
-        <input className="input" placeholder="qortal://APP/Q-Tube/video/…" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" spellCheck={false} aria-label="Link to a Q-Tube video" />
+        <input className="input" placeholder="qortal://APP/Q-Tube/video/…" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" spellCheck={false} aria-label={t('Link to a Q-Tube video')} />
       </div>
-      {text.trim() && !parsed && <p className="faint">That is not a link to a Q-Tube video. Copy it with Share on the video’s page.</p>}
+      {text.trim() && !parsed && <p className="faint">{t('That is not a link to a Q-Tube video. Copy it with Share on the video’s page.')}</p>}
       {parsed && card.isLoading && <Skeleton h={64} r={12} />}
-      {parsed && card.isError && <LoadError what="The video could not be loaded." error={card.error} retry={() => void card.refetch()} />}
-      {parsed && card.isSuccess && !card.data && <p className="faint">No video was found at that link.</p>}
+      {parsed && card.isError && <LoadError what={t('The video could not be loaded.')} error={card.error} retry={() => void card.refetch()} />}
+      {parsed && card.isSuccess && !card.data && <p className="faint">{t('No video was found at that link.')}</p>}
       {parsed && card.data && (
         <ul className="ple-picks">
           <PickRow v={{ ...parsed, title: card.data.title }} has={has(parsed)} onAdd={onAdd} />
@@ -126,22 +127,22 @@ export function AddVideos({ owner, has, onAdd }: { owner: string; has: (v: { nam
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'channel', label: 'This channel', icon: <Tv /> },
-          ...(names.length > 1 ? [{ value: 'mine' as const, label: 'Your channels', icon: <Users /> }] : []),
-          { value: 'search', label: 'Search Q-Tube', icon: <Search /> },
-          { value: 'link', label: 'Paste a link', icon: <Link2 /> },
+          { value: 'channel', label: t('This channel'), icon: <Tv /> },
+          ...(names.length > 1 ? [{ value: 'mine' as const, label: t('Your channels'), icon: <Users /> }] : []),
+          { value: 'search', label: t('Search Q-Tube'), icon: <Search /> },
+          { value: 'link', label: t('Paste a link'), icon: <Link2 /> },
         ]}
       />
       <div className="ple-add-body">
-        {tab === 'channel' && <FeedPicks key={owner} q={{ names: [owner] }} enabled={Boolean(owner)} has={has} onAdd={onAdd} empty={`${owner} has no videos yet`} />}
-        {tab === 'mine' && <FeedPicks q={{ names }} enabled={names.length > 0} has={has} onAdd={onAdd} empty="Your channels have no videos yet" />}
+        {tab === 'channel' && <FeedPicks key={owner} q={{ names: [owner] }} enabled={Boolean(owner)} has={has} onAdd={onAdd} empty={t('{name} has no videos yet', { name: owner })} />}
+        {tab === 'mine' && <FeedPicks q={{ names }} enabled={names.length > 0} has={has} onAdd={onAdd} empty={t('Your channels have no videos yet')} />}
         {tab === 'search' && (
           <div className="col gap-8">
             <div className="input-wrap">
               <Search />
-              <input className="input" placeholder="Search Q-Tube videos…" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label="Search Q-Tube videos" />
+              <input className="input" placeholder={t('Search Q-Tube videos…')} value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label={t('Search Q-Tube videos')} />
             </div>
-            {q.length >= 2 ? <FeedPicks key={q} q={{ query: q }} enabled has={has} onAdd={onAdd} empty="No video matches" /> : <p className="faint">Type at least two letters.</p>}
+            {q.length >= 2 ? <FeedPicks key={q} q={{ query: q }} enabled has={has} onAdd={onAdd} empty={t('No video matches')} /> : <p className="faint">{t('Type at least two letters.')}</p>}
           </div>
         )}
         {tab === 'link' && <LinkPick has={has} onAdd={onAdd} />}

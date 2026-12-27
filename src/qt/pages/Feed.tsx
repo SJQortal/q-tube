@@ -9,6 +9,7 @@ import { Avatar, Banner, Button, EmptyState, IconButton, Spinner } from '../comp
 import { useSubsRow } from '../lib/subsRow';
 import { num } from '../lib/format';
 import { useKeep } from '../lib/gone';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { useEngagementKeys, useFeed, useFeedNames, useRecoContext, useSession } from '../lib/queries';
 import { rankForYou, setPool, videoKey } from '../lib/recommend';
 import { channelPath, Link, navigate } from '../lib/router';
@@ -43,10 +44,10 @@ export function SubsChannels({ names }: { names: string[] }) {
         <div className="toolbar followed-tools">
           <div className="input-wrap followed-filter">
             <Search />
-            <input ref={input} className="input" type="search" enterKeyHint="search" autoComplete="off" placeholder={`Filter ${num(names.length)} channels…`} aria-label="Filter your channels" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <input ref={input} className="input" type="search" enterKeyHint="search" autoComplete="off" placeholder={tn(names.length, 'Filter {n} channel…', 'Filter {n} channels…')} aria-label={t('Filter your channels')} value={filter} onChange={(e) => setFilter(e.target.value)} />
           </div>
           <Button variant="ghost" size="sm" icon={all ? <ChevronUp /> : <LayoutGrid />} aria-expanded={all} onClick={() => setAll((a) => !a)}>
-            {all ? 'Fewer' : `All ${num(names.length)}`}
+            {all ? tc('channels', 'Fewer') : tc('channels', 'All {n}', { n: num(names.length) })}
           </Button>
         </div>
       )}
@@ -63,7 +64,7 @@ export function SubsChannels({ names }: { names: string[] }) {
           ))}
         </div>
       ) : !shown.length ? (
-        <p className="faint followed-none">No channel matches “{filter.trim()}”.</p>
+        <p className="faint followed-none">{t('No channel matches “{words}”.', { words: filter.trim() })}</p>
       ) : (
         <div ref={strip} className={clsx('followed-strip', all && 'all')} onScroll={remember}>
           {shown.slice(0, limit).map((n) => (
@@ -89,7 +90,7 @@ export function SubsChannels({ names }: { names: string[] }) {
               }}
             >
               <span className="followed-more-icon">+{num(more)}</span>
-              <span className="truncate">{all ? 'Filter' : 'more'}</span>
+              <span className="truncate">{all ? tc('verb', 'Filter') : tc('under a number: +12 more', 'more')}</span>
             </button>
           )}
         </div>
@@ -109,30 +110,30 @@ export function SubsEmpty({ hidden, action }: { hidden: number; action?: ReactNo
     return (
       <EmptyState
         icon={<EyeOff />}
-        title={hidden === 1 ? 'The channel you subscribe to is hidden' : 'Every channel you subscribe to is hidden'}
+        title={hidden === 1 ? t('The channel you subscribe to is hidden') : t('Every channel you subscribe to is hidden')}
         action={
           <Button icon={<Eye />} onClick={() => navigate(HIDDEN_CHANNELS_PATH)}>
-            Hidden channels
+            {t('Hidden channels')}
           </Button>
         }
       >
-        {hidden === 1 ? 'Its videos show nowhere while it is hidden. Show it again from its page or Settings.' : 'Their videos show nowhere while they are hidden. Show them again from their pages or Settings.'}
+        {hidden === 1 ? t('Its videos show nowhere while it is hidden. Show it again from its page or Settings.') : t('Their videos show nowhere while they are hidden. Show them again from their pages or Settings.')}
       </EmptyState>
     );
   return (
     <EmptyState
       icon={<Heart />}
-      title="No subscriptions yet"
+      title={t('No subscriptions yet')}
       action={
         action ?? (
           <Button icon={<Compass />} onClick={() => navigate('/')}>
-            Explore Q-Tube
+            {t('Explore Q-Tube')}
           </Button>
         )
       }
     >
-      {sync === 'pulling' || sync === 'waiting' ? 'Looking for subscriptions saved from your other devices…' : 'Open a channel and press Subscribe — their new videos collect here.'}
-      {!session && ' Sign in to keep subscriptions on all your devices.'}
+      {sync === 'pulling' || sync === 'waiting' ? t('Looking for subscriptions saved from your other devices…') : t('Open a channel and press Subscribe — their new videos collect here.')}
+      {!session && ` ${t('Sign in to keep subscriptions on all your devices.')}`}
     </EmptyState>
   );
 }
@@ -147,7 +148,7 @@ export function SubsGrid({ names, cats, alone }: { names: string[]; cats: readon
     <FeedGrid
       key={`f-${cats.join('-')}-${names.length}`}
       q={{ names, categories: cats }}
-      emptyTitle="Nothing new from your subscriptions"
+      emptyTitle={t('Nothing new from your subscriptions')}
       empty={cats.length > 0 && <NoVideosIn cats={cats} subs alone={alone} />}
     />
   );
@@ -194,14 +195,14 @@ export function GridEnd({ feed, waiting = false }: { feed: ReturnType<typeof use
       <div className="row mt-24" style={{ justifyContent: 'center', minHeight: 40 }}>
         {feed.isFetchingNextPage || waiting ? (
           <span className="row faint">
-            <Spinner /> Loading more…
+            <Spinner /> {t('Loading more…')}
           </span>
         ) : failed ? (
-          <Banner tone="danger" action={<Button size="sm" onClick={next}>Try again</Button>}>
-            Could not load more videos. {errorText(feed.error)}
+          <Banner tone="danger" action={<Button size="sm" onClick={next}>{t('Try again')}</Button>}>
+            {t('Could not load more videos.')} {errorText(feed.error)}
           </Banner>
         ) : !feed.hasNextPage ? (
-          <span className="faint">You have reached the end.</span>
+          <span className="faint">{t('You have reached the end.')}</span>
         ) : null}
       </div>
     </>
@@ -216,7 +217,7 @@ export function FeedGrid({ q, showChannel = true, emptyTitle, emptyText, empty, 
   if (feed.isLoading || !enabled) return <VideoGridSkeleton />;
   if (feed.isError && !items.length)
     return (
-      <Banner tone="danger" action={<Button size="sm" onClick={() => void feed.refetch()}>Try again</Button>}>
+      <Banner tone="danger" action={<Button size="sm" onClick={() => void feed.refetch()}>{t('Try again')}</Button>}>
         {errorText(feed.error)}
       </Banner>
     );
@@ -355,7 +356,7 @@ export function ForYouGrid({ categories, exclude, alone }: { categories: readonl
   // The cards can be your subscriptions' alone: without the newest videos that is not the whole list.
   if (feed.isError && (!feed.data || !items.length))
     return (
-      <Banner tone="danger" action={<Button size="sm" onClick={() => void feed.refetch()}>Try again</Button>}>
+      <Banner tone="danger" action={<Button size="sm" onClick={() => void feed.refetch()}>{t('Try again')}</Button>}>
         {errorText(feed.error)}
       </Banner>
     );
@@ -386,7 +387,7 @@ export function ForYouGrid({ categories, exclude, alone }: { categories: readonl
  * own page. `onRemove`: each card has an X (`removeLabel`) at its top left. `end`: a last card of
  * its own kind; the row then shows also without videos.
  */
-export function Shelf({ title, icon, action, items, progress, onRemove, removeLabel = 'Remove', continued, loading, to, check, end }: {
+export function Shelf({ title, icon, action, items, progress, onRemove, removeLabel = t('Remove'), continued, loading, to, check, end }: {
   title: ReactNode;
   icon?: ReactNode;
   action?: ReactNode;

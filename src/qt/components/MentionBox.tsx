@@ -9,6 +9,7 @@ import {
   type RefObject,
   type TextareaHTMLAttributes,
 } from 'react';
+import { t } from '../lib/i18n.ts';
 import { NameHints } from './NameHints';
 import { useNameHints } from './useNameHints';
 
@@ -78,10 +79,14 @@ export function MentionBox({
           type="button"
           className="mention-at"
           aria-label={
-            peopleOnly ? 'Mention someone' : 'Mention a name, Q-App or website'
+            peopleOnly
+              ? t('Mention someone')
+              : t('Mention a name, Q-App or website')
           }
           data-tip={
-            peopleOnly ? 'Mention someone' : 'Mention a name, Q-App or website'
+            peopleOnly
+              ? t('Mention someone')
+              : t('Mention a name, Q-App or website')
           }
           // The box keeps the cursor.
           onMouseDown={(e) => e.preventDefault()}

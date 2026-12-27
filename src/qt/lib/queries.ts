@@ -4,6 +4,7 @@ import { getAhead } from './ahead';
 import * as cm from './comments';
 import { dataUrlToObjectUrl } from './core';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
+import { t } from './i18n.ts';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
 import { onSubscriptionsChanged, startSync } from './sync';
@@ -338,9 +339,9 @@ export function useToggleSavedPlaylist() {
     mutationFn: ({ listId = svc.WATCH_LATER, playlist, on }: { listId?: string; playlist: { name: string; identifier: string; title: string; created?: number | null }; on?: boolean }) => svc.toggleSavedPlaylist(listId, playlist, on),
     onSuccess: (added) => {
       void qc.invalidateQueries({ queryKey: qk.lists });
-      toast.info(added ? 'Playlist saved' : 'Playlist removed from Saved', added ? 'Find it under Saved.' : undefined);
+      toast.info(added ? t('Playlist saved') : t('Playlist removed from Saved'), added ? t('Find it under Saved.') : undefined);
     },
-    onError: (err) => toast.fail('Could not update the list', err),
+    onError: (err) => toast.fail(t('Could not update the list'), err),
   });
 }
 
@@ -354,19 +355,19 @@ export function playlistChanged(name: string, identifier: string): void {
 /** Delete one of your playlists after asking. Resolves true once it is done. */
 export async function deletePlaylistFlow(p: { name: string; identifier: string; title?: string }): Promise<boolean> {
   const r = await confirmDialog({
-    title: 'Delete this playlist?',
-    body: `“${p.title || p.identifier}” on ${p.name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.`,
-    confirmLabel: 'Delete playlist',
+    title: t('Delete this playlist?'),
+    body: t('“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.', { title: p.title || p.identifier, name: p.name }),
+    confirmLabel: t('Delete playlist'),
     tone: 'danger',
   });
   if (!r.ok) return false;
   try {
     await svc.inPlaylistOrder(p.name, p.identifier, () => svc.deletePlaylist(p.name, p.identifier));
-    toast.success('Playlist deleted', 'It can take a few minutes to disappear everywhere.');
+    toast.success(t('Playlist deleted'), t('It can take a few minutes to disappear everywhere.'));
     playlistChanged(p.name, p.identifier);
     return true;
   } catch (e) {
-    toast.fail('Could not delete the playlist', e);
+    toast.fail(t('Could not delete the playlist'), e);
     return false;
   }
 }
@@ -666,11 +667,12 @@ export function useSubscribe() {
     onSuccess: (_list, v) => {
       void qc.invalidateQueries({ queryKey: qk.subs });
       void qc.invalidateQueries({ queryKey: qk.channel(v.name) });
-      toast.success(v.on ? `Subscribed to ${v.name}` : `Unsubscribed from ${v.name}`, v.on ? `Their new videos show under ${matchMedia('(max-width: 760px)').matches ? 'Subs' : 'Subscriptions'}.` : undefined);
+      const where = () => (matchMedia('(max-width: 760px)').matches ? t('Their new videos show under Subs.') : t('Their new videos show under Subscriptions.'));
+      toast.success(v.on ? t('Subscribed to {name}', { name: v.name }) : t('Unsubscribed from {name}', { name: v.name }), v.on ? where() : undefined);
     },
     onError: (err, v) => {
       void qc.invalidateQueries({ queryKey: qk.channel(v.name) });
-      toast.fail('Could not update your subscriptions', err);
+      toast.fail(t('Could not update your subscriptions'), err);
     },
   });
 }
@@ -681,9 +683,9 @@ export function useFollow() {
     mutationFn: async ({ name, follow }: { name: string; follow: boolean }) => {
       if (follow) {
         const r = await confirmDialog({
-          title: `Host ${name}’s content on your node?`,
-          body: 'Following a name makes your Qortal node keep a copy of everything it publishes, which helps others watch it and makes its videos load instantly for you. It uses disk space. To only see new videos, Subscribe instead.',
-          confirmLabel: 'Follow and host',
+          title: t('Host {name}’s content on your node?', { name }),
+          body: t('Following a name makes your Qortal node keep a copy of everything it publishes, which helps others watch it and makes its videos load instantly for you. It uses disk space. To only see new videos, Subscribe instead.'),
+          confirmLabel: t('Follow and host'),
         });
         if (!r.ok) return false;
       }
@@ -694,9 +696,9 @@ export function useFollow() {
       if (!done) return;
       void qc.invalidateQueries({ queryKey: qk.followed });
       void qc.invalidateQueries({ queryKey: qk.channel(v.name) });
-      toast.success(v.follow ? `Following ${v.name}` : `Stopped following ${v.name}`);
+      toast.success(v.follow ? t('Following {name}', { name: v.name }) : t('Stopped following {name}', { name: v.name }));
     },
-    onError: (err) => toast.fail('Could not update follows', err),
+    onError: (err) => toast.fail(t('Could not update follows'), err),
   });
 }
 
@@ -731,7 +733,7 @@ export function useLike(v: VideoRefInput | null) {
     onSuccess: (_d, _t, ctx) => void qc.invalidateQueries({ queryKey: ctx.key }),
     onError: (err, _t, ctx) => {
       if (ctx) qc.setQueryData(ctx.key, ctx.prev);
-      toast.fail('Could not save your like', err);
+      toast.fail(t('Could not save your like'), err);
     },
   });
 }
@@ -762,13 +764,13 @@ function showSent(identifier: string): void {
  * Post, answer or change a comment. It shows at once, and says there itself when it was not
  * published. Gives back its identifier, or null when it cannot be sent at all.
  */
-export function sendComment(t: CommentThread, v: cm.CommentDraft): string | null {
-  const fail = (err: unknown) => toast.fail(v.edit ? 'Could not change the comment' : 'Could not post the comment', err);
+export function sendComment(thread: CommentThread, v: cm.CommentDraft): string | null {
+  const fail = (err: unknown) => toast.fail(v.edit ? t('Could not change the comment') : t('Could not post the comment'), err);
   try {
-    const { identifier, done } = cm.postComment(t, v);
+    const { identifier, done } = cm.postComment(thread, v);
     showSent(identifier);
     void done
-      .then(() => toast.success(v.edit ? 'Comment updated' : v.replyTo ? 'Reply posted' : 'Comment posted', 'Others see it within a minute or so.'), fail)
+      .then(() => toast.success(v.edit ? t('Comment updated') : v.replyTo ? t('Reply posted') : t('Comment posted'), t('Others see it within a minute or so.')), fail)
       .finally(() => showSent(identifier));
     return identifier;
   } catch (err) {
@@ -784,20 +786,20 @@ export function discardComment(c: QComment): void {
 }
 
 /** Delete one of your comments after asking. */
-export async function deleteCommentFlow(t: CommentThread, c: QComment): Promise<void> {
+export async function deleteCommentFlow(thread: CommentThread, c: QComment): Promise<void> {
   const { ok } = await confirmDialog({
-    title: 'Delete this comment?',
-    body: 'It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.',
-    confirmLabel: 'Delete comment',
+    title: t('Delete this comment?'),
+    body: t('It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.'),
+    confirmLabel: t('Delete comment'),
     tone: 'danger',
   });
   if (!ok) return;
   try {
-    const done = cm.deleteComment(t, c);
+    const done = cm.deleteComment(thread, c);
     showSent(c.identifier);
     await done;
   } catch (e) {
-    toast.fail('Could not delete the comment', e);
+    toast.fail(t('Could not delete the comment'), e);
   }
   showSent(c.identifier);
 }
@@ -832,12 +834,12 @@ export function useReadVotes(t: CommentThread | null, items: QComment[], first: 
 }
 
 /** A comment's votes as they show now, and voting on it as the active name. */
-export function useCommentVotes(t: CommentThread, c: QComment): VoteState & { vote: (type: LikeType) => void } {
+export function useCommentVotes(thread: CommentThread, c: QComment): VoteState & { vote: (type: LikeType) => void } {
   const name = useActiveName();
-  const S = threadKey(t.subject);
+  const S = threadKey(thread.subject);
   // Compared as text: a comment is drawn again only when its own votes change.
   const state = JSON.parse(useSyncExternalStore(onVotes, () => JSON.stringify(voteState(c, S, name)))) as VoteState;
-  return { ...state, vote: (type) => void voteComment(c, S, type).catch((err) => toast.fail('Could not save your vote', err)) };
+  return { ...state, vote: (type) => void voteComment(c, S, type).catch((err) => toast.fail(t('Could not save your vote'), err)) };
 }
 
 /** How the writer of an answer voted on the comment it answers (`to`; without one, NEUTRAL). Reads nothing itself. */
@@ -981,9 +983,9 @@ export function useToggleSaved() {
     mutationFn: ({ listId = svc.WATCH_LATER, video, on }: { listId?: string; video: LibraryVideo & { created?: number | null }; on?: boolean }) => svc.toggleSaved(listId, video, on),
     onSuccess: (added, v) => {
       void qc.invalidateQueries({ queryKey: qk.lists });
-      if ((v.listId ?? svc.WATCH_LATER) === svc.WATCH_LATER) toast.info(added ? 'Saved to Watch later' : 'Removed from Watch later');
+      if ((v.listId ?? svc.WATCH_LATER) === svc.WATCH_LATER) toast.info(added ? t('Saved to Watch later') : t('Removed from Watch later'));
     },
-    onError: (err) => toast.fail('Could not update the list', err),
+    onError: (err) => toast.fail(t('Could not update the list'), err),
   });
 }
 
@@ -1007,19 +1009,19 @@ export function saveProgress(v: LibraryVideo & { position: number; duration: num
 /** Delete one of your videos after asking. Resolves true once it is done. */
 export async function deleteVideoFlow(v: { name: string; identifier: string; title?: string }): Promise<boolean> {
   const r = await confirmDialog({
-    title: 'Delete this video from Q-Tube?',
-    body: `“${v.title || v.identifier}” on ${v.name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.`,
-    confirmLabel: 'Delete video',
+    title: t('Delete this video from Q-Tube?'),
+    body: t('“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.', { title: v.title || v.identifier, name: v.name }),
+    confirmLabel: t('Delete video'),
     tone: 'danger',
   });
   if (!r.ok) return false;
   try {
     await svc.deleteVideo(v);
-    toast.success('Deleted from Q-Tube', 'It is gone from this device now; other devices can take a few minutes.');
+    toast.success(t('Deleted from Q-Tube'), t('It is gone from this device now; other devices can take a few minutes.'));
     void queryClient.invalidateQueries({ queryKey: ['feed'] });
     return true;
   } catch (e) {
-    toast.fail('Could not delete the video', e);
+    toast.fail(t('Could not delete the video'), e);
     return false;
   }
 }

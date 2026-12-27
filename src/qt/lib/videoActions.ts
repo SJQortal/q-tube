@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { copyAndSay } from './clipboard';
 import { downloadVideo } from './downloadVideo';
+import { t } from './i18n.ts';
 import type { VideoTarget } from './longPress';
 import { qk, queryClient, useToggleSaved, useVideo, useWatchLater } from './queries';
 import { loadRevDoc, revLink, revVideoId, useRevs, type Rev } from './rev';
@@ -19,13 +20,13 @@ export type ActionItem =
   | { kind: 'rev'; name: string; identifier: string; rev: Rev | null };
 
 /** The pressed item as the actions need it: a video by its listing (`…_metadata`), or a Rev. */
-export function resolveItem(t: VideoTarget): ActionItem {
-  if (t.kind === 'rev') {
-    const rev = useRevs.getState().revs.find((r) => r.identifier === t.id && r.name.toLowerCase() === t.name.toLowerCase()) ?? null;
-    return { kind: 'rev', name: rev?.name ?? t.name, identifier: t.id, rev };
+export function resolveItem(v: VideoTarget): ActionItem {
+  if (v.kind === 'rev') {
+    const rev = useRevs.getState().revs.find((r) => r.identifier === v.id && r.name.toLowerCase() === v.name.toLowerCase()) ?? null;
+    return { kind: 'rev', name: rev?.name ?? v.name, identifier: v.id, rev };
   }
-  const metadataId = t.id.endsWith('_metadata') ? t.id : `${t.id}_metadata`;
-  return { kind: 'video', name: t.name, metadataId, identifier: svc.videoIdOf(metadataId) };
+  const metadataId = v.id.endsWith('_metadata') ? v.id : `${v.id}_metadata`;
+  return { kind: 'video', name: v.name, metadataId, identifier: svc.videoIdOf(metadataId) };
 }
 
 // ---------------------------------------------------------------- the file
@@ -44,13 +45,14 @@ const revQuery = (name: string, identifier: string) => ({
   queryKey: ['rev-doc', name, identifier] as const,
   queryFn: async () => {
     const doc = await loadRevDoc({ name, identifier, created: 0, durationMs: 0 });
-    if (!doc) throw new Error('This Rev could not be read from the network right now.');
+    if (!doc) throw new Error(t('This Rev could not be read from the network right now.'));
     return doc;
   },
   staleTime: Infinity,
 });
 
 const fromVideo = (v: VideoDetail): FileInfo => ({ ref: v.videoRef, title: v.title, size: v.fileSize ?? undefined, mimeType: v.videoType || undefined, created: v.created });
+/** The name its file gets: the same in every language. */
 const revTitle = (name: string) => `Rev by ${name}`;
 const fromRev = (name: string, identifier: string, doc: { media: { identifier: string; mimeType: string } }): FileInfo => ({
   ref: { service: 'VIDEO', name, identifier: doc.media.identifier || revVideoId({ identifier }) },
@@ -96,7 +98,7 @@ export function linkOf(item: ActionItem): string {
 }
 
 export function copyLink(item: ActionItem): void {
-  copyAndSay(linkOf(item), () => toast.success('Link copied', 'Paste it in Q-Chat, a Q-App or a message.'));
+  copyAndSay(linkOf(item), () => toast.success(t('Link copied'), t('Paste it in Q-Chat, a Q-App or a message.')));
 }
 
 // ---------------------------------------------------------------- downloads
@@ -110,7 +112,7 @@ export async function download(item: ActionItem, what: 'video' | 'audio', known?
   try {
     info = known ?? (await fileInfo(item));
   } catch (e) {
-    toast.fail(what === 'audio' ? 'Could not download the sound' : 'Could not download the video', e);
+    toast.fail(what === 'audio' ? t('Could not download the sound') : t('Could not download the video'), e);
     return;
   }
   // Subtitles belong to listed videos; a Rev has none.

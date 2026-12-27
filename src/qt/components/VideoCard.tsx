@@ -3,6 +3,7 @@ import { Check, Clock, Film } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { duration } from '../lib/format';
 import { useHold, useIsGone } from '../lib/gone';
+import { t } from '../lib/i18n.ts';
 import { prefetchVideo, useCard, usePoster, useWatched, useWatchLater } from '../lib/queries';
 import { useRevRing } from '../lib/rev';
 import { channelPath, Link, navigate, watchPath } from '../lib/router';
@@ -109,10 +110,10 @@ function SaveButton({ v }: { v: CardInput & { created?: number | null } }) {
     <>
       <button
         className={clsx('thumb-save', (saved || anchor) && 'on')}
-        aria-label={saved ? 'Saved to Watch later. Save to…' : 'Save to…'}
+        aria-label={saved ? t('Saved to Watch later. Save to…') : t('Save to…')}
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
-        data-tip={anchor ? undefined : saved ? 'Saved · Save to…' : 'Save to…'}
+        data-tip={anchor ? undefined : saved ? t('Saved · Save to…') : t('Save to…')}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();

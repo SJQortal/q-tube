@@ -4,6 +4,7 @@
 // every list that shows the comment; a search that failed leaves what was known, or nothing.
 import type { QComment } from './commentTree.ts';
 import { limiter, Lru, qr, search } from './core';
+import { t } from './i18n.ts';
 import { likeTypeOf } from './likeIndex';
 import { likersFromRows } from './revSocialFormat.ts';
 import { asName, isMine, publish, rowText } from './service';
@@ -173,21 +174,21 @@ export function voteState(c: QComment, S: string, name: string | null): VoteStat
  */
 export async function voteComment(c: QComment, S: string, type: LikeType): Promise<void> {
   const { name } = asName();
-  if (type !== 'NEUTRAL' && isMine(c.name)) throw new Error('You cannot like your own comment.');
-  const t = voteTarget(c, S);
-  const key = savingKey(t, name);
+  if (type !== 'NEUTRAL' && isMine(c.name)) throw new Error(t('You cannot like your own comment.'));
+  const at = voteTarget(c, S);
+  const key = savingKey(at, name);
   if (saving.has(key)) return;
   saving.set(key, type);
   changed();
   try {
-    const sure = () => now(t, name).known && recent(likeReads.get(t.likeId)) && recent(dislikeReads.get(t.S));
-    if (!sure()) await Promise.allSettled([readDislikes(t.S), readLikes(t.likeId)]);
-    if (!sure()) throw new Error('The votes of this comment did not load. Try again in a minute.');
-    const resources = voteResources(t, now(t, name).live, type).map((r) => ({ name, ...r }));
+    const sure = () => now(at, name).known && recent(likeReads.get(at.likeId)) && recent(dislikeReads.get(at.S));
+    if (!sure()) await Promise.allSettled([readDislikes(at.S), readLikes(at.likeId)]);
+    if (!sure()) throw new Error(t('The votes of this comment did not load. Try again in a minute.'));
+    const resources = voteResources(at, now(at, name).live, type).map((r) => ({ name, ...r }));
     if (!resources.length) return;
     if (resources.length === 1) await publish(resources[0]);
     else await qr({ action: 'PUBLISH_MULTIPLE_QDN_RESOURCES', resources });
-    noteSent({ likeId: t.likeId, name, type, at: Date.now() });
+    noteSent({ likeId: at.likeId, name, type, at: Date.now() });
   } finally {
     saving.delete(key);
     changed();

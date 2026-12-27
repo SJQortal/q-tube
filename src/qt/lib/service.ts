@@ -9,6 +9,7 @@ import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, 
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
 import { isGoneText } from './goneRules';
 import type { HoverClip } from './hoverClip';
+import { msg, t, tr } from './i18n.ts';
 import { likeTypeOf, newestReactions, noteLike, sentReactions } from './likeIndex';
 import { forgetMissing } from './missingDetails';
 import { parseWatchNext } from './metaDoc';
@@ -290,9 +291,10 @@ function watchNames(): void {
   window.addEventListener('focus', onShown);
 }
 
-export const NAMES_UNREAD = 'Reading your names from your node…';
+/** Marked only: what noNameText gives is tr(NAMES_UNREAD). */
+export const NAMES_UNREAD = msg('Reading your names from your node…');
 /** `text` for an account without a name; while its names are not read yet, that instead. */
-export const noNameText = (text: string): string => (session?.namesUnread ? NAMES_UNREAD : text);
+export const noNameText = (text: string): string => (session?.namesUnread ? tr(NAMES_UNREAD) : text);
 
 /** The names this account used last (newest first, at most five). */
 export function recentNames(): string[] {
@@ -310,7 +312,7 @@ export function recentNames(): string[] {
  * account). Does not restart sync: subscriptions stay on the primary name.
  */
 export function setActiveName(name: string): void {
-  if (!session || !session.names.includes(name)) throw new Error(`“${name}” is not one of your names.`);
+  if (!session || !session.names.includes(name)) throw new Error(t('“{name}” is not one of your names.', { name }));
   const recent = [name, ...recentNames().filter((n) => n !== name)].slice(0, 5);
   writeLocal(activeKey(session.address), name);
   writeLocal(recentKey(session.address), JSON.stringify(recent));
@@ -324,18 +326,18 @@ function myName(): string | null {
 }
 
 function me(): { name: string; address: string } {
-  if (!session) throw new Error('Sign in first.');
+  if (!session) throw new Error(t('Sign in first.'));
   const name = myName();
-  if (!name) throw new Error(noNameText('Your account needs a Qortal name to do this.'));
+  if (!name) throw new Error(noNameText(t('Your account needs a Qortal name to do this.')));
   return { name, address: session.address };
 }
 
 /** One of the account's names, as given, or the active name: what a publish uses. */
 export function asName(name?: string | null): { name: string; address: string } {
   if (!name) return me();
-  if (!session) throw new Error('Sign in first.');
+  if (!session) throw new Error(t('Sign in first.'));
   const own = session.names.find((n) => n.toLowerCase() === name.toLowerCase());
-  if (!own) throw new Error(`“${name}” is not one of your names.`);
+  if (!own) throw new Error(t('“{name}” is not one of your names.', { name }));
   return { name: own, address: session.address };
 }
 
@@ -547,7 +549,7 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
   try {
     text = await docSlot(async () => {
       const res = await request(`/arbitrary/DOCUMENT/${enc(name)}/${enc(metadataId)}`, 60_000);
-      if (!res.ok) throw new HttpError(res.status, `The node answered ${res.status}.`);
+      if (!res.ok) throw new HttpError(res.status, t('The node answered {status}.', { status: res.status }));
       return res.text();
     });
   } catch (err) {
@@ -669,7 +671,7 @@ export function loadMeta(name: string, metadataId: string, opts: { fresh?: boole
 async function listed(name: string, metadataId: string): Promise<MetaRecord> {
   const rec = await loadMeta(name, metadataId);
   if (!rec && isGone(name, metadataId)) throw new GoneError();
-  if (!rec) throw new Error('The node does not have this listing yet.');
+  if (!rec) throw new Error(t('The node does not have this listing yet.'));
   return rec;
 }
 
@@ -743,7 +745,7 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
       meta = fresh;
     }
   }
-  if (!meta) throw new Error(row ? 'This video’s details are not available from the network right now.' : 'This video could not be found.');
+  if (!meta) throw new Error(row ? t('This video’s details are not available from the network right now.') : t('This video could not be found.'));
   const sourceUrl = /Source:\s*(https:\/\/[^\s<>"]+)/.exec(meta.description)?.[1] ?? null;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { __updated: _u, ...raw } = meta.raw as Record<string, unknown>;
@@ -984,7 +986,7 @@ export async function channelDescriptionToEdit(name: string): Promise<string> {
   const res = await request(`/arbitrary/DOCUMENT/${enc(name)}/${CHANNEL_DESCRIPTION_ID}`, 15_000);
   if (res.ok) return parseChannelDescription(await res.text()) ?? '';
   if (res.status === 404) return '';
-  throw new HttpError(res.status, `The node answered ${res.status}.`);
+  throw new HttpError(res.status, t('The node answered {status}.', { status: res.status }));
 }
 
 /**
@@ -994,7 +996,7 @@ export async function channelDescriptionToEdit(name: string): Promise<string> {
  */
 export async function saveChannelDescription(name: string, text: string): Promise<boolean> {
   const own = session?.names.find((n) => n.toLowerCase() === name.toLowerCase());
-  if (!own || !isMine(name)) throw new Error(`“${name}” is not one of your names.`);
+  if (!own || !isMine(name)) throw new Error(t('“{name}” is not one of your names.', { name }));
   const next = String(text ?? '').replace(/\r\n?/g, '\n').trim();
   const current = await getText(`/arbitrary/DOCUMENT/${enc(own)}/${CHANNEL_DESCRIPTION_ID}`, 10_000);
   if ((parseChannelDescription(current) ?? '') === next) return false;
@@ -1115,16 +1117,16 @@ type PlaylistBody = Record<string, unknown> & { videos?: unknown };
 /** A playlist's body; `removed` when it is a deleted placeholder ("D"). */
 async function playlistBody(name: string, identifier: string): Promise<{ doc: PlaylistBody | null; removed: boolean }> {
   const res = await request(`/arbitrary/PLAYLIST/${enc(name)}/${enc(identifier)}`, 45_000);
-  if (!res.ok) throw new HttpError(res.status, res.status === 404 ? 'This playlist could not be found.' : `The node answered ${res.status}.`);
+  if (!res.ok) throw new HttpError(res.status, res.status === 404 ? t('This playlist could not be found.') : t('The node answered {status}.', { status: res.status }));
   const text = (await res.text()).trim();
   if (!text || text === 'D' || text === 'RA==') return { doc: null, removed: true };
   let doc: unknown;
   try {
     doc = JSON.parse(text);
   } catch {
-    throw new Error('This playlist could not be read.');
+    throw new Error(t('This playlist could not be read.'));
   }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('This playlist could not be read.');
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error(t('This playlist could not be read.'));
   if ((doc as { deleted?: unknown }).deleted === true) return { doc: null, removed: true };
   return { doc: doc as PlaylistBody, removed: false };
 }
@@ -1410,7 +1412,7 @@ interface PlaylistToPublish {
 /** The PLAYLIST resource of one of your playlists (`tag1: 'qtube_vid_'`). */
 export function playlistToSend(r: PlaylistToPublish) {
   const { name } = asName(r.name);
-  if (!r.identifier.startsWith(PLAYLIST_PREFIX)) throw new Error('That is not a Q-Tube playlist.');
+  if (!r.identifier.startsWith(PLAYLIST_PREFIX)) throw new Error(t('That is not a Q-Tube playlist.'));
   return { action: 'PUBLISH_QDN_RESOURCE' as const, name, service: 'PLAYLIST' as const, identifier: r.identifier, title: r.title, description: r.description, tag1: VIDEO_PREFIX, data64: r.data64 };
 }
 
@@ -1430,7 +1432,7 @@ export async function publishPlaylist(r: PlaylistToPublish): Promise<void> {
 /** Delete one of your playlists: an empty placeholder (`D`) under its owner, as Q-Tube deletes. The videos stay. */
 export async function deletePlaylist(name: string, identifier: string): Promise<void> {
   const own = asName(name);
-  if (!identifier.startsWith(PLAYLIST_PREFIX)) throw new Error('That is not a Q-Tube playlist.');
+  if (!identifier.startsWith(PLAYLIST_PREFIX)) throw new Error(t('That is not a Q-Tube playlist.'));
   await publish({ name: own.name, service: 'PLAYLIST', identifier, data64: DELETED_DATA64 });
   rememberPlaylist(own.name, identifier, null);
   forgetPlaylist(own.name, identifier);
@@ -1552,7 +1554,7 @@ export async function recentVideos(): Promise<RecentVideo[]> {
   const list = [...added, ...kept].sort((a, b) => b.created - a.created).slice(0, 6000);
   if (added.length || list.length !== kept.length) void idb.set('recent-videos-v2', list);
   // After a failed search the list is used as it is, and asked for again next time.
-  if (failed && !list.length) throw new Error('The node did not answer.');
+  if (failed && !list.length) throw new Error(t('The node did not answer.'));
   if (!failed) recentMemo = { at: Date.now(), list };
   return list;
 }
@@ -1592,7 +1594,7 @@ export async function likes(v: VideoRefInput): Promise<LikeSummary> {
 
 export async function like(v: VideoRefInput, type: LikeType): Promise<void> {
   const m = me();
-  if (type !== 'NEUTRAL' && isMine(v.name)) throw new Error('You cannot like your own video.');
+  if (type !== 'NEUTRAL' && isMine(v.name)) throw new Error(t('You cannot like your own video.'));
   const identifier = await likeIdentifier(v);
   await publish({ name: m.name, service: 'CHAIN_COMMENT', identifier, data64: toBase64(JSON.stringify({ likeType: type })), filename: 'like_metadata.json' });
   noteLike(identifier, m.name, type);
@@ -1803,17 +1805,17 @@ export async function resolveSuperlike(r: SearchRow): Promise<SuperLike | null> 
 export async function sendSuperlike(v: VideoRefInput & { amount: number; comment: string; paid?: string | null; as?: string | null }): Promise<SuperLike> {
   const m = asName(v.as);
   // Any of your names: the QORT would go back to your own account.
-  if (isMine(v.name)) throw new Error('You cannot Super Like your own video.');
+  if (isMine(v.name)) throw new Error(t('You cannot Super Like your own video.'));
   const amount = Math.round(Number(v.amount) * 1e8) / 1e8;
-  if (!(amount >= SUPERLIKE_MIN)) throw new Error(`A Super Like is at least ${SUPERLIKE_MIN} QORT.`);
+  if (!(amount >= SUPERLIKE_MIN)) throw new Error(t('A Super Like is at least {n} QORT.', { n: SUPERLIKE_MIN }));
   const comment = String(v.comment || '').trim().slice(0, SUPERLIKE_MESSAGE_MAX);
   const creator = (await nameData(v.name))?.owner;
-  if (!creator) throw new Error(`“${v.name}” is not a registered name.`);
+  if (!creator) throw new Error(t('“{name}” is not a registered name.', { name: v.name }));
   let signature = v.paid || '';
   if (!signature) {
     const tx = await qr<{ signature?: string }>({ action: 'SEND_COIN', coin: 'QORT', recipient: creator, amount });
     signature = String(tx?.signature || '');
-    if (!signature) throw new Error('The payment did not go through.');
+    if (!signature) throw new Error(t('The payment did not go through.'));
   }
   try {
     const identifier = `${SUPERLIKE_PREFIX}${await qtubeHash(v.metadataId)}_${randomSuffix()}`;
@@ -1837,7 +1839,7 @@ export async function sendSuperlike(v: VideoRefInput & { amount: number; comment
     });
     return { name: m.name, identifier, amount, comment, created: Date.now(), signature };
   } catch (err) {
-    const e = new Error(`Your ${amount} QORT reached ${v.name}, but the Super Like message was not published: ${errorText(err)}`) as Error & { paid?: string };
+    const e = new Error(t('Your {amount} QORT reached {name}, but the Super Like message was not published: {why}', { amount, name: v.name, why: errorText(err) })) as Error & { paid?: string };
     e.paid = signature;
     throw e;
   }
@@ -1852,7 +1854,7 @@ export async function balance(): Promise<number | null> {
 // ================================================================ deleting your own video
 
 export async function deleteVideo(v: { name: string; identifier: string }): Promise<void> {
-  if (!isMine(v.name)) throw new Error(`“${v.name}” is not one of your names.`);
+  if (!isMine(v.name)) throw new Error(t('“{name}” is not one of your names.', { name: v.name }));
   const metadataId = metaIdOf(v.identifier);
   const rec = await loadMeta(v.name, metadataId).catch(() => null);
   const ref = rec?.videoRef;
@@ -2128,6 +2130,8 @@ export interface SavedList {
   title: string;
   videos: LibraryVideo[];
 }
+/** What a list is called on screen: Watch later is Q-Tube's own, so its name follows the language. */
+export const listTitle = (l: SavedList): string => (l.id === WATCH_LATER ? t('Watch later') : l.title);
 
 /** Watch later and your other saved lists (the original app's bookmark lists). */
 export async function savedLists(): Promise<SavedList[]> {
@@ -2310,7 +2314,7 @@ export interface SaveResult {
 /** The browser could not keep the whole file (no room left on the device). */
 class NoRoom extends Error {
   constructor() {
-    super('This device has no room left to hold the whole file.');
+    super(t('This device has no room left to hold the whole file.'));
   }
 }
 

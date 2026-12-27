@@ -12,12 +12,12 @@ import { Categories } from '../components/Categories';
 import { NoVideosIn } from '../components/NoVideosIn';
 import { HiddenNote } from '../components/HiddenNote';
 import { ShelfLink } from '../components/ShelfLink';
-import { num } from '../lib/format';
 import { Ago } from '../components/Ago';
 import { readCategories } from '../lib/genres';
 import { useChecked } from '../lib/gone';
 import { useHiddenKeys } from '../lib/hidden';
 import { dropHidden } from '../lib/hiddenNames.ts';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { useFeed, useFeedNames, useHistory, usePlaylistSummary, useSavedLists, useSession, useTrending } from '../lib/queries';
 import { videoKey } from '../lib/recommend';
 import { useVisible, type CardInput } from '../components/VideoCard';
@@ -48,7 +48,7 @@ function ContinueWatching() {
   const checked = useChecked(history ? items : undefined, CHECK_FIRST);
   return (
     <Shelf
-      title="Continue watching"
+      title={t('Continue watching')}
       to="/continue"
       icon={<History />}
       items={items}
@@ -56,11 +56,11 @@ function ContinueWatching() {
       check
       continued
       onRemove={(v) => removeFromContinue([watchKey(v.name, v.metadataId)], v.title)}
-      removeLabel="Remove from Continue watching"
+      removeLabel={t('Remove from Continue watching')}
       loading={isLoading || (items.length > 0 && !checked)}
       action={
         <Button size="sm" variant="ghost" onClick={() => navigate('/history')}>
-          History
+          {t('History')}
         </Button>
       }
     />
@@ -74,7 +74,7 @@ function WatchLaterShelf() {
   const checked = useChecked(data ? items : undefined, CHECK_FIRST);
   return (
     <Shelf
-      title="Watch later"
+      title={t('Watch later')}
       to="/bookmarks"
       icon={<Clock />}
       items={items}
@@ -82,7 +82,7 @@ function WatchLaterShelf() {
       loading={items.length > 0 && !checked}
       action={
         <Button size="sm" variant="ghost" onClick={() => navigate('/bookmarks')}>
-          See all
+          {t('See all')}
         </Button>
       }
     />
@@ -98,14 +98,14 @@ function FromSubscriptions() {
   if (!names.length) return null;
   return (
     <Shelf
-      title="From your subscriptions"
+      title={t('From your subscriptions')}
       to="/subscriptions"
       icon={<Heart />}
       items={feed.items.slice(0, 16)}
       loading={loading || feed.isLoading}
       action={
         <Button size="sm" variant="ghost" onClick={() => navigate('/subscriptions')}>
-          See all
+          {t('See all')}
         </Button>
       }
     />
@@ -123,7 +123,7 @@ function TrendingShelf({ items, loading, noRevs }: { items: CardInput[]; loading
   if (few && !noRevs) return null;
   return (
     <Shelf
-      title="Trending"
+      title={t('Trending')}
       to="/trending"
       icon={<Flame />}
       items={few ? [] : items}
@@ -138,7 +138,7 @@ function TrendingShelf({ items, loading, noRevs }: { items: CardInput[]; loading
 /** While the Movies / TV Series page loads. */
 function ScreenWait() {
   return (
-    <div className="col gap-12" role="status" aria-label="Loading">
+    <div className="col gap-12" role="status" aria-label={t('Loading')}>
       <Skeleton h={32} w="min(520px, 80%)" r={16} />
       <Skeleton h={28} w="min(220px, 50%)" />
       <Skeleton h={38} w="min(640px, 100%)" r={10} />
@@ -244,10 +244,10 @@ function QtubeHome({ cats }: { cats: readonly number[] }) {
             value={mode}
             onChange={(v) => setMode(v as FeedMode)}
             options={[
-              { value: 'foryou', label: 'For you', icon: FEED_ICON.foryou },
-              { value: 'subs', label: <span data-tip="Newest videos from your subscriptions">Subs</span>, icon: FEED_ICON.subs },
-              { value: 'new', label: 'Newest', icon: FEED_ICON.new },
-              { value: 'mix', label: <span data-tip="The newest video of each channel">Mixed</span>, icon: FEED_ICON.mix },
+              { value: 'foryou', label: t('For you'), icon: FEED_ICON.foryou },
+              { value: 'subs', label: <span data-tip={t('Newest videos from your subscriptions')}>{tc('short for Subscriptions', 'Subs')}</span>, icon: FEED_ICON.subs },
+              { value: 'new', label: tc('videos', 'Newest'), icon: FEED_ICON.new },
+              { value: 'mix', label: <span data-tip={t('The newest video of each channel')}>{tc('a feed', 'Mixed')}</span>, icon: FEED_ICON.mix },
             ]}
           />
         </div>
@@ -260,12 +260,12 @@ function QtubeHome({ cats }: { cats: readonly number[] }) {
             cats={cats}
             action={
               <Button icon={<Clock />} onClick={() => setMode('new')}>
-                Browse Newest
+                {t('Browse Newest')}
               </Button>
             }
           />
         ) : (
-          <FeedGrid key={`l-${catKey}-${mode}`} q={{ categories: cats, mix: mode === 'mix' }} emptyTitle="No videos found" empty={<NoVideosIn cats={cats} />} />
+          <FeedGrid key={`l-${catKey}-${mode}`} q={{ categories: cats, mix: mode === 'mix' }} emptyTitle={t('No videos found')} empty={<NoVideosIn cats={cats} />} />
         )}
       </section>
     </div>
@@ -277,10 +277,10 @@ const HEADER_MAX = 10;
 
 /** "17 videos", "Series · 3 seasons", "102 episodes", "8 movies"; null while unknown. */
 function stackLabel(kind: 'series' | 'collection' | 'playlist' | undefined, count: number | null, seasons: number): string | null {
-  if (kind === 'series') return seasons > 1 ? `Series · ${seasons} seasons` : count != null ? `${count} episode${count === 1 ? '' : 's'}` : 'Series';
+  if (kind === 'series') return seasons > 1 ? `${tc('one series', 'Series')} · ${tn(seasons, '{n} season', '{n} seasons')}` : count != null ? tn(count, '{n} episode', '{n} episodes') : tc('one series', 'Series');
   if (count == null) return null;
-  if (kind === 'collection') return `${count} movie${count === 1 ? '' : 's'}`;
-  return `${count} video${count === 1 ? '' : 's'}`;
+  if (kind === 'collection') return tn(count, '{n} movie', '{n} movies');
+  return tn(count, '{n} video', '{n} videos');
 }
 
 /**
@@ -294,7 +294,7 @@ export function PlaylistCard({ p, showChannel = true }: { p: PlaylistCardData; s
   const title = playlistCardTitle(p, sum);
   // Until the playlist is read (or when it cannot be), the count comes from its QDN header.
   const atLeast = !sum && p.count != null && p.count >= HEADER_MAX;
-  const stack = sum?.removed ? 'Removed' : atLeast ? `${p.count}+ videos` : stackLabel(sum?.kind, sum ? sum.count : p.count, sum?.seasons ?? 0);
+  const stack = sum?.removed ? t('Removed') : atLeast ? tn(p.count!, '{n}+ video', '{n}+ videos') : stackLabel(sum?.kind, sum ? sum.count : p.count, sum?.seasons ?? 0);
   const waiting = !isFetched;
   return (
     <Link ref={ref} to={playlistPath(p.name, p.identifier)} className="vcard pl-card" aria-label={`${title}${stack ? `, ${stack}` : ''}`}>
@@ -307,13 +307,13 @@ export function PlaylistCard({ p, showChannel = true }: { p: PlaylistCardData; s
         )}
         <span className="pl-play" aria-hidden="true">
           <Play />
-          Play all
+          {t('Play all')}
         </span>
       </PlaylistPicture>
       <div className="vmeta">
         {showChannel && <Avatar name={p.name} size={36} ring="tap" />}
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="vtitle clamp-2">{sum?.removed ? 'This playlist was removed' : title}</div>
+          <div className="vtitle clamp-2">{sum?.removed ? t('This playlist was removed') : title}</div>
           <div className="vsub">
             {showChannel && <span className="truncate">{p.name}</span>}
             {sum?.year ? <span className={clsx(showChannel && 'dot')}>{sum.year}</span> : null}
@@ -348,13 +348,13 @@ function PlaylistCardSkeleton() {
 export function PlaylistGrid({ items, loading, showChannel = true }: { items: PlaylistCardData[]; loading?: boolean; showChannel?: boolean }) {
   if (loading)
     return (
-      <div className="video-grid" role="status" aria-label="Loading playlists">
+      <div className="video-grid" role="status" aria-label={t('Loading playlists')}>
         {Array.from({ length: 8 }, (_, i) => (
           <PlaylistCardSkeleton key={i} />
         ))}
       </div>
     );
-  if (!items.length) return <EmptyState icon={<ListVideo />} title="No playlists found" />;
+  if (!items.length) return <EmptyState icon={<ListVideo />} title={t('No playlists found')} />;
   return (
     <div className="video-grid">
       {items.map((p) => (
@@ -381,11 +381,11 @@ export function SubscriptionsPage() {
         <div className="titles">
           {/* Phones call this page "Subs", as the bottom bar does. */}
           <h1>
-            <span className="hide-sm">Subscriptions</span>
-            <span className="show-sm">Subs</span>
+            <span className="hide-sm">{t('Subscriptions')}</span>
+            <span className="show-sm">{tc('short for Subscriptions', 'Subs')}</span>
           </h1>
           <p>
-            {num(names.length)} channel{names.length === 1 ? '' : 's'} · newest videos first
+            {tn(names.length, '{n} channel', '{n} channels')} · {t('newest videos first')}
           </p>
         </div>
         <SyncChip />

@@ -8,6 +8,7 @@ import { HOST } from '../../lib/core';
 import { filedKind, GENRE_WORDS, sameFiling, type Filed } from '../../lib/genres';
 import { useIsGone } from '../../lib/gone';
 import { qort } from '../../lib/format';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { scrollMotion } from '../../lib/motion';
 import { TITLE_MAX, unitFee } from '../../lib/publishVideo';
 import { deletePlaylistFlow, playlistChanged, useActiveName, useCard, useRecentNames, useSession } from '../../lib/queries';
@@ -20,6 +21,7 @@ import { LikeCount } from '../LikeCount';
 import { NameSwitch } from '../NameSwitch';
 import { imageToCover } from '../publish/media';
 import { MentionBox } from '../MentionBox';
+import { T } from '../T';
 import { Avatar, Banner, Button, IconButton, Menu, MenuItem, Modal, Skeleton } from '../ui';
 import { Thumb, useVisible } from '../VideoCard';
 import { AddVideos, type PickedVideo } from './AddVideos';
@@ -56,8 +58,8 @@ function NewPlaylist({ name, addVideo, onClose }: PlaylistEditorProps) {
   const owner = preset ?? active;
   if (!session || !owner)
     return (
-      <Modal open onClose={onClose} title="New playlist" icon={<ListPlus />} footer={<Button onClick={onClose}>Close</Button>}>
-        <Banner tone="info">{session ? noNameText(`Publishing a playlist needs a Qortal name. Register one in ${HOST}, then come back.`) : `Sign in with ${HOST} to make a playlist.`}</Banner>
+      <Modal open onClose={onClose} title={t('New playlist')} icon={<ListPlus />} footer={<Button onClick={onClose}>{t('Close')}</Button>}>
+        <Banner tone="info">{session ? noNameText(t('Publishing a playlist needs a Qortal name. Register one in {host}, then come back.', { host: HOST })) : t('Sign in with {host} to make a playlist.', { host: HOST })}</Banner>
       </Modal>
     );
   return <EditorForm source={null} owner={owner} addVideo={addVideo} onClose={onClose} />;
@@ -69,16 +71,16 @@ function EditLoader({ name = '', identifier = '', onClose }: PlaylistEditorProps
   const waiting = usePlaylistBusy({ name, identifier });
   if (src.data && !src.data.removed && src.data.doc) return <EditorForm source={src.data} owner={src.data.row?.name ?? src.data.name} onClose={onClose} />;
   return (
-    <Modal open onClose={onClose} title="Edit playlist" icon={<PenLine />} wide footer={<Button onClick={onClose}>Close</Button>}>
+    <Modal open onClose={onClose} title={t('Edit playlist')} icon={<PenLine />} wide footer={<Button onClick={onClose}>{t('Close')}</Button>}>
       {src.isLoading ? (
         <div className="col gap-12" aria-busy="true">
-          {waiting && <p className="faint ple-note">The playlist opens once the change you made in “Save to…” is published.</p>}
+          {waiting && <p className="faint ple-note">{t('The playlist opens once the change you made in “Save to…” is published.')}</p>}
           <Skeleton h={40} r={10} />
           <Skeleton h={90} r={10} />
           <Skeleton h={220} r={12} />
         </div>
       ) : (
-        <Banner tone={src.data?.removed ? 'info' : 'danger'}>{src.data?.removed ? 'This playlist was removed.' : src.error ? errorText(src.error) : 'This playlist could not be read.'}</Banner>
+        <Banner tone={src.data?.removed ? 'info' : 'danger'}>{src.data?.removed ? t('This playlist was removed.') : src.error ? errorText(src.error) : t('This playlist could not be read.')}</Banner>
       )}
     </Modal>
   );
@@ -122,9 +124,9 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
   const filing: Filed = { category: shown.category, subcategory: shown.subcategory, genres: shown.genres };
   const own = session != null && isMine(owner);
 
-  const titleError = showErrors && !title.trim() ? 'Give the playlist a title.' : null;
-  const listError = showErrors && !entries.length ? 'Add at least one video.' : null;
-  const categoryError = showErrors && filing.category == null && !editing ? 'Choose a category.' : null;
+  const titleError = showErrors && !title.trim() ? t('Give the playlist a title.') : null;
+  const listError = showErrors && !entries.length ? t('Add at least one video.') : null;
+  const categoryError = showErrors && filing.category == null && !editing ? t('Choose a category.') : null;
   const dirty =
     entries !== initial.entries ||
     title !== (loaded?.title ?? '') ||
@@ -146,7 +148,7 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
       return next;
     });
   const remove = (key: string) => setEntries((list) => list.filter((e) => e.key !== key));
-  const rename = (key: string, t: string) => setEntries((list) => list.map((e) => (e.key === key ? { ...e, rename: t } : e)));
+  const rename = (key: string, to: string) => setEntries((list) => list.map((e) => (e.key === key ? { ...e, rename: to } : e)));
   // "Tidy titles" reads the titles the playlist does not have; the list waits for it.
   const [tidying, setTidying] = useState(false);
   const tidyStop = useRef<AbortController | null>(null);
@@ -158,8 +160,8 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
     try {
       const { titles, unread } = await tidiedTitles(entries, stop.signal);
       if (titles) setEntries((list) => list.map((e) => (titles.has(e.key) ? { ...e, rename: titles.get(e.key) } : e)));
-      else if (!unread) toast.info('Nothing to tidy', 'The titles do not all start with the same words.');
-      if (unread) toast.info(unread === 1 ? 'One title could not be read' : `${unread} titles could not be read`, titles ? 'The others are tidied.' : 'Nothing was changed. Try again in a moment.');
+      else if (!unread) toast.info(t('Nothing to tidy'), t('The titles do not all start with the same words.'));
+      if (unread) toast.info(tn(unread, 'One title could not be read', '{n} titles could not be read'), titles ? t('The others are tidied.') : t('Nothing was changed. Try again in a moment.'));
     } catch {
       // Stopped: the editor was closed.
     } finally {
@@ -173,7 +175,7 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
       setCustom(await imageToCover(file));
       setCover('custom');
     } catch (e) {
-      toast.fail('Could not use that picture', e);
+      toast.fail(t('Could not use that picture'), e);
     }
   };
 
@@ -198,7 +200,7 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
       const r = await preparePublish({ name: owner, identifier: target.identifier, title, body, fallback: loaded ?? undefined, newPicture: cover !== 'keep' });
       await inPlaylistOrder(owner, target.identifier, () => publishPlaylist(r));
       playlistChanged(owner, target.identifier);
-      toast.success(editing ? 'Playlist saved' : 'Playlist published', 'Others see it within a minute or so.', { label: 'Open', onClick: () => navigate(playlistPath(owner, target.identifier)) });
+      toast.success(editing ? t('Playlist saved') : t('Playlist published'), t('Others see it within a minute or so.'), { label: tc('verb', 'Open'), onClick: () => navigate(playlistPath(owner, target.identifier)) });
       onClose();
     } catch (e) {
       if (!isHubDecline(e)) setError(errorText(e));
@@ -214,9 +216,9 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
     if (dirty) {
       asking.current = true;
       const r = await confirmDialog({
-        title: editing ? 'Discard your changes?' : 'Discard this playlist?',
-        body: editing ? 'The playlist stays as it was published.' : 'It has not been published.',
-        confirmLabel: 'Discard',
+        title: editing ? t('Discard your changes?') : t('Discard this playlist?'),
+        body: editing ? t('The playlist stays as it was published.') : t('It has not been published.'),
+        confirmLabel: t('Discard'),
         tone: 'danger',
       });
       asking.current = false;
@@ -239,21 +241,21 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
       onClose={() => void leave()}
       dirty={dirty || Boolean(busy)}
       wide
-      title={editing ? 'Edit playlist' : 'New playlist'}
+      title={editing ? t('Edit playlist') : t('New playlist')}
       icon={editing ? <PenLine /> : <ListPlus />}
       footer={
         <>
           {editing && (
             <Button variant="ghost" icon={<Trash2 />} className="ple-delete" disabled={Boolean(busy) || !own} loading={busy === 'delete'} onClick={() => void del()}>
-              Delete
+              {t('Delete')}
             </Button>
           )}
           <span className="grow" />
           <Button variant="ghost" onClick={() => void leave()} disabled={Boolean(busy)}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="primary" loading={busy === 'save'} disabled={Boolean(busy) || tidying || !own || (editing && !dirty)} onClick={() => void save()} aria-label={busy === 'save' ? 'Publishing the playlist' : undefined}>
-            {editing ? 'Save' : 'Publish'} · {qort(fee, 2)}
+          <Button variant="primary" loading={busy === 'save'} disabled={Boolean(busy) || tidying || !own || (editing && !dirty)} onClick={() => void save()} aria-label={busy === 'save' ? t('Publishing the playlist') : undefined}>
+            {editing ? t('Save') : t('Publish')} · {qort(fee, 2)}
           </Button>
         </>
       }
@@ -264,33 +266,33 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
             <>
               <Avatar name={owner} size={32} />
               <span className="faint">
-                Editing as <b>{owner}</b>
+                <T text="Editing as <b>{name}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ name: owner }} />
               </span>
             </>
           ) : (
             <>
-              <span className="faint">Publish as</span>
-              <NameSwitch value={owner} onChange={setOwner} names={session?.names ?? []} primary={session?.primaryName ?? null} recent={recent} heading="Publish as" disabled={Boolean(busy)} footnote="This playlist is published under the name you pick." />
+              <span className="faint">{t('Publish as')}</span>
+              <NameSwitch value={owner} onChange={setOwner} names={session?.names ?? []} primary={session?.primaryName ?? null} recent={recent} heading={t('Publish as')} disabled={Boolean(busy)} footnote={t('This playlist is published under the name you pick.')} />
             </>
           )}
         </div>
-        {!own && <Banner tone="warning">“{owner}” is not one of your names, so you cannot change this playlist.</Banner>}
+        {!own && <Banner tone="warning">{t('“{name}” is not one of your names, so you cannot change this playlist.', { name: owner })}</Banner>}
 
         <div className="field">
-          <label htmlFor={`${ids}-title`}>Title</label>
+          <label htmlFor={`${ids}-title`}>{t('Title')}</label>
           <input
             ref={titleRef}
             id={`${ids}-title`}
             className={clsx('input', titleError && 'invalid')}
             value={title}
             maxLength={TITLE_MAX}
-            placeholder="For example: Best of 2025"
+            placeholder={t('For example: Best of 2025')}
             aria-invalid={Boolean(titleError)}
             disabled={Boolean(busy)}
             onChange={(e) => setTitle(e.target.value.replace(/[\r\n]+/g, ''))}
           />
           <div className="hint row" style={{ justifyContent: 'space-between', gap: 12 }}>
-            <span style={titleError ? { color: 'var(--danger)' } : undefined}>{titleError ?? 'Search results show the first 50 characters.'}</span>
+            <span style={titleError ? { color: 'var(--danger)' } : undefined}>{titleError ?? t('Search results show the first 50 characters.')}</span>
             <span className="tabular" style={{ flex: 'none' }}>
               {title.length}/{TITLE_MAX}
             </span>
@@ -299,15 +301,15 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
 
         <div className="field">
           <label htmlFor={`${ids}-desc`}>
-            Description <span className="faint">optional</span>
+            <T text="Description <i>optional</i>" tags={{ i: (x) => <span className="faint">{x}</span> }} />
           </label>
-          <MentionBox id={`${ids}-desc`} rows={3} maxLength={DESCRIPTION_MAX} value={description} disabled={Boolean(busy)} placeholder="What is this playlist about?" onText={setDescription} />
+          <MentionBox id={`${ids}-desc`} rows={3} maxLength={DESCRIPTION_MAX} value={description} disabled={Boolean(busy)} placeholder={t('What is this playlist about?')} onText={setDescription} />
         </div>
 
         <div className="ple-row2">
           <div className="field">
             <span className="ple-label" id={`${ids}-cover`}>
-              Picture
+              {t('Picture')}
             </span>
             <div className="ple-cover" role="radiogroup" aria-labelledby={`${ids}-cover`}>
               <div className="ple-cover-preview">
@@ -327,19 +329,19 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
                 {editing && (
                   <label className="ple-radio">
                     <input type="radio" name={`${ids}-cover`} checked={cover === 'keep'} onChange={() => setCover('keep')} disabled={Boolean(busy)} />
-                    {loaded?.image ? 'Current picture' : 'No picture (cards show the first video’s)'}
+                    {loaded?.image ? t('Current picture') : t('No picture (cards show the first video’s)')}
                   </label>
                 )}
                 <label className="ple-radio">
                   <input type="radio" name={`${ids}-cover`} checked={cover === 'first'} onChange={() => setCover('first')} disabled={Boolean(busy) || !first} />
-                  First video’s thumbnail
+                  {t('First video’s thumbnail')}
                 </label>
                 <label className="ple-radio">
                   <input type="radio" name={`${ids}-cover`} checked={cover === 'custom'} onChange={() => (custom ? setCover('custom') : fileRef.current?.click())} disabled={Boolean(busy)} />
-                  Your own picture
+                  {t('Your own picture')}
                 </label>
                 <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={() => fileRef.current?.click()} disabled={Boolean(busy)}>
-                  Choose image
+                  {t('Choose image')}
                 </Button>
                 <input
                   ref={fileRef}
@@ -366,16 +368,16 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
         <section className="ple-videos" aria-labelledby={`${ids}-videos`}>
           <div className="ple-videos-head">
             <h3 id={`${ids}-videos`}>
-              Videos <span className="faint tabular">{entries.length}</span>
+              {t('Videos')} <span className="faint tabular">{entries.length}</span>
             </h3>
             <span className="grow" />
             {entries.length > 1 && (
-              <Button size="sm" variant="ghost" icon={<Wand2 />} onClick={() => void tidy()} loading={tidying} disabled={Boolean(busy) || tidying} data-tip="Remove the words every title starts with">
-                {tidying ? 'Reading the titles…' : 'Tidy titles'}
+              <Button size="sm" variant="ghost" icon={<Wand2 />} onClick={() => void tidy()} loading={tidying} disabled={Boolean(busy) || tidying} data-tip={t('Remove the words every title starts with')}>
+                {tidying ? t('Reading the titles…') : t('Tidy titles')}
               </Button>
             )}
             <Button size="sm" icon={adding ? <X /> : <Plus />} onClick={() => setAdding((a) => !a)} aria-expanded={adding} disabled={Boolean(busy)}>
-              {adding ? 'Done adding' : 'Add videos'}
+              {adding ? t('Done adding') : t('Add videos')}
             </Button>
           </div>
           {adding && <AddVideos owner={owner} has={has} onAdd={add} />}
@@ -383,7 +385,7 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
           {entries.length > 0 ? (
             <EntryList entries={entries} setEntries={setEntries} onMove={move} onRemove={remove} onRename={rename} disabled={Boolean(busy) || tidying} />
           ) : (
-            !adding && <p className="faint ple-empty">No videos yet. Press Add videos.</p>
+            !adding && <p className="faint ple-empty">{t('No videos yet. Press Add videos.')}</p>
           )}
         </section>
         {error && (
@@ -391,7 +393,7 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
             <Banner tone="danger">{error}</Banner>
           </div>
         )}
-        <p className="faint ple-note">Saving publishes the whole playlist again under {owner} (one small fee). Videos are not copied: the playlist lists them.</p>
+        <p className="faint ple-note">{t('Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.', { name: owner })}</p>
       </div>
     </Modal>
   );
@@ -475,13 +477,13 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
   const commit = () => {
     if (editing === null) return;
     // Against what it started from: the video's title may have loaded meanwhile.
-    const t = editing.text.trim();
-    if (t !== editing.from) onRename(e.key, t);
+    const now = editing.text.trim();
+    if (now !== editing.from) onRename(e.key, now);
     setEditing(null);
   };
   return (
     <li ref={ref} data-key={e.key} className={clsx('ple-entry', dragging && 'is-dragging', gone && 'is-gone')}>
-      <button type="button" className="ple-grip" aria-label={`Drag to move “${title}”`} disabled={disabled} onPointerDown={(ev) => onGrip(e.key, ev)} onKeyDown={(ev) => {
+      <button type="button" className="ple-grip" aria-label={t('Drag to move “{title}”', { title })} disabled={disabled} onPointerDown={(ev) => onGrip(e.key, ev)} onKeyDown={(ev) => {
         if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
           ev.preventDefault();
           onMove(index, index + (ev.key === 'ArrowUp' ? -1 : 1));
@@ -501,7 +503,7 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
             autoFocus
             value={editing.text}
             maxLength={ENTRY_TITLE_MAX}
-            aria-label="Title in this playlist"
+            aria-label={t('Title in this playlist')}
             onChange={(ev) => setEditing({ from: editing.from, text: ev.target.value })}
             onBlur={commit}
             onKeyDown={(ev) => {
@@ -516,26 +518,26 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
             }}
           />
         ) : (
-          <button type="button" className="ple-entry-title" title="Rename in this playlist" disabled={disabled} onClick={() => setEditing({ from: title, text: title })}>
+          <button type="button" className="ple-entry-title" title={t('Rename in this playlist')} disabled={disabled} onClick={() => setEditing({ from: title, text: title })}>
             <span className="clamp-2">{title}</span>
           </button>
         )}
         <div className="faint truncate">
           {e.name}
-          {gone ? <span className="ple-gone"> · deleted by its publisher</span> : missing ? ' · not found on QDN' : ''}
+          {gone ? <span className="ple-gone"> · {t('deleted by its publisher')}</span> : missing ? ` · ${t('not found on QDN')}` : ''}
           {!gone && <LikeCount v={{ name: e.name, metadataId: e.metadataId }} sep />}
         </div>
       </div>
       <div className="ple-entry-actions">
-        <IconButton label="Move up" size="sm" disabled={disabled || index === 0} onClick={() => onMove(index, index - 1)}>
+        <IconButton label={t('Move up')} size="sm" disabled={disabled || index === 0} onClick={() => onMove(index, index - 1)}>
           <ArrowUp />
         </IconButton>
-        <IconButton label="Move down" size="sm" disabled={disabled || index === count - 1} onClick={() => onMove(index, index + 1)}>
+        <IconButton label={t('Move down')} size="sm" disabled={disabled || index === count - 1} onClick={() => onMove(index, index + 1)}>
           <ArrowDown />
         </IconButton>
         <Menu
           trigger={(open) => (
-            <IconButton label="More" size="sm" onClick={open} disabled={disabled}>
+            <IconButton label={t('More')} size="sm" onClick={open} disabled={disabled}>
               <MoreHorizontal />
             </IconButton>
           )}
@@ -549,7 +551,7 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
                   onMove(index, 0);
                 }}
               >
-                Move to top
+                {t('Move to top')}
               </MenuItem>
               <MenuItem
                 icon={<PenLine />}
@@ -558,7 +560,7 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
                   setEditing({ from: title, text: title });
                 }}
               >
-                Rename in this playlist
+                {t('Rename in this playlist')}
               </MenuItem>
               <MenuItem
                 icon={<Trash2 />}
@@ -568,12 +570,12 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
                   onRemove(e.key);
                 }}
               >
-                Remove from playlist
+                {t('Remove from playlist')}
               </MenuItem>
             </>
           )}
         </Menu>
-        <IconButton label="Remove" size="sm" className="ple-remove" disabled={disabled} onClick={() => onRemove(e.key)}>
+        <IconButton label={t('Remove')} size="sm" className="ple-remove" disabled={disabled} onClick={() => onRemove(e.key)}>
           <X />
         </IconButton>
       </div>

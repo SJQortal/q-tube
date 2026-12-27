@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { t } from '../lib/i18n.ts';
 import { goBack } from '../lib/router';
 import { IconButton } from './ui';
 
@@ -28,7 +29,7 @@ export function SectionHead({
       {back && (
         <IconButton
           className="section-back"
-          label="Back"
+          label={t('Back')}
           onClick={() => goBack()}
         >
           <ArrowLeft />

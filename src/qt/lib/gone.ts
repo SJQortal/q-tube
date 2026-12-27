@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { addRowObserver, idb, search, type SearchRow } from './core';
 import { goneKey, goneKindOf, listingId, rowSaysLive, rowStamp, rowVerdict, type GoneKind } from './goneRules';
+import { t } from './i18n.ts';
 
 export interface GoneMark {
   /** The name as the node or the list had it. */
@@ -334,7 +335,7 @@ export function useCheckWhenShown(name: string, id: string, shown: boolean): voi
 
 /** A video (or Rev, or title) its publisher deleted: shown as such, never retried. */
 export class GoneError extends Error {
-  constructor(message = 'This video was deleted by its publisher.') {
+  constructor(message = t('This video was deleted by its publisher.')) {
     super(message);
     this.name = 'GoneError';
   }

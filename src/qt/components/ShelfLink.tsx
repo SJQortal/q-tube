@@ -1,6 +1,8 @@
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { t } from '../lib/i18n.ts';
 import { Link } from '../lib/router';
+import { T } from './T';
 
 /**
  * A row's title that opens the whole row: `to`, its own page (a link, so it can also open in a
@@ -19,11 +21,19 @@ export function ShelfLink({
   children: ReactNode;
 }) {
   const label =
-    typeof children === 'string' ? `${children}, see all` : undefined;
+    typeof children === 'string'
+      ? t('{title}, see all', { title: children })
+      : undefined;
   const inner = (
     <>
-      <span className="shelf-link-text">{children}</span>
-      <span className="sr-only">, see all</span>
+      <T
+        text="<name>{title}</name><more>, see all</more>"
+        tags={{
+          name: (x) => <span className="shelf-link-text">{x}</span>,
+          more: (x) => <span className="sr-only">{x}</span>,
+        }}
+        vars={{ title: children }}
+      />
       <ChevronRight className="shelf-link-chev" aria-hidden="true" />
     </>
   );
