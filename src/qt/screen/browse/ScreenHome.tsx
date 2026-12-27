@@ -7,6 +7,7 @@ import { ArrowLeft, Film, Tv } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Banner, Button, EmptyState, IconButton, Spinner } from '../../components/ui';
 import { removeFromContinue, useDismissed } from '../../lib/continueDismissed';
+import { shownTitle } from '../../lib/episodeCode';
 import { t, tc, tr } from '../../lib/i18n.ts';
 import { qk, useHistory } from '../../lib/queries';
 import { cameBack, pageScroll, useIsShown } from '../../lib/router';
@@ -266,7 +267,7 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
             items={continueRow}
             ratings={d.ratingIndex}
             more={() => showAll({ progress: 'continue' })}
-            onRemove={(item) => removeFromContinue([watchKey(item.ref.name, item.ref.identifier)], item.title)}
+            onRemove={(item) => removeFromContinue([watchKey(item.ref.name, item.ref.identifier)], shownTitle(item.title))}
             removeLabel={t('Remove from Continue watching')}
             action={
               // "Clear" on phones, so "Continue watching" keeps its whole title next to See all.
