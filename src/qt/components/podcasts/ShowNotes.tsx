@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { NotebookText } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { t, tc } from '../../lib/i18n.ts';
 import { useSettings } from '../../lib/store';
 import { useRunsPast } from '../../lib/useRunsPast';
 import { RichText } from '../RichText';
@@ -17,9 +18,12 @@ export function ShowNotes({ text }: { text: string }) {
   const body = useRef<HTMLDivElement>(null);
   const long = useRunsPast(body, LINES, text);
   return (
-    <section className="pod-notes" aria-label="Show notes">
+    <section
+      className="pod-notes"
+      aria-label={tc('noun, podcasts', 'Show notes')}
+    >
       <h2>
-        <NotebookText aria-hidden="true" /> Show notes
+        <NotebookText aria-hidden="true" /> {tc('noun, podcasts', 'Show notes')}
       </h2>
       <div className={clsx('pod-notes-text', long && !open && 'folded')}>
         <div ref={body}>
@@ -33,7 +37,7 @@ export function ShowNotes({ text }: { text: string }) {
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Show less' : 'Show more'}
+          {open ? t('Show less') : t('Show more')}
         </Button>
       )}
     </section>

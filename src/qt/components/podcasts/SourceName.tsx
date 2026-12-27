@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n.ts';
 import { otherTitle } from '../../lib/podcasts/episodes';
 import { sourceLabel, sourceTarget } from '../../lib/sources/links';
 import type { VideoCard } from '../../lib/types';
@@ -35,7 +36,7 @@ export function OtherTitle({ v }: { v: VideoCard }) {
   const title = otherTitle(v);
   return title ? (
     <span className="pod-other-title truncate" title={title}>
-      {`Also called “${title}”`}
+      {t('Also called “{title}”', { title })}
     </span>
   ) : null;
 }

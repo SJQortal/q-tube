@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { duration, type Chapter } from '../../lib/format';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { useVideoList } from '../../lib/music/videoList';
 import { afterThis, videoKeyOf } from '../../lib/music/videoQueue';
 import { scrollMotion } from '../../lib/motion';
@@ -196,7 +197,9 @@ function Head({
               </Link>
             )}
             {e?.number && (
-              <span className="pod-number">Episode {e.number}</span>
+              <span className="pod-number">
+                {tc('podcasts', 'Episode {n}', { n: e.number })}
+              </span>
             )}
             {video.created ? (
               <span>
@@ -231,14 +234,14 @@ function Head({
                   className="chip pod-guest-chip"
                   // (The other titles may have the name without the rank.)
                   to={podcastsPath(null, plainName(guest))}
-                  data-tip={`More with ${guest}`}
+                  data-tip={tc('a guest', 'More with {name}', { name: guest })}
                 >
                   <MicVocal aria-hidden="true" /> {guest}
                 </Link>
               ))}
-              {topics.map((t) => (
-                <Link key={t} className="chip" to={podcastsPath(t)}>
-                  <CategoryIcon id={t} /> {topicName(t)}
+              {topics.map((topic) => (
+                <Link key={topic} className="chip" to={podcastsPath(topic)}>
+                  <CategoryIcon id={topic} /> {topicName(topic)}
                 </Link>
               ))}
             </div>
@@ -250,7 +253,7 @@ function Head({
           <Avatar name={video.name} size={36} ring="play" />
           <span className="mv-channel-text">
             <b className="truncate">{video.name}</b>
-            <span>Publisher</span>
+            <span>{tc('under a name', 'Publisher')}</span>
           </span>
         </Link>
         {subscribe}
@@ -258,8 +261,8 @@ function Head({
       </div>
       {/* Where the queue is far below the video. */}
       {next && (
-        <section className="mv-next" aria-label="Next">
-          <span className="mv-queue-label">Next</span>
+        <section className="mv-next" aria-label={tc('in the queue', 'Next')}>
+          <span className="mv-queue-label">{tc('in the queue', 'Next')}</span>
           <QueueRow
             e={next}
             show={next.show === here?.show ? null : lib.showOf.get(next.show)}
@@ -274,7 +277,7 @@ function Head({
                 ?.scrollIntoView({ behavior: scrollMotion() })
             }
           >
-            Queue
+            {t('Queue')}
           </Button>
         </section>
       )}
@@ -297,9 +300,9 @@ function Chapters({
   const long = chapters.length > CHAPTERS + 1;
   const shown = long && !open ? chapters.slice(0, CHAPTERS) : chapters;
   return (
-    <section className="pod-chapters" aria-label="Chapters">
+    <section className="pod-chapters" aria-label={t('Chapters')}>
       <h2>
-        <ListMusic aria-hidden="true" /> In this episode
+        <ListMusic aria-hidden="true" /> {tc('podcasts', 'In this episode')}
       </h2>
       <ol>
         {shown.map((c) => (
@@ -318,7 +321,9 @@ function Chapters({
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Show less' : `All ${chapters.length} chapters`}
+          {open
+            ? t('Show less')
+            : tn(chapters.length, 'All {n} chapters', 'All {n} chapters')}
         </Button>
       )}
     </section>
@@ -366,7 +371,7 @@ const QueueRow = memo(function QueueRow({
       <span className="mv-row-text">
         <b className="clamp-2">{e.title}</b>
         <span className="truncate">
-          {e.number && `Ep. ${e.number} · `}
+          {e.number && `${tc('podcasts', 'Ep. {n}', { n: e.number })} · `}
           {show ? `${show.title} · ` : ''}
           <Ago at={v.created} />
         </span>
@@ -397,16 +402,16 @@ function Queue({ nav }: { nav: PodcastNav }) {
     />
   );
   return (
-    <section className="mv-queue" aria-label="Queue">
+    <section className="mv-queue" aria-label={t('Queue')}>
       {here && (
         <>
-          <h3 className="mv-queue-label">Now playing</h3>
+          <h3 className="mv-queue-label">{t('Now playing')}</h3>
           <QueueRow e={here} playing />
         </>
       )}
       <div className="mv-queue-head">
         <div className="mv-queue-title">
-          <h3 className="mv-queue-label">Next</h3>
+          <h3 className="mv-queue-label">{tc('in the queue', 'Next')}</h3>
           {after.length > 0 &&
             title &&
             (to ? (
@@ -417,13 +422,13 @@ function Queue({ nav }: { nav: PodcastNav }) {
         </div>
         <span
           className="mv-autoplay"
-          data-tip="Play the next episode when this one ends"
+          data-tip={tc('podcasts', 'Play the next episode when this one ends')}
         >
-          Autoplay
+          {t('Autoplay')}
           <Switch
             checked={autoplay}
             onChange={(v) => update({ autoplayNext: v })}
-            label="Autoplay the next episode"
+            label={tc('podcasts', 'Autoplay the next episode')}
           />
         </span>
       </div>
@@ -432,14 +437,14 @@ function Queue({ nav }: { nav: PodcastNav }) {
           tone="danger"
           action={
             <Button size="sm" onClick={() => void nav.retry?.()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
-          The episodes did not load.
+          {tc('podcasts', 'The episodes did not load.')}
         </Banner>
       ) : none && nav.loading ? (
-        <div role="status" aria-label="Loading the queue">
+        <div role="status" aria-label={t('Loading the queue')}>
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="mv-row">
               <Skeleton className="mv-row-picture" h={54} r={7} w={96} />
@@ -451,7 +456,9 @@ function Queue({ nav }: { nav: PodcastNav }) {
           ))}
         </div>
       ) : none ? (
-        <p className="pod-queue-none">No other episodes yet.</p>
+        <p className="pod-queue-none">
+          {tc('podcasts', 'No other episodes yet.')}
+        </p>
       ) : (
         <>
           <div className="mv-queue-list">{after.slice(0, shown).map(row)}</div>
@@ -462,7 +469,7 @@ function Queue({ nav }: { nav: PodcastNav }) {
               className="mv-queue-more"
               onClick={() => setShown((n) => n + STEP)}
             >
-              Show more
+              {t('Show more')}
             </Button>
           )}
           {more.length > 0 && (
@@ -473,7 +480,7 @@ function Queue({ nav }: { nav: PodcastNav }) {
                   after.length > 0 && 'pod-queue-after'
                 )}
               >
-                More like this
+                {t('More like this')}
               </h3>
               <div className="mv-queue-list">{more.map(row)}</div>
             </>
@@ -508,7 +515,7 @@ function More({ nav, video }: PartProps<PodcastNav>) {
     <div className="mv-more">
       {notes && <ShowNotes text={notes} />}
       <EpisodeShelf
-        title={`More with ${first}`}
+        title={tc('a guest', 'More with {name}', { name: first ?? '' })}
         icon={<MicVocal />}
         to={podcastsPath(null, plainName(first ?? ''))}
         episodes={withGuest.slice(0, IN_ROW)}
@@ -517,7 +524,11 @@ function More({ nav, video }: PartProps<PodcastNav>) {
       />
       <EpisodeShelf
         title={
-          topic === null ? 'Other shows' : `Other shows: ${topicName(topic)}`
+          topic === null
+            ? tc('podcasts', 'Other shows')
+            : tc('podcasts', 'Other shows: {topic}', {
+                topic: topicName(topic),
+              })
         }
         icon={topic === null ? <Podcast /> : <CategoryIcon id={topic} />}
         to={podcastsPath(topic)}

@@ -10,7 +10,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { duration } from '../../lib/format';
+import { duration, num } from '../../lib/format';
+import { t, tc } from '../../lib/i18n.ts';
 import { videoKeyOf } from '../../lib/music/videoQueue';
 import { wholeTitle, withTitle } from '../../lib/podcasts/episodes';
 import { aboutIn } from '../../lib/podcasts/library';
@@ -48,7 +49,11 @@ export function Kicker({
           {show.named ? show.title : show.channel}
         </span>
       )}
-      {e.number && <span className="pod-number">Ep. {e.number}</span>}
+      {e.number && (
+        <span className="pod-number">
+          {tc('podcasts', 'Ep. {n}', { n: e.number })}
+        </span>
+      )}
     </span>
   );
 }
@@ -108,13 +113,15 @@ function Length({
   if (watched !== null && watched >= 1)
     return (
       <span className="pod-done">
-        <CheckCheck aria-hidden="true" /> Finished
+        <CheckCheck aria-hidden="true" /> {tc('watched episode', 'Finished')}
       </span>
     );
   if (!seconds) return null;
   const left = watched ? Math.ceil((seconds * (1 - watched)) / 60) : 0;
   return left ? (
-    <span className="pod-left">{left} min left</span>
+    <span className="pod-left">
+      {t('{minutes} min left', { minutes: num(left) })}
+    </span>
   ) : (
     <span>{duration(seconds)}</span>
   );
@@ -181,7 +188,7 @@ export const EpisodeRow = memo(function EpisodeRow({
         <Link
           to={showPath(show)}
           className="pod-ep-show"
-          aria-label={`Open ${show.title}`}
+          aria-label={tc('a podcast', 'Open {name}', { name: show.title })}
           data-tip={show.title}
         >
           <ShowArt show={show} size={52} visible={visible} />
