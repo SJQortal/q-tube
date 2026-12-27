@@ -509,15 +509,17 @@ a.pod-show:focus-visible {
   color: var(--lamp);
 }
 
-/* What it is about, part by part. */
-.pod-chapters {
+/* What it is about, part by part, and what its publisher wrote about it. */
+.pod-chapters,
+.pod-notes {
   margin-top: 18px;
   padding: 14px 8px 8px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface-1) 86%, transparent);
 }
-.pod-chapters h2 {
+.pod-chapters h2,
+.pod-notes h2 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -525,10 +527,29 @@ a.pod-show:focus-visible {
   padding: 0 10px 8px;
   font-size: 15px;
 }
-.pod-chapters h2 svg {
+.pod-chapters h2 svg,
+.pod-notes h2 svg {
   width: 17px;
   height: 17px;
   color: var(--lamp);
+}
+/* (A row of episodes comes after it.) */
+.pod-notes {
+  margin-bottom: 26px;
+}
+.pod-notes-text {
+  padding: 0 10px 6px;
+  color: var(--text-1);
+  font-size: 13.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pod-notes-text.folded > div {
+  display: -webkit-box;
+  -webkit-line-clamp: 8;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .pod-chapters ol {
   margin: 0;

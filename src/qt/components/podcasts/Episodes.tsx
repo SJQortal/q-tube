@@ -30,6 +30,7 @@ import { ShelfRow } from '../ShelfRow';
 import { Thumb, useVisible, VideoCard } from '../VideoCard';
 import { listEpisodes } from './listEpisodes';
 import { ShowArt } from './ShowArt';
+import { SourceName } from './SourceName';
 
 /** The show and the number over an episode's title. `show`: false on the show's own page. */
 export function Kicker({
@@ -171,6 +172,7 @@ export const EpisodeRow = memo(function EpisodeRow({
             )}
             <Ago at={v.created} />
             <Length e={e} seconds={card?.duration} />
+            <SourceName v={v} />
           </span>
         </span>
       </Link>
