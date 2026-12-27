@@ -22,10 +22,10 @@ Internal notes, not shown in the app.
 
 ```sh
 S=<Subscreen checkout>; Q=<Q-Tube>/src/qt/lib/subscreen
-for f in constants/qdn constants/categories utils/hash utils/async utils/releaseYear utils/media utils/posterPick \
-  utils/seriesGroup utils/searchRank utils/playable utils/movieCopies utils/personName utils/peopleBrowse \
-  utils/catalogCache utils/trailer utils/seriesBundle utils/videoFormat utils/videoExtracts utils/html \
-  utils/publishBatches utils/ratingCache utils/titleOwnership utils/credits utils/names utils/watchHistory; do
+for f in constants/qdn constants/categories utils/hash utils/async utils/releaseYear utils/posterPick \
+  utils/searchRank utils/playable utils/movieCopies utils/personName utils/catalogCache utils/trailer \
+  utils/seriesBundle utils/videoExtracts utils/html utils/publishBatches utils/ratingCache \
+  utils/titleOwnership utils/names utils/watchHistory; do
   diff <(tail -n +2 "$Q/$f.ts") <(git -C "$S" show <commit>:src/$f.ts) >/dev/null || echo "differs: $f"
 done
 ```
@@ -36,16 +36,20 @@ done
 
 ### Verbatim (no change apart from the header line)
 
-`constants/qdn.ts`, `constants/categories.ts`, `utils/hash.ts`, `async.ts`, `releaseYear.ts`, `media.ts`, `posterPick.ts`,
-`seriesGroup.ts`, `searchRank.ts`, `playable.ts`, `movieCopies.ts`, `personName.ts`, `peopleBrowse.ts`, `catalogCache.ts`,
-`trailer.ts`, `seriesBundle.ts`, `videoFormat.ts`, `videoExtracts.ts`, `html.ts`, `publishBatches.ts`, `ratingCache.ts`,
-`titleOwnership.ts`, `credits.ts`, `names.ts`, `watchHistory.ts`.
+`constants/qdn.ts`, `constants/categories.ts`, `utils/hash.ts`, `async.ts`, `releaseYear.ts`, `posterPick.ts`,
+`searchRank.ts`, `playable.ts`, `movieCopies.ts`, `personName.ts`, `catalogCache.ts`, `trailer.ts`, `seriesBundle.ts`,
+`videoExtracts.ts`, `html.ts`, `publishBatches.ts`, `ratingCache.ts`, `titleOwnership.ts`, `names.ts`, `watchHistory.ts`.
 
 - `watchHistory.ts` imports `titlePath` from the rewritten `qortalLinks.ts`; the import line itself is unchanged.
 - `names.ts` and `watchHistory.ts` hold Subscreen storage keys (`subscreen.preferredName.*`, `subscreen.watchHistory.v1*`).
   Q-Tube never calls the functions that read or write them (see "Storage keys").
 
 ### Adapted (line numbers: Subscreen's original → the port, header line included)
+
+**The language on screen**: `utils/media.ts`, `seriesGroup.ts`, `peopleBrowse.ts`, `credits.ts`, `videoFormat.ts`,
+`catalogBrowse.ts`, `rating.ts` and `ratingFormat.ts` import `t`, `tn`, `tc`, `listed` or `locale` from `../../i18n.ts`, and
+their texts for people go through these (see `src/qt/locales/README.md`). The first five have no other change. Nothing that
+is published or compared is translated: `formatEpisodeCode` in `seriesGroup.ts` writes "Part 2" in every language.
 
 **`types/title.ts`**
 - after L1: `import type { WatchNextRef } from '../utils/qdnParse';` (type-only, so the cycle with qdnParse.ts is erased).
@@ -139,7 +143,7 @@ instead of the hook's value imports. Added: `PublishDraft.watchNext?: WatchNextR
   decline). The check after it throws on a text answer or no answer; any other answer counts as confirmed
   (Subscreen threw on any non-object answer, which would also reject a plain `true`).
 
-**`utils/ratingFormat.ts`** (new, no imports): copies of `RATING_MAX`, `RATING_GOLD`, `RATING_GOLD_FILL`, `RATING_WORDS`,
+**`utils/ratingFormat.ts`** (new, imports only `format.ts` and `i18n.ts`): copies of `RATING_MAX`, `RATING_GOLD`, `RATING_GOLD_FILL`, `RATING_WORDS`,
 `formatAverage`, `applyScore` from Subscreen `rating.ts`. `applyScore` takes and returns a structural
 `{ average; count; userScore? }` (the same shape as `RatingSummary`), so the file needs no import.
 
