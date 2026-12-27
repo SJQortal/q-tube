@@ -26,6 +26,7 @@ import { VideoLinks } from '../components/VideoLinks';
 import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
+import { t, tc } from '../lib/i18n.ts';
 import { categoryPath } from '../lib/music/videoGenres';
 import { backTarget, cameBack, channelPath, goBack, Link, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
@@ -83,10 +84,10 @@ export function PlaylistPage({ name, id }: { name: string; id: string }) {
   const hide = useHiddenKeys();
   const keep = useKeep();
   if (isLoading) return <WatchSkeleton />;
-  if (error || !pl || !listed) return <Banner tone="danger">{error ? errorText(error) : 'This playlist could not be loaded.'}</Banner>;
-  if (pl.removed) return <Banner tone="info">This playlist was removed by its publisher.</Banner>;
+  if (error || !pl || !listed) return <Banner tone="danger">{error ? errorText(error) : t('This playlist could not be loaded.')}</Banner>;
+  if (pl.removed) return <Banner tone="info">{t('This playlist was removed by its publisher.')}</Banner>;
   if (!pl.videos.length) {
-    if (!listed.videos.length) return <Banner tone="info">This playlist is empty.</Banner>;
+    if (!listed.videos.length) return <Banner tone="info">{t('This playlist is empty.')}</Banner>;
     // Every video is from a channel you hid: they can be shown again from here.
     const names = [...new Map(listed.videos.filter((v) => isHiddenName(hide, v.name)).map((v) => [v.name.toLowerCase(), v.name])).values()];
     return (
@@ -95,16 +96,16 @@ export function PlaylistPage({ name, id }: { name: string; id: string }) {
         icon={<EyeOff />}
         action={
           <Button size="sm" icon={<Eye />} onClick={() => showChannel(...names)}>
-            Show again
+            {t('Show again')}
           </Button>
         }
       >
-        Every video in this playlist is from {names.length === 1 ? `${names[0]}, a channel you hid` : 'channels you hid'}.
+        {names.length === 1 ? t('Every video in this playlist is from {name}, a channel you hid.', { name: names[0] }) : t('Every video in this playlist is from channels you hid.')}
       </Banner>
     );
   }
   const playable = pl.videos.findIndex((v) => keep(v.name, v.metadataId));
-  if (playable < 0) return <Banner tone="info">Every video in this playlist was deleted by its publisher.</Banner>;
+  if (playable < 0) return <Banner tone="info">{t('Every video in this playlist was deleted by its publisher.')}</Banner>;
   // `?i=` is the entry's place in the playlist as listed (on every device the same video). Opened
   // without an entry: at the first one its publisher did not delete.
   let place = query.get('i') ? Math.max(0, Math.floor(Number(query.get('i')) || 0)) : listedPlace(at, playable);
@@ -333,7 +334,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
     }
     return () => {
       live = false;
-      timers.forEach((t) => clearTimeout(t));
+      timers.forEach((timer) => clearTimeout(timer));
     };
     // `resolved` is read only to skip finished picks; the list of picks drives this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -378,8 +379,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const [timeUp, setTimeUp] = useState(false);
   useEffect(() => {
     if (!listReady) return;
-    const t = window.setTimeout(() => setTimeUp(true), FREEZE_AFTER_MS);
-    return () => clearTimeout(t);
+    const timer = window.setTimeout(() => setTimeUp(true), FREEZE_AFTER_MS);
+    return () => clearTimeout(timer);
   }, [listReady]);
   // Ordered once (React's "adjust state while rendering" pattern): what is on screen keeps its
   // place; each new batch is ordered among itself and added below.
@@ -431,7 +432,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
       const at = playlist.next;
       // Counted over the entries the queue shows (those their publishers deleted are left out).
       const nextAt = playlist.shown.indexOf(at);
-      const label = nextAt <= playlist.at ? 'Playlist · from the start' : `Playlist · ${nextAt + 1}/${playlist.shown.length}`;
+      const label = nextAt <= playlist.at ? tc('it begins again', 'Playlist · from the start') : `${t('Playlist')} · ${nextAt + 1}/${playlist.shown.length}`;
       return { title: playlist.title(at), name: nextEntry.name, metadataId: nextEntry.metadataId, label, page: playlist.pathOf(at), play: () => playlist.go(at) };
     }
     if (!nextItem) return null;
@@ -439,7 +440,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
       title: nextItem.title,
       name: nextItem.name,
       metadataId: nextItem.metadataId,
-      label: nextItem.by ? `Picked by ${nextItem.by}` : undefined,
+      label: nextItem.by ? t('Picked by {name}', { name: nextItem.by }) : undefined,
       page: pathOf(nextItem.name, nextItem.metadataId),
       mayChange: !inDisplay && !frozen,
       play: () => {
@@ -465,8 +466,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   }, [next]);
   const askedNext = useRef<string | null>(null);
   const autoplayOn = playlist ? playlist.autoplay : settings.autoplayNext;
-  const askNearEnd = (t: number, d: number) => {
-    if (!next || !autoplayOn || !(d > 0) || d - t > 30) return;
+  const askNearEnd = (at: number, d: number) => {
+    if (!next || !autoplayOn || !(d > 0) || d - at > 30) return;
     const k = videoKey(next);
     if (askedNext.current === k) return;
     askedNext.current = k;
@@ -572,7 +573,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   useEffect(() => {
     if (!passNow || passed.current) return;
     passed.current = true;
-    toast.info('Skipped a deleted video', 'Its publisher deleted it.');
+    toast.info(t('Skipped a deleted video'), tc('the video', 'Its publisher deleted it.'));
     latestSkip.current();
   }, [passNow]);
   // Going to the entry that is already open (Replay, Loop with one video, Play all on the first):
@@ -729,7 +730,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
     ) : null;
   const subscribeButton = !mine && (!channelHidden || ch?.subscribed) && (
     <Button variant={ch?.subscribed ? 'secondary' : 'primary'} size="sm" icon={ch?.subscribed ? <Check /> : <Bell />} disabled={!accountKnown || (!ch && channelLoading)} onClick={() => subscribe.mutate({ name, on: !ch?.subscribed })}>
-      {ch?.subscribed ? 'Subscribed' : 'Subscribe'}
+      {ch?.subscribed ? t('Subscribed') : t('Subscribe')}
     </Button>
   );
   const actions = video && (
@@ -768,14 +769,14 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           autoPlay={settings.autoplay || fromMini || replays > 0}
           theater={settings.theater}
           onTheater={() => settings.update({ theater: !settings.theater })}
-          onTime={(t, d) => {
-            playback.current.time = t;
-            askNearEnd(t, d);
-            save(t, d || null);
+          onTime={(at, d) => {
+            playback.current.time = at;
+            askNearEnd(at, d);
+            save(at, d || null);
           }}
-          onPause={(t, d) => {
-            playback.current.time = t;
-            save(t, d || null, true);
+          onPause={(at, d) => {
+            playback.current.time = at;
+            save(at, d || null, true);
           }}
           onEnded={() => {
             save(video?.duration ?? 0, video?.duration ?? null, true);
@@ -822,11 +823,11 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
                 icon={<EyeOff />}
                 action={
                   <Button size="sm" icon={<Eye />} onClick={() => showChannel(name)}>
-                    Show again
+                    {t('Show again')}
                   </Button>
                 }
               >
-                You hid this channel. Its comments and Super Likes are left out.
+                {t('You hid this channel. Its comments and Super Likes are left out.')}
               </Banner>
             )}
             {!display && <div className="watch-bar">
@@ -890,17 +891,17 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
         ) : playlist ? (
           settings.showUpNext && (
             <div className="more-videos">
-              <h3 className="more-videos-head">More videos</h3>
+              <h3 className="more-videos-head">{t('More videos')}</h3>
               <UpNextList items={upList.slice(0, shown)} loading={channelFeed.isLoading} current={name} endless={endless} />
             </div>
           )
         ) : !settings.showUpNext ? null : (
           <>
             <div className="row" style={{ marginBottom: 12 }}>
-              <h3 className="grow">Up next</h3>
-              <span className="row gap-6 faint" style={{ fontSize: 12.5 }} data-tip="Play the next video when this one ends">
-                Autoplay
-                <Switch checked={settings.autoplayNext} onChange={(v) => settings.update({ autoplayNext: v })} label="Autoplay the next video" />
+              <h3 className="grow">{t('Up next')}</h3>
+              <span className="row gap-6 faint" style={{ fontSize: 12.5 }} data-tip={t('Play the next video when this one ends')}>
+                {t('Autoplay')}
+                <Switch checked={settings.autoplayNext} onChange={(v) => settings.update({ autoplayNext: v })} label={t('Autoplay the next video')} />
               </span>
             </div>
             <UpNextList items={upList.slice(0, shown)} loading={channelFeed.isLoading && !pickItems.length} current={name} endless={endless} onPlay={playItem} />
@@ -922,15 +923,15 @@ function GoneNotice({ sound }: { sound: boolean }) {
       <span className="watch-gone-icon" aria-hidden="true">
         <VideoOff />
       </span>
-      <p className="watch-gone-text">{sound ? 'This episode was deleted by its publisher.' : 'This video was deleted by its publisher.'}</p>
+      <p className="watch-gone-text">{sound ? t('This episode was deleted by its publisher.') : t('This video was deleted by its publisher.')}</p>
       <div className="row gap-8 wrap watch-gone-actions">
         {canGoBack && (
           <Button icon={<ArrowLeft />} onClick={() => goBack()}>
-            Back
+            {t('Back')}
           </Button>
         )}
         <Button variant="primary" icon={<Home />} onClick={() => navigate('/')}>
-          Home
+          {tc('the first page', 'Home')}
         </Button>
       </div>
     </div>
@@ -954,18 +955,18 @@ function WatchDescription({ text, chips, transcript }: { text: string; chips: Re
       <div className={folded ? 'description collapsed' : 'description'} onClick={() => folded && setOpen(true)}>
         {chips}
         <div ref={body} className="description-text">
-          <RichText text={text || 'No description.'} mentions="known" />
+          <RichText text={text || t('No description.')} mentions="known" />
         </div>
         {/* With the whole description, as the last thing in it: the transcript, from the subtitles. */}
         {transcript && !folded && (
           <Button variant="secondary" size="sm" icon={<ScrollText />} className={clsx('desc-transcript', transcript.open && 'on')} aria-expanded={transcript.open} onClick={transcript.toggle}>
-            {transcript.open ? 'Hide transcript' : 'Show transcript'}
+            {transcript.open ? t('Hide transcript') : t('Show transcript')}
           </Button>
         )}
       </div>
       {long && (
         <Button variant="ghost" size="sm" className="mt-8" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? 'Show less' : 'Show more'}
+          {open ? t('Show less') : t('Show more')}
         </Button>
       )}
     </>
@@ -999,30 +1000,30 @@ function UpNextList({
             <SideItem
               key={`${v.name}/${v.identifier}`}
               v={v}
-              head={head ? `Picked by ${head}` : null}
+              head={head ? t('Picked by {name}', { name: head }) : null}
               showChannel={v.name.toLowerCase() !== current.toLowerCase()}
               onOpen={v.picked ? onPlay : undefined}
             />
           );
         })}
-        {!items.length && endless.done && <div className="faint">Nothing else to watch here yet.</div>}
+        {!items.length && endless.done && <div className="faint">{t('Nothing else to watch here yet.')}</div>}
       </div>
       <Sentinel onVisible={endless.more} active={endless.active} step={endless.step} />
       {(endless.fetching || endless.failed || (endless.done && items.length > 0)) && (
         <div className="row faint mt-8 upnext-foot" style={{ fontSize: 12 }}>
           {endless.fetching ? (
             <>
-              <Loader2 className="spin" style={{ width: 14 }} /> Loading more…
+              <Loader2 className="spin" style={{ width: 14 }} /> {t('Loading more…')}
             </>
           ) : endless.failed ? (
             <>
-              Could not load more videos.
+              {t('Could not load more videos.')}
               <Button size="sm" variant="ghost" onClick={endless.retry}>
-                Try again
+                {t('Try again')}
               </Button>
             </>
           ) : (
-            'That’s all for now.'
+            t('That’s all for now.')
           )}
         </div>
       )}
@@ -1059,11 +1060,11 @@ function ShareButton({ name, metadataId }: { name: string; metadataId: string })
     <Button
       size="sm"
       icon={<Share2 />}
-      aria-label="Share: copy link"
-      data-tip="Copy link"
-      onClick={() => copyAndSay(videoLink(name, metadataId), () => toast.success('Link copied', 'Paste it in Q-Chat, a Q-App or a message.'))}
+      aria-label={t('Share: copy link')}
+      data-tip={t('Copy link')}
+      onClick={() => copyAndSay(videoLink(name, metadataId), () => toast.success(t('Link copied'), t('Paste it in Q-Chat, a Q-App or a message.')))}
     >
-      Share
+      {tc('verb', 'Share')}
     </Button>
   );
 }
@@ -1084,9 +1085,9 @@ function SaveButton({ video }: { video: VideoDetail }) {
           const el = e.currentTarget;
           setAnchor((a) => (a ? null : el));
         }}
-        data-tip={anchor ? undefined : saved ? 'Saved · Save to…' : 'Save to…'}
+        data-tip={anchor ? undefined : saved ? t('Saved · Save to…') : t('Save to…')}
       >
-        {saved ? 'Saved' : 'Save'}
+        {saved ? t('Saved') : t('Save')}
       </Button>
       {anchor && <SaveMenuLazy video={{ name: video.name, identifier: video.identifier, metadataId: video.metadataId, title: video.title, created: video.created }} anchor={anchor} onClose={() => setAnchor(null)} />}
     </>
@@ -1099,7 +1100,7 @@ function ScreenExtrasPlace({ movie }: { movie: boolean }) {
     <div className="ws-extras waiting" aria-hidden="true">
       {movie && <span className="ws-rating" />}
       <span className="btn btn-sm ws-link">
-        <Film /> {movie ? 'Movie page' : 'Series page'}
+        <Film /> {movie ? t('Movie page') : t('Series page')}
       </span>
     </div>
   );
@@ -1132,9 +1133,9 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
     setProgress(undefined);
     if (done === 'saved') setSaved(what);
   };
-  const label = busy ? (progress != null ? `${Math.round(progress * 100)}%` : 'Saving…') : saved ? 'Downloaded' : 'Download';
+  const label = busy ? (progress != null ? `${Math.round(progress * 100)}%` : t('Saving…')) : saved ? t('Downloaded') : t('Download');
   const icon = busy ? <Loader2 className="spin" /> : saved ? <Check /> : <Download />;
-  const tip = !ready ? 'Available once the video has loaded' : saved ? `${saved === 'audio' ? 'The sound is' : 'The video is'} saved on this device · Press to save it again` : undefined;
+  const tip = !ready ? t('Available once the video has loaded') : !saved ? undefined : saved === 'audio' ? t('The sound is saved on this device · Press to save it again') : t('The video is saved on this device · Press to save it again');
   // While it saves the button keeps the focus (it is only marked unavailable, and a press does
   // nothing), so a keyboard user keeps their place, and the end is read out to screen readers (a
   // failure is, in its message). On a phone the label keeps the width of its longest wording
@@ -1146,7 +1147,7 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
   );
   const said = (
     <span className="sr-only" role="status">
-      {saved ? (saved === 'audio' ? 'Sound downloaded' : 'Video downloaded') : ''}
+      {saved ? (saved === 'audio' ? t('Sound downloaded') : t('Video downloaded')) : ''}
     </span>
   );
   if (kind !== 'ask' || !audioOk) {
@@ -1159,7 +1160,7 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
           className={clsx(saved && 'on')}
           disabled={!ready}
           aria-disabled={busy || undefined}
-          data-tip={tip ?? (what === 'audio' ? 'Save the sound as .m4a' : `Save the video file${video.fileSize ? ` (${bytes(video.fileSize)})` : ''}`)}
+          data-tip={tip ?? (what === 'audio' ? t('Save the sound as .m4a') : video.fileSize ? t('Save the video file ({size})', { size: bytes(video.fileSize) }) : t('Save the video file'))}
           onClick={() => {
             if (!busy) void run(what);
           }}
@@ -1198,7 +1199,7 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
                 void run('video');
               }}
             >
-              Video{video.fileSize ? ` · ${bytes(video.fileSize)}` : ''}
+              {t('Video')}{video.fileSize ? ` · ${bytes(video.fileSize)}` : ''}
             </MenuItem>
             <MenuItem
               icon={<Music />}
@@ -1207,7 +1208,7 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
                 void run('audio');
               }}
             >
-              Audio only · .m4a
+              {t('Audio only · .m4a')}
             </MenuItem>
           </>
         )}
@@ -1236,7 +1237,7 @@ function FollowItem({ name, close }: { name: string; close: () => void }) {
         if (known && !follow.isPending) follow.mutate({ name, follow: !on });
       }}
     >
-      {!known ? 'Checking what your node hosts…' : on ? 'Stop hosting (unfollow)' : 'Host on my node (follow)'}
+      {!known ? t('Checking what your node hosts…') : on ? t('Stop hosting (unfollow)') : t('Host on my node (follow)')}
     </MenuItem>
   );
 }
@@ -1257,10 +1258,10 @@ function MomentLinkItem({ link, close }: { link: MomentLink; close: () => void }
       icon={<Clock />}
       onClick={() => {
         close();
-        copyAndSay(videoLink(link.name, link.metadataId, at), () => toast.success(`Link at ${duration(at)} copied`, isSubwireEpisode(link.metadataId) ? 'It opens the episode at this moment.' : 'It opens the video at this moment.'));
+        copyAndSay(videoLink(link.name, link.metadataId, at), () => toast.success(t('Link at {time} copied', { time: duration(at) }), isSubwireEpisode(link.metadataId) ? t('It opens the episode at this moment.') : t('It opens the video at this moment.')));
       }}
     >
-      {isSubwireEpisode(link.metadataId) ? `Copy link at ${duration(at)}` : `Copy video link at ${duration(at)}`}
+      {isSubwireEpisode(link.metadataId) ? t('Copy link at {time}', { time: duration(at) }) : t('Copy video link at {time}', { time: duration(at) })}
     </MenuItem>
   );
 }
@@ -1279,14 +1280,14 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
       const raw = await fetchRawVideoDocument(video.rowName, video.metadataId);
       openStudio({ kind: 'edit', video: { ...raw, id: video.metadataId, user: video.rowName, created: video.created, updated: video.updated } });
     } catch (e) {
-      toast.fail('Could not open the editor', e);
+      toast.fail(t('Could not open the editor'), e);
     } finally {
       setOpening(false);
     }
   };
   return (
     <>
-      <Menu trigger={(open) => <Button size="sm" icon={<MoreHorizontal />} loading={opening} onClick={open} aria-label="More" />}>
+      <Menu trigger={(open) => <Button size="sm" icon={<MoreHorizontal />} loading={opening} onClick={open} aria-label={tc('more to do', 'More')} />}>
         {(close) => (
           <>
             <MomentLinkItem link={link} close={close} />
@@ -1298,7 +1299,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                   openWebLink(video.sourceUrl!);
                 }}
               >
-                Copy the original link
+                {tc('its source on the web', 'Copy the original link')}
               </MenuItem>
             )}
             {sound && <OpenInSourceItem to={sourceTarget({ source: 'subwire', name: video.rowName, identifier: video.metadataId })} close={close} />}
@@ -1308,10 +1309,10 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                   icon={<Copy />}
                   onClick={() => {
                     close();
-                    copyAndSay(video.metadataId, () => toast.success('Video id copied'), 'Could not copy the video id');
+                    copyAndSay(video.metadataId, () => toast.success(t('Video id copied')), t('Could not copy the video id'));
                   }}
                 >
-                  Copy video id
+                  {t('Copy video id')}
                 </MenuItem>
                 {isScreenCategory(video.category) && <OpenInSourceItem to={sourceTarget({ source: 'subscreen', service: 'DOCUMENT', name: video.rowName, identifier: video.metadataId })} close={close} />}
                 <MenuItem
@@ -1321,7 +1322,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                     openSubtitles({ name: video.rowName, metadataId: video.metadataId, title: video.title });
                   }}
                 >
-                  Subtitles…
+                  {t('Subtitles…')}
                 </MenuItem>
               </>
             )}
@@ -1334,7 +1335,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                     void edit();
                   }}
                 >
-                  Edit video
+                  {t('Edit video')}
                 </MenuItem>
                 <MenuItem
                   icon={<Tags />}
@@ -1343,7 +1344,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                     setGenres(true);
                   }}
                 >
-                  {isScreenCategory(video.category) ? 'Genres…' : 'Categories…'}
+                  {isScreenCategory(video.category) ? t('Genres…') : t('Categories…')}
                 </MenuItem>
                 <MenuItem
                   icon={<ListPlus />}
@@ -1352,7 +1353,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                     setWatchNext(true);
                   }}
                 >
-                  Watch next…
+                  {t('Watch next…')}
                 </MenuItem>
                 <MenuItem
                   icon={<Trash2 />}
@@ -1365,7 +1366,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                     }
                   }}
                 >
-                  Delete from Q-Tube
+                  {t('Delete from Q-Tube')}
                 </MenuItem>
               </>
             ) : (
@@ -1380,7 +1381,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                       showChannel(video.name);
                     }}
                   >
-                    Show this channel again
+                    {t('Show this channel again')}
                   </MenuItem>
                 ) : (
                   <MenuItem
@@ -1392,7 +1393,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
                       navigate('/');
                     }}
                   >
-                    Hide this channel
+                    {t('Hide this channel')}
                   </MenuItem>
                 )}
               </>
