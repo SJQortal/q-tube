@@ -3,6 +3,7 @@
 // byte ("D") over a resource, with no title or description: the node keeps the old ones, so the
 // row is still found by its words, and only its size tells. Pure: no node, no storage, no React
 // (scripts/test-gone.mjs tests it).
+import { isSubwireEpisode } from './sources/subwire.ts';
 import { isRevId } from './torqKeys.ts';
 
 /**
@@ -11,7 +12,7 @@ import { isRevId } from './torqKeys.ts';
  */
 export const GONE_ROW_MAX = 64;
 
-/** A video listing (`qtube_vid_…_metadata`), a Torq Rev, or a series or collection (PLAYLIST). */
+/** A video listing (`qtube_vid_…_metadata`) or an episode of SubWire, a Torq Rev, or a series or collection (PLAYLIST). */
 export type GoneKind = 'video' | 'rev' | 'title';
 
 export interface RowFacts {
@@ -30,7 +31,7 @@ const PLAYLIST = /^qtube_playlist_/;
 export function goneKindOf(r: { service?: string; identifier: string }): GoneKind | null {
   if (r.service === 'PLAYLIST') return PLAYLIST.test(r.identifier) ? 'title' : null;
   if (r.service !== undefined && r.service !== 'DOCUMENT') return null;
-  if (VIDEO_LISTING.test(r.identifier)) return 'video';
+  if (VIDEO_LISTING.test(r.identifier) || isSubwireEpisode(r.identifier)) return 'video';
   if (isRevId(r.identifier)) return 'rev';
   return null;
 }

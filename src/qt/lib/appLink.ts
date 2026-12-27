@@ -28,6 +28,9 @@ const PARTS: Record<AppPage, readonly [number, number]> = {
   title: [4, 4],
 };
 
+/** A video opens in the display of these pages, too: /music/video/<name>/<id>, /podcasts/video/<name>/<id>. */
+const DISPLAYS: ReadonlySet<string> = new Set(['music', 'podcasts']);
+
 /** A part the browser would read as a step up the path or as more than one part. */
 const badPart = (p: string): boolean => p === '.' || p === '..' || /[/\\\t\n\r]/.test(p);
 
@@ -59,9 +62,10 @@ export function appPathOf(link: string, apps: readonly (string | null | undefine
     rest = rest.slice(0, amp);
   }
   const parts = rest.split('/').filter(Boolean);
+  const display = DISPLAYS.has(parts[0]?.toLowerCase()) && parts[1]?.toLowerCase() === 'video' ? `/${parts.shift()!.toLowerCase()}` : '';
   const page = parts[0]?.toLowerCase() as AppPage | undefined;
   if (!page || !Object.prototype.hasOwnProperty.call(PARTS, page)) return null;
-  const [fewest, most] = PARTS[page];
+  const [fewest, most] = display ? [3, 3] : PARTS[page];
   if (parts.length < fewest || parts.length > most) return null;
   const read = parts.map(decode);
   if (read.some((p) => p === null || badPart(p))) return null;
@@ -72,7 +76,7 @@ export function appPathOf(link: string, apps: readonly (string | null | undefine
   const qs = query.toString();
   return {
     page,
-    path: `/${[page, ...parts.slice(1)].join('/')}${qs ? `?${qs}` : ''}`,
+    path: `${display}/${[page, ...parts.slice(1)].join('/')}${qs ? `?${qs}` : ''}`,
     name,
     id: page === 'channel' ? '' : read[at + 1]!,
   };

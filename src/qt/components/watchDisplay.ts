@@ -26,6 +26,8 @@ export interface WatchDisplay {
   pathOf: (name: string, identifier: string) => string;
   next: VideoCard | null;
   previous: VideoCard | null;
+  /** The picture of a video that has none of its own. */
+  cover?: string | null;
   // (Written as methods: a part may ask for more of its own `nav`.)
   ui: {
     Backdrop(props: { poster?: string | null }): ReactNode;

@@ -11,6 +11,7 @@ import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } fro
 import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
 import { isMine, videoSrc } from '../lib/service';
+import { isSubwireEpisode } from '../lib/sources/subwire.ts';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
 import { shortWait, startsFrom } from '../lib/startWait.ts';
 import { useSettings } from '../lib/store';
@@ -52,7 +53,7 @@ function Follow({ session }: { session: Session }) {
   useEffect(() => {
     if (!d || ref) return;
     patch(
-      { video: { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
+      { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
       { title: d.title, created: d.created, category: d.category, videoRef: d.videoRef },
     );
   }, [d, ref, item.name, player.poster]);

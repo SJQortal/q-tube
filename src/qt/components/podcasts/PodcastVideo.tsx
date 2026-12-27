@@ -14,7 +14,7 @@ import { duration, type Chapter } from '../../lib/format';
 import { useVideoList } from '../../lib/music/videoList';
 import { afterThis, videoKeyOf } from '../../lib/music/videoQueue';
 import { scrollMotion } from '../../lib/motion';
-import { withTitle } from '../../lib/podcasts/episodes';
+import { titleIn, wholeTitle, withTitle } from '../../lib/podcasts/episodes';
 import {
   episodesWith,
   goesOn,
@@ -34,14 +34,22 @@ import {
   useEpisode,
   usePodcasts,
   useShow,
+  useSubwireNotes,
   type PodcastEpisode,
   type PodcastLibrary,
   type PodcastShow,
 } from '../../lib/podcasts/queries';
 import { useCard } from '../../lib/queries';
 import { channelPath, Link } from '../../lib/router';
+import {
+  isSubwireEpisode,
+  listedBy,
+  notesBeside,
+  SUBWIRE,
+} from '../../lib/sources/subwire';
 import { useSettings } from '../../lib/store';
 import { markTransition } from '../../lib/transitions';
+import type { VideoCard } from '../../lib/types';
 import { WatchPage } from '../../pages/Watch';
 import { Ago } from '../Ago';
 import { CategoryIcon } from '../CategoryIcon';
@@ -53,6 +61,8 @@ import { useListOf } from '../music/useListOf';
 import { EpisodeShelf } from './Episodes';
 import { listEpisodes } from './listEpisodes';
 import { ShowArt } from './ShowArt';
+import { ShowNotes } from './ShowNotes';
+import { OtherTitle, SourceName } from './SourceName';
 import { Waves } from './Waves';
 
 /** What the Watch page shows and plays for an episode. */
@@ -61,6 +71,9 @@ interface PodcastNav extends WatchDisplay {
   here: PodcastEpisode | null;
   /** With all of its episodes. */
   show: PodcastShow | null;
+  /** What SubWire says of it beside its video, and its whole title there. */
+  notes: string | null;
+  there: string | null;
   /** What is left of the list it was opened from, all the way round. */
   after: readonly PodcastEpisode[];
   /** What goes on after a short list. */
@@ -72,6 +85,12 @@ interface PodcastNav extends WatchDisplay {
   retry: (() => unknown) | null;
 }
 
+/** An episode as what plays next is called. */
+const asNext = (e: PodcastEpisode | null | undefined): VideoCard | null => {
+  const v = e?.row.v;
+  return v ? (titleIn(v) === v.title ? v : { ...v, title: titleIn(v) }) : null;
+};
+
 export function PodcastVideoPage({
   name,
   identifier,
@@ -79,9 +98,7 @@ export function PodcastVideoPage({
   name: string;
   identifier: string;
 }) {
-  const metadataId = identifier.endsWith('_metadata')
-    ? identifier
-    : `${identifier}_metadata`;
+  const metadataId = listedBy(identifier);
   const hereKey = videoKeyOf({ name, metadataId });
   const { lib, error, refetch } = usePodcasts();
   const { episode: here, show: some, loading } = useEpisode(name, metadataId);
@@ -91,6 +108,7 @@ export function PodcastVideoPage({
     some !== null
   );
   const show = all ?? some;
+  const { data: beside } = useSubwireNotes(here?.row.v);
   const { keys, listed } = useListOf(hereKey);
   const nav = useMemo<PodcastNav>(() => {
     const ofShow = show?.episodes ?? [];
@@ -121,11 +139,14 @@ export function PodcastVideoPage({
       lib,
       loading,
       retry: error ? refetch : null,
-      next: (after[0] ?? more[0])?.row.v ?? null,
-      previous: (at > 0 && list[at - 1]?.row.v) || null,
+      next: asNext(after[0] ?? more[0]),
+      previous: at > 0 ? asNext(list[at - 1]) : null,
+      cover: beside?.cover,
+      notes: beside?.notes ?? null,
+      there: beside?.title ?? null,
       ui: UI,
     };
-  }, [listed, keys, hereKey, here, show, lib, loading, error, refetch]);
+  }, [listed, keys, hereKey, here, show, lib, loading, error, refetch, beside]);
   // Opened from a link or another page: its show is what goes on, also when a later one is open.
   useEffect(() => {
     if (!all || !complete || !here) return;
@@ -156,7 +177,7 @@ function Head({
 }: HeadProps<PodcastNav>) {
   const { here, show, lib } = nav;
   const next = nav.after[0] ?? nav.more[0];
-  const e = here && withTitle(here, video.title);
+  const e = here && withTitle(here, video.title, nav.there);
   const topics = topicsOf(here?.row.v ?? video);
   return (
     <header className="pod-head">
@@ -182,10 +203,26 @@ function Head({
                 <Ago at={video.created} />
               </span>
             ) : null}
+            <SourceName
+              v={
+                here?.row.v ??
+                (isSubwireEpisode(video.metadataId)
+                  ? { ...video, source: SUBWIRE, sourceId: video.metadataId }
+                  : null)
+              }
+            />
           </div>
-          <h1 className="pod-title" title={video.title}>
+          <h1
+            className="pod-title"
+            title={
+              here
+                ? wholeTitle(here.row.v, video.title, nav.there)
+                : video.title
+            }
+          >
             {e?.title ?? video.title}
           </h1>
+          {here && <OtherTitle v={here.row.v} />}
           {(e?.guest || topics.length > 0) && (
             <div className="mv-kinds">
               {guestsOf(e?.guest ?? '').map((guest) => (
@@ -450,7 +487,7 @@ function Queue({ nav }: { nav: PodcastNav }) {
 /** Under the description: others with the same guest, and other shows about the same. */
 function More({ nav, video }: PartProps<PodcastNav>) {
   const { here, lib } = nav;
-  const guest = here && withTitle(here, video.title).guest;
+  const guest = here && withTitle(here, video.title, nav.there).guest;
   const [first] = guestsOf(guest ?? '');
   const key = videoKeyOf(video);
   const withGuest = useMemo(
@@ -466,8 +503,10 @@ function More({ nav, video }: PartProps<PodcastNav>) {
     const others = about.filter((e) => e.show !== here?.show);
     return variedOf(others, IN_ROW, 2);
   }, [lib, here, topic]);
+  const notes = notesBeside(nav.notes ?? '', video.description);
   return (
     <div className="mv-more">
+      {notes && <ShowNotes text={notes} />}
       <EpisodeShelf
         title={`More with ${first}`}
         icon={<MicVocal />}

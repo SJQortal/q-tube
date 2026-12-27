@@ -559,6 +559,8 @@ export class StartClock {
 /** Instead of a wait, when there is nothing to wait for. */
 export const NOT_ON_NETWORK =
   'This video is not on the network (it may have been removed).';
+export const SOUND_NOT_ON_NETWORK =
+  'This episode is not on the network (it may have been removed).';
 
 /** "8 s", "3 min", "2 h": in two parts, as the number is drawn larger. */
 export function inTime(seconds: number): [string, string] {

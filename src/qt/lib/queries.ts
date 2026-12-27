@@ -13,6 +13,7 @@ import { useHiddenKeys, useHiddenNames } from './hidden';
 import { dropHidden, isHiddenName } from './hiddenNames.ts';
 import { onePerChannel } from './onePerChannel.ts';
 import { keptPlaces } from './playlistOrder.ts';
+import { listedBy } from './sources/subwire.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
 import { askAgainIn } from './streaming.ts';
@@ -142,7 +143,7 @@ export function useFeed(q: Omit<FeedQuery, 'before'>, enabled = true) {
  * A listing the node has not fetched yet: asked for again after about 5, 10, 20, 40 and 60 s, and on
  * the next page. One its publisher deleted is not asked for again. The same for comments that did not load.
  */
-const untilListed = ({ state: s }: { state: { data: unknown; error: unknown; errorUpdateCount: number } }) =>
+export const untilListed = ({ state: s }: { state: { data: unknown; error: unknown; errorUpdateCount: number } }) =>
   s.data === undefined && !isGoneError(s.error) && s.errorUpdateCount > 0 && s.errorUpdateCount <= 5 ? Math.min(60_000, 2500 * 2 ** s.errorUpdateCount) : false;
 const notGone = (n: number, e: unknown) => !isGoneError(e) && n < 1;
 
@@ -240,7 +241,7 @@ onGone((marks) => {
     if (typeof name !== 'string' || typeof id !== 'string') return false;
     const k = name.toLowerCase();
     if (kind === 'card' || kind === 'poster' || kind === 'extracts') return videos.has(`${k}/${id}`);
-    return kind === 'video' && videos.has(`${k}/${id.endsWith('_metadata') ? id : `${id}_metadata`}`) && q.state.status !== 'pending';
+    return kind === 'video' && videos.has(`${k}/${listedBy(id)}`) && q.state.status !== 'pending';
   } });
   void queryClient.invalidateQueries({ queryKey: ['plsum'] });
 });

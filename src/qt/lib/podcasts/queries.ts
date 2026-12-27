@@ -7,14 +7,23 @@ import { hiddenNamesNow, useHiddenNames } from '../hidden';
 import { hiddenKeys, isHiddenName } from '../hiddenNames.ts';
 import { ownNode } from '../missingDetails';
 import { videoKeyOf } from '../music/videoQueue.ts';
-import { queryClient } from '../queries';
+import { queryClient, untilListed } from '../queries';
 import { useIsShown } from '../router';
-import { podcastPage, videosOfChannel, type VideoWithAbout } from '../service';
+import {
+  askSubwire,
+  podcastPage,
+  subwireEpisode,
+  videosOfChannel,
+  type VideoWithAbout,
+} from '../service';
+import { isSubwireEpisode } from '../sources/subwire.ts';
+import type { VideoCard } from '../types';
 import {
   readingPodcasts,
   readPodcasts,
   readSome,
   showKeyOf,
+  titleIn,
   wholeShow,
   type Episode,
   type Podcasts,
@@ -32,7 +41,8 @@ import {
 } from './library.ts';
 import type { PodcastTopic } from './paths.ts';
 import { shortName } from './title.ts';
-import { podcastRows, type KnownRows } from './rows.ts';
+import { podcastRows, withJoined, type KnownRows } from './rows.ts';
+import { askUntilWhole, saidIn, subwireItems } from './subwire.ts';
 
 export type PodcastEpisode = Episode<VideoWithAbout>;
 export type PodcastShow = Show<VideoWithAbout>;
@@ -169,12 +179,51 @@ const readNow = (): Promise<KnownRows<VideoWithAbout>> =>
     }
   })());
 
+/** After the page is there; and after a node that did not answer. */
+const BEGIN = 1500;
+const AGAIN = 15_000;
+const TRIES = 3;
+
+const subwire = subwireItems(askSubwire);
+/** The first page is being made: what comes from SubWire now joins it when it is there. */
+let making = false;
+let waiting: readonly VideoWithAbout[] | null = null;
+const isMade = () => queryClient.getQueryData(ROWS.queryKey) !== undefined;
+function joinSubwire(items: readonly VideoWithAbout[]): void {
+  if (making) waiting = items;
+  else if (store.join(items) && isMade()) void publish();
+}
+/**
+ * SubWire's episodes: the ones that an earlier visit kept at once, the rest after the `first` rows of
+ * the page, which never waits for them. The page of one of them does, for a moment (useEpisode).
+ */
+const askForSubwire = (first: Promise<unknown>): Promise<void> =>
+  askUntilWhole(
+    (after) => subwire.refresh(joinSubwire, after),
+    first,
+    () => {
+      if (!store.now().joined && !waiting) joinSubwire([]);
+    }
+  );
+
 /** The same for every hook that shows them: 26,000 rows are not to be compared one by one. */
 const ROWS = {
   queryKey: ['podcasts'],
   queryFn: async () => {
-    await store.newest();
-    return readNow();
+    const first = store.newest();
+    void askForSubwire(first.catch(() => undefined));
+    await first;
+    making = !isMade();
+    try {
+      return await readNow();
+    } finally {
+      if (making)
+        setTimeout(() => {
+          making = false;
+          if (waiting) joinSubwire(waiting);
+          waiting = null;
+        });
+    }
   },
   structuralSharing: false,
   staleTime: 2 * 60_000,
@@ -189,10 +238,6 @@ async function publish(): Promise<void> {
   });
 }
 
-/** After the page is there; and after a node that did not answer. */
-const BEGIN = 1500;
-const AGAIN = 15_000;
-const TRIES = 3;
 /** When the browser has nothing else to do. */
 const idle = () =>
   new Promise<void>((r) => {
@@ -428,6 +473,8 @@ export function usePodcasts() {
     loading: q.isLoading,
     /** These are all; otherwise there are older ones. */
     whole: q.data?.whole ?? false,
+    /** SubWire's episodes are among them. */
+    joined: Boolean(q.data?.joined),
     /** Another number when newer ones came. */
     fresh: q.data?.fresh ?? 0,
     error: rows.length ? null : q.error,
@@ -452,6 +499,39 @@ export function useHeld<T>(
   return now;
 }
 
+const withSubwire = new WeakMap<
+  readonly VideoWithAbout[],
+  {
+    joined: KnownRows<VideoWithAbout>['joined'];
+    list: readonly VideoWithAbout[];
+  }
+>();
+/** A channel's videos with its episodes of SubWire among them. `title`: only those that have it in their titles. */
+function channelWith(
+  rows: readonly VideoWithAbout[],
+  joined: KnownRows<VideoWithAbout>['joined'],
+  channel: string,
+  title = ''
+): readonly VideoWithAbout[] {
+  if (!joined?.size) return rows;
+  let x = withSubwire.get(rows);
+  if (x?.joined !== joined) {
+    const [name, words] = [channel.toLowerCase(), title.toLowerCase()];
+    const list = withJoined(
+      rows,
+      joined,
+      ({ v }) =>
+        v.name.toLowerCase() === name &&
+        titleIn(v).toLowerCase().includes(words)
+    );
+    const was = x?.list ?? rows;
+    const same =
+      was.length === list.length && list.every((row, i) => row === was[i]);
+    withSubwire.set(rows, (x = { joined, list: same ? was : list }));
+  }
+  return x.list;
+}
+
 /** A channel's videos, whole or those with a show's name in their titles; null: not yet. */
 function useChannelRows(
   channel: string,
@@ -465,7 +545,9 @@ function useChannelRows(
     structuralSharing: false,
     ...FRESH,
   });
-  return { ...q, rows: useShown(q.data) };
+  const joined = useQuery(ROWS).data?.joined ?? null;
+  const rows = q.data && channelWith(q.data, joined, channel, title);
+  return { ...q, rows: useShown(rows) };
 }
 
 /** How the title of a show was asked for the first time: found again, it may be written differently. */
@@ -503,7 +585,7 @@ export function useShow(channel: string, part: string, on = true) {
 
 /** An episode and its show. One that is too old for the list of podcasts is looked for among its channel's videos. */
 export function useEpisode(name: string, metadataId: string) {
-  const { lib, loading } = usePodcasts();
+  const { lib, loading, joined } = usePodcasts();
   const key = videoKeyOf({ name, metadataId });
   const known = lib.episodeOf.get(key) ?? null;
   const { rows, isLoading } = useChannelRows(
@@ -521,6 +603,29 @@ export function useEpisode(name: string, metadataId: string) {
         ? lib.showOf.get(known.show)
         : found?.shows.find((s) => s.key === episode?.show)) ?? null,
     /** Not known yet whether it is one. */
-    loading: !episode && (loading || isLoading),
+    loading:
+      !episode &&
+      (loading || isLoading || (!joined && isSubwireEpisode(metadataId))),
   };
+}
+
+/** What SubWire has of a video that is an episode there, too: its show notes and its cover. */
+export function useSubwireNotes(v: VideoCard | undefined) {
+  const { name = '', sourceId = '', metadataId } = v ?? {};
+  return useQuery({
+    queryKey: ['subwire', name, sourceId],
+    queryFn: async () => {
+      const e = await subwireEpisode(name, sourceId);
+      const said = saidIn(e);
+      // (Now it is certain which video it is.)
+      if (said.file)
+        subwire.learn({ name, identifier: sourceId }, said, joinSubwire);
+      return e;
+    },
+    enabled: sourceId !== '' && sourceId !== metadataId,
+    // The node may still have to fetch it.
+    refetchInterval: untilListed,
+    ...FRESH,
+    staleTime: Infinity,
+  });
 }
