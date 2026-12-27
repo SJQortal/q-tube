@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import { Ban, Check, Download, Film, Music, WifiOff, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { bytes, timeAgo } from '../lib/format';
-import { t, tc, tn } from '../lib/i18n.ts';
+import { t, tc, tn, tp } from '../lib/i18n.ts';
 import { navigate } from '../lib/router';
 import { cancelSave, clearSaves, dismissSave, isRunning, markSavesSeen, useSaveNotes, type SaveNote } from '../lib/saveNotes';
 import { saveAgain } from '../lib/saves';
@@ -41,7 +41,7 @@ function stateText(n: SaveNote): string {
       return [sound ? t('Sound downloaded') : t('Video downloaded'), n.hostNotes && t('open it from Qortal GO’s notifications')].filter(Boolean).join(' · ');
     }
     case 'failed':
-      return `${t('Could not download')}${n.error ? ` · ${n.error}` : ''}`;
+      return `${t('Could not download')}${n.error ? ` · ${tp(n.error)}` : ''}`;
     case 'cancelled':
       return t('Cancelled');
   }

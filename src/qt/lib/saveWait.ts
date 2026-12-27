@@ -2,7 +2,7 @@
 // pieces on its own; the page only asks how far it is. Time without a connection does not count:
 // the wait goes on by itself once the node answers again. Pure, so it can be tested on its own.
 import { num } from './format.ts';
-import { t, tn } from './i18n.ts';
+import { phrase, PhraseError, t, tn } from './i18n.ts';
 
 /** What the node says of a file (GET /arbitrary/resource/status). */
 export interface FileStatus {
@@ -52,7 +52,7 @@ const CANNOT_HAVE = new Set([
 ]);
 
 /** An end that trying again by itself does not change. */
-export class CannotSave extends Error {
+export class CannotSave extends PhraseError {
   final = true;
 }
 
@@ -100,8 +100,10 @@ export async function waitForFile(o: WaitOptions): Promise<void> {
       if (gone >= GONE_TWICE)
         throw new CannotSave(
           s.status === 'NOT_PUBLISHED'
-            ? t('This video is not on the network (it may have been removed).')
-            : t('Your node could not get this video.')
+            ? phrase(
+                'This video is not on the network (it may have been removed).'
+              )
+            : phrase('Your node could not get this video.')
         );
       // Any change is a step on: another node (a phone may change it) can have fewer pieces.
       const is = `${s.status} ${s.localChunkCount ?? 0}`;
@@ -112,7 +114,7 @@ export async function waitForFile(o: WaitOptions): Promise<void> {
       answered = at;
       if (stuck >= STUCK_MS)
         throw new CannotSave(
-          t(
+          phrase(
             'Your node got no further with the video for 5 minutes. Try again in a while.'
           )
         );

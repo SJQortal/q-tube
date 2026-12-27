@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { t } from './i18n.ts';
+import { phrase, PhraseError, tp, type Phrase } from './i18n.ts';
 
 export interface Toast {
   id: number;
@@ -217,7 +217,12 @@ export function confirmDialog(opts: Omit<ConfirmRequest, 'resolve'>): Promise<{ 
  * `{ error: { unsuccessfulPublishes: [{ reason }] }, message }`.
  */
 export function errorText(err: unknown): string {
-  return publishReason(err) ?? hostText(err) ?? t('It did not go through.');
+  return tp(errorPhrase(err));
+}
+
+/** The same for a text that is kept (tp); the host's words stay as it said them. */
+export function errorPhrase(err: unknown): Phrase {
+  return publishReason(err) ?? (err instanceof PhraseError ? err.phrase : hostText(err)) ?? phrase('It did not go through.');
 }
 
 /** Why the first of several files did not go through. */

@@ -101,6 +101,15 @@ export function tp(p: Phrase): string {
   return fill(tr(p.text), p.vars && Object.fromEntries(Object.entries(p.vars).map(([k, v]) => [k, typeof v === 'number' ? v : tp(v)])));
 }
 
+/** An error in words of ours: its message is in the language of now, its phrase can be kept (errorPhrase in lib/store.ts). */
+export class PhraseError extends Error {
+  readonly phrase: Phrase;
+  constructor(phrase: Phrase) {
+    super(tp(phrase));
+    this.phrase = phrase;
+  }
+}
+
 /** `what` says which of its meanings an English text has: tc('noun', 'Like'). */
 export function tc<const S extends string>(what: string, text: S, ...[vars]: Args<S>): string {
   return fill(find(text + CONTEXT + what) ?? find(text) ?? text, vars as Record<string, Given> | undefined);

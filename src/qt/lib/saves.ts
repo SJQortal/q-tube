@@ -3,13 +3,13 @@
 // The progress and the end go to Notifications (lib/saveNotes.ts), so the only message at the
 // bottom is a short one at the start and, when it fails, why. A save goes on by itself when the
 // connection breaks (saveWait.ts, steadyRead.ts) and when Q-Tube is opened again (saveRunning.ts).
-import { t } from './i18n.ts';
+import { phrase, PhraseError, t, type Phrase } from './i18n.ts';
 import { addSave, finishSave, patchSave, type SaveStage, type SaveTarget } from './saveNotes';
 import { dropRunning, forgetLeft, heldSaves, takeLeft, type RunningSave } from './saveRunning.ts';
 import { waitForFile, type WaitState } from './saveWait.ts';
 import * as svc from './service';
 import { FileChanged, pauseUntilBack } from './steadyRead.ts';
-import { errorText, isHubDecline, toast } from './store';
+import { errorPhrase, errorText, isHubDecline, toast } from './store';
 
 /** "MP4", "WebM", "MOV", … from a video's MIME type (MP4 when it is not known). */
 export function containerOf(mimeType?: string | null): string {
@@ -26,9 +26,9 @@ export function containerOf(mimeType?: string | null): string {
 }
 
 /** Null when the sound can be saved as .m4a (MP4 files, as on the Watch page); else why not. */
-export function soundUnavailable(mimeType?: string | null): string | null {
+export function soundUnavailable(mimeType?: string | null): Phrase | null {
   if (!mimeType || /mp4|m4v|quicktime/i.test(mimeType)) return null;
-  return t('Only MP4 videos have sound that can be saved as .m4a. This one is {type}.', { type: containerOf(mimeType) });
+  return phrase('Only MP4 videos have sound that can be saved as .m4a. This one is {type}.', { type: containerOf(mimeType) });
 }
 
 // ---------------------------------------------------------------- the node gets the file
@@ -149,7 +149,7 @@ async function run(target: SaveTarget, job: { hooks: Set<SaveHooks>; stage: Save
   try {
     if (sound) {
       const why = soundUnavailable(target.mimeType);
-      if (why) throw new Error(why);
+      if (why) throw new PhraseError(why);
     }
     for (const h of job.hooks) h.onStage?.('wait');
     await ready(false);
@@ -193,9 +193,8 @@ async function run(target: SaveTarget, job: { hooks: Set<SaveHooks>; stage: Save
       finishSave(id, { stage: 'cancelled' });
       return 'cancelled';
     }
-    const why = errorText(e);
-    finishSave(id, { stage: 'failed', error: why });
-    toast.error(sound ? t('Could not download the sound') : t('Could not download the video'), why);
+    finishSave(id, { stage: 'failed', error: errorPhrase(e) });
+    toast.error(sound ? t('Could not download the sound') : t('Could not download the video'), errorText(e));
     return 'failed';
   }
 }

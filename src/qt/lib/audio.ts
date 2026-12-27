@@ -4,9 +4,9 @@
 // sound's title and artist (iTunes tags, which music players read).
 
 import { createFile, DataStream, Endianness, MP4BoxBuffer, type ISOFile, type Sample } from 'mp4box';
-import { t } from './i18n.ts';
+import { phrase, PhraseError } from './i18n.ts';
 
-export class AudioError extends Error {}
+export class AudioError extends PhraseError {}
 
 interface AudioSample {
   data: Uint8Array;
@@ -43,21 +43,21 @@ export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, 
   const samples: AudioSample[] = [];
 
   src.onError = (_mod: string, msg: string) => {
-    failure = new AudioError(t('This video file could not be read ({reason}).', { reason: msg }));
+    failure = new AudioError(phrase('This video file could not be read ({reason}).', { reason: msg }));
   };
   src.onReady = (info) => {
     const a = info.audioTracks[0];
     if (!a) {
-      failure = new AudioError(t('This video has no sound.'));
+      failure = new AudioError(phrase('This video has no sound.'));
       return;
     }
     if (!a.codec.startsWith('mp4a')) {
-      failure = new AudioError(t('Its sound is {codec}, which cannot go in an .m4a file without converting.', { codec: a.codec }));
+      failure = new AudioError(phrase('Its sound is {codec}, which cannot go in an .m4a file without converting.', { codec: a.codec }));
       return;
     }
     const entry = src.getTrackById(a.id)?.mdia.minf.stbl.stsd.entries[0];
     if (!entry) {
-      failure = new AudioError(t('This video file could not be read.'));
+      failure = new AudioError(phrase('This video file could not be read.'));
       return;
     }
     const ds = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
@@ -129,7 +129,7 @@ export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, 
   }
   src.flush();
   if (failure) throw failure;
-  if (!entryBytes || !samples.length) throw new AudioError(t('No sound found in this video.'));
+  if (!entryBytes || !samples.length) throw new AudioError(phrase('No sound found in this video.'));
   return writeM4a(entryBytes, timescale, samples, tags);
 }
 

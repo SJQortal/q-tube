@@ -14,7 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { bytes, duration } from '../lib/format';
 import { hostTop } from '../lib/hostBars';
-import { locale, t, tc } from '../lib/i18n.ts';
+import { locale, t, tc, tp } from '../lib/i18n.ts';
 import { REV_REPLY_EVENT, type VideoActionsRequest } from '../lib/longPress';
 import { queryClient, useActiveName, useCard, usePoster } from '../lib/queries';
 import { askRevReplies, clock, revAgo, revPosterId } from '../lib/rev';
@@ -331,7 +331,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
         key: 'audio',
         icon: <Music />,
         label: t('Download sound (M4A)'),
-        note: waiting ?? soundWhy ?? undefined,
+        note: waiting ?? (soundWhy ? tp(soundWhy) : undefined),
         disabled: !info || Boolean(soundWhy),
         run: () => {
           onClose();

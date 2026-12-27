@@ -9,7 +9,7 @@ import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, 
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
 import { isGoneText } from './goneRules';
 import type { HoverClip } from './hoverClip';
-import { msg, t, tr } from './i18n.ts';
+import { msg, phrase, PhraseError, t, tr } from './i18n.ts';
 import { likeTypeOf, newestReactions, noteLike, sentReactions } from './likeIndex';
 import { forgetMissing } from './missingDetails';
 import { parseWatchNext } from './metaDoc';
@@ -2407,9 +2407,9 @@ export interface SaveResult {
 }
 
 /** The browser could not keep the whole file (no room left on the device). */
-class NoRoom extends Error {
+class NoRoom extends PhraseError {
   constructor() {
-    super(t('This device has no room left to hold the whole file.'));
+    super(phrase('This device has no room left to hold the whole file.'));
   }
 }
 
