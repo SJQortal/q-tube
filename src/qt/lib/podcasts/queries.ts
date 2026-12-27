@@ -41,7 +41,7 @@ import {
 import type { PodcastTopic } from './paths.ts';
 import { shortName } from './title.ts';
 import { podcastRows, withJoined, type KnownRows } from './rows.ts';
-import { saidIn, subwireItems } from './subwire.ts';
+import { askUntilWhole, saidIn, subwireItems } from './subwire.ts';
 
 export type PodcastEpisode = Episode<VideoWithAbout>;
 export type PodcastShow = Show<VideoWithAbout>;
@@ -194,18 +194,16 @@ function joinSubwire(items: readonly VideoWithAbout[]): void {
 }
 /**
  * SubWire's episodes: the ones that an earlier visit kept at once, the rest after the `first` rows of
- * the page, which never waits for them.
+ * the page, which never waits for them. The page of one of them does, for a moment (useEpisode).
  */
-async function askForSubwire(
-  first?: Promise<unknown>,
-  tries = TRIES
-): Promise<void> {
-  const whole = await subwire.refresh(joinSubwire, first).catch(() => false);
-  if (whole) return;
-  if (tries > 1)
-    setTimeout(() => void askForSubwire(undefined, tries - 1), AGAIN);
-  else if (!store.now().joined) joinSubwire([]);
-}
+const askForSubwire = (first: Promise<unknown>): Promise<void> =>
+  askUntilWhole(
+    (after) => subwire.refresh(joinSubwire, after),
+    first,
+    () => {
+      if (!store.now().joined && !waiting) joinSubwire([]);
+    }
+  );
 
 /** The same for every hook that shows them: 26,000 rows are not to be compared one by one. */
 const ROWS = {

@@ -533,3 +533,28 @@ export function subwireItems<R>(ask: SubwireAsk<R>) {
     },
   };
 }
+
+/** A page that waits for them does so for this long after its first rows. */
+const WAITED_FOR = 4000;
+/** After a node that did not answer. */
+const AGAIN = 15_000;
+const TRIES = 3;
+/**
+ * Asks (subwireItems' `refresh`) until the node gave all of them, a few times. `late`: they are not
+ * here yet after a moment, or the node did not answer. No page is to wait for them any longer; they
+ * still come in when they are there.
+ */
+export async function askUntilWhole(
+  ask: (first?: Promise<unknown>) => Promise<boolean>,
+  first: Promise<unknown>,
+  late: () => void,
+  { wait = WAITED_FOR, again = AGAIN, tries = TRIES } = {}
+): Promise<void> {
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  void first.then(() => pause(wait)).then(late);
+  for (let i = 0; i < tries; i += 1) {
+    if (i) await pause(again);
+    if (await ask(i ? undefined : first).catch(() => false)) return;
+    late();
+  }
+}

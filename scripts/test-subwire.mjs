@@ -7,6 +7,7 @@ import { goneKindOf, listingId } from '../src/qt/lib/goneRules.ts';
 import { readPodcasts } from '../src/qt/lib/podcasts/episodes.ts';
 import { podcastRows, withJoined } from '../src/qt/lib/podcasts/rows.ts';
 import {
+  askUntilWhole,
   joinEpisodes,
   keyOfRow,
   saidIn,
@@ -797,6 +798,41 @@ test('a deleted video is remembered: no document is read for it', async () => {
     await subwireItems(node.ask).refresh((x) => assert.deepEqual(x, []));
   assert.ok(!node.asked.some((x) => x.startsWith('read')));
   assert.equal(node.kept().videos.length, 1);
+});
+
+test('no page waits long for them', async () => {
+  const wait = { wait: 20, again: 30, tries: 3 };
+  const run = async (ask) => {
+    const start = performance.now();
+    let late = null;
+    let asks = 0;
+    await askUntilWhole(
+      () => ask(++asks),
+      Promise.resolve(),
+      () => {
+        late ??= performance.now() - start;
+      },
+      wait
+    );
+    const all = performance.now() - start;
+    await new Promise((ok) => setTimeout(ok, 40));
+    return { late, asks, all };
+  };
+  // The node does not answer: known at once, and it is asked again.
+  const failed = await run(async () => {
+    throw new Error('No answer');
+  });
+  assert.equal(failed.asks, 3);
+  assert.ok(failed.late < 15, `${failed.late}`);
+  assert.equal((await run(async () => false)).asks, 3);
+  assert.equal((await run(async (n) => n === 2)).asks, 2);
+  // It takes long: nobody waits for the answer.
+  const slow = await run(
+    () => new Promise((ok) => setTimeout(() => ok(true), 120))
+  );
+  assert.equal(slow.asks, 1);
+  assert.ok(slow.late >= 15 && slow.late < 100, `${slow.late}`);
+  assert.ok(slow.all > 100);
 });
 
 // ------------------------------------------------------------ among the podcasts
