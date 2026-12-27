@@ -21,6 +21,7 @@ import {
   replyRevKey,
   revKey,
 } from './revSocialFormat.ts';
+import { isSubwireEpisode } from './sources/subwire.ts';
 import { isRevId, REV_LIKE_PREFIX, REV_REPLY_PREFIX } from './torqKeys.ts';
 import {
   LATE,
@@ -596,7 +597,7 @@ export function withSubject(
 ): { kind: NoteKind; to: string; on: Target | null } | 'skip' {
   const mention = c.kind === 'mention' ? c.to : c.mention;
   const target = about?.target ?? null;
-  if (about && !isQtubeSubject(about.subject)) {
+  if (about && !target && !isQtubeSubject(about.subject)) {
     const owner = subjectOwner(about.subject);
     if (c.kind === 'comment' && !(owner && isOwn(owner)))
       return mention ? { kind: 'mention', to: mention, on: null } : 'skip';
@@ -708,6 +709,20 @@ export function revSubject(
       subject
     );
   return m ? { name: m[1], identifier: m[2] } : null;
+}
+
+/**
+ * The subject of an episode of SubWire: its publisher (in small letters) and identifier; null for
+ * anything else. Q-Tube shows a thread about one that is only sound. One with a video is that video
+ * here, which has a thread of its own: such a comment opens in Torq, as those on a post.
+ */
+export function subwireSubject(
+  subject: string
+): { name: string; identifier: string } | null {
+  const [, name, identifier] = /^DOCUMENT:([^\n]+)\n(.+)$/.exec(subject) ?? [];
+  return identifier && isSubwireEpisode(identifier)
+    ? { name, identifier }
+    : null;
 }
 
 /**
@@ -855,7 +870,9 @@ export function noteVerb(
 /** What a title is called until its name is known (a series put together has none to look up). */
 export const untitled = (on: Target | null): string =>
   on?.type !== 'title'
-    ? 'a video'
+    ? on && isSubwireEpisode(on.identifier)
+      ? 'an episode'
+      : 'a video'
     : isGroupedSeries(on)
       ? 'a series'
       : 'a playlist';

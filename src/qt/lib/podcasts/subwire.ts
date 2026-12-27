@@ -171,6 +171,12 @@ function soundsOf(sounds: readonly FoundRow[]): Map<string, FoundRow> {
   return out;
 }
 
+/** Whether an episode is only sound; `sounds`: at least the ones that have its mark. */
+export const isOnlySound = (
+  { name, identifier }: { name: string; identifier: string },
+  sounds: readonly FoundRow[]
+): boolean => soundsOf(sounds).has(soundKey(name, episodeMark(identifier)));
+
 /**
  * What each of these episodes is. `sounds` and `videos`: of their publishers, those that were deleted,
  * too: the episode of one of these has nothing to play any more, or it was given another one. None is

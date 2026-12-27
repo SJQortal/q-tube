@@ -17,8 +17,8 @@ import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
 import type { RowPage } from './podcasts/rows.ts';
 import { isAskedFor, type RowSearch } from './podcasts/searches.ts';
-import { besideTitle, saidIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
-import { isSubwireEpisode, listedBy, readSubwireEpisode, SUBWIRE_EPISODES, SUBWIRE_SOUNDS, type SubwireEpisode } from './sources/subwire.ts';
+import { besideTitle, isOnlySound, saidIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
+import { episodeMark, isSubwireEpisode, listedBy, readSubwireEpisode, SUBWIRE_EPISODES, SUBWIRE_SOUNDS, type SubwireEpisode } from './sources/subwire.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
 import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
@@ -602,6 +602,12 @@ export async function subwireEpisode(name: string, identifier: string): Promise<
   const doc = await fetchListing(name, identifier);
   if (doc === undefined) throw new Error('The node does not have this episode yet.');
   return readSubwireEpisode(doc, name);
+}
+
+/** Whether an episode of SubWire is only sound: then it is one here, too. Another one is a video of Q-Tube. */
+export async function isSoundEpisode(episode: { name: string; identifier: string }, lane: Lane): Promise<boolean> {
+  const sounds = `${SUBWIRE_SOUNDS}${episodeMark(episode.identifier)}-`;
+  return isOnlySound(episode, await search({ service: 'AUDIO', name: episode.name, exactmatchnames: true, identifier: sounds, prefix: true, limit: 20 }, { lane }));
 }
 
 /**

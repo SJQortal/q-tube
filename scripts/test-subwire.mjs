@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { goneKindOf, listingId } from '../src/qt/lib/goneRules.ts';
 import { appPathOf } from '../src/qt/lib/appLink.ts';
+import * as notes from '../src/qt/lib/notifyRules.ts';
 import {
   otherTitle,
   readPodcasts,
@@ -21,6 +22,7 @@ import { podcastRows, withJoined } from '../src/qt/lib/podcasts/rows.ts';
 import {
   askUntilWhole,
   besideTitle,
+  isOnlySound,
   joinEpisodes,
   keyOfRow,
   saidIn,
@@ -958,6 +960,49 @@ test('an episode is found by its title in SubWire, too', () => {
     withTitle(t, 'A talk about boats and nets', 'x').title.length,
     27
   );
+});
+
+// ------------------------------------------------------------ comments on one
+
+test('a comment under a sound opens here, one under a video of SubWire in Torq', () => {
+  const e = episode('One', T, { name: 'Some Publisher' });
+  const subject = `DOCUMENT:some publisher\n${e.identifier}`;
+  assert.deepEqual(notes.subwireSubject(subject), {
+    name: 'some publisher',
+    identifier: e.identifier,
+  });
+  assert.equal(
+    notes.subwireSubject('DOCUMENT:some publisher\nqtube_vid_x_metadata'),
+    null
+  );
+  assert.equal(notes.subwireSubject('name:some publisher'), null);
+  // Which of them it is, its sound file says.
+  const its = { name: 'some publisher', identifier: e.identifier };
+  assert.equal(isOnlySound(its, [soundOf(e)]), true);
+  assert.equal(isOnlySound(its, [soundOf(e, { size: 32 })]), false);
+  assert.equal(isOnlySound(its, [soundOf(episode('Two', T))]), false);
+  assert.equal(isOnlySound(its, [soundOf({ ...e, name: 'Another' })]), false);
+
+  const target = notes.subjectTarget(subject, e);
+  assert.equal(target.type, 'video');
+  assert.equal(notes.untitled(target), 'an episode');
+  const mine = (name) => name.toLowerCase() === 'some publisher';
+  const reply = { kind: 'reply', to: 'me' };
+  const here = notes.withSubject(reply, { subject, target }, mine);
+  assert.deepEqual(here, { ...reply, on: target });
+  assert.equal(notes.opensIn({ ...here, focus: 'tqc1-x' }), 'here');
+  const comment = { kind: 'comment', to: 'Some Publisher' };
+  assert.deepEqual(
+    notes.withSubject(comment, { subject, target }, mine).on,
+    target
+  );
+  assert.equal(
+    notes.withSubject(comment, { subject, target }, () => false),
+    'skip'
+  );
+  const there = notes.withSubject(reply, { subject, target: null }, mine);
+  assert.deepEqual(there, { ...reply, on: null });
+  assert.equal(notes.opensIn({ ...there, focus: 'tqc1-x' }), 'torq');
 });
 
 // ------------------------------------------------------------ among the podcasts
