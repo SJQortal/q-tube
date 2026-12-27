@@ -349,7 +349,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           </div>
         ) : (
           (loading || (waiting && on)) && (
-            <div className="mini-loading" role="status" aria-label="Loading the video">
+            <div className="mini-loading" role="status" aria-label={player.sound ? 'Loading the episode' : 'Loading the video'}>
               <Loader2 aria-hidden />
               {loading && streams ? <TimeLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
@@ -362,7 +362,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
             if (e.target === e.currentTarget) poke();
           }}
         >
-          <button className="mini-btn mini-open" onClick={open} aria-label="Open the video" aria-keyshortcuts="i" data-tip="Open (i)">
+          <button className="mini-btn mini-open" onClick={open} aria-label={player.sound ? 'Open the episode' : 'Open the video'} aria-keyshortcuts="i" data-tip="Open (i)">
             <Maximize2 />
           </button>
           <button className="mini-btn mini-close" onClick={close} aria-label="Close" data-tip="Close">

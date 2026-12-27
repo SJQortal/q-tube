@@ -9,11 +9,14 @@ import '../styles/peers.css';
 export function PeerPanel({
   src,
   peers,
+  sound,
   onClose,
 }: {
   /** The address of the video. */
   src: string | null;
   peers: Peer[];
+  /** It is an episode of only sound. */
+  sound: boolean;
   onClose: () => void;
 }) {
   useLayer(true, onClose);
@@ -37,7 +40,9 @@ export function PeerPanel({
       ref={panel}
       className="qdl-panel"
       role="dialog"
-      aria-label="Peers that have this video"
+      aria-label={
+        sound ? 'Peers that have this episode' : 'Peers that have this video'
+      }
     >
       <div className="pp-head">
         <b>{peersLine(peers)}</b>

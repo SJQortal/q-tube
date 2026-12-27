@@ -579,9 +579,9 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   useEffect(() => {
     if (!passNow || passed.current) return;
     passed.current = true;
-    toast.info('Skipped a deleted video', 'Its publisher deleted it.');
+    toast.info(sound ? 'Skipped a deleted episode' : 'Skipped a deleted video', 'Its publisher deleted it.');
     latestSkip.current();
-  }, [passNow]);
+  }, [passNow, sound]);
   // Going to the entry that is already open (Replay, Loop with one video, Play all on the first):
   // its video starts again, or a new player starts it when there is no video yet.
   const [replays, setReplays] = useState(0);
@@ -799,7 +799,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           seekStep={settings.seekStep}
         />
         )}
-        {skipping && <SkipNotice onSkip={skip} onCancel={() => setSkipCancelled(true)} />}
+        {skipping && <SkipNotice sound={sound} onSkip={skip} onCancel={() => setSkipCancelled(true)} />}
         {playlist && (playlistEnded || goneEnd) && (
           <playlist.ui.End
             nav={playlist}

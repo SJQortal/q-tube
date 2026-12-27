@@ -1891,13 +1891,13 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       ) : (
         <div className={clsx('qp-cover', fetching && 'qp-cover-loading')} style={{ backgroundImage: `url("${p.poster}")` }}>
           {fetching ? (
-            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} unread={p.startUnread} auto={p.autoPlay} withPeers={!p.mini} />
+            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} unread={p.startUnread} auto={p.autoPlay} sound={p.sound} withPeers={!p.mini} />
           ) : (
             <div className="qp-cover-inner">
               {error || p.failed ? (
                 <>
                   <X className="qp-cover-icon" />
-                  <div className="qp-cover-text">{error ? 'Your node could not play this video.' : p.problem}</div>
+                  <div className="qp-cover-text">{error ? (p.sound ? 'Your node could not play this episode.' : 'Your node could not play this video.') : p.problem}</div>
                   {error && (
                     <button className="qp-chip" onClick={() => setError(false)}>
                       <RotateCw /> Try again
@@ -1916,7 +1916,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
 
       {opening && (
         <div className="qp-cover qp-cover-loading" style={{ backgroundImage: `url("${p.poster}")` }}>
-          <QdnLoader src={p.src} from={startsFrom(p)} unread={p.startUnread} withPeers={!p.mini} />
+          <QdnLoader src={p.src} from={startsFrom(p)} unread={p.startUnread} sound={p.sound} withPeers={!p.mini} />
         </div>
       )}
 
@@ -2215,12 +2215,12 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 {playing ? <Pause fill="currentColor" /> : ended ? <RefreshCcw /> : <Play fill="currentColor" />}
               </button>
               {p.previous && (
-                <button className="qp-btn" onClick={() => playStep(p.previous)} aria-label="Previous video" aria-keyshortcuts="Shift+P" data-tip={`Previous (Shift+P): ${p.previous.title}`}>
+                <button className="qp-btn" onClick={() => playStep(p.previous)} aria-label={p.sound ? 'Previous episode' : 'Previous video'} aria-keyshortcuts="Shift+P" data-tip={`Previous (Shift+P): ${p.previous.title}`}>
                   <SkipBack fill="currentColor" />
                 </button>
               )}
               {p.upNext && (
-                <button className="qp-btn" onClick={() => playStep(p.upNext)} aria-label="Next video" aria-keyshortcuts="Shift+N" data-tip={`Next (Shift+N): ${p.upNext.title}`}>
+                <button className="qp-btn" onClick={() => playStep(p.upNext)} aria-label={p.sound ? 'Next episode' : 'Next video'} aria-keyshortcuts="Shift+N" data-tip={`Next (Shift+N): ${p.upNext.title}`}>
                   <SkipForward fill="currentColor" />
                 </button>
               )}
@@ -2368,6 +2368,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             menuRef={ctxBox}
             isPicture={onPicture}
             video={p.video ?? null}
+            sound={Boolean(p.sound)}
             canLoop={Boolean(videoEl && started && !error)}
             looping={looping}
             canPip={Boolean(videoEl && document.pictureInPictureEnabled && !p.sound)}

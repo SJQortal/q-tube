@@ -585,11 +585,15 @@ export function shortWait(w: StartWait): string | null {
     : `${Math.floor((100 * have) / w.need)}%`;
 }
 
-/** The wait in words. `auto`: it plays by itself then. `fetching`: the words for that on a node that does not stream. */
+/**
+ * The wait in words. `auto`: it plays by itself then. `fetching`: the words for that on a node that does
+ * not stream. `sound`: it is an episode of only sound.
+ */
 export function waitWords(
   w: StartWait,
   auto = true,
-  fetching = 'Fetching from the Qortal network'
+  fetching = 'Fetching from the Qortal network',
+  sound = false
 ): {
   /** The time in two parts (or how much is here: "45", "%"), null when there is none. */
   time: [string, string] | null;
@@ -621,15 +625,24 @@ export function waitWords(
       return say('Contacting your node…');
     case 'search':
       return w.unusual
-        ? say('Still looking for the video…', 'Nobody who has it answered yet')
-        : say('Looking for the video…');
+        ? say(
+            sound
+              ? 'Still looking for the episode…'
+              : 'Still looking for the video…',
+            'Nobody who has it answered yet'
+          )
+        : say(sound ? 'Looking for the episode…' : 'Looking for the video…');
     case 'found':
       return w.unusual
         ? say(
             'Waiting for the beginning…',
             'Nobody has sent its first piece yet'
           )
-        : say('Found it, the video is coming…');
+        : say(
+            sound
+              ? 'Found it, the episode is coming…'
+              : 'Found it, the video is coming…'
+          );
     case 'fetch':
       return say(fetching);
     case 'stuck':
@@ -639,10 +652,12 @@ export function waitWords(
           : 'Waiting for more pieces…'
       );
     case 'build':
-      return say('Preparing the video…');
+      return say(sound ? 'Preparing the episode…' : 'Preparing the video…');
     case 'broken':
       return say(
-        'Your node could not put the video together.',
+        sound
+          ? 'Your node could not put the episode together.'
+          : 'Your node could not put the video together.',
         'It tries again in a few minutes'
       );
     case 'blocked':
@@ -664,7 +679,9 @@ export function waitWords(
                 : 'Waiting for the last pieces…'
               : w.phase === 'start'
                 ? 'Waiting for more of the beginning…'
-                : 'Fetching the video…',
+                : sound
+                  ? 'Fetching the episode…'
+                  : 'Fetching the video…',
           more
         );
       if (!w.seconds) return say('Any moment now…');
@@ -676,7 +693,9 @@ export function waitWords(
           ? `Starts in about ${time.join(' ')}`
           : `Ready in about ${time.join(' ')}`,
         more,
-        spoken: 'The video is on its way…',
+        spoken: sound
+          ? 'The episode is on its way…'
+          : 'The video is on its way…',
       };
     }
   }

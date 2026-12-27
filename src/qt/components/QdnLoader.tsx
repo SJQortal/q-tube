@@ -30,6 +30,8 @@ export interface QdnLoaderProps {
   auto?: boolean;
   /** What to say on a node that does not stream, all along and with nothing but how much is here. */
   fetching?: string;
+  /** It is an episode of only sound, and called that. */
+  sound?: boolean;
   /** With the number of peers it comes from, on a node that streams. Not in the small player, which hides this screen. */
   withPeers?: boolean;
 }
@@ -68,7 +70,7 @@ function scatter(n: number): number[] {
 /** At most this many cells animate in at a time. */
 const ANIMATED = 24;
 
-export function QdnLoader({ src, whole, from, unread, auto = true, fetching, withPeers = true }: QdnLoaderProps) {
+export function QdnLoader({ src, whole, from, unread, auto = true, fetching, sound = false, withPeers = true }: QdnLoaderProps) {
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
@@ -80,7 +82,7 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, wit
     const progress = w.progress || null;
     w = { ...w, phase: 'fetch', progress, percent: progress && Math.floor(progress * 100), have: null, need: null };
   }
-  const words = waitWords(w, auto, fetching);
+  const words = waitWords(w, auto, fetching, sound);
   const known = w.progress != null;
   const frac = w.progress ?? 0;
   // The icon in place of the seconds: a mast while the node looks and fetches, a film once it is here.
@@ -132,7 +134,13 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, wit
   const pct = known ? Math.floor(frac * 100) : null;
   const meter = {
     role: 'progressbar',
-    'aria-label': streams ? 'Until the video starts' : 'Video download',
+    'aria-label': streams
+      ? sound
+        ? 'Until the episode starts'
+        : 'Until the video starts'
+      : sound
+        ? 'Episode download'
+        : 'Video download',
     'aria-valuemin': 0,
     'aria-valuemax': 100,
     'aria-valuenow': pct ?? undefined,
@@ -298,7 +306,12 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, wit
         </>
       )}
       {peers.list && peers.isOpen && (
-        <PeerPanel src={src} peers={peers.list} onClose={peers.close} />
+        <PeerPanel
+          src={src}
+          peers={peers.list}
+          sound={sound}
+          onClose={peers.close}
+        />
       )}
     </div>
   );

@@ -982,6 +982,36 @@ test('a node that streams tells no share of the file', () => {
   assert.equal(clock.last.localStartChunkCount, 5);
 });
 
+test('an episode of only sound is called that, in the same words', () => {
+  const wait = {
+    ...{ phase: 'whole', progress: 0.1, timed: true, seconds: null },
+    ...{ percent: null, have: 2, need: 9, almost: false, last: false },
+    unusual: false,
+  };
+  const waits = [
+    ...['connect', 'search', 'found', 'start', 'whole', 'fetch', 'stuck'],
+    ...['build', 'broken', 'blocked', 'ready'],
+  ].flatMap((phase) => [
+    { ...wait, phase },
+    { ...wait, phase, unusual: true },
+    { ...wait, phase, seconds: 5 },
+    { ...wait, phase, seconds: 0 },
+    { ...wait, phase, almost: true },
+    { ...wait, phase, last: true },
+  ]);
+  let named = 0;
+  for (const w of waits)
+    for (const auto of [true, false]) {
+      const words = JSON.stringify(waitWords(w, auto));
+      if (words.includes('video')) named++;
+      assert.equal(
+        JSON.stringify(waitWords(w, auto, undefined, true)),
+        words.replaceAll('video', 'episode')
+      );
+    }
+  assert.ok(named > 20, `${named} of ${2 * waits.length}`);
+});
+
 test('times in words', () => {
   assert.deepEqual(
     [5, 99, 100, 170, 5900, 6100].map((s) => inTime(s).join(' ')),
