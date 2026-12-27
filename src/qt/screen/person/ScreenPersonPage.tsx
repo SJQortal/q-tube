@@ -5,6 +5,7 @@
 import { Film as FilmIcon, RotateCw, UserRoundX } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import { Button, Segmented, Skeleton } from '../../components/ui';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { navigate, Link, useIsShown } from '../../lib/router';
 import { useRatingIndex } from '../../lib/screenQueries';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, screenPersonPath, type CreditRole, type RatingSummary } from '../../lib/subscreen';
@@ -24,14 +25,14 @@ import '../../styles/screen-person.css';
 import { useHiddenNames } from '../../lib/hidden';
 
 /** What they did, as the heading over those titles. */
-const DID: Record<CreditRole, string> = {
-  director: 'Directed',
-  actor: 'Acted in',
-  writer: 'Wrote',
-  producer: 'Produced',
-  composer: 'Music',
-  cinematographer: 'Cinematography',
-  editor: 'Edited',
+const DID: Record<CreditRole, () => string> = {
+  director: () => tc('film', 'Directed'),
+  actor: () => tc('film', 'Acted in'),
+  writer: () => tc('film', 'Wrote'),
+  producer: () => tc('film', 'Produced'),
+  composer: () => tc('film', 'Music'),
+  cinematographer: () => tc('film', 'Cinematography'),
+  editor: () => tc('film', 'Edited'),
 };
 
 /** So few titles get a card each that says more (their roles are on it). */
@@ -95,18 +96,18 @@ export default function ScreenPersonPage({ name, identifier, displayName }: { na
 
       {/* The first moment, before it is known how many titles there are, has this row's shape too. */}
       {(known.length > 0 || view.knownWait || start) && (
-        <section className="prs-section prs-known" aria-label={start ? undefined : 'Known for'} aria-hidden={start || undefined}>
-          <h2 className="prs-heading">{start ? <Skeleton w={120} h={25} /> : 'Known for'}</h2>
+        <section className="prs-section prs-known" aria-label={start ? undefined : t('Known for')} aria-hidden={start || undefined}>
+          <h2 className="prs-heading">{start ? <Skeleton w={120} h={25} /> : t('Known for')}</h2>
           <div className="scr-row-track prs-known-track">
             {known.length ? known.map((f) => <FilmCard key={f.key} film={f} rating={scoreOf(f, ratings.data)} progress={progressFor(progress, f.ref)} />) : Array.from({ length: KNOWN }, (_, i) => <PosterCardSkeleton key={i} />)}
           </div>
         </section>
       )}
 
-      <section className="prs-section prs-films" aria-label="Movies and series" hidden={start}>
+      <section className="prs-section prs-films" aria-label={t('Movies and series')} hidden={start}>
         {loading && !films.length ? (
           <>
-            <h2 className="prs-heading">Movies and series</h2>
+            <h2 className="prs-heading">{t('Movies and series')}</h2>
             {view.listed && view.coming <= FEW ? (
               <div className="prs-features">
                 {Array.from({ length: view.coming }, (_, i) => (
@@ -132,7 +133,7 @@ export default function ScreenPersonPage({ name, identifier, displayName }: { na
                   film={f}
                   rating={scoreOf(f, ratings.data)}
                   progress={progressFor(progress, f.ref)}
-                  part={!role ? partIn(f) : role === 'actor' && f.character ? `as ${f.character}` : undefined}
+                  part={!role ? partIn(f) : role === 'actor' && f.character ? t('as {character}', { character: f.character }) : undefined}
                 />
               )}
               feature={(f) => <FilmFeature key={f.key} film={f} rating={scoreOf(f, ratings.data)} part={partIn(f)} />}
@@ -142,9 +143,9 @@ export default function ScreenPersonPage({ name, identifier, displayName }: { na
                     value={kind}
                     onChange={setKind}
                     options={[
-                      { value: 'all', label: 'All' },
-                      { value: 'movies', label: 'Movies' },
-                      { value: 'series', label: 'Series' },
+                      { value: 'all', label: tc('titles', 'All') },
+                      { value: 'movies', label: t('Movies') },
+                      { value: 'series', label: tc('several', 'Series') },
                     ]}
                   />
                 ) : null
@@ -152,29 +153,31 @@ export default function ScreenPersonPage({ name, identifier, displayName }: { na
             />
             {view.settled && view.coming > 0 && (
               <p className="prs-coming">
-                {view.coming === 1 ? 'One more title' : `${view.coming} more titles`} {view.outOfReach ? 'cannot be loaded by your node right now.' : `${view.coming === 1 ? 'is' : 'are'} on the way to your node.`}
+                {view.outOfReach
+                  ? tn(view.coming, 'One more title cannot be loaded by your node right now.', '{n} more titles cannot be loaded by your node right now.')
+                  : tn(view.coming, 'One more title is on the way to your node.', '{n} more titles are on the way to your node.')}
               </p>
             )}
             {view.hidden > 0 && (
               <Button className="prs-more" onClick={load.more} loading={!view.settled}>
-                {view.settled ? `Show ${Math.min(view.hidden, 12)} more` : 'Loading'}
+                {view.settled ? t('Show {n} more', { n: Math.min(view.hidden, 12) }) : t('Loading')}
               </Button>
             )}
           </>
         ) : view.late || view.state !== 'found' ? null : (
           <div className="prs-none">
             <FilmIcon aria-hidden="true" />
-            <p>No movies or series here name {view.name} yet.</p>
+            <p>{t('No movies or series here name {name} yet.', { name: view.name ?? '' })}</p>
             <Button size="sm" onClick={() => navigate('/?cat=1')}>
-              Browse movies
+              {t('Browse movies')}
             </Button>
           </div>
         )}
         {(view.late || view.state === 'failed') && (
           <div className="prs-late" role="status">
-            <span>{films.length ? 'Your node has not answered for the rest yet.' : 'Your node has not answered yet. The titles show here as soon as it does.'}</span>
+            <span>{films.length ? t('Your node has not answered for the rest yet.') : t('Your node has not answered yet. The titles show here as soon as it does.')}</span>
             <Button size="sm" icon={<RotateCw />} onClick={load.retry}>
-              Try again
+              {t('Try again')}
             </Button>
           </div>
         )}
@@ -183,7 +186,7 @@ export default function ScreenPersonPage({ name, identifier, displayName }: { na
       {view.settled && <With people={view.coworkers} />}
 
       <span className="sr-only" role="status" data-busy={loading || !view.settled || undefined}>
-        {loading ? `Loading ${view.name ?? ''}` : ''}
+        {loading ? t('Loading {name}', { name: view.name ?? '' }) : ''}
       </span>
     </div>
   );
@@ -191,7 +194,8 @@ export default function ScreenPersonPage({ name, identifier, displayName }: { na
 
 function heading(films: Film[]): string {
   const series = films.filter((f) => f.category === CATEGORY_SERIES).length;
-  return series === films.length ? 'Series' : series ? 'Movies and series' : films.length === 1 ? 'Movie' : 'Movies';
+  if (series === films.length) return films.length === 1 ? tc('one', 'Series') : tc('several', 'Series');
+  return series ? t('Movies and series') : films.length === 1 ? t('Movie') : t('Movies');
 }
 
 /**
@@ -223,7 +227,7 @@ function Titles({ films, few, card, feature, filter }: { films: Film[]; few: boo
           <div key={g.role ?? 'all'} className="prs-group" data-role={g.role ?? undefined}>
             {several && g.role && (
               <h3 className="prs-role-heading">
-                {DID[g.role]}
+                {DID[g.role]()}
                 <span className="prs-count">{g.films.length}</span>
               </h3>
             )}
@@ -238,14 +242,14 @@ function Titles({ films, few, card, feature, filter }: { films: Film[]; few: boo
 function With({ people }: { people: Coworker[] }) {
   if (!people.length) return null;
   return (
-    <section className="prs-section prs-with" aria-label="Often works with">
-      <h2 className="prs-heading">Often works with</h2>
+    <section className="prs-section prs-with" aria-label={t('Often works with')}>
+      <h2 className="prs-heading">{t('Often works with')}</h2>
       <div className="scr-row-track prs-with-track">
         {people.map((p) => (
           <Link key={p.displayName} to={screenPersonPath(p)} className="prs-mate" title={p.displayName} {...personLinkProps(p)}>
             <Portrait name={p.displayName} shape="round" />
             <span className="prs-mate-name">{p.displayName}</span>
-            <span className="prs-mate-sub">{p.titles} titles together</span>
+            <span className="prs-mate-sub">{tn(p.titles, '{n} title together', '{n} titles together')}</span>
           </Link>
         ))}
       </div>
@@ -258,14 +262,14 @@ function Nobody({ name, failed, onRetry }: { name: string; failed: boolean; onRe
     <div className="prs">
       <div className="prs-nobody">
         <UserRoundX aria-hidden="true" />
-        <h1>{name || 'This person'}</h1>
-        <p role="status">{failed ? 'Your node did not answer, so their page could not be loaded.' : 'No movie or series here names them, and they have no profile on Qortal yet.'}</p>
+        <h1>{name || t('This person')}</h1>
+        <p role="status">{failed ? t('Your node did not answer, so their page could not be loaded.') : t('No movie or series here names them, and they have no profile on Qortal yet.')}</p>
         <div className="prs-nobody-actions">
           <Button variant={failed ? 'primary' : 'secondary'} icon={<RotateCw />} onClick={onRetry}>
-            Try again
+            {t('Try again')}
           </Button>
           <Button icon={<FilmIcon />} onClick={() => navigate('/?cat=1')}>
-            Movies
+            {t('Movies')}
           </Button>
         </div>
       </div>

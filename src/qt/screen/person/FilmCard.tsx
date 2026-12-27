@@ -3,6 +3,7 @@ import { Film as FilmIcon, Play } from 'lucide-react';
 import { useMemo, useRef, type JSX } from 'react';
 import { HoverClip } from '../../components/HoverClip';
 import { useVisible } from '../../components/VideoCard';
+import { t, tc } from '../../lib/i18n.ts';
 import { videoAttr } from '../../lib/longPress';
 import { Link } from '../../lib/router';
 import { CATEGORY_SERIES, screenTitlePath, type CatalogItem, type RatingSummary } from '../../lib/subscreen';
@@ -124,8 +125,8 @@ export function FilmFeature({ film, rating, part }: { film: Film; rating?: Ratin
           <Link to={screenTitlePath(film.ref)} data-video={held}>{film.title}</Link>
         </h3>
         <p className="prs-feature-meta">
-          {[film.year ? String(film.year) : '', filmLength(film), quality].filter(Boolean).map((t) => (
-            <span key={t}>{t}</span>
+          {[film.year ? String(film.year) : '', filmLength(film), quality].filter(Boolean).map((fact) => (
+            <span key={fact}>{fact}</span>
           ))}
           {rating?.count ? <RatingChip summary={rating} /> : null}
         </p>
@@ -133,7 +134,7 @@ export function FilmFeature({ film, rating, part }: { film: Film; rating?: Ratin
         {film.about && <p className="prs-feature-about">{film.about}</p>}
         {film.state === 'read' && (
           <Link to={screenTitlePath(film.ref, { play: true })} className="btn btn-primary prs-feature-play">
-            <Play aria-hidden="true" /> {film.category === CATEGORY_SERIES ? 'Start watching' : 'Play'}
+            <Play aria-hidden="true" /> {film.category === CATEGORY_SERIES ? t('Start watching') : tc('verb', 'Play')}
           </Link>
         )}
       </div>

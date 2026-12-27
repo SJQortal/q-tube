@@ -1,6 +1,7 @@
 // A Q-App or a Qortal website named in a text, by Torq's rules: written as its qortal:// address,
 // shown by name. `qortal://APP/{name}`, `qortal://WEBSITE/{name}`; a home screen widget is an app's
 // address with its identifier.
+import { t } from './i18n.ts';
 
 export type AppKind = 'APP' | 'WEBSITE' | 'WIDGET';
 
@@ -17,7 +18,7 @@ const ORDER: AppKind[] = ['APP', 'WEBSITE', 'WIDGET'];
 const SHOWN = 24;
 
 export const appKindLabel = (kind: AppKind): string =>
-  kind === 'WEBSITE' ? 'Website' : kind === 'WIDGET' ? 'Widget' : 'Q-App';
+  kind === 'WEBSITE' ? t('Website') : kind === 'WIDGET' ? t('Widget') : 'Q-App';
 
 /** In an address: also `'`, `(` and `)`, and dots at the end, which a text would not count to it. */
 export function encoded(part: string): string {

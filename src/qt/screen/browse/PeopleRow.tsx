@@ -1,21 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { t } from '../../lib/i18n.ts';
 import { Link } from '../../lib/router';
 import { screenPersonPath } from '../../lib/subscreen';
-import type { CreditRole, MergedPerson } from '../../lib/subscreen/types/title';
+import type { MergedPerson } from '../../lib/subscreen/types/title';
+import { CREDIT_ROLE_LABELS } from '../../lib/subscreen/utils/credits';
 import { personNameKey } from '../../lib/subscreen/utils/personName';
 import type { NamedPerson } from '../person/peopleNamed';
 import { personLinkProps } from '../person/personLink';
 import { Portrait } from '../person/Portrait';
-
-const ROLE: Record<CreditRole, string> = {
-  director: 'Director',
-  actor: 'Actor',
-  writer: 'Writer',
-  producer: 'Producer',
-  composer: 'Composer',
-  cinematographer: 'Cinematographer',
-  editor: 'Editor',
-};
 
 /** The people the text names: first those this device knows, a moment later with the node's. */
 function useNamed(q: string): NamedPerson[] {
@@ -23,7 +15,7 @@ function useNamed(q: string): NamedPerson[] {
   useEffect(() => {
     let live = true;
     // Not for every letter while the name is being typed.
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       void import('../person/peopleNamed')
         .then(({ peopleNamed }) => {
           const { here, node } = peopleNamed(q);
@@ -34,7 +26,7 @@ function useNamed(q: string): NamedPerson[] {
     }, 200);
     return () => {
       live = false;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   }, [q]);
   return useMemo(() => {
@@ -53,16 +45,16 @@ export function PeopleRow({ q, people: later }: { q: string; people: MergedPerso
   }, [named, later]);
   if (!people.length) return null;
   return (
-    <section className="shelf scr-row scr-people" aria-label="Cast and crew">
+    <section className="shelf scr-row scr-people" aria-label={t('Cast and crew')}>
       <div className="shelf-head">
-        <h2>Cast &amp; crew</h2>
+        <h2>{t('Cast & crew')}</h2>
       </div>
       <div className="scr-row-track">
         {people.map((p) => (
           <Link key={`${p.ref.name}/${p.ref.identifier}/${p.displayName}`} to={screenPersonPath(p)} className="scr-people-card" title={p.displayName} {...personLinkProps(p)}>
             <Portrait name={p.displayName} shape="round" />
             <span className="scr-people-name">{p.displayName}</span>
-            {p.roles?.length ? <span className="scr-people-roles">{p.roles.slice(0, 2).map((r) => ROLE[r] ?? r).join(' · ')}</span> : null}
+            {p.roles?.length ? <span className="scr-people-roles">{p.roles.slice(0, 2).map((r) => CREDIT_ROLE_LABELS[r] ?? r).join(' · ')}</span> : null}
           </Link>
         ))}
       </div>

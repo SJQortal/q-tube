@@ -5,6 +5,7 @@
 // results, the Super Like strip) or an element with `data-video` (items that are not such a link:
 // the mini player, playlist entries, screen-mode posters, Revs). The actions themselves are loaded
 // on first use (components/VideoActions.tsx).
+import { t } from './i18n.ts';
 import { href } from './router';
 import { toast } from './store';
 
@@ -144,7 +145,7 @@ export function openVideoActions(req: VideoActionsRequest): void {
     () => {
       if (mine !== turn) return;
       failed = true;
-      toast.error('Could not open the video’s actions', 'Reload Q-Tube and try again.');
+      toast.error(t('Could not open the video’s actions'), t('Reload Q-Tube and try again.'));
     },
   );
 }

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { countChannel, everyPlaylist, isListed, known, listsFor, playlistKeys, useCounted, type CommentRow, type Found, type Keyed, type Lists } from './channelStats';
 import { idb, isGo, search, type Lane, type SearchRow } from './core';
+import { t } from './i18n.ts';
 import { likeIdentifier, LIKE_PREFIX, PLAYLIST_PREFIX, rowText, SUPERLIKE_PREFIX, superlikeMessage, VIDEO_PREFIX } from './service';
 import { COMMENT_BASE, threadPrefixes, videoThread } from './threads';
 import { parseBody, parseCommentIdentifier, threadPrefix, TQC1_PREFIX } from './tqc1.ts';
@@ -279,13 +280,14 @@ export function useSaid(row: CommentRow | undefined, visible: boolean) {
 /** A playlist's title. */
 export function usePlaylistTitle(about: About | null | undefined, visible: boolean) {
   const on = about?.service === 'PLAYLIST';
-  return useQuery({
+  const { data } = useQuery({
     queryKey: ['stat-playlist', about?.name, about?.identifier],
     queryFn: async () => {
       const rows: SearchRow[] = await search({ service: 'PLAYLIST', name: about!.name, identifier: about!.identifier, exactmatchnames: true, includemetadata: true, limit: 5 });
-      return rows.find((r) => r.identifier === about!.identifier)?.metadata?.title?.trim() || 'Playlist';
+      return rows.find((r) => r.identifier === about!.identifier)?.metadata?.title?.trim() ?? '';
     },
     enabled: on && visible,
     staleTime: Infinity,
-  }).data;
+  });
+  return data === '' ? t('Playlist') : data;
 }

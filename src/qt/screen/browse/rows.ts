@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useDebounced } from '../../components/ui';
 import { isGo } from '../../lib/core';
+import { t } from '../../lib/i18n.ts';
 import { currentSession } from '../../lib/service';
 import type { HistoryEntry } from '../../lib/types';
 import { titleHash, type TitleRef } from '../../lib/subscreen';
@@ -97,7 +98,7 @@ export function useTopRated(kind: CatalogKind, items: CatalogItem[], index: Map<
     queryFn: async ({ signal }) => {
       const refs = await ratedRefs();
       // There are rated titles, so none here is a failed search: what was read before stays.
-      if (!refs.size) throw new Error('The node did not answer.');
+      if (!refs.size) throw new Error(t('The node did not answer.'));
       const known = new Set(items.flatMap((item) => hashOf(item.ref)));
       const picks = best
         .filter((hash) => !known.has(hash))

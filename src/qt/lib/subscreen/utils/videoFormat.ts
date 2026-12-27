@@ -1,6 +1,7 @@
 // Ported from Subscreen src/utils/videoFormat.ts @ ee4455e; keep in step with it.
 // What Hub (Chromium) can't play, read from the file itself: its container, then the
 // video and sound codecs in an MP4/MOV's sample entries or an MKV's codec IDs.
+import { listed, t } from '../../i18n.ts';
 
 export interface PlaybackProblem {
   part: 'file' | 'video' | 'sound';
@@ -253,20 +254,35 @@ export function shortPlaybackProblems(problems: PlaybackProblem[]) {
  * in Hub." Sound alone still plays, silently, so it reads differently.
  */
 export function describePlaybackProblems(problems: PlaybackProblem[]) {
-  const file = problems.find((item) => item.part === 'file');
-  const video = problems.filter((item) => item.part === 'video').map((item) => item.label);
-  const sound = problems.filter((item) => item.part === 'sound').map((item) => item.label);
-  const inside = [
-    video.length ? `${video.join(' and ')} video` : '',
-    sound.length ? `${sound.join(' and ')} sound` : '',
-  ]
-    .filter(Boolean)
-    .join(' and ');
-  if (file) {
-    return `It’s ${aOrAn(file.label)} ${file.label} file${inside ? ` with ${inside}` : ''}, which won’t play in Hub.`;
+  const type = problems.find((item) => item.part === 'file')?.label;
+  const labels = (part: PlaybackProblem['part']) =>
+    listed(problems.filter((item) => item.part === part).map((item) => item.label));
+  const video = labels('video');
+  const sound = labels('sound');
+  if (type) {
+    const an = takesAn(type);
+    if (video && sound) {
+      return an
+        ? t('It’s an {type} file with {video} video and {sound} sound, which won’t play in Hub.', { type, video, sound })
+        : t('It’s a {type} file with {video} video and {sound} sound, which won’t play in Hub.', { type, video, sound });
+    }
+    if (video) {
+      return an
+        ? t('It’s an {type} file with {video} video, which won’t play in Hub.', { type, video })
+        : t('It’s a {type} file with {video} video, which won’t play in Hub.', { type, video });
+    }
+    if (sound) {
+      return an
+        ? t('It’s an {type} file with {sound} sound, which won’t play in Hub.', { type, sound })
+        : t('It’s a {type} file with {sound} sound, which won’t play in Hub.', { type, sound });
+    }
+    return an
+      ? t('It’s an {type} file, which won’t play in Hub.', { type })
+      : t('It’s a {type} file, which won’t play in Hub.', { type });
   }
-  if (video.length) return `It has ${inside}, which won’t play in Hub.`;
-  if (sound.length) return `It has ${inside}, which Hub can’t play: the video would be silent.`;
+  if (video && sound) return t('It has {video} video and {sound} sound, which won’t play in Hub.', { video, sound });
+  if (video) return t('It has {video} video, which won’t play in Hub.', { video });
+  if (sound) return t('It has {sound} sound, which Hub can’t play: the video would be silent.', { sound });
   return '';
 }
 
@@ -275,6 +291,7 @@ export function onlySoundProblems(problems: PlaybackProblem[]) {
   return problems.length > 0 && problems.every((item) => item.part === 'sound');
 }
 
-function aOrAn(word: string) {
-  return /^(?:[aeio]|MKV|MPEG|M2TS|H\.|FLV|RM)/i.test(word) ? 'an' : 'a';
+/** "An MKV file", "a WMV file". */
+function takesAn(word: string) {
+  return /^(?:[aeio]|MKV|MPEG|M2TS|H\.|FLV|RM)/i.test(word);
 }

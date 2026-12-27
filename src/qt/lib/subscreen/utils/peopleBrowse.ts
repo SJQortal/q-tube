@@ -1,4 +1,5 @@
 // Ported from Subscreen src/utils/peopleBrowse.ts @ ee4455e; keep in step with it.
+import { tn } from '../../i18n.ts';
 import { CREDIT_ROLES, type CreditRole, type MergedPerson } from '../types/title';
 
 export type PeopleRoleFilter = '' | CreditRole;
@@ -168,7 +169,7 @@ export function personCreditLabel(person: MergedPerson) {
   const movies = movieCount(person);
   const series = seriesCount(person);
   const parts: string[] = [];
-  if (movies) parts.push(`${movies} ${movies === 1 ? 'movie' : 'movies'}`);
-  if (series) parts.push(`${series} series`);
+  if (movies) parts.push(tn(movies, '{n} movie', '{n} movies'));
+  if (series) parts.push(tn(series, '{n} series', '{n} series'));
   return parts.join(' · ');
 }

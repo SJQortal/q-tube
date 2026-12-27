@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { ShelfLink } from '../../components/ShelfLink';
+import { t, tc } from '../../lib/i18n.ts';
 import { useFirstInView } from '../../lib/rowSpot';
 import { scrollMotion } from '../../lib/motion';
 import { Button, IconButton } from '../../components/ui';
@@ -38,7 +39,7 @@ export function PosterRow({
   startLeft,
   onMove,
   onRemove,
-  removeLabel = 'Remove',
+  removeLabel = t('Remove'),
 }: {
   title: string;
   items: CatalogItem[];
@@ -112,15 +113,15 @@ export function PosterRow({
         <span className="grow" />
         {action}
         {more && (
-          <Button size="sm" variant="ghost" onClick={more} aria-label={`See all ${title}`}>
-            See all
+          <Button size="sm" variant="ghost" onClick={more} aria-label={t('See all {title}', { title })}>
+            {t('See all')}
           </Button>
         )}
         <span className="scr-row-arrows">
-          <IconButton label="Back" size="sm" disabled={edges.start} onClick={() => scroll(-1)}>
+          <IconButton label={tc('scroll', 'Back')} size="sm" disabled={edges.start} onClick={() => scroll(-1)}>
             <ChevronLeft />
           </IconButton>
-          <IconButton label="Forward" size="sm" disabled={edges.end} onClick={() => scroll(1)}>
+          <IconButton label={tc('scroll', 'Forward')} size="sm" disabled={edges.end} onClick={() => scroll(1)}>
             <ChevronRight />
           </IconButton>
         </span>

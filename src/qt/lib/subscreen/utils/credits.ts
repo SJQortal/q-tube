@@ -1,5 +1,6 @@
 // Ported from Subscreen src/utils/credits.ts @ ee4455e; keep in step with it.
 import type { Service } from 'qapp-core';
+import { tc } from '../../i18n.ts';
 import { SUBSCREEN_CREDITS_BASE } from '../constants/qdn';
 import {
   CREDIT_ROLES,
@@ -21,28 +22,57 @@ export const CREDIT_TEXT_MAX = 80;
 export const CREDITS_PER_DOCUMENT_MAX = 200;
 export const CREDITS_DOCUMENT_VERSION = 2;
 
-export const CREDIT_ROLE_LABELS: Record<CreditRole, string> = {
-  director: 'Director',
-  actor: 'Actor',
-  writer: 'Writer',
-  producer: 'Producer',
-  composer: 'Composer',
-  cinematographer: 'Cinematographer',
-  editor: 'Editor',
+/** Read each time it is shown: the words are those of the language in use. */
+export const CREDIT_ROLE_LABELS: Readonly<Record<CreditRole, string>> = {
+  get director() {
+    return tc('film', 'Director');
+  },
+  get actor() {
+    return tc('film', 'Actor');
+  },
+  get writer() {
+    return tc('film', 'Writer');
+  },
+  get producer() {
+    return tc('film', 'Producer');
+  },
+  get composer() {
+    return tc('film', 'Composer');
+  },
+  get cinematographer() {
+    return tc('film', 'Cinematographer');
+  },
+  get editor() {
+    return tc('film', 'Editor');
+  },
 };
 
-export const CREDIT_ROLE_GROUP_LABELS: Record<CreditRole, string> = {
-  director: 'Directors',
-  actor: 'Cast',
-  writer: 'Writers',
-  producer: 'Producers',
-  composer: 'Music',
-  cinematographer: 'Cinematography',
-  editor: 'Editing',
+export const CREDIT_ROLE_GROUP_LABELS: Readonly<Record<CreditRole, string>> = {
+  get director() {
+    return tc('film', 'Directors');
+  },
+  get actor() {
+    return tc('film', 'Cast');
+  },
+  get writer() {
+    return tc('film', 'Writers');
+  },
+  get producer() {
+    return tc('film', 'Producers');
+  },
+  get composer() {
+    return tc('film', 'Music');
+  },
+  get cinematographer() {
+    return tc('film', 'Cinematography');
+  },
+  get editor() {
+    return tc('film', 'Editing');
+  },
 };
 
 export function creditRoleLabel(role: CreditRole) {
-  return CREDIT_ROLE_LABELS[role] ?? 'Crew';
+  return CREDIT_ROLE_LABELS[role] ?? tc('film', 'Crew');
 }
 
 export function creditsIdentifier(ref: TitleRef) {

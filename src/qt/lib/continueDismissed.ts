@@ -2,6 +2,7 @@
 // actions), per account and on this device only. It stays in History, and comes back once it is
 // watched again (lib/watched.ts).
 import { useSyncExternalStore } from 'react';
+import { t } from './i18n.ts';
 import { currentSession, onSessionChange } from './service';
 import { toast } from './store';
 import { joinDismissed } from './takeOver.ts';
@@ -72,8 +73,8 @@ export function removeFromContinue(keys: readonly string[], title: string): void
   const key = keyOf();
   const before = read(key);
   write(key, withDismissed(before, keys, Date.now()));
-  toast.info('Removed from Continue watching', title ? `“${title}” stays in History.` : 'It stays in History.', {
-    label: 'Undo',
+  toast.info(t('Removed from Continue watching'), title ? t('“{title}” stays in History.', { title }) : t('It stays in History.'), {
+    label: t('Undo'),
     onClick: () => write(key, restoredDismissed(read(key), before, keys)),
   });
 }

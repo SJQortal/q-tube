@@ -1,6 +1,7 @@
 // React Query hooks for Movies and TV Series (screen mode), over the lazy facade in ./subscreen.ts.
 // Static module: it must never import ./subscreen/utils/qdn itself (the facade loads it on demand).
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
+import { t } from './i18n.ts';
 import { useSession } from './queries';
 import { noNameText } from './service';
 import { toast } from './store';
@@ -82,8 +83,8 @@ export function useRateTitle(ref: TitleRef): UseMutationResult<void, Error, numb
   const key = sk.rating(ref, viewer);
   return useMutation({
     mutationFn: async (score: number) => {
-      if (!viewer) throw new Error(noNameText('Your account needs a Qortal name to rate.'));
-      if (!Number.isInteger(score) || score < 0 || score > 10) throw new Error('A rating is a whole number from 1 to 10.');
+      if (!viewer) throw new Error(noNameText(t('Your account needs a Qortal name to rate.')));
+      if (!Number.isInteger(score) || score < 0 || score > 10) throw new Error(t('A rating is a whole number from 1 to 10.'));
       await publishRating(viewer, ref, score);
     },
     onMutate: async (score) => {
@@ -97,7 +98,7 @@ export function useRateTitle(ref: TitleRef): UseMutationResult<void, Error, numb
       // instead (a shown one is read again from the node).
       if (ctx?.before !== undefined) qc.setQueryData<RatingSummary>(ctx.key, ctx.before);
       else if (ctx) void qc.resetQueries({ queryKey: ctx.key, exact: true });
-      toast.fail('Could not save your rating', err);
+      toast.fail(t('Could not save your rating'), err);
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: sk.rating(ref) });

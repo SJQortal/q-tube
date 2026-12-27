@@ -18,6 +18,7 @@ import {
   type CatalogKind,
 } from '../../lib/subscreen/utils/catalogBrowse';
 import { genreName } from '../../lib/genres';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { genreLabel, lengthText, progressText, type GenreChoice } from './labels';
 
 /** A year typed or picked: "1999" or "2020+" (and newer). Only a whole, valid year filters. */
@@ -36,7 +37,7 @@ function YearField({ browse, years, onChange }: { browse: CatalogBrowse; years: 
   };
   return (
     <div className="scr-filter-field">
-      <label htmlFor={id}>Year</label>
+      <label htmlFor={id}>{t('Year')}</label>
       <input
         id={id}
         className="input"
@@ -44,7 +45,7 @@ function YearField({ browse, years, onChange }: { browse: CatalogBrowse; years: 
         enterKeyHint="done"
         autoComplete="off"
         maxLength={5}
-        placeholder="Any year, or 2020+"
+        placeholder={t('Any year, or 2020+')}
         list={`${id}-years`}
         value={text}
         aria-invalid={invalid || undefined}
@@ -59,7 +60,7 @@ function YearField({ browse, years, onChange }: { browse: CatalogBrowse; years: 
           <option key={y} value={String(y)} />
         ))}
       </datalist>
-      {invalid && <span className="scr-filter-error">Enter a year from 1888 on, such as 1999 or 2020+.</span>}
+      {invalid && <span className="scr-filter-error">{t('Enter a year from 1888 on, such as 1999 or 2020+.')}</span>}
     </div>
   );
 }
@@ -92,7 +93,7 @@ function GenreFields({ kind, chosen, genres, along, onChange }: { kind: CatalogK
   const further = [...chosen.slice(1), null];
   return (
     <>
-      <SelectField label="Genre" value={chosen.length ? String(chosen[0]) : ''} options={[{ value: '', label: 'All genres' }, ...first]} onChange={(v) => onChange(v === '' ? [] : [Number(v)])} />
+      <SelectField label={t('Genre')} value={chosen.length ? String(chosen[0]) : ''} options={[{ value: '', label: t('All genres') }, ...first]} onChange={(v) => onChange(v === '' ? [] : [Number(v)])} />
       {chosen.length > 0 &&
         further.map((id, i) => {
           const others = chosen.filter((x) => x !== id);
@@ -103,9 +104,9 @@ function GenreFields({ kind, chosen, genres, along, onChange }: { kind: CatalogK
           return (
             <SelectField
               key={i}
-              label="And also"
+              label={tc('genre', 'And also')}
               value={id === null ? '' : String(id)}
-              options={[{ value: '', label: id === null ? 'Any' : 'Any (take it off)' }, ...options]}
+              options={[{ value: '', label: id === null ? tc('genre', 'Any') : tc('genre', 'Any (take it off)') }, ...options]}
               onChange={(v) => onChange(id === null ? [...chosen, Number(v)] : v === '' ? others : chosen.map((x) => (x === id ? Number(v) : x)))}
             />
           );
@@ -131,27 +132,27 @@ export function FilterFields({
   years: number[];
   onChange: (patch: Partial<CatalogBrowse>) => void;
 }) {
-  const publisherOptions = [{ value: '', label: 'All publishers' }, ...publishers.map((p) => ({ value: p.name, label: `${p.name} (${p.count})` }))];
+  const publisherOptions = [{ value: '', label: t('All publishers') }, ...publishers.map((p) => ({ value: p.name, label: `${p.name} (${p.count})` }))];
   if (browse.publisher && !publishers.some((p) => p.name === browse.publisher)) publisherOptions.splice(1, 0, { value: browse.publisher, label: browse.publisher });
   return (
     <div className="scr-filter-fields">
       <GenreFields kind={kind} chosen={browse.genres} genres={genres} along={along} onChange={(next) => onChange({ genres: next })} />
       <YearField browse={browse} years={years} onChange={onChange} />
       <SelectField
-        label="Rating"
+        label={t('Rating')}
         value={browse.minRating === '' ? '' : String(browse.minRating)}
-        options={[{ value: '', label: 'Any rating' }, ...MIN_RATINGS.map((r) => ({ value: String(r), label: `${r}+` }))]}
+        options={[{ value: '', label: t('Any rating') }, ...MIN_RATINGS.map((r) => ({ value: String(r), label: `${r}+` }))]}
         onChange={(v) => onChange({ minRating: v === '' ? '' : Number(v) })}
       />
       <SelectField
-        label="Quality"
+        label={t('Quality')}
         value={browse.minQuality === '' ? '' : String(browse.minQuality)}
-        options={[{ value: '', label: 'Any quality' }, ...MIN_QUALITIES.map((q) => ({ value: String(q), label: qualityFilterOption(q) }))]}
+        options={[{ value: '', label: t('Any quality') }, ...MIN_QUALITIES.map((q) => ({ value: String(q), label: qualityFilterOption(q) }))]}
         onChange={(v) => onChange({ minQuality: v === '' ? '' : Number(v) })}
       />
-      <SelectField label={kind === 'movies' ? 'Length' : 'Episodes'} value={browse.length} options={LENGTHS.map((v) => ({ value: v, label: lengthText(kind, v) }))} onChange={(v) => onChange({ length: v })} />
-      <SelectField label="Progress" value={browse.progress} options={PROGRESS.map((v) => ({ value: v, label: progressText(v) }))} onChange={(v) => onChange({ progress: v })} />
-      {(publishers.length > 1 || browse.publisher) && <SelectField label="Publisher" value={browse.publisher} options={publisherOptions} onChange={(v) => onChange({ publisher: v })} />}
+      <SelectField label={kind === 'movies' ? tc('runtime', 'Length') : t('Episodes')} value={browse.length} options={LENGTHS.map((v) => ({ value: v, label: lengthText(kind, v) }))} onChange={(v) => onChange({ length: v })} />
+      <SelectField label={tc('watching', 'Progress')} value={browse.progress} options={PROGRESS.map((v) => ({ value: v, label: progressText(v) }))} onChange={(v) => onChange({ progress: v })} />
+      {(publishers.length > 1 || browse.publisher) && <SelectField label={t('Publisher')} value={browse.publisher} options={publisherOptions} onChange={(v) => onChange({ publisher: v })} />}
     </div>
   );
 }
@@ -195,8 +196,8 @@ function Popover({ anchor, onClose, labelledBy, children, footer }: { anchor: Re
     const raf = requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('select, input, button')?.focus({ preventScroll: true }));
     const close = () => latest.current();
     const onDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!box.current?.contains(t) && !anchor.current?.contains(t)) close();
+      const at = e.target as Node;
+      if (!box.current?.contains(at) && !anchor.current?.contains(at)) close();
     };
     const onResize = () => (window.innerWidth === width ? setPos(placeUnder(anchor.current, box.current)) : close());
     window.addEventListener('pointerdown', onDown);
@@ -263,7 +264,7 @@ export function FilterSheet({
   const footer = (
     <>
       <Button variant="ghost" disabled={!canClear} onClick={onClear}>
-        Clear
+        {tc('filters', 'Clear')}
       </Button>
       <Button
         variant="primary"
@@ -272,20 +273,20 @@ export function FilterSheet({
           onClose();
         }}
       >
-        {more && !resultCount ? 'Show titles' : `Show ${resultCount}${more ? '+' : ''} ${resultCount === 1 && !more ? 'title' : 'titles'}`}
+        {more && !resultCount ? t('Show titles') : more ? tn(resultCount, 'Show {n}+ titles', 'Show {n}+ titles') : tn(resultCount, 'Show {n} title', 'Show {n} titles')}
       </Button>
     </>
   );
   if (sheet)
     return (
-      <Modal open onClose={onClose} title="Filters" footer={footer}>
+      <Modal open onClose={onClose} title={t('Filters')} footer={footer}>
         {children}
       </Modal>
     );
   return (
     <Popover anchor={anchor} onClose={onClose} labelledBy={titleId} footer={footer}>
       <h2 id={titleId} className="scr-filter-pop-title">
-        Filters
+        {t('Filters')}
       </h2>
       {children}
     </Popover>

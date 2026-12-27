@@ -1,5 +1,6 @@
 // Ported from Subscreen src/utils/rating.ts @ ee4455e; keep in step with it.
 import { qr } from '../../core';
+import { t } from '../../i18n.ts';
 import { objectToBase64 } from '../qapp';
 import type { RatingDocument, RatingSummary, TitleRef } from '../types/title';
 import { fetchResource, invalidateResource, ratingIdentifier } from './qdn';
@@ -63,7 +64,7 @@ export async function publishRating(publisher: string, ref: TitleRef, score: num
   });
   // Some Hub versions resolve error text instead of rejecting.
   if (!result || typeof result === 'string') {
-    throw new Error(typeof result === 'string' && result ? result : 'Hub did not confirm');
+    throw new Error(typeof result === 'string' && result ? result : t('Hub did not confirm'));
   }
   return result;
 }

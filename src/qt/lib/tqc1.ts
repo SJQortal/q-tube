@@ -1,6 +1,7 @@
 // Torq Standard, Comments v1 (`tqc1`): one comment thread per thing, shared by every Q-App.
 // The spec is docs/torq-standard-comments.md in Torq's repository; this follows its reference module and
 // is checked against its test vectors by scripts/test-tqc1.mjs. Nothing here reads or sends.
+import { t } from './i18n.ts';
 import { sha256Hex } from './sha256.ts';
 
 export const TQC1_SERVICE = 'COMMENT';
@@ -264,7 +265,7 @@ export function parseBody(raw: string | null): CommentBody | null {
 
 /** The small record that says what a thread is about, published with its first comment. */
 export function subjectRecord(subject: string): { identifier: string; description: string; body: string } {
-  if (byteLength(subject) > SUBJECT_MAX) throw new Error('This video’s identifier is too long for comments.');
+  if (byteLength(subject) > SUBJECT_MAX) throw new Error(t('This video’s identifier is too long for comments.'));
   return { identifier: subjectIdentifier(threadKey(subject)), description: `~tqc1~~s~\n${subject}`, body: JSON.stringify({ tqc: 1, subject }) };
 }
 

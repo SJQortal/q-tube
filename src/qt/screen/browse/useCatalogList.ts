@@ -5,6 +5,7 @@
 // failed check never replaces what is shown. Based on Subscreen src/hooks/useCatalog.ts.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isGo, search } from '../../lib/core';
+import { msg } from '../../lib/i18n.ts';
 import { useMissingDetails } from '../../lib/missingDetails';
 import { CATEGORY_MOVIES, CATEGORY_SERIES } from '../../lib/subscreen/constants/qdn';
 import type { CatalogItem } from '../../lib/subscreen/types/title';
@@ -19,10 +20,10 @@ const MAX_PAGES = 200;
 const FRESH_FOR = 60_000;
 // GO: checking TV Series reads the whole grouping again (hundreds of requests, some 20 MB).
 const GO_SERIES_FRESH_FOR = 20 * 60_000;
-const CHECK_NODE = 'Check your node connection and try again.';
-const LOAD_ERROR = `Could not load the catalogue. ${CHECK_NODE}`;
-const UPDATE_ERROR = `Could not update the list. ${CHECK_NODE}`;
-const MORE_ERROR = `Could not load more. ${CHECK_NODE}`;
+// `error` is one of these (the page shows it with tr).
+const LOAD_ERROR = msg('Could not load the catalogue. Check your node connection and try again.');
+const UPDATE_ERROR = msg('Could not update the list. Check your node connection and try again.');
+const MORE_ERROR = msg('Could not load more. Check your node connection and try again.');
 
 const itemKey = (item: CatalogItem) => `${item.ref.service}:${item.ref.name}:${item.ref.identifier}`;
 
