@@ -91,6 +91,8 @@ export function superlikeSummary(groups: readonly { total: number; likes: readon
 /** "199 QORT", "7.50 QORT"; no cents from a thousand up. */
 export const qortText = (n: number) => (n >= 1000 ? `${num(Math.round(n))} QORT` : qortShort(n));
 
+const UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'];
+/** "3.4 MB", and "3,4 Mo" in French. */
 export function bytes(n: number | null | undefined): string {
   if (!n) return '—';
   const u = ['B', 'KB', 'MB', 'GB'];
@@ -101,7 +103,9 @@ export function bytes(n: number | null | undefined): string {
     i++;
   }
   const digits = v >= 100 || i === 0 ? 0 : 1;
-  return `${v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${u[i]}`;
+  const written = { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false };
+  if (locale() !== 'en' && i) return v.toLocaleString(locale(), { ...written, style: 'unit', unit: UNITS[i], unitDisplay: 'short' });
+  return `${v.toLocaleString(locale(), written)} ${u[i]}`;
 }
 
 export function shortAddress(a: string | null | undefined): string {

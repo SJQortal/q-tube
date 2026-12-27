@@ -57,8 +57,11 @@ export function t<const S extends string>(text: S, ...[vars]: Args<S>): string {
   return fill(find(text) ?? text, vars as Record<string, Given> | undefined);
 }
 
-/** A text that a constant holds (marked there with msg): only known while the app runs. */
-export const tr = (text: string): string => find(text) ?? text;
+/** A text that a constant holds (marked there with msg): only known while the app runs. One with a meaning has it as in the files: msg('Like ## verb'). */
+export function tr(text: string): string {
+  const at = text.indexOf(CONTEXT);
+  return find(text) ?? (at < 0 ? text : (find(text.slice(0, at)) ?? text.slice(0, at)));
+}
 
 /** Marks a text that is shown later (tr): the list of texts needs to know it. */
 export const msg = <const S extends string>(text: S): S => text;

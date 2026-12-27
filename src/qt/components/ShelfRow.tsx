@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { t } from '../lib/i18n.ts';
+import { tc } from '../lib/i18n.ts';
 import { scrollMotion } from '../lib/motion';
 import { useFirstInView, useRowSpot } from '../lib/rowSpot';
 import { ShelfLink } from './ShelfLink';
@@ -64,7 +64,7 @@ export function ShelfRow({
         {action}
         <span className="shelf-arrows">
           <IconButton
-            label={t('Back')}
+            label={tc('along the row', 'Back')}
             size="sm"
             disabled={edges.start}
             onClick={() => scroll(-1)}
@@ -72,7 +72,7 @@ export function ShelfRow({
             <ChevronLeft />
           </IconButton>
           <IconButton
-            label={t('Forward')}
+            label={tc('along the row', 'Forward')}
             size="sm"
             disabled={edges.end}
             onClick={() => scroll(1)}

@@ -120,3 +120,11 @@ test('an episode’s code in other words', () => {
   setTexts('de', { 'Part {n}': 'Teil {n}', Untitled: 'Ohne Titel' });
   assert.deepEqual([shownEpisodeCode(1, 2), shownEpisodeCode(undefined, 3, 'part'), shownTitle('Untitled'), shownTitle('Other')], ['S01E02', 'Teil 3', 'Ohne Titel', 'Other']);
 });
+
+test('a constant’s text with a meaning, and sizes in the units of the language', () => {
+  assert.equal(tr(msg('TV Series ## one series')), 'TV Series');
+  assert.equal(bytes(3.4 * 1048576), '3.4 MB');
+  setTexts('fr', { 'TV Series': 'Séries TV', 'TV Series ## one series': 'Série TV', Like: 'J’aime' });
+  assert.deepEqual([tr('TV Series'), tr('TV Series ## one series'), tr('Like ## verb'), tr('Other ## x')], ['Séries TV', 'Série TV', 'J’aime', 'Other']);
+  assert.equal(bytes(3.4 * 1048576).replace(/\s/, ' '), '3,4 Mo');
+});

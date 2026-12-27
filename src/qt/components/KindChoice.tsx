@@ -8,7 +8,7 @@ import '../styles/genres.css';
 const KINDS: { id: FiledKind; label: string; icon: typeof Video }[] = [
   { id: 'video', label: msg('Video'), icon: Video },
   { id: 'movie', label: msg('Movie'), icon: Film },
-  { id: 'series', label: msg('TV Series'), icon: Tv },
+  { id: 'series', label: msg('TV Series ## one series'), icon: Tv },
   { id: 'music', label: msg('Music'), icon: Music },
   { id: 'podcast', label: msg('Podcast'), icon: Mic },
 ];

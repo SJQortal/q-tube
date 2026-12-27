@@ -4,7 +4,7 @@ import { getAhead } from './ahead';
 import * as cm from './comments';
 import { dataUrlToObjectUrl } from './core';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
-import { t } from './i18n.ts';
+import { t, tc } from './i18n.ts';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
 import { onSubscriptionsChanged, startSync } from './sync';
@@ -339,7 +339,7 @@ export function useToggleSavedPlaylist() {
     mutationFn: ({ listId = svc.WATCH_LATER, playlist, on }: { listId?: string; playlist: { name: string; identifier: string; title: string; created?: number | null }; on?: boolean }) => svc.toggleSavedPlaylist(listId, playlist, on),
     onSuccess: (added) => {
       void qc.invalidateQueries({ queryKey: qk.lists });
-      toast.info(added ? t('Playlist saved') : t('Playlist removed from Saved'), added ? t('Find it under Saved.') : undefined);
+      toast.info(added ? tc('to Saved', 'Playlist saved') : t('Playlist removed from Saved'), added ? t('Find it under Saved.') : undefined);
     },
     onError: (err) => toast.fail(t('Could not update the list'), err),
   });

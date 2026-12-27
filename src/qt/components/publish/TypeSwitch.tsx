@@ -12,7 +12,7 @@ const TYPES: { id: SwitchType; label: string; icon: typeof Video }[] = [
   { id: 'video', label: msg('Video'), icon: Video },
   { id: 'rev', label: 'Rev', icon: Clapperboard },
   { id: 'movie', label: msg('Movie'), icon: Film },
-  { id: 'series', label: msg('TV Series'), icon: Tv },
+  { id: 'series', label: msg('TV Series ## one series'), icon: Tv },
   { id: 'music', label: msg('Music'), icon: Music },
   { id: 'podcast', label: msg('Podcast'), icon: Mic },
 ];
