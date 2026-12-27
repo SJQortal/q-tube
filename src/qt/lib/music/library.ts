@@ -1,7 +1,8 @@
 // What the pages of Music show, made from the lists the node gave: without speech, hidden channels
 // and repeats, with its artists and genres, and its search. Pure, so it can be tested on its own.
 import { isHiddenName } from '../hiddenNames.ts';
-import { MUSIC_GENRES, musicGenreName, type MusicGenre } from './genres.ts';
+import { locale } from '../i18n.ts';
+import { MUSIC_GENRES, musicGenreName, musicGenreNameEn, type MusicGenre } from './genres.ts';
 import { artistKey, folded } from './text.ts';
 import type { Album, AlbumTracks, Artist, MusicFile, Song } from './types.ts';
 
@@ -249,13 +250,18 @@ export interface MusicFound {
   artists: Artist[];
 }
 
-/** What is searched in, in small letters without accents: made once for each. */
-const texts = new WeakMap<object, { title: string; all: string }>();
+/** What is searched in, in small letters without accents: made once for each, in each language. */
+let textsIn = '';
+let texts = new WeakMap<object, { title: string; all: string }>();
 function textOf(
   x: object,
   title: string,
   ...more: (string | null | undefined)[]
 ): { title: string; all: string } {
+  if (textsIn !== locale()) {
+    textsIn = locale();
+    texts = new WeakMap();
+  }
   let t = texts.get(x);
   if (!t) {
     const name = folded(title);
@@ -332,7 +338,7 @@ export function searchMusic(lib: MusicLibrary, query: string): MusicFound {
   const words = [...new Set(whole.split(' ').filter(Boolean))];
   if (!words.length) return { songs: [], albums: [], artists: [] };
   const genres = (x: { genres: readonly MusicGenre[] }) =>
-    x.genres.map(musicGenreName).join(' ');
+    x.genres.flatMap((g) => [musicGenreName(g), musicGenreNameEn(g)]).join(' ');
   return {
     songs: withoutRepeats(
       best(

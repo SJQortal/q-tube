@@ -1,6 +1,6 @@
 // Music videos in their order: found by words, and what plays after the one that is open. Pure, so it
 // can be tested on its own.
-import { musicGenreName, type MusicGenre } from './genres.ts';
+import { musicGenreName, musicGenreNameEn, type MusicGenre } from './genres.ts';
 import { foundIn } from './library.ts';
 import { artistKey } from './text.ts';
 import type { MusicVideo } from './types.ts';
@@ -24,7 +24,7 @@ export const searchVideos = (
       about.replace(/https?:\S+|<[^>]*>/g, ' '),
     ],
     // The kinds are read a moment after the list.
-    ({ v }) => (kinds?.get(videoKeyOf(v)) ?? []).map(musicGenreName).join(' ')
+    ({ v }) => (kinds?.get(videoKeyOf(v)) ?? []).flatMap((g) => [musicGenreName(g), musicGenreNameEn(g)]).join(' ')
   );
 
 /** So many go on after a video that was not opened from a list. */

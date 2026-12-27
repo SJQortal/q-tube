@@ -3,9 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
+import { shownEpisodeCode, shownTitle } from '../src/qt/lib/episodeCode.ts';
 import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
 import { listed, locale, msg, partsOf, setTexts, t, tc, tn, tr } from '../src/qt/lib/i18n.ts';
 import { LANGUAGES, matchLanguage } from '../src/qt/lib/languages.ts';
+import { searchMusic } from '../src/qt/lib/music/library.ts';
 import { check, collect, languages } from './texts.mjs';
 
 afterEach(() => setTexts('en'));
@@ -102,4 +104,19 @@ test('no translation reads like a refusal or a broken connection', () => {
       for (const text of typeof v === 'string' ? [v] : Object.values(v))
         for (const e of errors) if (/[.!?]$/.test(key.split(' ## ')[0]) && e.test(text) && !e.test(key)) wrong.push(`${lang}: ${key} -> ${text}`);
   assert.deepEqual(wrong, []);
+});
+
+test('a genre of music is found by its name on screen and by its English one', () => {
+  const song = { key: 'k', name: 'Publisher', identifier: 'x', title: 'One', artist: 'Somebody', album: '', genres: ['folk'], created: 1 };
+  const lib = { songs: [song], tracks: [], albums: [], artists: [] };
+  const found = (q) => searchMusic(lib, q).songs.length;
+  assert.deepEqual([found('folk'), found('volksmusik')], [1, 0]);
+  setTexts('de', { 'Folk & Songwriters': 'Volksmusik' });
+  assert.deepEqual([found('folk'), found('volksmusik')], [1, 1]);
+});
+
+test('an episode’s code in other words', () => {
+  assert.deepEqual([shownEpisodeCode(1, 2), shownEpisodeCode(undefined, 2), shownEpisodeCode(undefined, 3, 'part'), shownEpisodeCode(1), shownTitle('Untitled')], ['S01E02', 'E02', 'Part 3', '', 'Untitled']);
+  setTexts('de', { 'Part {n}': 'Teil {n}', Untitled: 'Ohne Titel' });
+  assert.deepEqual([shownEpisodeCode(1, 2), shownEpisodeCode(undefined, 3, 'part'), shownTitle('Untitled'), shownTitle('Other')], ['S01E02', 'Teil 3', 'Ohne Titel', 'Other']);
 });
