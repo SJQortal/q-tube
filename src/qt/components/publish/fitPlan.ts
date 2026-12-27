@@ -1,5 +1,6 @@
 // Keeps every listing of a publish well under the 1 MiB public nodes take in one request.
 import { CLIP_DOCUMENT_BUDGET } from '../../lib/hoverClip';
+import { t } from '../../lib/i18n.ts';
 import {
   DOCUMENT_BUDGET,
   playlistResource,
@@ -44,7 +45,7 @@ export async function fitPlan(
       const step = SHRINK_STEPS[i];
       if (!step)
         throw new Error(
-          `The details of “${plan.videos[k].title}” are too large to publish. Choose a simpler thumbnail.`
+          t('The details of “{title}” are too large to publish. Choose a simpler thumbnail.', { title: plan.videos[k].title })
         );
       videos[k] = {
         ...original,

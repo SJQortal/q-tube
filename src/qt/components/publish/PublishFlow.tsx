@@ -42,10 +42,12 @@ import {
   type VideoKind,
 } from '../../lib/genres';
 import { GenreField } from '../GenreField';
+import { T } from '../T';
 import { TalkChoice } from '../TalkChoice';
 import { HOST, isGo } from '../../lib/core';
 import { qort } from '../../lib/format';
 import { markGone } from '../../lib/gone';
+import { msg, t, tc, tn, tr } from '../../lib/i18n.ts';
 import type { WatchNextRef } from '../../lib/metaDoc';
 import {
   alreadyOnQdn,
@@ -181,8 +183,8 @@ type Notice = {
 
 /** What a video published as Music or a podcast is for, under the button that picks it. */
 const KIND_HINT: Partial<Record<VideoKind, string>> = {
-  music: 'Music videos, concerts, live sets and mixes. You pick what kind of music it is.',
-  podcast: 'Podcasts and interviews. You pick what they are about.',
+  music: msg('Music videos, concerts, live sets and mixes. You pick what kind of music it is.'),
+  podcast: msg('Podcasts and interviews. You pick what they are about.'),
 };
 
 export function PublishFlow({
@@ -323,10 +325,10 @@ export function PublishFlow({
   useBalanceWatch(lowBalance);
   // One from before that is two categories now is no choice yet. Music and podcasts need none.
   const noCategory = category == null || Boolean(oldChoice(filed));
-  const categoryError = showErrors && noCategory ? 'Choose a category.' : null;
+  const categoryError = showErrors && noCategory ? t('Choose a category.') : null;
   const playlistError =
     showErrors && playlistSel === 'new' && !plTitle.trim()
-      ? 'Name the new playlist.'
+      ? t('Name the new playlist.')
       : null;
   // Only when Hub says it publishes through a public node: those refuse large request bodies.
   const tooBigForPublicNode =
@@ -379,25 +381,35 @@ export function PublishFlow({
     if (orphans.length) {
       const one = orphans.length === 1;
       return {
-        title: one ? 'Leave a listing without its video?' : 'Leave listings without their videos?',
-        body: `${one ? `The listing of “${orphans[0].title}” is` : `${orphans.length} listings are`} published, but ${one ? 'its video file' : 'their video files'} did not go through: ${one ? 'it shows' : 'they show'} on Q-Tube and ${one ? 'does' : 'do'} not play. Stay to try again, which sends only the ${one ? 'file' : 'files'}, or to remove ${one ? 'the listing' : 'them'}. Later, Edit on the video can add the file too.`,
-        confirmLabel: 'Leave',
+        title: one ? t('Leave a listing without its video?') : t('Leave listings without their videos?'),
+        body: one
+          ? t('The listing of “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay to try again, which sends only the file, or to remove the listing. Later, Edit on the video can add the file too.', { title: orphans[0].title })
+          : tn(
+              orphans.length,
+              '{n} listing is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay to try again, which sends only the file, or to remove it. Later, Edit on the video can add the file too.',
+              '{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Stay to try again, which sends only the files, or to remove them. Later, Edit on the video can add the file too.'
+            ),
+        confirmLabel: t('Leave'),
         tone: 'danger' as const,
       };
     }
     if (sum?.stopped.length)
       return {
-        title: 'Leave a stopped publish unfinished?',
-        body: 'Publishing was stopped after some parts went through. They are on QDN without their data, so they show on Q-Tube and do not open. Stay and press Try again, which sends them again under the same identifiers. Once you leave, this window cannot.',
-        confirmLabel: 'Leave',
+        title: t('Leave a stopped publish unfinished?'),
+        body: t('Publishing was stopped after some parts went through. They are on QDN without their data, so they show on Q-Tube and do not open. Stay and press Try again, which sends them again under the same identifiers. Once you leave, this window cannot.'),
+        confirmLabel: t('Leave'),
         tone: 'danger' as const,
       };
     const inPlaylist = sum ? sum.playlistWaits > 0 : false;
     if (sum && inPlaylist && !sum.unlisted.length && !sum.unsure)
       return {
-        title: 'Leave the playlist unfinished?',
-        body: `The playlist is published, but ${sum.playlistWaits === 1 ? 'one of its videos is' : `${sum.playlistWaits} of its videos are`} not, so ${sum.playlistWaits === 1 ? 'its entry does' : 'their entries do'} not open. Stay and press Try again, which publishes ${sum.playlistWaits === 1 ? 'it' : 'them'} under the same identifiers. Once you leave, this window cannot.`,
-        confirmLabel: 'Leave',
+        title: t('Leave the playlist unfinished?'),
+        body: tn(
+          sum.playlistWaits,
+          'The playlist is published, but one of its videos is not, so its entry does not open. Stay and press Try again, which publishes it under the same identifiers. Once you leave, this window cannot.',
+          'The playlist is published, but {n} of its videos are not, so their entries do not open. Stay and press Try again, which publishes them under the same identifiers. Once you leave, this window cannot.'
+        ),
+        confirmLabel: t('Leave'),
         tone: 'danger' as const,
       };
     // Published videos the playlist does not list: its request was declined, or it could not be
@@ -405,24 +417,32 @@ export function PublishFlow({
     const pl = s?.plan.playlist;
     if (sum && pl && !sum.playlistOk && !sum.unlisted.length && !sum.unsure) {
       const existing = pl.kind === 'existing';
-      const press = sum.onlyPlaylist
+      const button = sum.onlyPlaylist
         ? existing
-          ? 'Add to the playlist'
-          : 'Publish the playlist'
-        : 'Try again';
+          ? t('Add to the playlist')
+          : t('Publish the playlist')
+        : t('Try again');
+      const one = sum.listed.length === 1;
+      const { title } = pl;
       return {
-        title: existing ? 'Leave without adding to the playlist?' : 'Leave without the playlist?',
+        title: existing ? t('Leave without adding to the playlist?') : t('Leave without the playlist?'),
         body: existing
-          ? `${sum.listed.length === 1 ? 'The published video is' : 'The published videos are'} not added to the playlist “${pl.title}”. Stay and press ${press}. Later, Save to… on a video adds it too.`
-          : `The playlist “${pl.title}” is not published with ${sum.listed.length === 1 ? 'the video' : 'the videos'} yet. Stay and press ${press}. Once you leave, this window cannot.`,
-        confirmLabel: 'Leave',
+          ? one
+            ? t('The published video is not added to the playlist “{title}”. Stay and press {button}. Later, Save to… on a video adds it too.', { title, button })
+            : t('The published videos are not added to the playlist “{title}”. Stay and press {button}. Later, Save to… on a video adds it too.', { title, button })
+          : one
+            ? t('The playlist “{title}” is not published with the video yet. Stay and press {button}. Once you leave, this window cannot.', { title, button })
+            : t('The playlist “{title}” is not published with the videos yet. Stay and press {button}. Once you leave, this window cannot.', { title, button }),
+        confirmLabel: t('Leave'),
         tone: 'danger' as const,
       };
     }
     return {
-      title: 'Leave without the listings?',
-      body: `Some videos are not listed yet, so they do not show on Q-Tube${inPlaylist ? ', and their entries in the playlist do not open' : ''}. Once you leave, this window cannot publish their listings.`,
-      confirmLabel: 'Leave',
+      title: t('Leave without the listings?'),
+      body: inPlaylist
+        ? t('Some videos are not listed yet, so they do not show on Q-Tube, and their entries in the playlist do not open. Once you leave, this window cannot publish their listings.')
+        : t('Some videos are not listed yet, so they do not show on Q-Tube. Once you leave, this window cannot publish their listings.'),
+      confirmLabel: t('Leave'),
       tone: 'danger' as const,
     };
   };
@@ -456,7 +476,7 @@ export function PublishFlow({
   const playlistHeld = () => {
     const pl = sendRef.current?.plan.playlist;
     return holdsPlaylist.current && pl?.kind === 'existing'
-      ? ` Changes to the playlist “${pl.title}” wait until it is done.`
+      ? ` ${t('Changes to the playlist “{title}” wait until it is done.', { title: pl.title })}`
       : '';
   };
 
@@ -465,26 +485,26 @@ export function PublishFlow({
     if (phase === 'publishing') {
       const left = leftToWindow();
       const ok = await ask({
-        title: 'Close while publishing?',
+        title: t('Close while publishing?'),
         body:
           (left === 'listings'
-            ? `${HOST} finishes what you confirmed, but the listings are published from this window once the videos are up. Close it before then and the videos do not show on Q-Tube.`
+            ? t('{host} finishes what you confirmed, but the listings are published from this window once the videos are up. Close it before then and the videos do not show on Q-Tube.', { host: HOST })
             : left === 'waiting'
-              ? `Nothing more goes to ${HOST} until the network confirms earlier transactions, and the rest is sent from this window. Close it now and the rest is not published.`
+              ? t('Nothing more goes to {host} until the network confirms earlier transactions, and the rest is sent from this window. Close it now and the rest is not published.', { host: HOST })
               : left === 'parts'
-                ? `${HOST} finishes the part you confirmed, but the next parts are sent from this window. Close it before then and their videos are not published.`
+                ? t('{host} finishes the part you confirmed, but the next parts are sent from this window. Close it before then and their videos are not published.', { host: HOST })
                 : left === 'playlist'
-                  ? `${HOST} finishes what you confirmed, but the videos are added to the playlist from this window once they are up. Close it before then and they are not added.`
-                  : `${HOST} finishes what you confirmed. You will not see here whether all of it went through.`) +
+                  ? t('{host} finishes what you confirmed, but the videos are added to the playlist from this window once they are up. Close it before then and they are not added.', { host: HOST })
+                  : t('{host} finishes what you confirmed. You will not see here whether all of it went through.', { host: HOST })) +
           playlistHeld(),
-        confirmLabel: 'Close',
+        confirmLabel: t('Close'),
       });
       if (!ok) return;
     } else if (phase === 'edit' && items.length) {
       const ok = await ask({
-        title: 'Discard these videos?',
-        body: 'The videos you picked and the details you entered are not kept.',
-        confirmLabel: 'Discard',
+        title: t('Discard these videos?'),
+        body: t('The videos you picked and the details you entered are not kept.'),
+        confirmLabel: t('Discard'),
         tone: 'danger',
       });
       if (!ok) return;
@@ -506,14 +526,14 @@ export function PublishFlow({
     try {
       setActiveName(n);
     } catch (e) {
-      toast.error('Could not switch names', errorText(e));
+      toast.error(t('Could not switch names'), errorText(e));
       return;
     }
     setChosenName(n);
     onNamePicked?.();
     // Your playlists are per name: a chosen one of the other name no longer applies.
     if (playlistSel !== 'none' && playlistSel !== 'new') setPlaylistSel('none');
-    toast.info(`Now publishing as ${n}`);
+    toast.info(t('Now publishing as {name}', { name: n }));
   }
 
   /** What goes along to the Movie or TV Series window. */
@@ -538,54 +558,53 @@ export function PublishFlow({
    * `openGenres`: chosen above the categories, so that list goes on there. `by`: the category it was
    * chosen by.
    */
-  async function switchType(t: SwitchType, openGenres = false, by?: number) {
-    if (t === kind || confirmOpen()) return;
+  async function switchType(to: SwitchType, openGenres = false, by?: number) {
+    if (to === kind || confirmOpen()) return;
     if (phase === 'publishing' || preparing) {
       const left = leftToWindow();
       const ok = await ask({
-        title: 'Discard what you picked?',
+        title: t('Discard what you picked?'),
         body:
           phase !== 'publishing'
             ? // Still being prepared: nothing went to Hub yet.
-              'Publishing stops here. Nothing was sent yet, and the videos you picked are not kept.'
-            : `Publishing stops here. ${
-                left === 'listings'
-                  ? `${HOST} finishes what you confirmed, but the listings of the videos still being sent are not published.`
-                  : left === 'waiting'
-                    ? `${HOST} finishes what you confirmed, but the rest, still waiting for the network, is not sent.`
-                    : left === 'parts'
-                      ? `${HOST} finishes the part you confirmed, but the next parts are not sent.`
-                      : left === 'playlist'
-                        ? `${HOST} finishes what you confirmed, but the videos are not added to the playlist.`
-                        : `${HOST} finishes what you confirmed.`
-              }${playlistHeld()}`,
-        confirmLabel: 'Discard',
+              t('Publishing stops here. Nothing was sent yet, and the videos you picked are not kept.')
+            : (left === 'listings'
+                ? t('Publishing stops here. {host} finishes what you confirmed, but the listings of the videos still being sent are not published.', { host: HOST })
+                : left === 'waiting'
+                  ? t('Publishing stops here. {host} finishes what you confirmed, but the rest, still waiting for the network, is not sent.', { host: HOST })
+                  : left === 'parts'
+                    ? t('Publishing stops here. {host} finishes the part you confirmed, but the next parts are not sent.', { host: HOST })
+                    : left === 'playlist'
+                      ? t('Publishing stops here. {host} finishes what you confirmed, but the videos are not added to the playlist.', { host: HOST })
+                      : t('Publishing stops here. {host} finishes what you confirmed.', { host: HOST })) +
+              playlistHeld(),
+        confirmLabel: t('Discard'),
         tone: 'danger',
       });
       if (!ok) return;
-    } else if (t === 'rev' && phase === 'edit' && items.length && !revFile()) {
+    } else if (to === 'rev' && phase === 'edit' && items.length && !revFile()) {
       const ok = await ask({
-        title: 'Discard what you picked?',
-        body: 'A Rev is one video of up to 3 minutes and 100 MB. The videos you picked and the details you entered are not kept.',
-        confirmLabel: 'Discard',
+        title: t('Discard what you picked?'),
+        body: t('A Rev is one video of up to 3 minutes and 100 MB. The videos you picked and the details you entered are not kept.'),
+        confirmLabel: t('Discard'),
         tone: 'danger',
       });
       if (!ok) return;
     } else if (leavesUnlisted() && !(await ask(unlistedQuestion()))) return;
     const keeps = phase === 'edit' && !preparing;
-    if (t === 'rev') {
+    if (to === 'rev') {
       const it = keeps ? revFile() : null;
       onClose();
       const said = it ? [it.title === titleFromFileName(it.file.name) ? '' : it.title.trim(), it.description.trim()] : [];
       openQuickRev(it ? { file: it.file, caption: said.filter(Boolean).join('\n') } : undefined);
       return;
     }
-    if (keeps && isVideoKind(t)) {
-      setFilings(changeFilings(filings, kind, t, loadPrefs(t), by));
-      onSwitchType?.(t);
+    if (keeps && isVideoKind(to)) {
+      setFilings(changeFilings(filings, kind, to, loadPrefs(to), by));
+      onSwitchType?.(to);
       return;
     }
-    onSwitchType?.(t, keeps ? leaving(openGenres) : { kind: null, name, openGenres });
+    onSwitchType?.(to, keeps ? leaving(openGenres) : { kind: null, name, openGenres });
   }
 
   // ---------------------------------------------------------------- reading the picked files
@@ -632,7 +651,7 @@ export function PublishFlow({
             update(key, {
               phase: 'failed',
               problem:
-                e instanceof Error ? e.message : 'Could not read this video.',
+                e instanceof Error ? e.message : t('Could not read this video.'),
             });
         } finally {
           current.current = null;
@@ -662,13 +681,11 @@ export function PublishFlow({
     if (subtitles.length) void takeSubtitleFiles(subtitles);
     const { videos, skipped } = videoFiles(all.filter((f) => !isSubtitleFile(f)));
     if (subtitles.length && !videos.length && !items.length)
-      toast.info('Now add the video these subtitles are for.');
+      toast.info(t('Now add the video these subtitles are for.'));
     if (skipped)
       toast.info(
-        skipped === 1
-          ? 'One file was skipped'
-          : `${skipped} files were skipped`,
-        'Only video files and their subtitles can be published here.'
+        tn(skipped, 'One file was skipped', '{n} files were skipped'),
+        t('Only video files and their subtitles can be published here.')
       );
     if (!videos.length) return;
     const added = videos.map(newItem);
@@ -677,8 +694,8 @@ export function PublishFlow({
     setNotice(null);
     setAnnounce(
       added.length === 1
-        ? `${added[0].file.name} added. Getting thumbnails.`
-        : `${added.length} videos added. Getting thumbnails.`
+        ? t('{file} added. Getting thumbnails.', { file: added[0].file.name })
+        : tn(added.length, '{n} video added. Getting thumbnails.', '{n} videos added. Getting thumbnails.')
     );
     void pump();
   }
@@ -773,7 +790,7 @@ export function PublishFlow({
     if (note) setNotice(note);
     setAnnounce(
       note?.text ??
-        (sum.complete ? 'Published.' : 'Some parts were not published.')
+        (sum.complete ? t('Published.') : t('Some parts were not published.'))
     );
   }
 
@@ -807,7 +824,7 @@ export function PublishFlow({
         onWait: () => {
           patchSend((x) => ({ ...x, step, batch, waiting: true, pending: [] }));
           setAnnounce(
-            'Waiting for the network to confirm earlier transactions. This takes about a minute.'
+            t('Waiting for the network to confirm earlier transactions. This takes about a minute.')
           );
         },
       });
@@ -816,14 +833,14 @@ export function PublishFlow({
       if (!ok) {
         if (fresh) {
           backToEdit(
-            'The network is busy confirming earlier transactions. Try again in a few minutes.',
+            t('The network is busy confirming earlier transactions. Try again in a few minutes.'),
             'danger'
           );
           return false;
         }
         settle({
           tone: 'danger',
-          text: 'The network is busy confirming earlier transactions. Try again in a few minutes.',
+          text: t('The network is busy confirming earlier transactions. Try again in a few minutes.'),
         });
         return false;
       }
@@ -861,13 +878,19 @@ export function PublishFlow({
       failed: omit(s.failed, keys),
       unsure: s.unsure.filter((k) => !keys.includes(k)),
     });
-    const part = batch.of > 1 ? ` (part ${batch.at + 1} of ${batch.of})` : '';
+    const at = { part: batch.at + 1, parts: batch.of, host: HOST };
     setAnnounce(
-      s.oneRequest
-        ? `Publishing${part}. Confirm in ${HOST}.`
-        : step === 1
-          ? `Step 1 of 2: publishing the video files${part}. Confirm in ${HOST}.`
-          : `Step 2 of 2: publishing the listings${part}. Confirm in ${HOST}.`
+      batch.of > 1
+        ? s.oneRequest
+          ? t('Publishing (part {part} of {parts}). Confirm in {host}.', at)
+          : step === 1
+            ? t('Step 1 of 2: publishing the video files (part {part} of {parts}). Confirm in {host}.', at)
+            : t('Step 2 of 2: publishing the listings (part {part} of {parts}). Confirm in {host}.', at)
+        : s.oneRequest
+          ? t('Publishing. Confirm in {host}.', { host: HOST })
+          : step === 1
+            ? t('Step 1 of 2: publishing the video files. Confirm in {host}.', { host: HOST })
+            : t('Step 2 of 2: publishing the listings. Confirm in {host}.', { host: HOST })
     );
     const outcome = await publishResources(resources, (key, st) =>
       patchSend((x) => ({ ...x, statuses: { ...x.statuses, [key]: st } }))
@@ -884,21 +907,21 @@ export function PublishFlow({
       if (after.taken.length) {
         settle({
           tone: 'warning',
-          text: 'Publishing was stopped after some parts went through. Try again to finish them under the same identifiers.',
+          text: t('Publishing was stopped after some parts went through. Try again to finish them under the same identifiers.'),
         });
         return false;
       }
       // Only the first request of a new publish goes back to the details when it is declined.
       if (fresh) {
-        backToEdit('Publishing was cancelled. Nothing was published.', 'info');
+        backToEdit(t('Publishing was cancelled. Nothing was published.'), 'info');
         return false;
       }
       settle({
         tone: 'info',
         text:
           step === 2
-            ? 'The listings were not published, so the sent videos do not show on Q-Tube yet.'
-            : 'Publishing was cancelled.',
+            ? t('The listings were not published, so the sent videos do not show on Q-Tube yet.')
+            : t('Publishing was cancelled.'),
       });
       return false;
     }
@@ -910,7 +933,7 @@ export function PublishFlow({
     settle({
       tone: 'danger',
       text: after.timedOut
-        ? `${HOST} did not answer in time. It may still be publishing: wait a few minutes, then press Check again.`
+        ? t('{host} did not answer in time. It may still be publishing: wait a few minutes, then press Check again.', { host: HOST })
         : after.message,
     });
     return false;
@@ -943,7 +966,7 @@ export function PublishFlow({
       const all = plan.videos.flatMap((v) => [v.video, v.document, ...v.subtitles]);
       const unsure = all.filter((r) => s.unsure.includes(resourceKey(r)));
       commit({ ...s, checking: true, pending: [] });
-      setAnnounce('Checking what is already on QDN.');
+      setAnnounce(t('Checking what is already on QDN.'));
       // What was published under these identifiers before (a placeholder, a stopped publish) is not this.
       const checked = await alreadyOnQdn(unsure, s.staleUntil);
       if (!alive.current) return;
@@ -960,7 +983,7 @@ export function PublishFlow({
       if (checked.unknown.length) {
         settle({
           tone: 'danger',
-          text: 'Your node could not say what is already on QDN, so nothing was sent again. Wait a moment, then press Check again.',
+          text: t('Your node could not say what is already on QDN, so nothing was sent again. Wait a moment, then press Check again.'),
         });
         return;
       }
@@ -1065,20 +1088,20 @@ export function PublishFlow({
   async function publish() {
     if (preparing || processing || phase !== 'edit') return;
     if (!session) {
-      setNotice({ tone: 'info', text: `Sign in with ${HOST} to publish.` });
+      setNotice({ tone: 'info', text: t('Sign in with {host} to publish.', { host: HOST }) });
       return;
     }
     if (!name) {
       setNotice({
         tone: 'warning',
-        text: noNameText(`Publishing needs a Qortal name. Register one in ${HOST}, then come back.`),
+        text: noNameText(t('Publishing needs a Qortal name. Register one in {host}, then come back.', { host: HOST })),
       });
       return;
     }
     if (!ready.length) {
       setNotice({
         tone: 'danger',
-        text: 'None of these files can be published. Remove them and pick others.',
+        text: t('None of these files can be published. Remove them and pick others.'),
       });
       return;
     }
@@ -1089,7 +1112,7 @@ export function PublishFlow({
     if (missing) {
       setShowErrors(true);
       if (playlistSel === 'new' && !plTitle.trim()) setMore(true);
-      setAnnounce('Some details are missing.');
+      setAnnounce(t('Some details are missing.'));
       focusFirstError();
       return;
     }
@@ -1107,7 +1130,7 @@ export function PublishFlow({
     const editsAtStart = edits.current;
     // The Publish button is disabled now: focus stays in the window, so Escape still works.
     dialog.current?.focus({ preventScroll: true });
-    setAnnounce('Getting the videos ready to publish.');
+    setAnnounce(t('Getting the videos ready to publish.'));
     try {
       let playlist: PlaylistChoice = { kind: 'none' };
       if (playlistSel === 'new')
@@ -1120,7 +1143,7 @@ export function PublishFlow({
       else if (playlistSel !== 'none') {
         const { doc } = await svc.playlistBodyNow(name, playlistSel);
         if (!doc || !Array.isArray(doc.videos))
-          throw new Error('Could not read that playlist. Try again in a moment.');
+          throw new Error(t('Could not read that playlist. Try again in a moment.'));
         playlist = { kind: 'existing', identifier: playlistSel, doc };
       }
       const clips = await clipsAsked;
@@ -1212,7 +1235,7 @@ export function PublishFlow({
         const big = publicNode === true ? v.subtitles.find(tooLargeForPublicNode) : undefined;
         if (big)
           throw new Error(
-            `The subtitles ${big.title} are too large for a public node (about 330 KB of text at most). Remove them or publish from a Qortal node of your own.`
+            t('The subtitles {title} are too large for a public node (about 330 KB of text at most). Remove them or publish from a Qortal node of your own.', { title: big.title ?? '' })
           );
       }
       // Closing the window while this was prepared cancels it: nothing is sent.
@@ -1221,7 +1244,7 @@ export function PublishFlow({
       if (edits.current !== editsAtStart || subDrafts() !== subsAtStart) {
         setNotice({
           tone: 'info',
-          text: 'The details changed while they were prepared. Check them, then press Publish again.',
+          text: t('The details changed while they were prepared. Check them, then press Publish again.'),
         });
         return;
       }
@@ -1237,7 +1260,7 @@ export function PublishFlow({
       setNotice({
         tone: 'danger',
         text:
-          e instanceof Error ? e.message : 'Could not get the videos ready.',
+          e instanceof Error ? e.message : t('Could not get the videos ready.'),
       });
     } finally {
       if (alive.current) setPreparing(false);
@@ -1264,19 +1287,27 @@ export function PublishFlow({
         ? orphans.filter((v) => s.listedInPlaylist?.includes(v.metadataId)).length
         : 0;
     const ok = await ask({
-      title: one ? 'Remove the listing?' : `Remove ${orphans.length} listings?`,
-      body: `Empty placeholders are published over ${one ? `the listing of “${orphans[0].title}”` : 'these listings'} and ${one ? 'its video' : 'their videos'}, which is how Q-Tube deletes videos. ${HOST} asks ${one ? 'once' : 'once for each'}, for two small publish fees.${
+      title: one ? t('Remove the listing?') : tn(orphans.length, 'Remove {n} listing?', 'Remove {n} listings?'),
+      body: [
+        one
+          ? t('Empty placeholders are published over the listing of “{title}” and its video, which is how Q-Tube deletes videos. {host} asks once, for two small publish fees.', { title: orphans[0].title, host: HOST })
+          : t('Empty placeholders are published over these listings and their videos, which is how Q-Tube deletes videos. {host} asks once for each, for two small publish fees.', { host: HOST }),
         inPlaylist && pl
-          ? ` ${inPlaylist === 1 ? 'Its entry' : 'Their entries'} in the playlist “${pl.title}” ${inPlaylist === 1 ? 'stays and does' : 'stay and do'} not open until Try again publishes ${inPlaylist === 1 ? 'it' : 'them'} anew.`
-          : ''
-      }`,
-      confirmLabel: one ? 'Remove the listing' : 'Remove them',
+          ? inPlaylist === 1
+            ? t('Its entry in the playlist “{title}” stays and does not open until Try again publishes it anew.', { title: pl.title })
+            : t('Their entries in the playlist “{title}” stay and do not open until Try again publishes them anew.', { title: pl.title })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      confirmLabel: one ? t('Remove the listing') : t('Remove them'),
       tone: 'danger',
     });
     if (!ok || !alive.current) return;
     setRemoving(true);
     let removed = 0;
     let unanswered = false;
+    const someRemoved = () => tn(orphans.length, '{removed} of {n} listings removed', '{removed} of {n} listings removed', { removed });
     try {
       for (const v of orphans) {
         // As sendStep: Core refuses an account's 26th unconfirmed transaction, which could take
@@ -1290,11 +1321,11 @@ export function PublishFlow({
               },
             },
             onWait: () =>
-              setAnnounce('Waiting for the network to confirm earlier transactions. This takes about a minute.'),
+              setAnnounce(t('Waiting for the network to confirm earlier transactions. This takes about a minute.')),
           });
           if (!alive.current) return;
           if (!room) {
-            toast.error('Could not remove the listing', 'The network is busy confirming earlier transactions. Try again in a few minutes.');
+            toast.error(t('Could not remove the listing'), t('The network is busy confirming earlier transactions. Try again in a few minutes.'));
             return;
           }
         }
@@ -1321,21 +1352,21 @@ export function PublishFlow({
         // user meant to stop, and the next removal would ask (and charge) again at once.
         if (out.ok || (gone && !unsure && !out.cancelled)) continue;
         if (out.cancelled) {
-          if (removed) toast.info(`${removed} of ${orphans.length} listings removed`, 'You stopped the rest.');
+          if (removed) toast.info(someRemoved(), t('You stopped the rest.'));
           return;
         }
         if (unsure) {
           unanswered = true;
-          toast.error('No answer for the removal', `${HOST} did not answer in time. Try again publishes the listing anew, with its video file.`);
+          toast.error(t('No answer for the removal'), t('{host} did not answer in time. Try again publishes the listing anew, with its video file.', { host: HOST }));
         } else
           toast.fail(
-            removed ? `${removed} of ${orphans.length} listings removed` : 'Could not remove the listing',
+            removed ? someRemoved() : t('Could not remove the listing'),
             // The node's own reason, when the host passed it on.
             Object.values(out.failed)[0] || out.message
           );
         return;
       }
-      toast.success(one ? 'Listing removed' : 'Listings removed', 'It can take a few minutes to disappear everywhere.');
+      toast.success(one ? t('Listing removed') : t('Listings removed'), t('It can take a few minutes to disappear everywhere.'));
     } finally {
       if (removed) void queryClient.invalidateQueries({ queryKey: ['feed'] });
       if (alive.current) {
@@ -1344,12 +1375,14 @@ export function PublishFlow({
         heading.current?.focus({ preventScroll: true });
         setAnnounce(
           removed === orphans.length
-            ? `${one ? 'Listing' : 'Listings'} removed. Try again publishes ${one ? 'it' : 'them'} anew, with the video ${one ? 'file' : 'files'}.`
+            ? one
+              ? t('Listing removed. Try again publishes it anew, with the video file.')
+              : t('Listings removed. Try again publishes them anew, with the video files.')
             : unanswered
-              ? 'No answer yet for the removal. Try again publishes the listing anew, with its video file.'
+              ? t('No answer yet for the removal. Try again publishes the listing anew, with its video file.')
               : removed
-                ? `${removed} of ${orphans.length} listings removed.`
-                : 'The listing was not removed.'
+                ? tn(orphans.length, '{removed} of {n} listings removed.', '{removed} of {n} listings removed.', { removed })
+                : t('The listing was not removed.')
         );
       }
     }
@@ -1392,9 +1425,9 @@ export function PublishFlow({
     if (
       items.length &&
       !(await ask({
-        title: 'Open the classic editor?',
-        body: 'The videos you picked here are not carried over.',
-        confirmLabel: 'Open it',
+        title: t('Open the classic editor?'),
+        body: t('The videos you picked here are not carried over.'),
+        confirmLabel: t('Open it'),
       }))
     )
       return;
@@ -1407,13 +1440,13 @@ export function PublishFlow({
     <div className="pub-note info">
       <Info aria-hidden="true" />
       <div>
-        Sign in with {HOST} to publish.{' '}
+        {t('Sign in with {host} to publish.', { host: HOST })}{' '}
         <button
           type="button"
           className="pub-link"
           onClick={() => void signIn()}
         >
-          Sign in
+          {t('Sign in')}
         </button>
       </div>
     </div>
@@ -1422,13 +1455,13 @@ export function PublishFlow({
       <AlertTriangle aria-hidden="true" />
       <div>
         {noNameText(
-          `Publishing needs a Qortal name. Register one in ${HOST}, then come back.`
+          t('Publishing needs a Qortal name. Register one in {host}, then come back.', { host: HOST })
         )}
       </div>
     </div>
   ) : (
     <div className="pub-as">
-      <span className="pub-as-label">Publish as</span>
+      <span className="pub-as-label">{t('Publish as')}</span>
       <NameSwitch
         value={name}
         names={names}
@@ -1481,15 +1514,15 @@ export function PublishFlow({
   const headingText =
     view === 'pick'
       ? onSwitchType
-        ? 'Publish'
-        : 'Publish videos'
+        ? t('Publish')
+        : t('Publish videos')
       : view === 'details'
         ? items.length > 1
-          ? `${items.length} videos`
-          : 'Video details'
+          ? tn(items.length, '{n} video', '{n} videos')
+          : t('Video details')
         : view === 'publishing'
-          ? 'Publishing'
-          : 'Done';
+          ? t('Publishing')
+          : t('Done');
 
   return createPortal(
     <div
@@ -1515,12 +1548,12 @@ export function PublishFlow({
             {headingText}
           </h2>
           {onSwitchType && (
-            <TypeSwitch value={kind} onChange={(t) => void switchType(t)} />
+            <TypeSwitch value={kind} onChange={(to) => void switchType(to)} />
           )}
           <button
             type="button"
             className="pub-close"
-            aria-label="Close"
+            aria-label={t('Close')}
             onClick={() => void requestClose()}
           >
             <X aria-hidden="true" />
@@ -1528,7 +1561,7 @@ export function PublishFlow({
         </header>
 
         <div ref={body} className="pub-body" tabIndex={-1}>
-          {notice && !(notice.subtitles && !draftsNeed(subFiles)) && !(name && notice.text === NAMES_UNREAD) && (
+          {notice && !(notice.subtitles && !draftsNeed(subFiles)) && !(name && notice.text === tr(NAMES_UNREAD)) && (
             <div className={clsx('pub-note', notice.tone)} role="alert">
               {notice.tone === 'info' ? (
                 <Info aria-hidden="true" />
@@ -1539,7 +1572,7 @@ export function PublishFlow({
               <button
                 type="button"
                 className="pub-note-x"
-                aria-label="Dismiss"
+                aria-label={t('Dismiss')}
                 onClick={() => setNotice(null)}
               >
                 <X aria-hidden="true" />
@@ -1553,25 +1586,23 @@ export function PublishFlow({
                 <span className="pub-drop-icon" aria-hidden="true">
                   <CloudUpload />
                 </span>
-                <p className="pub-drop-title">Drag and drop video files here</p>
+                <p className="pub-drop-title">{t('Drag and drop video files here')}</p>
                 <p className="pub-hint">
-                  MP4 or WebM, up to 2 GB each. You can pick several at once,
-                  and their subtitle files (SRT, VTT, ASS) with them.
+                  {t('MP4 or WebM, up to 2 GB each. You can pick several at once, and their subtitle files (SRT, VTT, ASS) with them.')}
                 </p>
-                {KIND_HINT[kind] && <p className="pub-hint">{KIND_HINT[kind]}</p>}
+                {KIND_HINT[kind] && <p className="pub-hint">{tr(KIND_HINT[kind])}</p>}
                 <button
                   ref={chooseBtn}
                   type="button"
                   className="btn btn-primary btn-lg pub-choose"
                   onClick={chooseFiles}
                 >
-                  Choose files
+                  {t('Choose files')}
                 </button>
               </div>
               {account}
               <p className="pub-fineprint">
-                Videos are public on the Qortal network once published. H.265
-                (HEVC) and MKV files do not play in browsers.
+                {t('Videos are public on the Qortal network once published. H.265 (HEVC) and MKV files do not play in browsers.')}
                 {onClassic && (
                   <>
                     {' '}
@@ -1580,7 +1611,7 @@ export function PublishFlow({
                       className="pub-link"
                       onClick={() => void openClassic()}
                     >
-                      Link a video already on QDN
+                      {t('Link a video already on QDN')}
                     </button>
                   </>
                 )}
@@ -1594,15 +1625,13 @@ export function PublishFlow({
                 <div className="pub-note warning">
                   <AlertTriangle aria-hidden="true" />
                   <div>
-                    You are connected through a public node. Public nodes may
-                    refuse files over 1 MB, so{' '}
                     {items.length === 1
-                      ? 'this video'
-                      : tooBigForPublicNode === 1
-                        ? 'one of these videos'
-                        : `${tooBigForPublicNode} of these videos`}{' '}
-                    may not publish. A Qortal node of your own takes large
-                    videos.
+                      ? t('You are connected through a public node. Public nodes may refuse files over 1 MB, so this video may not publish. A Qortal node of your own takes large videos.')
+                      : tn(
+                          tooBigForPublicNode,
+                          'You are connected through a public node. Public nodes may refuse files over 1 MB, so one of these videos may not publish. A Qortal node of your own takes large videos.',
+                          'You are connected through a public node. Public nodes may refuse files over 1 MB, so {n} of these videos may not publish. A Qortal node of your own takes large videos.'
+                        )}
                   </div>
                 </div>
               )}
@@ -1619,7 +1648,7 @@ export function PublishFlow({
                       count={items.length}
                       showErrors={showErrors}
                       dispatch={dispatch}
-                      onError={(m) => toast.error('Thumbnail', m)}
+                      onError={(m) => toast.error(t('Thumbnail'), m)}
                       owner={name}
                       picksOf={picksOf}
                     />
@@ -1631,11 +1660,11 @@ export function PublishFlow({
                   aria-labelledby={`${ids}-shared`}
                 >
                   <h3 id={`${ids}-shared`} className="sr-only">
-                    {items.length > 1 ? 'For all videos' : 'More details'}
+                    {items.length > 1 ? t('For all videos') : t('More details')}
                   </h3>
                   {kind === 'podcast' && (
                     <div className="pub-field">
-                      <span className="pub-field-name">What it is</span>
+                      <span className="pub-field-name">{tc('a podcast or an interview', 'What it is')}</span>
                       <TalkChoice
                         value={talkOf(filed)}
                         topics={chosenGenres(filed, kind).length}
@@ -1648,8 +1677,8 @@ export function PublishFlow({
                       {GENRE_WORDS[kind].title}
                       {(items.length > 1 || kind !== 'video') && (
                         <span className="pub-optional">
-                          {kind !== 'video' && ' optional'}
-                          {items.length > 1 && ' for all videos'}
+                          {' '}
+                          {kind === 'video' ? t('for all videos') : items.length > 1 ? t('optional for all videos') : t('optional')}
                         </span>
                       )}
                     </label>
@@ -1684,9 +1713,9 @@ export function PublishFlow({
                     aria-controls={moreId}
                     onClick={() => setMore((m) => !m)}
                   >
-                    <span>More options</span>
+                    <span>{t('More options')}</span>
                     <span className="pub-more-sum">
-                      {playlistSel !== 'none' && 'playlist'}
+                      {playlistSel !== 'none' && t('playlist')}
                     </span>
                     <ChevronDown aria-hidden="true" />
                   </button>
@@ -1694,8 +1723,8 @@ export function PublishFlow({
                     <div id={moreId} className="pub-more-body">
                       <div className="pub-field">
                         <label htmlFor={`${ids}-pl`}>
-                          Add to a playlist{' '}
-                          <span className="pub-optional">optional</span>
+                          {t('Add to a playlist')}{' '}
+                          <span className="pub-optional">{t('optional')}</span>
                         </label>
                         <select
                           id={`${ids}-pl`}
@@ -1703,10 +1732,10 @@ export function PublishFlow({
                           value={playlistSel}
                           onChange={(e) => setPlaylistSel(e.target.value)}
                         >
-                          <option value="none">No playlist</option>
-                          <option value="new">New playlist…</option>
+                          <option value="none">{t('No playlist')}</option>
+                          <option value="new">{t('New playlist…')}</option>
                           {(playlists.data ?? []).length > 0 && (
-                            <optgroup label="Your playlists">
+                            <optgroup label={t('Your playlists')}>
                               {(playlists.data ?? []).map((p) => (
                                 <option key={p.identifier} value={p.identifier}>
                                   {p.title}
@@ -1717,14 +1746,14 @@ export function PublishFlow({
                         </select>
                         {playlists.isLoading && (
                           <p className="pub-hint">
-                            Looking for your playlists…
+                            {t('Looking for your playlists…')}
                           </p>
                         )}
                       </div>
                       {playlistSel === 'new' && (
                         <div className="pub-sub">
                           <div className="pub-field">
-                            <label htmlFor={`${ids}-pln`}>Playlist name</label>
+                            <label htmlFor={`${ids}-pln`}>{t('Playlist name')}</label>
                             <input
                               id={`${ids}-pln`}
                               className={clsx(
@@ -1755,8 +1784,8 @@ export function PublishFlow({
                           </div>
                           <div className="pub-field">
                             <label htmlFor={`${ids}-pld`}>
-                              Playlist description{' '}
-                              <span className="pub-optional">optional</span>
+                              {t('Playlist description')}{' '}
+                              <span className="pub-optional">{t('optional')}</span>
                             </label>
                             <MentionBox
                               id={`${ids}-pld`}
@@ -1766,20 +1795,19 @@ export function PublishFlow({
                             />
                           </div>
                           <p className="pub-hint">
-                            It uses the first video’s thumbnail and this
-                            category.
+                            {t('It uses the first video’s thumbnail and this category.')}
                           </p>
                         </div>
                       )}
                       {onClassic && (
                         <p className="pub-hint">
-                          Publishing a video that is already on QDN?{' '}
+                          {t('Publishing a video that is already on QDN?')}{' '}
                           <button
                             type="button"
                             className="pub-link"
                             onClick={() => void openClassic()}
                           >
-                            Use the classic editor
+                            {t('Use the classic editor')}
                           </button>
                         </p>
                       )}
@@ -1807,19 +1835,25 @@ export function PublishFlow({
               />
               {playlistDone && (
                 <p className="pub-hint pub-center">
-                  Added to the playlist{' '}
-                  <button
-                    type="button"
-                    className="pub-link"
-                    onClick={() =>
-                      void leaveTo(
-                        playlistPath(send.plan.name, playlistDone.identifier)
-                      )
-                    }
-                  >
-                    {playlistDone.title}
-                  </button>
-                  .
+                  <T
+                    text="Added to the playlist <a>{title}</a>."
+                    tags={{
+                      a: (inside) => (
+                        <button
+                          type="button"
+                          className="pub-link"
+                          onClick={() =>
+                            void leaveTo(
+                              playlistPath(send.plan.name, playlistDone.identifier)
+                            )
+                          }
+                        >
+                          {inside}
+                        </button>
+                      ),
+                    }}
+                    vars={{ title: playlistDone.title }}
+                  />
                 </p>
               )}
             </>
@@ -1831,18 +1865,20 @@ export function PublishFlow({
             <div className="pub-foot-info">
               {lowBalance ? (
                 <span className="pub-low">
-                  <AlertTriangle aria-hidden="true" /> The fee is{' '}
-                  {qort(feeTotal)}, more than your balance ({qort(balance.data)}
-                  ).
+                  <AlertTriangle aria-hidden="true" />{' '}
+                  {t('The fee is {fee}, more than your balance ({balance}).', { fee: qort(feeTotal), balance: qort(balance.data) })}
                 </span>
               ) : (
                 <span>
-                  {name && (
-                    <>
-                      As <strong>{name}</strong> ·{' '}
-                    </>
+                  {name ? (
+                    <T
+                      text="As <b>{name}</b> · Fee {fee}"
+                      tags={{ b: (inside) => <strong>{inside}</strong> }}
+                      vars={{ name, fee: qort(feeTotal) }}
+                    />
+                  ) : (
+                    t('Fee {fee}', { fee: qort(feeTotal) })
                   )}
-                  Fee {qort(feeTotal)}
                 </span>
               )}
             </div>
@@ -1852,10 +1888,10 @@ export function PublishFlow({
                 className="btn pub-add"
                 onClick={chooseFiles}
                 disabled={preparing}
-                aria-label="Add more videos"
+                aria-label={t('Add more videos')}
               >
                 <Plus aria-hidden="true" />
-                <span>Add more</span>
+                <span>{t('Add more')}</span>
               </button>
               <button
                 type="button"
@@ -1865,14 +1901,14 @@ export function PublishFlow({
               >
                 {preparing ? (
                   <>
-                    <span className="spinner" aria-hidden="true" /> Preparing…
+                    <span className="spinner" aria-hidden="true" /> {t('Preparing…')}
                   </>
                 ) : processing ? (
-                  `Getting ready… ${prepPct}%`
+                  t('Getting ready… {percent}%', { percent: prepPct })
                 ) : ready.length > 1 ? (
-                  `Publish ${ready.length} videos`
+                  tn(ready.length, 'Publish {n} video', 'Publish {n} videos')
                 ) : (
-                  'Publish'
+                  t('Publish')
                 )}
               </button>
             </div>
@@ -1888,7 +1924,7 @@ export function PublishFlow({
                 onClick={() => void uploadAnother()}
               >
                 <Plus aria-hidden="true" />
-                {singleDone ? 'Publish another' : 'Publish more'}
+                {singleDone ? t('Publish another') : t('Publish more')}
               </button>
               {singleDone ? (
                 <button
@@ -1896,7 +1932,7 @@ export function PublishFlow({
                   className="btn btn-primary"
                   onClick={() => watch(singleDone.metadataId)}
                 >
-                  Watch
+                  {tc('verb', 'Watch')}
                 </button>
               ) : (
                 <button
@@ -1904,7 +1940,7 @@ export function PublishFlow({
                   className="btn btn-primary"
                   onClick={() => void requestClose()}
                 >
-                  Done
+                  {t('Done')}
                 </button>
               )}
             </div>
@@ -1914,7 +1950,7 @@ export function PublishFlow({
         {dragging && (
           <div className="pub-dropping" aria-hidden="true">
             <CloudUpload />
-            <span>Drop to add</span>
+            <span>{t('Drop to add')}</span>
           </div>
         )}
         <input

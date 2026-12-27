@@ -5,6 +5,7 @@
 import clsx from 'clsx';
 import { AlertTriangle, Captions, Check, ListVideo, Play } from 'lucide-react';
 import { HOST } from '../../lib/core';
+import { listed, msg, t, tc, tn, tr } from '../../lib/i18n.ts';
 import {
   playlistKey,
   resourceKey,
@@ -12,7 +13,7 @@ import {
   type ResourceStatus,
 } from '../../lib/publishVideo';
 import { isUp, LISTING_REMOVED, REMOVAL_UNSURE, summaryOf, type SendState } from './sendState';
-import { SLOW_OK_HINT, useSlowOk } from './slowOk';
+import { slowOkHint, useSlowOk } from './slowOk';
 
 type Stage = {
   text: string;
@@ -54,7 +55,7 @@ function stageOf(send: SendState, v: PlannedVideo, started: boolean): Stage {
   const fk = resourceKey(v.video);
   const dk = resourceKey(v.document);
   if (isUp(send, dk) && isUp(send, fk))
-    return { text: 'Published', fraction: 1, state: 'done' };
+    return { text: t('Published'), fraction: 1, state: 'done' };
   // The listing went through without its file (Hub goes on after a failure): trying again sends
   // the file, and this row shows its progress then.
   if (isUp(send, dk) && !(send.sending && send.pending.includes(fk))) {
@@ -62,19 +63,21 @@ function stageOf(send: SendState, v: PlannedVideo, started: boolean): Stage {
     const why = send.failed[fk];
     return {
       text: send.unsure.includes(fk)
-        ? 'Listing published · no answer yet for its file'
-        : `Listing published · its file did not go through${why && why !== 'Not published' ? `: ${why}` : ''}`,
+        ? t('Listing published · no answer yet for its file')
+        : why && why !== t('Not published')
+          ? t('Listing published · its file did not go through: {why}', { why })
+          : t('Listing published · its file did not go through'),
       fraction: null,
       state: 'failed',
     };
   }
   const removal = send.failed[dk];
   if ((removal === LISTING_REMOVED || removal === REMOVAL_UNSURE) && !(send.sending && send.pending.includes(dk)))
-    return { text: removal, fraction: null, state: 'failed' };
+    return { text: tr(removal), fraction: null, state: 'failed' };
   if (send.failed[fk]) {
     if (send.unsure.includes(fk))
       return {
-        text: 'No answer yet: it may still be sending',
+        text: t('No answer yet: it may still be sending'),
         fraction: null,
         state: 'failed',
       };
@@ -86,8 +89,8 @@ function stageOf(send: SendState, v: PlannedVideo, started: boolean): Stage {
     if (send.failed[dk])
       return {
         text: send.unsure.includes(dk)
-          ? 'File sent · no answer yet for its listing'
-          : 'File sent · its listing was not published',
+          ? t('File sent · no answer yet for its listing')
+          : t('File sent · its listing was not published'),
         fraction: null,
         state: 'failed',
       };
@@ -95,20 +98,20 @@ function stageOf(send: SendState, v: PlannedVideo, started: boolean): Stage {
     if (send.sending && send.pending.includes(dk)) {
       if (ds)
         return {
-          text: 'Publishing its listing…',
+          text: t('Publishing its listing…'),
           fraction: 0.98,
           state: 'busy',
         };
       return {
-        text: started ? 'File sent · listing waits its turn' : 'File sent',
+        text: started ? t('File sent · listing waits its turn') : t('File sent'),
         fraction: 0.96,
         state: 'busy',
       };
     }
     if (send.sending || send.checking)
-      return { text: 'File sent · listing next', fraction: 0.96, state: 'busy' };
+      return { text: t('File sent · listing next'), fraction: 0.96, state: 'busy' };
     return {
-      text: 'File sent · its listing is not published yet',
+      text: t('File sent · its listing is not published yet'),
       fraction: null,
       state: 'failed',
     };
@@ -117,42 +120,42 @@ function stageOf(send: SendState, v: PlannedVideo, started: boolean): Stage {
   if (send.sending && send.pending.includes(fk)) {
     if (fs?.retry)
       return {
-        text: 'The node is busy, trying again…',
+        text: t('The node is busy, trying again…'),
         fraction: fractionOf(fs),
         state: 'busy',
       };
     if (fs && fs.totalChunks > 0 && fs.chunks >= fs.totalChunks)
-      return { text: 'Finishing on your node…', fraction: 0.95, state: 'busy' };
+      return { text: t('Finishing on your node…'), fraction: 0.95, state: 'busy' };
     if (fs && fs.totalChunks > 0)
       return {
-        text: `Publishing ${Math.floor((100 * fs.chunks) / fs.totalChunks)}%`,
+        text: t('Publishing {percent}%', { percent: Math.floor((100 * fs.chunks) / fs.totalChunks) }),
         fraction: fractionOf(fs),
         state: 'busy',
       };
     return {
-      text: started ? 'Waiting its turn…' : `Waiting for your OK in ${HOST}…`,
+      text: started ? t('Waiting its turn…') : t('Waiting for your OK in {host}…', { host: HOST }),
       fraction: null,
       state: 'wait',
     };
   }
   if (send.sending || send.checking)
-    return { text: 'Waiting…', fraction: null, state: 'wait' };
-  return { text: 'Not published', fraction: null, state: 'failed' };
+    return { text: t('Waiting…'), fraction: null, state: 'wait' };
+  return { text: t('Not published'), fraction: null, state: 'failed' };
 }
 
-/** A service's words: in a list of several kinds, alone for one resource, alone for several. */
-const KINDS: [service: string, listed: string, one: string, several: string][] = [
-  ['VIDEO', 'files', 'the video file', 'the video files'],
-  ['DOCUMENT', 'listings', 'the listing', 'the listings'],
-  ['FILE', 'subtitles', 'the subtitles', 'the subtitles'],
-  ['PLAYLIST', 'playlist', 'the playlist', 'the playlist'],
+/** A service's word in a list of several kinds. */
+const KINDS: [service: string, word: string][] = [
+  ['VIDEO', msg('files')],
+  ['DOCUMENT', msg('listings')],
+  ['FILE', msg('subtitles')],
+  ['PLAYLIST', msg('playlist')],
 ];
 
 /**
- * What the request Hub asks about holds, for "files, listings and playlist together" (or "the
+ * What the request Hub asks about holds: "files, listings and playlist together" (or "the
  * listing" alone). Before it is known (no request yet), what the whole publish holds.
  */
-function whatItHolds(send: SendState): { together: boolean; text: string } {
+function askText(send: SendState, inParts: boolean): string {
   const services = send.pending.length
     ? send.pending.map((k) => k.slice(0, k.indexOf('/')))
     : [
@@ -162,12 +165,25 @@ function whatItHolds(send: SendState): { together: boolean; text: string } {
         ...(send.plan.playlist ? ['PLAYLIST'] : []),
       ];
   const kinds = KINDS.filter(([s]) => services.includes(s));
+  const host = HOST;
   if (kinds.length > 1) {
-    const words = kinds.map(([, listed]) => listed);
-    return { together: true, text: `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` };
+    // In English without the comma before "and".
+    const things = listed(kinds.map(([, word]) => tr(word))).replace(', and ', ' and ');
+    return inParts
+      ? t('{host} shows the fee and asks you to confirm once for each part: {things} together.', { host, things })
+      : t('{host} shows the fee and asks you to confirm once: {things} together.', { host, things });
   }
-  const [service, , one, several] = kinds[0] ?? KINDS[0];
-  return { together: false, text: services.filter((s) => s === service).length > 1 ? several : one };
+  const [service] = kinds[0] ?? KINDS[0];
+  if (service === 'FILE') return t('{host} shows the fee and asks you to confirm the subtitles.', { host });
+  if (service === 'PLAYLIST') return t('{host} shows the fee and asks you to confirm the playlist.', { host });
+  const several = services.filter((s) => s === service).length > 1;
+  if (service === 'DOCUMENT')
+    return several
+      ? t('{host} shows the fee and asks you to confirm the listings.', { host })
+      : t('{host} shows the fee and asks you to confirm the listing.', { host });
+  return several
+    ? t('{host} shows the fee and asks you to confirm the video files.', { host })
+    : t('{host} shows the fee and asks you to confirm the video file.', { host });
 }
 
 export function ProgressView({
@@ -183,8 +199,7 @@ export function ProgressView({
   const together = send.oneRequest;
   const listings = !together && send.step === 2;
   const parts = send.batch && send.batch.of > 1 ? send.batch : null;
-  const part = parts ? ` (part ${parts.at + 1} of ${parts.of})` : '';
-  const holds = whatItHolds(send);
+  const withPart = (step: string) => (parts ? t('{step} (part {part} of {parts})', { step, part: parts.at + 1, parts: parts.of }) : step);
   // Sent, and Hub has not shown its window yet: after a while, why that can take long.
   const slow = useSlowOk(send.sending && !send.checking && !send.waiting && !send.preparing && !started, send.pending);
   return (
@@ -192,44 +207,44 @@ export function ProgressView({
       <div className="pub-progress-head">
         <p className="pub-step">
           {send.checking
-            ? 'Checking QDN'
+            ? t('Checking QDN')
             : together
-              ? `Publishing${part}`
+              ? withPart(t('Publishing'))
               : listings
-                ? `Step 2 of 2 — publish the listings${part}`
-                : `Step 1 of 2 — publish the video files${part}`}
+                ? withPart(t('Step 2 of 2 — publish the listings'))
+                : withPart(t('Step 1 of 2 — publish the video files'))}
         </p>
         <p className="pub-progress-title" aria-live="polite">
           {send.checking
-            ? 'Looking for what already went through…'
+            ? t('Looking for what already went through…')
             : send.waiting
-              ? 'Waiting for the network to confirm earlier transactions — about a minute…'
+              ? t('Waiting for the network to confirm earlier transactions — about a minute…')
               : send.preparing
-                ? 'Getting the playlist ready…'
+                ? t('Getting the playlist ready…')
                 : !send.sending
-                  ? 'Getting ready…'
+                  ? t('Getting ready…')
                   : !started
-              ? `Waiting for your OK in ${HOST}`
+              ? t('Waiting for your OK in {host}', { host: HOST })
               : pct! >= 100
-                ? 'Almost done'
+                ? t('Almost done')
                 : together
-                  ? `Publishing… ${pct}%`
+                  ? t('Publishing… {percent}%', { percent: pct! })
                   : listings
-                    ? `Publishing the listings… ${pct}%`
-                    : `Publishing the video files… ${pct}%`}
+                    ? t('Publishing the listings… {percent}%', { percent: pct! })
+                    : t('Publishing the video files… {percent}%', { percent: pct! })}
         </p>
         <div
           className={clsx('pub-bar lg', !started && 'indeterminate')}
           role="progressbar"
-          aria-label={together ? 'Publishing' : listings ? 'Publishing the listings' : 'Publishing the video files'}
+          aria-label={together ? t('Publishing') : listings ? t('Publishing the listings') : t('Publishing the video files')}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct ?? undefined}
           aria-valuetext={
             pct == null
               ? send.checking
-                ? 'Checking'
-                : 'Waiting for confirmation'
+                ? t('Checking')
+                : t('Waiting for confirmation')
               : `${pct}%`
           }
         >
@@ -237,26 +252,24 @@ export function ProgressView({
         </div>
         <p className="pub-hint">
           {send.checking
-            ? 'Only what is not on QDN yet is sent again.'
+            ? t('Only what is not on QDN yet is sent again.')
             : together
               ? started
                 ? parts && parts.at + 1 < parts.of
-                  ? 'Keep Q-Tube open: the next part is sent from here once this one is done. Big videos take a while.'
-                  : 'Keep Q-Tube open until it finishes. Big videos take a while.'
-                : holds.together
-                  ? `${HOST} shows the fee and asks you to confirm once${parts ? ' for each part' : ''}: ${holds.text} together.`
-                  : `${HOST} shows the fee and asks you to confirm ${holds.text}.`
+                  ? t('Keep Q-Tube open: the next part is sent from here once this one is done. Big videos take a while.')
+                  : t('Keep Q-Tube open until it finishes. Big videos take a while.')
+                : askText(send, Boolean(parts))
               : started
                 ? listings
-                  ? 'Almost there. Keep Q-Tube open until it finishes.'
-                  : 'Keep Q-Tube open: the listings are published from here once the videos are up. Big videos take a while.'
+                  ? t('Almost there. Keep Q-Tube open until it finishes.')
+                  : t('Keep Q-Tube open: the listings are published from here once the videos are up. Big videos take a while.')
                 : listings
-                  ? `The video files are sent. ${HOST} asks once more, for their listings: the title, description and thumbnail people see on Q-Tube.`
-                  : `You publish through a public node, which may refuse large files, so ${HOST} asks twice: first for the videos, then for the listings of those that went through.`}
+                  ? t('The video files are sent. {host} asks once more, for their listings: the title, description and thumbnail people see on Q-Tube.', { host: HOST })
+                  : t('You publish through a public node, which may refuse large files, so {host} asks twice: first for the videos, then for the listings of those that went through.', { host: HOST })}
         </p>
         {slow && (
           <p className="pub-hint pub-slow-ok" role="status">
-            {SLOW_OK_HINT}
+            {slowOkHint()}
           </p>
         )}
       </div>
@@ -296,27 +309,25 @@ function ResultList({
           : 'failed';
   const plText = send.failed[plKey]
     ? send.unsure.includes(plKey)
-      ? 'No answer yet'
+      ? t('No answer yet')
       : send.failed[plKey]
     : plState === 'busy'
-      ? 'Updating…'
+      ? tc('the playlist', 'Updating…')
       : plState === 'wait'
         ? playlistWaits
-          ? 'Updated · waits for its videos'
+          ? tc('the playlist', 'Updated · waits for its videos')
           : send.oneRequest
-            ? 'With the videos'
+            ? tc('when it is sent', 'With the videos')
             : send.step === 2 && send.sending
-              ? 'With the listings'
-              : 'After the videos'
+              ? tc('when it is sent', 'With the listings')
+              : tc('when it is sent', 'After the videos')
         : plState === 'done'
-          ? 'Updated'
-          : playlistWaits === 1
-            ? 'Updated · one of its videos is not fully published yet'
-            : playlistWaits
-              ? `Updated · ${playlistWaits} of its videos are not fully published yet`
-              : playlistUp
-                ? 'Updated · some videos are not in it yet'
-                : 'Not updated';
+          ? tc('the playlist', 'Updated')
+          : playlistWaits
+            ? tn(playlistWaits, 'Updated · one of its videos is not fully published yet', 'Updated · {n} of its videos are not fully published yet')
+            : playlistUp
+              ? tc('the playlist', 'Updated · some videos are not in it yet')
+              : tc('the playlist', 'Not updated');
   return (
     <ul className="pub-results">
       {send.plan.videos.map((v) => {
@@ -350,10 +361,10 @@ function ResultList({
                 type="button"
                 className="btn btn-sm"
                 onClick={() => onWatch(v.metadataId)}
-                aria-label={`Watch ${v.title}`}
+                aria-label={t('Watch {title}', { title: v.title })}
               >
                 <Play aria-hidden="true" />
-                Watch
+                {tc('verb', 'Watch')}
               </button>
             )}
           </li>
@@ -366,7 +377,7 @@ function ResultList({
           </span>
           <div className="pub-result-text">
             <span className="pub-result-title">
-              Playlist “{playlist.title}”
+              {t('Playlist “{title}”', { title: playlist.title })}
             </span>
             <span className="pub-result-state">
               {plState === 'done' && <Check aria-hidden="true" />}
@@ -383,20 +394,20 @@ function ResultList({
           </span>
           <div className="pub-result-text">
             <span className="pub-result-title">
-              {tracks.length === 1 ? tracks[0].title : `${tracks.length} subtitle files`}
+              {tracks.length === 1 ? tracks[0].title : tn(tracks.length, '{n} subtitle file', '{n} subtitle files')}
             </span>
             <span className="pub-result-state">
               {subsState === 'done' && <Check aria-hidden="true" />}
               {subsState === 'failed' && <AlertTriangle aria-hidden="true" />}
               {subsState === 'done'
-                ? 'Published'
+                ? tc('the subtitles', 'Published')
                 : subsState === 'failed'
-                  ? `${subs.sent ? `${subs.sent} of ${tracks.length} published` : 'Not published'}${subsProblem ? ` · ${subsProblem}` : ''}`
+                  ? `${subs.sent ? t('{done} of {total} published', { done: subs.sent, total: tracks.length }) : tc('the subtitles', 'Not published')}${subsProblem ? ` · ${subsProblem}` : ''}`
                   : send.sending && subs.sent && (send.oneRequest || send.step === 2)
-                    ? `${subs.sent} of ${tracks.length} published`
+                    ? t('{done} of {total} published', { done: subs.sent, total: tracks.length })
                     : send.oneRequest
-                      ? 'With their videos'
-                      : 'After the listings'}
+                      ? tc('when they are sent', 'With their videos')
+                      : tc('when they are sent', 'After the listings')}
             </span>
           </div>
         </li>
@@ -432,7 +443,17 @@ export function DoneView({
   const onlySubs = !s.complete && !n && !o && !s.unsure && published === total && s.playlistOk;
   // Every video is up, the playlist is not: trying again sends it, not listings.
   const pl = send.plan.playlist;
-  const addLabel = pl?.kind === 'existing' ? 'Add to the playlist' : 'Publish the playlist';
+  const addLabel = pl?.kind === 'existing' ? t('Add to the playlist') : t('Publish the playlist');
+  const onlyPlaylistText = () => {
+    const vars = { title: pl?.title ?? '', button: addLabel };
+    if (s.subs.sent < s.subs.total)
+      return total === 1
+        ? t('The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends it, and the subtitles that did not go through.', vars)
+        : t('The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends it, and the subtitles that did not go through.', vars);
+    return total === 1
+      ? t('The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends just the playlist.', vars)
+      : t('The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends just the playlist.', vars);
+  };
   return (
     <div className="pub-done">
       <div
@@ -444,42 +465,57 @@ export function DoneView({
       <p className="pub-done-title">
         {s.complete
           ? total === 1
-            ? 'Your video is published'
-            : `${total} videos published`
+            ? t('Your video is published')
+            : tn(total, '{n} video published', '{n} videos published')
           : onlySubs
-            ? 'Published without all subtitles'
+            ? t('Published without all subtitles')
             : s.onlyPlaylist
             ? pl?.kind === 'existing'
-              ? 'Published, not added to the playlist'
-              : 'Published without the playlist'
+              ? t('Published, not added to the playlist')
+              : t('Published without the playlist')
             : published === 0
             ? n
-              ? 'Not listed yet'
+              ? t('Not listed yet')
               : o === total
                 ? o === 1
-                  ? 'The video file did not go through'
-                  : 'The video files did not go through'
-                : 'Not published'
-            : `${published} of ${total} published`}
+                  ? t('The video file did not go through')
+                  : t('The video files did not go through')
+                : t('Not published')
+            : t('{done} of {total} published', { done: published, total })}
       </p>
       <p className="pub-hint">
         {s.complete
           ? total === 1
-            ? 'It can take a minute or two before others see it. Keep Qortal running so others can fetch it from you.'
-            : 'It can take a minute or two before others see them. Keep Qortal running so others can fetch them from you.'
+            ? t('It can take a minute or two before others see it. Keep Qortal running so others can fetch it from you.')
+            : t('It can take a minute or two before others see them. Keep Qortal running so others can fetch them from you.')
           : onlySubs
-            ? `${s.subs.sent} of ${s.subs.total} subtitle files went through. Try again here, or add them later from the video: More → Subtitles.`
+            ? tn(
+                s.subs.total,
+                '{sent} of {n} subtitle files went through. Try again here, or add them later from the video: More → Subtitles.',
+                '{sent} of {n} subtitle files went through. Try again here, or add them later from the video: More → Subtitles.',
+                { sent: s.subs.sent }
+              )
             : s.unsure
-            ? `${HOST} did not answer in time, so some parts may still be publishing. Wait a few minutes, then check again: what is already on QDN is not sent twice.`
+            ? t('{host} did not answer in time, so some parts may still be publishing. Wait a few minutes, then check again: what is already on QDN is not sent twice.', { host: HOST })
+            : o === 1
+            ? t('The listing of “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Try again sends only the file, under the same identifier.', { title: s.orphans[0].title })
             : o
-            ? `${o === 1 ? `The listing of “${s.orphans[0].title}” is` : `${o} listings are`} published, but ${o === 1 ? 'its video file' : 'their video files'} did not go through: ${o === 1 ? 'it shows' : 'they show'} on Q-Tube and ${o === 1 ? 'does' : 'do'} not play. Try again sends only the ${o === 1 ? 'file' : 'files'}, under the same identifier${o === 1 ? '' : 's'}.`
+            ? tn(
+                o,
+                '{n} listing is published, but its video file did not go through: it shows on Q-Tube and does not play. Try again sends only the file, under the same identifier.',
+                '{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Try again sends only the files, under the same identifiers.'
+              )
             : s.stopped.length
-            ? 'Publishing was stopped after some parts went through. They are on QDN without their data, so they show on Q-Tube and do not open until Try again sends them again, under the same identifiers.'
+            ? t('Publishing was stopped after some parts went through. They are on QDN without their data, so they show on Q-Tube and do not open until Try again sends them again, under the same identifiers.')
             : s.onlyPlaylist
-            ? `${total === 1 ? 'The video is' : 'The videos are'} on Q-Tube, but the playlist “${pl?.title}” does not list ${total === 1 ? 'it' : 'them'} yet. ${addLabel} sends ${s.subs.sent < s.subs.total ? 'it, and the subtitles that did not go through' : 'just the playlist'}.`
+            ? onlyPlaylistText()
             : n
-              ? `${n === 1 ? 'A video file is' : `${n} video files are`} sent, but nobody sees ${n === 1 ? 'it' : 'them'} on Q-Tube until ${n === 1 ? 'its listing is' : 'their listings are'} published.`
-              : 'Some parts did not go through. Try again: what is already up is not sent twice.'}
+              ? tn(
+                  n,
+                  'A video file is sent, but nobody sees it on Q-Tube until its listing is published.',
+                  '{n} video files are sent, but nobody sees them on Q-Tube until their listings are published.'
+                )
+              : t('Some parts did not go through. Try again: what is already up is not sent twice.')}
       </p>
       {single ? (
         <figure className="pub-done-card">
@@ -492,19 +528,19 @@ export function DoneView({
       {!s.complete && (
         <button type="button" className="btn btn-primary" onClick={onRetry} disabled={removing}>
           {s.unsure
-            ? 'Check again'
+            ? t('Check again')
             : onlySubs
-              ? 'Publish the subtitles'
+              ? t('Publish the subtitles')
               : s.onlyPlaylist
               ? addLabel
               : filesMissing === 0 && n
-              ? 'Publish the listings'
-              : 'Try again'}
+              ? t('Publish the listings')
+              : t('Try again')}
         </button>
       )}
       {o > 0 && !s.unsure && (
         <button type="button" className="btn" onClick={onRemove} disabled={removing}>
-          {o === 1 ? 'Remove the listing' : 'Remove the listings'}
+          {o === 1 ? t('Remove the listing') : t('Remove the listings')}
         </button>
       )}
     </div>

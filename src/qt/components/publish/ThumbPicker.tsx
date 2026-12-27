@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Check, ImagePlus, Scissors } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { duration as clock } from '../../lib/format';
+import { t, tc } from '../../lib/i18n.ts';
 import { grabFrame, imageToCover, type Frame } from './media';
 
 interface Choice {
@@ -43,13 +44,13 @@ export function ThumbPicker({
   const choices: Choice[] = [
     ...frames.map((f, i) => ({
       cover: f.cover,
-      label: `Frame ${i + 1}, at ${clock(f.time) || '0:00'}`,
+      label: t('Frame {number}, at {time}', { number: i + 1, time: clock(f.time) || '0:00' }),
     })),
     ...(custom
       ? [
           {
             cover: custom.cover,
-            label: custom.extract ? 'Your moment' : 'Your picture',
+            label: custom.extract ? tc('thumbnail', 'Your moment') : tc('thumbnail', 'Your picture'),
           },
         ]
       : []),
@@ -79,15 +80,15 @@ export function ThumbPicker({
   const pickImage = async (f: File | undefined) => {
     if (!f) return;
     if (!f.type.startsWith('image/'))
-      return onError('Choose an image file (JPG, PNG or WebP).');
+      return onError(t('Choose an image file (JPG, PNG or WebP).'));
     if (f.size > 20 * 1024 * 1024)
-      return onError('Images up to 20 MB, please.');
+      return onError(t('Images up to 20 MB, please.'));
     setBusy(true);
     try {
       const c = await imageToCover(f);
       onCustom({ cover: c, extract: null });
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Could not read that image.');
+      onError(e instanceof Error ? e.message : t('Could not read that image.'));
     } finally {
       setBusy(false);
     }
@@ -99,7 +100,7 @@ export function ThumbPicker({
         <div
           className="pub-thumb-row"
           role="radiogroup"
-          aria-label={`Thumbnail for ${title || file.name}`}
+          aria-label={t('Thumbnail for {title}', { title: title || file.name })}
         >
           {choices.map((c, i) => (
             <button
@@ -135,7 +136,7 @@ export function ThumbPicker({
           onClick={() => fileInput.current?.click()}
         >
           <ImagePlus aria-hidden="true" />
-          {busy ? 'Preparing…' : 'Choose image'}
+          {busy ? t('Preparing…') : t('Choose image')}
         </button>
         {length > 0 && frames.length > 0 && (
           <button
@@ -146,7 +147,7 @@ export function ThumbPicker({
             onClick={() => setMoment((m) => !m)}
           >
             <Scissors aria-hidden="true" />
-            Pick a moment
+            {tc('of the video', 'Pick a moment')}
           </button>
         )}
         {onUseForAll && custom && cover === custom.cover && (
@@ -156,7 +157,7 @@ export function ThumbPicker({
             disabled={disabled}
             onClick={onUseForAll}
           >
-            Use for all videos
+            {t('Use for all videos')}
           </button>
         )}
         <input
@@ -236,7 +237,7 @@ function MomentPicker({
   }, [time]);
   const step = length > 600 ? 1 : length > 60 ? 0.25 : 0.04;
   return (
-    <div className="pub-moment" role="group" aria-label="Pick a moment">
+    <div className="pub-moment" role="group" aria-label={tc('of the video', 'Pick a moment')}>
       <video
         ref={video}
         muted
@@ -247,11 +248,11 @@ function MomentPicker({
           e.currentTarget.currentTime = time;
         }}
         onSeeked={() => setReady(true)}
-        onError={() => onError('This video cannot be shown here.')}
+        onError={() => onError(t('This video cannot be shown here.'))}
       />
       <div className="pub-moment-bar">
         <label htmlFor={id} className="sr-only">
-          Moment in the video
+          {t('Moment in the video')}
         </label>
         <input
           id={id}
@@ -276,7 +277,7 @@ function MomentPicker({
           className="btn btn-sm btn-ghost"
           onClick={onCancel}
         >
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           type="button"
@@ -288,11 +289,11 @@ function MomentPicker({
             try {
               onUse(grabFrame(v));
             } catch {
-              onError('Could not take that frame.');
+              onError(t('Could not take that frame.'));
             }
           }}
         >
-          Use this frame
+          {t('Use this frame')}
         </button>
       </div>
     </div>

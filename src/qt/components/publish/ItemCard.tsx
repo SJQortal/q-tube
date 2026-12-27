@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 import { MentionBox } from '../MentionBox';
 import { normalizeLink } from '../../lib/videoLinks';
 import { bytes, duration as clock } from '../../lib/format';
+import { msg, t, tc, tr } from '../../lib/i18n.ts';
 import type { WatchNextRef } from '../../lib/metaDoc';
 import { oneLine, TITLE_MAX } from '../../lib/publishVideo';
 import { WatchNextPicker, type WatchNextLocal } from '../WatchNextPicker';
@@ -14,9 +15,9 @@ import { needsPicture, type Item, type ItemAction } from './items';
 import { ThumbPicker, ThumbsToCome } from './ThumbPicker';
 
 const PHASE_TEXT: Record<Item['phase'], string> = {
-  waiting: 'Waiting…',
-  checking: 'Checking the file…',
-  reading: 'Taking thumbnails…',
+  waiting: msg('Waiting…'),
+  checking: msg('Checking the file…'),
+  reading: msg('Taking thumbnails…'),
   ready: '',
   failed: '',
 };
@@ -57,11 +58,11 @@ export function ItemCard({
     dispatch({ type: 'update', key: item.key, patch });
   const titleError =
     showErrors && item.phase !== 'failed' && !item.title.trim()
-      ? 'Add a title.'
+      ? t('Add a title.')
       : null;
   const coverError =
     showErrors && item.phase === 'ready' && !item.cover
-      ? 'Choose a thumbnail: this file has no picture of its own.'
+      ? t('Choose a thumbnail: this file has no picture of its own.')
       : null;
   const busy = item.phase !== 'ready' && item.phase !== 'failed';
   const [linkLeft, setLinkLeft] = useState(false);
@@ -75,7 +76,7 @@ export function ItemCard({
   if (linkError && !more) setMore(true);
   const open = more || Boolean(linkError);
   const picks = open && item.phase !== 'failed' ? picksOf(item) : null;
-  const label = count > 1 ? `Video ${index + 1} of ${count}` : 'Video';
+  const label = count > 1 ? t('Video {number} of {count}', { number: index + 1, count }) : t('Video');
 
   return (
     <li
@@ -87,7 +88,7 @@ export function ItemCard({
           {item.cover ? (
             <img
               src={item.cover}
-              alt={`Thumbnail of ${item.title || item.file.name}`}
+              alt={t('Thumbnail of {title}', { title: item.title || item.file.name })}
             />
           ) : busy ? null : (
             <div className="pub-preview-empty" aria-hidden="true">
@@ -97,7 +98,7 @@ export function ItemCard({
           {busy && (
             <div className="pub-preview-busy" role="status">
               <span className="spinner" aria-hidden="true" />
-              <span>{PHASE_TEXT[item.phase]}</span>
+              <span>{tr(PHASE_TEXT[item.phase])}</span>
               <span className="pub-bar" aria-hidden="true">
                 <span
                   style={{ width: `${Math.round(item.progress * 100)}%` }}
@@ -140,7 +141,7 @@ export function ItemCard({
           <div className="pub-note danger" role="alert">
             <AlertTriangle aria-hidden="true" />
             <div>
-              <strong>{item.file.name} can’t be published.</strong>{' '}
+              <strong>{t('{file} can’t be published.', { file: item.file.name })}</strong>{' '}
               {item.problem}
             </div>
           </div>
@@ -148,7 +149,7 @@ export function ItemCard({
           <>
             <div className="pub-field">
               <div className="pub-label-row">
-                <label htmlFor={`${id}-title`}>Title</label>
+                <label htmlFor={`${id}-title`}>{t('Title')}</label>
                 <span
                   className={clsx(
                     'pub-count',
@@ -179,20 +180,20 @@ export function ItemCard({
             </div>
             <div className="pub-field">
               <label htmlFor={`${id}-desc`}>
-                Description <span className="pub-optional">optional</span>
+                {t('Description')} <span className="pub-optional">{t('optional')}</span>
               </label>
               <MentionBox
                 id={`${id}-desc`}
                 rows={count > 1 ? 2 : 4}
                 value={item.description}
-                placeholder="Tell viewers about your video"
+                placeholder={t('Tell viewers about your video')}
                 onText={(description) => update({ description })}
               />
             </div>
             {needsPicture(item) && (
               <div className="pub-note warning">
                 <AlertTriangle aria-hidden="true" />
-                <div>This file has no picture of its own: choose an image for its thumbnail.</div>
+                <div>{t('This file has no picture of its own: choose an image for its thumbnail.')}</div>
               </div>
             )}
             {item.warning && (
@@ -209,11 +210,11 @@ export function ItemCard({
               aria-controls={`${id}-more`}
               onClick={() => setMore(!open)}
             >
-              <span>More options</span>
+              <span>{t('More options')}</span>
               <span className="pub-more-sum">
                 {[
-                  item.link.trim() && 'link',
-                  item.watchNext.length > 0 && `watch next: ${item.watchNext.length}`,
+                  item.link.trim() && tc('noun', 'link'),
+                  item.watchNext.length > 0 && t('watch next: {count}', { count: item.watchNext.length }),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -224,7 +225,7 @@ export function ItemCard({
               <div id={`${id}-more`} className="pub-item-more-body">
                 <div className="pub-field">
                   <label htmlFor={`${id}-link`}>
-                    Link <span className="pub-optional">optional</span>
+                    {tc('noun', 'Link')} <span className="pub-optional">{t('optional')}</span>
                   </label>
                   <input
                     id={`${id}-link`}
@@ -251,8 +252,7 @@ export function ItemCard({
                     </p>
                   ) : (
                     <p id={`${id}-link-hint`} className="pub-hint">
-                      A Q-App, website or group on Qortal (qortal://…), or a web page. It is added as the
-                      last line of the description, so viewers on every Q-Tube see it.
+                      {t('A Q-App, website or group on Qortal (qortal://…), or a web page. It is added as the last line of the description, so viewers on every Q-Tube see it.')}
                     </p>
                   )}
                   {count > 1 && linkCheck?.ok && (
@@ -261,7 +261,7 @@ export function ItemCard({
                       className="pub-link pub-link-all"
                       onClick={() => dispatch({ type: 'linkAll', link: linkCheck.url })}
                     >
-                      Use this link for all videos
+                      {t('Use this link for all videos')}
                     </button>
                   )}
                 </div>
@@ -294,11 +294,11 @@ export function ItemCard({
           <button
             type="button"
             className="pub-remove"
-            aria-label={`Remove ${item.file.name}`}
+            aria-label={t('Remove {name}', { name: item.file.name })}
             onClick={() => dispatch({ type: 'remove', key: item.key })}
           >
             <Trash2 aria-hidden="true" />
-            <span>Remove</span>
+            <span>{t('Remove')}</span>
           </button>
         </div>
       </div>

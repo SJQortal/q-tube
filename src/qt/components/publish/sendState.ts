@@ -1,6 +1,7 @@
 // Where a publish stands: what Hub confirmed, what failed, and what is still to send. Also which
 // requests to send next, and what Hub's answer to one means, so the window only sends and shows.
 import { HOST } from '../../lib/core';
+import { msg, t } from '../../lib/i18n.ts';
 import {
   listingWithout,
   packRequests,
@@ -54,10 +55,10 @@ export interface SendState {
   staleUntil?: Record<string, number>;
 }
 
-/** The reason kept for a listing removed after its file did not go through. */
-export const LISTING_REMOVED = 'Listing removed';
+/** The reason kept for a listing removed after its file did not go through (compared; shown with tr). */
+export const LISTING_REMOVED = msg('Listing removed');
 /** Hub did not answer for that removal: the listing is published anew all the same, to be sure. */
-export const REMOVAL_UNSURE = 'No answer yet for its removal';
+export const REMOVAL_UNSURE = msg('No answer yet for its removal');
 
 /** Published and confirmed by Hub (or found on QDN). */
 export const isUp = (send: SendState, key: string) =>
@@ -274,7 +275,7 @@ export function afterRequest(
         statuses: omit(s.statuses, keys),
         failed: {
           ...s.failed,
-          ...Object.fromEntries(keys.map((k) => [k, 'Cancelled'])),
+          ...Object.fromEntries(keys.map((k) => [k, t('Cancelled')])),
         },
         ...(taken.length
           ? {
@@ -321,7 +322,7 @@ export function afterRequest(
         ...Object.fromEntries(
           rest.map((k) => [
             k,
-            outcome.timedOut ? `No answer from ${HOST} yet` : outcome.message,
+            outcome.timedOut ? t('No answer from {host} yet', { host: HOST }) : outcome.message,
           ])
         ),
       },

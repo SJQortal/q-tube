@@ -7,6 +7,7 @@ import { genreTags } from '../../lib/genres';
 import { draftFiling } from '../../lib/titleDraft';
 import { HOST } from '../../lib/core';
 import { qort } from '../../lib/format';
+import { locale, t, tc, tn } from '../../lib/i18n.ts';
 import type { TitleKind, TitlePlan } from '../../lib/publishTitle';
 import type { PublishDraft } from '../../lib/subscreen/types/publish';
 
@@ -16,6 +17,8 @@ export interface ChecklistItem {
   done: boolean;
   /** Publish waits for it. */
   required: boolean;
+  /** What is said while it does. */
+  missing?: string;
 }
 
 const pad = (n?: number) => (n == null ? '' : String(n).padStart(2, '0'));
@@ -34,46 +37,50 @@ export function duplicateCodes(draft: PublishDraft): string[] {
 
 /** Subscreen's publish checklist: title, year, genre, poster, at least one file, no duplicate codes. */
 export function titleChecklist(kind: TitleKind, draft: PublishDraft): ChecklistItem[] {
-  if (kind === 'trailer') return [{ key: 'file', label: 'Trailer file', done: Boolean(draft.trailer), required: true }];
+  if (kind === 'trailer') return [{ key: 'file', label: t('Trailer file'), done: Boolean(draft.trailer), required: true, missing: t('Trailer file is missing.') }];
   const series = kind === 'series';
   const dupes = series ? duplicateCodes(draft) : [];
   const joining = series && Boolean(draft.addTo);
   return [
-    { key: 'title', label: 'Title', done: Boolean(draft.title.trim()), required: true },
+    { key: 'title', label: t('Title'), done: Boolean(draft.title.trim()), required: true, missing: t('Title is missing.') },
     {
       key: 'file',
-      label: series ? (draft.episodes.length ? `${draft.episodes.length} ${draft.episodes.length === 1 ? 'episode' : 'episodes'}` : 'At least one episode') : 'Video file',
+      label: series ? (draft.episodes.length ? tn(draft.episodes.length, '{n} episode', '{n} episodes') : t('At least one episode')) : t('Video file'),
       done: series ? draft.episodes.length > 0 : Boolean(draft.file),
       required: true,
+      missing: series ? t('At least one episode is missing.') : t('Video file is missing.'),
     },
-    ...(series ? [{ key: 'codes', label: dupes.length ? `Episode codes used twice: ${dupes.join(', ')}` : 'No episode code used twice', done: dupes.length === 0, required: false }] : []),
-    ...(joining ? [] : [{ key: 'year', label: series ? 'First year' : 'Year', done: Boolean(draft.year), required: false }]),
-    ...(joining ? [] : [{ key: 'genre', label: 'Genres', done: Boolean(draft.genres?.length || draft.subcategory), required: false }]),
-    ...(joining ? [] : [{ key: 'poster', label: 'Poster', done: Boolean(draft.coverImage), required: false }]),
+    ...(series ? [{ key: 'codes', label: dupes.length ? t('Episode codes used twice: {codes}', { codes: dupes.join(', ') }) : t('No episode code used twice'), done: dupes.length === 0, required: false }] : []),
+    ...(joining ? [] : [{ key: 'year', label: series ? tc('of a series', 'First year') : t('Year'), done: Boolean(draft.year), required: false }]),
+    ...(joining ? [] : [{ key: 'genre', label: t('Genres'), done: Boolean(draft.genres?.length || draft.subcategory), required: false }]),
+    ...(joining ? [] : [{ key: 'poster', label: t('Poster'), done: Boolean(draft.coverImage), required: false }]),
   ];
 }
 
 /** Why Publish cannot be pressed yet, in words (empty when it can). */
 export function reviewBlockers(kind: TitleKind, draft: PublishDraft, plan: TitlePlan | null, balance: number | null | undefined): string[] {
-  const out = titleChecklist(kind, draft)
-    .filter((c) => c.required && !c.done)
-    .map((c) => `${c.label} is missing.`);
+  const out = titleChecklist(kind, draft).flatMap((c) => (c.required && !c.done && c.missing ? [c.missing] : []));
   if (!plan) return out;
   out.push(...plan.tooBig);
   if (typeof balance === 'number' && plan.feeQort > balance) out.push(notEnough(plan.feeQort, balance));
   return out;
 }
 
-const notEnough = (fee: number, balance: number) => `Not enough QORT: ${fee.toFixed(2)} needed, ${balance.toFixed(2)} available.`;
+const cents = (n: number) => n.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+const notEnough = (fee: number, balance: number) => t('Not enough QORT: {needed} needed, {available} available.', { needed: cents(fee), available: cents(balance) });
 
 /** "Qortal Hub will ask you once.", in two steps "… 6 times: 3 × video files, 3 × listings." */
 export function confirmationsText(plan: TitlePlan): string {
   const n = plan.confirmations;
   const files = plan.fileRequests ?? 0;
   const listings = plan.listingRequests ?? 0;
-  const times = n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
-  const parts = plan.kind === 'trailer' || !plan.twoSteps ? '' : [files ? `${files} × video files` : '', listings ? `${listings} × listings` : ''].filter(Boolean).join(', ');
-  return `${HOST} will ask you ${times}${parts ? `: ${parts}` : ''}.`;
+  const host = HOST;
+  const parts = plan.kind === 'trailer' || !plan.twoSteps ? '' : [files ? tc('requests', '{count} × video files', { count: files }) : '', listings ? tc('requests', '{count} × listings', { count: listings }) : ''].filter(Boolean).join(', ');
+  if (n === 1) return parts ? t('{host} will ask you once: {parts}.', { host, parts }) : t('{host} will ask you once.', { host });
+  if (n === 2) return parts ? t('{host} will ask you twice: {parts}.', { host, parts }) : t('{host} will ask you twice.', { host });
+  return parts
+    ? tn(n, '{host} will ask you {n} time: {parts}.', '{host} will ask you {n} times: {parts}.', { host, parts })
+    : tn(n, '{host} will ask you {n} time.', '{host} will ask you {n} times.', { host });
 }
 
 export function TitleReview({
@@ -110,22 +117,22 @@ export function TitleReview({
           {draft.coverImage && <img src={draft.coverImage} alt="" />}
         </div>
         <div className="pub-review-what">
-          <p className="pub-step">{kind === 'movie' ? 'Movie' : kind === 'series' ? (draft.addTo ? `Episodes for “${draft.addTo.title}”` : 'TV Series') : 'Trailer'}</p>
-          <p className="pub-review-title">{draft.title.trim() || 'Untitled'}</p>
+          <p className="pub-step">{kind === 'movie' ? t('Movie') : kind === 'series' ? (draft.addTo ? t('Episodes for “{title}”', { title: draft.addTo.title }) : t('TV Series')) : t('Trailer')}</p>
+          <p className="pub-review-title">{draft.title.trim() || t('Untitled')}</p>
           <p className="pub-hint">
-            {[draft.year && kind !== 'trailer' ? String(draft.year) : '', genre, series ? `${draft.episodes.length} ${draft.episodes.length === 1 ? 'episode' : 'episodes'}` : '', credits && !draft.addTo ? `${credits} in cast & crew` : '', draft.trailer && !draft.addTo && kind !== 'trailer' ? 'trailer' : '', `as ${name}`]
+            {[draft.year && kind !== 'trailer' ? String(draft.year) : '', genre, series ? tn(draft.episodes.length, '{n} episode', '{n} episodes') : '', credits && !draft.addTo ? t('{count} in cast & crew', { count: credits }) : '', draft.trailer && !draft.addTo && kind !== 'trailer' ? t('trailer') : '', tc('published', 'as {name}', { name })]
               .filter(Boolean)
               .join(' · ')}
           </p>
         </div>
       </div>
 
-      <ul className="pub-checklist" aria-label="Checklist">
+      <ul className="pub-checklist" aria-label={t('Checklist')}>
         {checklist.map((c) => (
           <li key={c.key} className={clsx(c.done ? 'done' : c.required ? 'missing' : 'open')}>
             {c.done ? <Check aria-hidden="true" /> : c.required ? <AlertTriangle aria-hidden="true" /> : <Circle aria-hidden="true" />}
             <span>{c.label}</span>
-            <span className="sr-only">{c.done ? 'done' : c.required ? 'missing, needed to publish' : 'not set'}</span>
+            <span className="sr-only">{c.done ? t('done') : c.required ? t('missing, needed to publish') : t('not set')}</span>
           </li>
         ))}
       </ul>
@@ -158,32 +165,36 @@ export function TitleReview({
             <div className="pub-note warning">
               <AlertTriangle aria-hidden="true" />
               <div>
-                You are connected through a public node. Public nodes may refuse files over 1 MB, so{' '}
-                {plan.publicNodeWarnings.length === 1 ? `“${plan.publicNodeWarnings[0]}”` : `${plan.publicNodeWarnings.length} of these files`} may not publish. A Qortal node of your
-                own takes large videos.
+                {plan.publicNodeWarnings.length === 1
+                  ? t('You are connected through a public node. Public nodes may refuse files over 1 MB, so “{file}” may not publish. A Qortal node of your own takes large videos.', { file: plan.publicNodeWarnings[0] })
+                  : tn(
+                      plan.publicNodeWarnings.length,
+                      'You are connected through a public node. Public nodes may refuse files over 1 MB, so {n} of these files may not publish. A Qortal node of your own takes large videos.',
+                      'You are connected through a public node. Public nodes may refuse files over 1 MB, so {n} of these files may not publish. A Qortal node of your own takes large videos.'
+                    )}
               </div>
             </div>
           )}
           <dl className="pub-review-numbers">
             <div>
-              <dt>To publish</dt>
+              <dt>{tc('what will be sent', 'To publish')}</dt>
               <dd>
-                {plan.resourceCount} {plan.resourceCount === 1 ? 'resource' : 'resources'} · {qort(plan.feeQort)}
+                {tn(plan.resourceCount, '{n} resource', '{n} resources')} · {qort(plan.feeQort)}
               </dd>
             </div>
             {subtitles > 0 && (
               <div>
-                <dt>Subtitles</dt>
-                <dd>{subtitles === 1 ? '1 file' : `${subtitles} files`}</dd>
+                <dt>{t('Subtitles')}</dt>
+                <dd>{tn(subtitles, '{n} file', '{n} files')}</dd>
               </div>
             )}
             <div>
-              <dt>Confirmations</dt>
+              <dt>{t('Confirmations')}</dt>
               <dd>{confirmationsText(plan)}</dd>
             </div>
             {typeof balance === 'number' && (
               <div className={clsx(low && 'low')}>
-                <dt>Your balance</dt>
+                <dt>{t('Your balance')}</dt>
                 <dd>{qort(balance)}</dd>
               </div>
             )}
@@ -197,9 +208,9 @@ export function TitleReview({
           {kind !== 'trailer' && (
             <p className="pub-hint">
               {plan.twoSteps
-                ? `A public node may refuse large files, so publishing goes in two steps and ${HOST} asks twice as often: first for the video files, then for their listings (the details people see), only for the files that went through.`
-                : `Each video file goes in the same request as its listing (the details people see), so ${HOST} asks once for up to 20 resources.`}
-              {plan.twoSteps && windows > 1 && ` The episodes go in ${windows} parts of up to ${plan.windowSize ?? 12}.`}
+                ? t('A public node may refuse large files, so publishing goes in two steps and {host} asks twice as often: first for the video files, then for their listings (the details people see), only for the files that went through.', { host: HOST })
+                : t('Each video file goes in the same request as its listing (the details people see), so {host} asks once for up to 20 resources.', { host: HOST })}
+              {plan.twoSteps && windows > 1 && ` ${tn(windows, 'The episodes go in {n} part of up to {size}.', 'The episodes go in {n} parts of up to {size}.', { size: plan.windowSize ?? 12 })}`}
             </p>
           )}
         </>

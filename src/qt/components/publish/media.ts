@@ -1,6 +1,7 @@
 // Reading a picked video in the browser: checks that it will play for others, its length, and
 // frames for the thumbnail and the hover preview. Nothing leaves the device here.
 import Compressor from 'compressorjs';
+import { t } from '../../lib/i18n.ts';
 import { EXTRACT_COUNT, MAX_VIDEO_BYTES } from '../../lib/publishVideo';
 
 export interface Frame {
@@ -92,15 +93,15 @@ export async function checkVideo(
 ): Promise<{ problem: string | null; warning: string | null }> {
   if (file.size > MAX_VIDEO_BYTES)
     return {
-      problem: 'This file is larger than 2 GB, the most QDN takes in one file.',
+      problem: t('This file is larger than 2 GB, the most QDN takes in one file.'),
       warning: null,
     };
-  if (file.size === 0) return { problem: 'This file is empty.', warning: null };
+  if (file.size === 0) return { problem: t('This file is empty.'), warning: null };
   const ext = file.name.toLowerCase().split('.').pop();
   if (ext === 'mkv')
     return {
       problem:
-        'MKV files do not play in browsers. Convert it to MP4 or WebM first.',
+        t('MKV files do not play in browsers. Convert it to MP4 or WebM first.'),
       warning: null,
     };
   if (
@@ -108,7 +109,7 @@ export async function checkVideo(
     !file.type.startsWith('video/') &&
     !file.type.startsWith('audio/')
   )
-    return { problem: 'This is not a video file.', warning: null };
+    return { problem: t('This is not a video file.'), warning: null };
   const mi = await loadMediaInfo();
   if (!mi) return { problem: null, warning: null };
   try {
@@ -116,22 +117,22 @@ export async function checkVideo(
       media?: { track?: Track[] };
     } | null;
     const tracks = r?.media?.track ?? [];
-    const video = tracks.find((t) => t['@type'] === 'Video');
-    const audio = tracks.find((t) => t['@type'] === 'Audio');
+    const video = tracks.find((x) => x['@type'] === 'Video');
+    const audio = tracks.find((x) => x['@type'] === 'Audio');
     if (
       video &&
       /hevc|h\.?265/i.test(`${video.Format} ${video.CodecID ?? ''}`)
     ) {
       return {
         problem:
-          'This video uses H.265 (HEVC), which most browsers cannot play. Convert it to H.264, VP9 or AV1 first.',
+          t('This video uses H.265 (HEVC), which most browsers cannot play. Convert it to H.264, VP9 or AV1 first.'),
         warning: null,
       };
     }
     if (audio?.Format && BAD_AUDIO.test(audio.Format)) {
       return {
         problem: null,
-        warning: `Its sound (${audio.Format}) does not play in most browsers, so viewers may hear nothing. AAC or Opus sound works everywhere.`,
+        warning: t('Its sound ({format}) does not play in most browsers, so viewers may hear nothing. AAC or Opus sound works everywhere.', { format: audio.Format }),
       };
     }
   } catch {
@@ -162,7 +163,7 @@ function encode(
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas unavailable');
+  if (!ctx) throw new Error(t('Canvas unavailable'));
   ctx.drawImage(source, 0, 0, width, height);
   return canvas.toDataURL('image/webp', size.quality);
 }
@@ -271,7 +272,7 @@ export async function openVideo(
     await loaded.catch((e) => {
       if ((e as Error).name === 'AbortError') throw e;
       throw new Error(
-        'This video does not play in browsers. MP4 (H.264 or AV1) or WebM works everywhere.'
+        t('This video does not play in browsers. MP4 (H.264 or AV1) or WebM works everywhere.')
       );
     });
     let duration = video.duration;
@@ -289,7 +290,7 @@ export async function openVideo(
       video.currentTime = 0;
     }
     if (!Number.isFinite(duration) || duration <= 0)
-      throw new Error('Could not tell how long this video is.');
+      throw new Error(t('Could not tell how long this video is.'));
     return { video, duration, close };
   } catch (e) {
     close();
@@ -315,12 +316,12 @@ export async function readVideo(
     if (width > 0 && height > 0) {
       const section = duration / EXTRACT_COUNT;
       for (let i = 0; i < EXTRACT_COUNT; i++) {
-        const t = Math.min(
+        const at = Math.min(
           Math.max(Math.random() * section + i * section, 0.05),
           Math.max(duration - 0.1, 0)
         );
         try {
-          await seek(video, t, signal);
+          await seek(video, at, signal);
           frames.push(grabFrame(video));
         } catch (e) {
           if ((e as Error).name === 'AbortError') throw e;
@@ -350,11 +351,11 @@ export function imageToCover(file: File): Promise<string> {
           resolve(
             String(reader.result).replace(/^data:[^;]*;/, 'data:image/webp;')
           );
-        reader.onerror = () => reject(new Error('Could not read that image.'));
+        reader.onerror = () => reject(new Error(t('Could not read that image.')));
         reader.readAsDataURL(result);
       },
       error() {
-        reject(new Error('Could not read that image. Try a JPG or PNG.'));
+        reject(new Error(t('Could not read that image. Try a JPG or PNG.')));
       },
     });
   });

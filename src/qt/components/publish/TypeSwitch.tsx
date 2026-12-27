@@ -4,16 +4,17 @@ import clsx from 'clsx';
 import { Clapperboard, Film, Mic, Music, Tv, Video } from 'lucide-react';
 import { useRef, type KeyboardEvent } from 'react';
 import type { FiledKind } from '../../lib/genres';
+import { msg, t, tr } from '../../lib/i18n.ts';
 
 export type SwitchType = 'rev' | FiledKind;
 
 const TYPES: { id: SwitchType; label: string; icon: typeof Video }[] = [
-  { id: 'video', label: 'Video', icon: Video },
+  { id: 'video', label: msg('Video'), icon: Video },
   { id: 'rev', label: 'Rev', icon: Clapperboard },
-  { id: 'movie', label: 'Movie', icon: Film },
-  { id: 'series', label: 'TV Series', icon: Tv },
-  { id: 'music', label: 'Music', icon: Music },
-  { id: 'podcast', label: 'Podcast', icon: Mic },
+  { id: 'movie', label: msg('Movie'), icon: Film },
+  { id: 'series', label: msg('TV Series'), icon: Tv },
+  { id: 'music', label: msg('Music'), icon: Music },
+  { id: 'podcast', label: msg('Podcast'), icon: Mic },
 ];
 
 export function TypeSwitch({ value, onChange, disabled }: { value: SwitchType; onChange(t: SwitchType): void; disabled?: boolean }) {
@@ -29,7 +30,7 @@ export function TypeSwitch({ value, onChange, disabled }: { value: SwitchType; o
     buttons[next]?.focus();
   };
   return (
-    <div ref={group} className="pub-types" role="group" aria-label="What to publish" onKeyDown={onKey}>
+    <div ref={group} className="pub-types" role="group" aria-label={t('What to publish')} onKeyDown={onKey}>
       {TYPES.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
@@ -41,7 +42,7 @@ export function TypeSwitch({ value, onChange, disabled }: { value: SwitchType; o
           onClick={() => value !== id && onChange(id)}
         >
           <Icon aria-hidden="true" />
-          <span>{label}</span>
+          <span>{tr(label)}</span>
         </button>
       ))}
     </div>

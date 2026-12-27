@@ -9,6 +9,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type Keybo
 import { createPortal } from 'react-dom';
 import { HOST } from '../../lib/core';
 import { bytes, timeAgo } from '../../lib/format';
+import { msg, t, tc, tn, tr } from '../../lib/i18n.ts';
 import type { WatchNextRef } from '../../lib/metaDoc';
 import {
   afterTitlePublish,
@@ -58,7 +59,7 @@ type View = 'form' | 'review' | 'publishing' | 'done';
 const hasFiles = (d: PublishDraft) => Boolean(d.file || d.episodes.length || d.trailer);
 
 /** Closing while a stored draft was offered and not answered: that one stays, the form does not. */
-const NOT_KEPT = 'Your earlier draft stays on this device. What you entered here is not kept. To keep it, continue or discard that draft first.';
+const NOT_KEPT = msg('Your earlier draft stays on this device. What you entered here is not kept. To keep it, continue or discard that draft first.');
 
 /** The files of a draft, by fileKey: to tell whether a re-plan sends the same files. */
 const videoKeysOf = (plan: TitlePlan) => new Set((plan.resources ?? []).filter((r) => r.service === 'VIDEO').map((r) => resourceKey(r)));
@@ -99,7 +100,7 @@ export default function TitlePublish({
   const carry = forms?.videos;
   const [draft, setDraft] = useState<PublishDraft>(() => before?.draft ?? emptyDraft(formKind));
   const [notice, setNotice] = useState<{ tone: 'info' | 'danger' | 'warning'; text: string } | null>(() =>
-    titleKind === 'movie' && (carry?.length ?? 0) > 1 ? { tone: 'info', text: 'A movie is one video: the first one you picked is used. Choose TV Series to publish several as episodes.' } : null
+    titleKind === 'movie' && (carry?.length ?? 0) > 1 ? { tone: 'info', text: t('A movie is one video: the first one you picked is used. Choose TV Series to publish several as episodes.') } : null
   );
   const [publicNode, setPublicNode] = useState(false);
   const [newKeys, setNewKeys] = useState<WatchNextRef[]>([]);
@@ -156,15 +157,15 @@ export default function TitlePublish({
   useEffect(() => {
     if (titleKind !== 'series' || !carry?.length) return;
     let on = true;
-    void loadTitleTools().then((t) => {
+    void loadTitleTools().then((tools) => {
       if (!on) return;
       waiting.current = false;
       setDraft((d) => {
         // Only a file's name is shortened to the series in it: a typed "Babylon 5" stays.
         const own = d.title.trim();
         const named = own || carry[0].title;
-        const title = d.addTo || (own && !fileTitle) ? d.title : t.seriesGroup.parseShowTitle(named).seriesTitle || named;
-        return { ...d, title, episodes: t.episodes.addEpisodeFiles(d.episodes, carry.map((c) => c.file), title) };
+        const title = d.addTo || (own && !fileTitle) ? d.title : tools.seriesGroup.parseShowTitle(named).seriesTitle || named;
+        return { ...d, title, episodes: tools.episodes.addEpisodeFiles(d.episodes, carry.map((c) => c.file), title) };
       });
     });
     return () => {
@@ -212,12 +213,12 @@ export default function TitlePublish({
     try {
       setActiveName(n);
     } catch (e) {
-      toast.error('Could not switch names', errorText(e));
+      toast.error(t('Could not switch names'), errorText(e));
       return;
     }
     setChosenName(n);
     onNamePicked?.();
-    toast.info(`Now publishing as ${n}`);
+    toast.info(t('Now publishing as {name}', { name: n }));
   }
 
   // ---------------------------------------------------------------- closing and switching
@@ -229,17 +230,22 @@ export default function TitlePublish({
     const stopped = [...takenRef.current].some((k) => !k.startsWith('VIDEO/'));
     if (titleKind === 'trailer' || (!landedRef.current.size && !unsureRef.current.length && !stopped)) return true;
     const orphans = lastPlan.current ? orphanListings(lastPlan.current, landedRef.current) : [];
-    const one = orphans.length === 1;
     return guard.ask({
-      title: 'Leave without the rest?',
+      title: t('Leave without the rest?'),
       body: orphans.length
-        ? `${one ? `The listing “${orphans[0].title}” is` : `${orphans.length} listings are`} published, but ${one ? 'its video file' : 'their video files'} did not go through: ${one ? 'it shows' : 'they show'} on Q-Tube and ${one ? 'does' : 'do'} not play. Stay and press Try again, which sends only what is missing. Once you leave, this window cannot finish it under the same identifiers.`
+        ? orphans.length === 1
+          ? t('The listing “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay and press Try again, which sends only what is missing. Once you leave, this window cannot finish it under the same identifiers.', { title: orphans[0].title ?? '' })
+          : tn(
+              orphans.length,
+              '{n} listing is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay and press Try again, which sends only what is missing. Once you leave, this window cannot finish it under the same identifiers.',
+              '{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Stay and press Try again, which sends only what is missing. Once you leave, this window cannot finish it under the same identifiers.'
+            )
         : stopped
-          ? 'Publishing was stopped after some parts went through. They are on QDN without their data, so they show on Q-Tube and do not open. Stay and press Try again, which sends them again under the same identifiers. Once you leave, this window cannot.'
+          ? t('Publishing was stopped after some parts went through. They are on QDN without their data, so they show on Q-Tube and do not open. Stay and press Try again, which sends them again under the same identifiers. Once you leave, this window cannot.')
           : landedRef.current.size
-            ? 'Some parts were not published. Once you leave, this window cannot finish them under the same identifiers.'
-            : `${HOST} may still be publishing the files. Their listings are published from this window: once you leave, the title does not show.`,
-      confirmLabel: 'Leave',
+            ? t('Some parts were not published. Once you leave, this window cannot finish them under the same identifiers.')
+            : t('{host} may still be publishing the files. Their listings are published from this window: once you leave, the title does not show.', { host: HOST }),
+      confirmLabel: t('Leave'),
       tone: 'danger',
     });
   };
@@ -257,24 +263,24 @@ export default function TitlePublish({
     if (confirmOpen()) return;
     if (view === 'publishing') {
       const ok = await guard.ask({
-        title: 'Close while publishing?',
+        title: t('Close while publishing?'),
         body: step?.waiting
-          ? `Nothing more goes to ${HOST} until the network confirms earlier transactions, and the rest is sent from this window. Close it now and the rest is not published.`
+          ? t('Nothing more goes to {host} until the network confirms earlier transactions, and the rest is sent from this window. Close it now and the rest is not published.', { host: HOST })
           : titleKind === 'trailer' || !moreToSend()
-            ? `${HOST} finishes what you confirmed. You will not see here whether it went through.`
+            ? t('{host} finishes what you confirmed. You will not see here whether it went through.', { host: HOST })
             : together
-              ? `${HOST} finishes the part you confirmed, but the next parts are sent from this window. Close it before then and the title is not complete.`
-              : `${HOST} finishes what you confirmed, but the listings, cast & crew and series are published from this window once the files are sent. Close it before then and the title does not show.`,
-        confirmLabel: 'Close',
+              ? t('{host} finishes the part you confirmed, but the next parts are sent from this window. Close it before then and the title is not complete.', { host: HOST })
+              : t('{host} finishes what you confirmed, but the listings, cast & crew and series are published from this window once the files are sent. Close it before then and the title does not show.', { host: HOST }),
+        confirmLabel: t('Close'),
       });
       if (!ok) return;
     } else if (view === 'done') {
       if (!result?.ok && !(await leaveRest())) return;
     } else if (hasFiles(draft) || waiting.current || (offer && dirty)) {
       const ok = await guard.ask({
-        title: 'Close this window?',
-        body: titleKind === 'trailer' ? 'The file you picked is not kept.' : offer ? NOT_KEPT : 'What you typed is kept on this device for next time. The files you picked are not.',
-        confirmLabel: 'Close',
+        title: t('Close this window?'),
+        body: titleKind === 'trailer' ? t('The file you picked is not kept.') : offer ? tr(NOT_KEPT) : t('What you typed is kept on this device for next time. The files you picked are not.'),
+        confirmLabel: t('Close'),
       });
       if (!ok) return;
     }
@@ -283,28 +289,28 @@ export default function TitlePublish({
   }
 
   /** `openGenres`: chosen above the genres, so that list goes on there. */
-  async function switchType(t: SwitchType, openGenres = false) {
+  async function switchType(to: SwitchType, openGenres = false) {
     if (confirmOpen()) return;
     if (view === 'publishing') {
       const ok = await guard.ask({
-        title: 'Discard what you picked?',
-        body: `Publishing stops here. ${HOST} finishes what you confirmed, but nothing more is sent from this window.`,
-        confirmLabel: 'Discard',
+        title: t('Discard what you picked?'),
+        body: t('Publishing stops here. {host} finishes what you confirmed, but nothing more is sent from this window.', { host: HOST }),
+        confirmLabel: t('Discard'),
         tone: 'danger',
       });
       if (!ok) return;
     } else if (view === 'done') {
       if (!result?.ok && !(await leaveRest())) return;
-    } else if (t === 'rev' && (hasFiles(draft) || waiting.current || (offer && dirty))) {
+    } else if (to === 'rev' && (hasFiles(draft) || waiting.current || (offer && dirty))) {
       const ok = await guard.ask({
-        title: 'Discard what you picked?',
-        body: offer ? NOT_KEPT : 'The files you picked are not kept. What you typed stays on this device for next time.',
-        confirmLabel: 'Discard',
+        title: t('Discard what you picked?'),
+        body: offer ? tr(NOT_KEPT) : t('The files you picked are not kept. What you typed stays on this device for next time.'),
+        confirmLabel: t('Discard'),
         tone: 'danger',
       });
       if (!ok) return;
     }
-    if (t === 'rev') {
+    if (to === 'rev') {
       void stored.save();
       onClose();
       openQuickRev();
@@ -312,13 +318,13 @@ export default function TitlePublish({
     }
     if (view === 'publishing' || view === 'done') {
       void stored.save();
-      onSwitchType(t, { kind: null, name, openGenres });
+      onSwitchType(to, { kind: null, name, openGenres });
       return;
     }
     work.current?.abort();
-    stored.leave(hasOwnDetails(draft, carry ?? [], t, typed));
+    stored.leave(hasOwnDetails(draft, carry ?? [], to, typed));
     const named = Boolean(draft.title.trim()) && !typed.title.trim();
-    onSwitchType(t, { kind: formKind, name, openGenres, waiting: waiting.current, form: { draft, answered: stored.free, fileTitle: named } });
+    onSwitchType(to, { kind: formKind, name, openGenres, waiting: waiting.current, form: { draft, answered: stored.free, fileTitle: named } });
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -330,11 +336,11 @@ export default function TitlePublish({
   async function review() {
     if (busy) return;
     if (!session) {
-      setNotice({ tone: 'info', text: `Sign in with ${HOST} to publish.` });
+      setNotice({ tone: 'info', text: t('Sign in with {host} to publish.', { host: HOST }) });
       return;
     }
     if (!name) {
-      setNotice({ tone: 'warning', text: noNameText(`Publishing needs a Qortal name. Register one in ${HOST}, then come back.`) });
+      setNotice({ tone: 'warning', text: noNameText(t('Publishing needs a Qortal name. Register one in {host}, then come back.', { host: HOST })) });
       return;
     }
     // A trailer carries its title's name on QDN: never published before that is known.
@@ -346,7 +352,7 @@ export default function TitlePublish({
     void queryClient.invalidateQueries({ queryKey: ['balance'] });
     setView('review');
     setPlan(null);
-    setPlanning({ text: 'Getting the details ready…', fraction: 0 });
+    setPlanning({ text: t('Getting the details ready…'), fraction: 0 });
     const ctrl = new AbortController();
     work.current = ctrl;
     try {
@@ -424,10 +430,10 @@ export default function TitlePublish({
     setStep(null);
     setStatuses({});
     const trailer = titleKind === 'trailer';
-    const atOnce = trailer ? `Publishing the trailer. Confirm in ${HOST}.` : `Publishing. Confirm in ${HOST}.`;
-    const stepOne = `Step 1 of 2: publishing the video files. Confirm in ${HOST}.`;
+    const atOnce = trailer ? t('Publishing the trailer. Confirm in {host}.', { host: HOST }) : t('Publishing. Confirm in {host}.', { host: HOST });
+    const stepOne = t('Step 1 of 2: publishing the video files. Confirm in {host}.', { host: HOST });
     // What to confirm is said once the request goes out (onStep).
-    if (!unsureRef.current.length) setAnnounce('Getting ready…');
+    if (!unsureRef.current.length) setAnnounce(t('Getting ready…'));
     const r = await runTitlePlan(
       p,
       {
@@ -446,12 +452,12 @@ export default function TitlePublish({
           if (!s.waiting) setStatuses((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !s.keys.includes(k))));
           setAnnounce(
             s.waiting
-              ? 'Waiting for the network to confirm earlier transactions.'
+              ? t('Waiting for the network to confirm earlier transactions.')
               : s.oneRequest || trailer
                 ? atOnce
                 : s.step === 1
                   ? stepOne
-                  : `Step 2 of 2: publishing the listings. Confirm in ${HOST}.`
+                  : t('Step 2 of 2: publishing the listings. Confirm in {host}.', { host: HOST })
           );
         },
         // An open close question holds the next request back until it is answered.
@@ -460,7 +466,7 @@ export default function TitlePublish({
         onChecking: (on) => {
           if (!guard.alive.current) return;
           setChecking(on);
-          if (on) setAnnounce('Checking what is already on QDN.');
+          if (on) setAnnounce(t('Checking what is already on QDN.'));
         },
       },
       landedRef.current,
@@ -483,19 +489,19 @@ export default function TitlePublish({
     if (r.ok) {
       if (titleKind !== 'trailer') stored.published();
       setView('done');
-      setAnnounce('Published.');
+      setAnnounce(t('Published.'));
       return;
     }
     // Declined before anything went through: back to the Review, as it was. A Stop in GO after
     // some of it went through leaves those on QDN without their data: they are shown, to send again.
     if (r.cancelled && !r.landed.size && !r.unsure.length && !takenRef.current.size) {
       setView('review');
-      setNotice({ tone: 'info', text: 'Publishing was cancelled. Nothing was published.' });
-      setAnnounce('Publishing was cancelled. Nothing was published.');
+      setNotice({ tone: 'info', text: t('Publishing was cancelled. Nothing was published.') });
+      setAnnounce(t('Publishing was cancelled. Nothing was published.'));
       return;
     }
     setView('done');
-    setAnnounce('Some parts were not published.');
+    setAnnounce(t('Some parts were not published.'));
   }
 
   function open() {
@@ -508,28 +514,27 @@ export default function TitlePublish({
 
   // ---------------------------------------------------------------- views
 
-  const label = titleKind === 'movie' ? 'Movie' : titleKind === 'series' ? 'TV Series' : 'Trailer';
-  const headingText = view === 'review' ? 'Review' : view === 'publishing' ? 'Publishing' : view === 'done' ? (result?.ok ? 'Published' : 'Done') : titleKind === 'trailer' ? 'Publish a trailer' : `Publish a ${label === 'Movie' ? 'movie' : 'TV series'}`;
+  const headingText = view === 'review' ? tc('verb', 'Review') : view === 'publishing' ? t('Publishing') : view === 'done' ? (result?.ok ? t('Published') : t('Done')) : titleKind === 'trailer' ? t('Publish a trailer') : titleKind === 'movie' ? t('Publish a movie') : t('Publish a TV series');
   const Form = formKind === 'movie' ? MovieForm : SeriesForm;
 
   const account = !session ? (
     <div className="pub-note info">
       <Info aria-hidden="true" />
       <div>
-        Sign in with {HOST} to publish.{' '}
+        {t('Sign in with {host} to publish.', { host: HOST })}{' '}
         <button type="button" className="pub-link" onClick={() => void signIn()}>
-          Sign in
+          {t('Sign in')}
         </button>
       </div>
     </div>
   ) : !name ? (
     <div className="pub-note warning">
       <AlertTriangle aria-hidden="true" />
-      <div>{noNameText(`Publishing needs a Qortal name. Register one in ${HOST}, then come back.`)}</div>
+      <div>{noNameText(t('Publishing needs a Qortal name. Register one in {host}, then come back.', { host: HOST }))}</div>
     </div>
   ) : (
     <div className="pub-as">
-      <span className="pub-as-label">Publish as</span>
+      <span className="pub-as-label">{t('Publish as')}</span>
       <NameSwitch value={name} names={names} primary={session.primaryName} recent={recentNames} onChange={pickName} disabled={busy || view === 'done'} />
     </div>
   );
@@ -548,18 +553,18 @@ export default function TitlePublish({
           <h2 id={titleId} ref={heading} tabIndex={-1}>
             {headingText}
           </h2>
-          {titleKind !== 'trailer' && <TypeSwitch value={titleKind} onChange={(t) => void switchType(t)} />}
-          <button type="button" className="pub-close" aria-label="Close" onClick={() => void requestClose()}>
+          {titleKind !== 'trailer' && <TypeSwitch value={titleKind} onChange={(to) => void switchType(to)} />}
+          <button type="button" className="pub-close" aria-label={t('Close')} onClick={() => void requestClose()}>
             <X aria-hidden="true" />
           </button>
         </header>
 
         <div className="pub-body">
-          {notice && !(name && notice.text === NAMES_UNREAD) && (
+          {notice && !(name && notice.text === tr(NAMES_UNREAD)) && (
             <div className={clsx('pub-note', notice.tone)} role="alert">
               {notice.tone === 'info' ? <Info aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
               <div>{notice.text}</div>
-              <button type="button" className="pub-note-x" aria-label="Dismiss" onClick={() => setNotice(null)}>
+              <button type="button" className="pub-note-x" aria-label={t('Dismiss')} onClick={() => setNotice(null)}>
                 <X aria-hidden="true" />
               </button>
             </div>
@@ -569,8 +574,11 @@ export default function TitlePublish({
             <div className="pub-note info pub-draft-offer" role="status">
               <Info aria-hidden="true" />
               <div>
-                <strong>Continue your draft?</strong> {offer.draft.title.trim() ? `“${offer.draft.title.trim()}”` : 'Your details'} from {timeAgo(offer.savedAt)}.{' '}
-                {hasFiles(draft) ? 'The files you picked stay.' : 'Add the files again to publish it.'}
+                <strong>{t('Continue your draft?')}</strong>{' '}
+                {offer.draft.title.trim()
+                  ? tc('a draft', '“{title}” from {time}.', { title: offer.draft.title.trim(), time: timeAgo(offer.savedAt) })
+                  : tc('a draft', 'Your details from {time}.', { time: timeAgo(offer.savedAt) })}{' '}
+                {hasFiles(draft) ? t('The files you picked stay.') : t('Add the files again to publish it.')}
                 <span className="pub-draft-actions">
                   <button
                     type="button"
@@ -580,14 +588,14 @@ export default function TitlePublish({
                       stored.answer(true);
                     }}
                   >
-                    Continue
+                    {t('Continue')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => stored.answer(false)}
                   >
-                    {dirty ? 'Discard that draft' : 'Start over'}
+                    {dirty ? t('Discard that draft') : t('Start over')}
                   </button>
                 </span>
               </div>
@@ -611,7 +619,7 @@ export default function TitlePublish({
                 <Suspense
                   fallback={
                     <div className="pub-loading" role="status">
-                      <span className="spinner" aria-hidden="true" /> Opening the form…
+                      <span className="spinner" aria-hidden="true" /> {t('Opening the form…')}
                     </div>
                   }
                 >
@@ -649,21 +657,21 @@ export default function TitlePublish({
                 </span>
               ) : plan ? (
                 <span>
-                  {plan.resourceCount} {plan.resourceCount === 1 ? 'resource' : 'resources'} · {HOST} asks {plan.confirmations === 1 ? 'once' : `${plan.confirmations} times`}
+                  {tn(plan.resourceCount, '{n} resource', '{n} resources')} · {plan.confirmations === 1 ? t('{host} asks once', { host: HOST }) : tn(plan.confirmations, '{host} asks {n} time', '{host} asks {n} times', { host: HOST })}
                 </span>
               ) : null}
             </div>
             <div className="pub-foot-actions">
               <button type="button" className="btn" onClick={backToForm}>
-                Back
+                {t('Back')}
               </button>
               <button type="button" className="btn btn-primary pub-go" disabled={!plan || blockers.length > 0} onClick={() => void publish()}>
                 {planning ? (
                   <>
-                    <span className="spinner" aria-hidden="true" /> Preparing…
+                    <span className="spinner" aria-hidden="true" /> {t('Preparing…')}
                   </>
                 ) : (
-                  'Publish'
+                  t('Publish')
                 )}
               </button>
             </div>
@@ -675,16 +683,16 @@ export default function TitlePublish({
             <div className="pub-foot-actions">
               {result && !result.ok && (
                 <button type="button" className="btn" onClick={() => void publish()}>
-                  {result.unsure.length ? 'Check again' : 'Try again'}
+                  {result.unsure.length ? t('Check again') : t('Try again')}
                 </button>
               )}
               {result?.ok && titleKind !== 'trailer' && plan && (
                 <button type="button" className="btn" onClick={open}>
-                  Open it
+                  {t('Open it')}
                 </button>
               )}
               <button type="button" className="btn btn-primary" onClick={() => void requestClose()}>
-                Done
+                {t('Done')}
               </button>
             </div>
           </footer>
@@ -722,14 +730,14 @@ function TrailerForm({
   return (
     <div className="pub-trailer">
       {title || loading ? (
-        <p className="pub-hint">{title ? `A trailer for “${title}”.` : 'Looking up the title…'}</p>
+        <p className="pub-hint">{title ? t('A trailer for “{title}”.', { title }) : t('Looking up the title…')}</p>
       ) : (
         <div className="pub-note danger" role="alert">
           <AlertTriangle aria-hidden="true" />
           <div>
-            Couldn’t read the title this trailer belongs to.{' '}
+            {t('Couldn’t read the title this trailer belongs to.')}{' '}
             <button type="button" className="pub-link" onClick={onRetry}>
-              Try again
+              {t('Try again')}
             </button>
           </div>
         </div>
@@ -743,10 +751,10 @@ function TrailerForm({
             {file.name} · {bytes(file.size)}
           </p>
         ) : (
-          <p className="pub-drop-title">Choose the trailer’s video file</p>
+          <p className="pub-drop-title">{t('Choose the trailer’s video file')}</p>
         )}
         <button type="button" className="btn pub-choose" onClick={() => input.current?.click()}>
-          {file ? 'Choose another file' : 'Choose file'}
+          {file ? t('Choose another file') : t('Choose file')}
         </button>
         <input
           ref={input}
@@ -762,12 +770,12 @@ function TrailerForm({
       {publicNode && file && file.size > 1_000_000 && (
         <div className="pub-note warning">
           <AlertTriangle aria-hidden="true" />
-          <div>You are connected through a public node. Public nodes may refuse files over 1 MB, so this trailer may not publish. A Qortal node of your own takes large videos.</div>
+          <div>{t('You are connected through a public node. Public nodes may refuse files over 1 MB, so this trailer may not publish. A Qortal node of your own takes large videos.')}</div>
         </div>
       )}
       <div className="pub-foot-actions">
         <button type="button" className="btn btn-primary" disabled={!file || !title} onClick={onReview}>
-          Review
+          {tc('verb', 'Review')}
         </button>
       </div>
     </div>
