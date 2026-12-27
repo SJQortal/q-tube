@@ -1,6 +1,7 @@
 // The genres of Music, and how the genres that Ear-Bump, Q-Music and Q-Share publish are read as
 // them. These are not the categories of videos (../genres.ts). Pure, so it can be tested on its own.
-import { shownGenre } from '../genres.ts';
+import { genrePhrase, shownGenre } from '../genres.ts';
+import type { Phrase } from '../i18n.ts';
 
 /** In English. The categories of music videos (../genres.ts) have the same names, and their translations. */
 const NAMES = {
@@ -42,6 +43,9 @@ export const isMusicGenre = (g: unknown): g is MusicGenre =>
 
 /** The name of a genre as it is shown. */
 export const musicGenreName = (g: MusicGenre): string => shownGenre(NAMES[g]);
+/** The same for a text that is kept (tp). */
+export const musicGenrePhrase = (g: MusicGenre): Phrase =>
+  genrePhrase(NAMES[g]);
 /** Its English name, to look for in what people wrote or type: never shown. */
 export const musicGenreNameEn = (g: MusicGenre): string => NAMES[g];
 

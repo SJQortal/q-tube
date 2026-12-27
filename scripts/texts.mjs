@@ -65,7 +65,7 @@ export function collect(list = files()) {
         const fn = n.expression.text;
         const [a, b, c] = n.arguments;
         const where = at(s, n);
-        if (fn === 't' || fn === 'msg') {
+        if (fn === 't' || fn === 'msg' || fn === 'phrase') {
           const l = literals(a);
           if (l) l.forEach((k) => add(k, where));
           else wrong.push(`${where}: ${fn}() needs the text itself (tr() for one that a constant holds)`);
@@ -139,14 +139,14 @@ export function loose(list = files()) {
       const x = text.replace(/\s+/g, ' ').trim();
       if (/[A-Za-z]{2}/.test(x) && !SAME.test(x)) out.push(`${at(s, n)}: ${x.slice(0, 140)}`);
     };
-    const FN = /^(t|tn|tc|tr|msg|require|querySelector(All)?|closest|matches|getItem|setItem|addEventListener|removeEventListener|dispatchEvent|setAttribute|getAttribute|getPropertyValue|setProperty|import)$/;
+    const FN = /^(t|tn|tc|tr|msg|phrase|require|querySelector(All)?|closest|matches|getItem|setItem|addEventListener|removeEventListener|dispatchEvent|setAttribute|getAttribute|getPropertyValue|setProperty|import)$/;
     (function visit(n) {
       if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n) || ts.isTypeNode(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) return;
       if (ts.isCallExpression(n)) {
         const fn = ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : '';
         const of = ts.isPropertyAccessExpression(n.expression) ? n.expression.expression.getText(s) : '';
         if (FN.test(fn) || of === 'console') {
-          if (/^(t|tn|tc|msg)$/.test(fn)) n.arguments.slice(1).forEach((x) => ts.isObjectLiteralExpression(x) && visit(x));
+          if (/^(t|tn|tc|msg|phrase)$/.test(fn)) n.arguments.slice(1).forEach((x) => ts.isObjectLiteralExpression(x) && visit(x));
           return;
         }
       }

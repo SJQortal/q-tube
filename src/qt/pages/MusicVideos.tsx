@@ -13,12 +13,13 @@ import { MusicVideoCard } from '../components/music/MusicVideoCard';
 import { SectionHead } from '../components/SectionHead';
 import { Banner, Button, EmptyState, Skeleton } from '../components/ui';
 import { VideoGridSkeleton } from '../components/VideoCard';
-import { t, tc, tn } from '../lib/i18n.ts';
+import { phrase, t, tc, tn, type Phrase } from '../lib/i18n.ts';
 import {
   isOfKind,
   kindCounts,
   listVideos,
   musicGenreName,
+  musicGenrePhrase,
   musicVideosPath,
   searchVideos,
   useMusicVideos,
@@ -78,13 +79,12 @@ export function MusicVideos({
       : some;
   }, [videos, kinds, words, genre]);
   const kindName = genre && musicGenreName(genre);
-  const title = [t('Music videos'), kindName, words && `“${words}”`]
-    .filter(Boolean)
-    .join(' · ');
-  const onOpen = useCallback(
-    () => listVideos(title, musicVideosPath(genre, words), found),
-    [title, genre, words, found]
-  );
+  const onOpen = useCallback(() => {
+    const title: Phrase = [phrase('Music videos')];
+    if (genre) title.push(musicGenrePhrase(genre));
+    if (words) title.push(`“${words}”`);
+    listVideos(title, musicVideosPath(genre, words), found);
+  }, [genre, words, found]);
   const row = useRef<HTMLDivElement>(null);
   useShowChosen(row, `${genre} ${counts !== null}`);
   const open = (g: MusicGenre | null) =>

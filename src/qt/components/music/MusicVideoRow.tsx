@@ -1,5 +1,6 @@
 import { PlaySquare } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { tp, type Phrase } from '../../lib/i18n.ts';
 import type { MusicVideo } from '../../lib/music/types';
 import { listVideos } from '../../lib/music/videoList';
 import { videoKeyOf } from '../../lib/music/videoQueue';
@@ -17,7 +18,7 @@ export function MusicVideoRow({
   action,
   loading,
 }: {
-  title: string;
+  title: Phrase;
   to: string;
   videos: readonly MusicVideo[];
   action?: ReactNode;
@@ -27,7 +28,7 @@ export function MusicVideoRow({
   if (!row.length && !loading) return null;
   return (
     <ShelfRow
-      title={title}
+      title={tp(title)}
       to={to}
       icon={<PlaySquare />}
       action={action}

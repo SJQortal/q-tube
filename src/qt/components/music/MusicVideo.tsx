@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { AudioLines, ListVideo, MicVocal, Shuffle } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { duration, timeAgo } from '../../lib/format';
-import { msg, t, tc, tr } from '../../lib/i18n.ts';
+import { msg, phrase, t, tc, tp, tr } from '../../lib/i18n.ts';
 import {
   afterThis,
   goOnWith,
@@ -15,6 +15,7 @@ import {
   listVideos,
   mixVideos,
   musicGenreName,
+  musicGenrePhrase,
   musicPath,
   musicVideoPath,
   musicVideosPath,
@@ -283,7 +284,7 @@ const STEP = 25;
 
 function Queue({ nav }: { nav: MusicVideoNav }) {
   const { title: called, to, ordered } = useVideoList();
-  const title = called === LIKE_THIS ? tr(called) : called;
+  const title = called === LIKE_THIS ? tr(called) : tp(called);
   const autoplay = useSettings((s) => s.autoplayNext);
   const update = useSettings((s) => s.update);
   const [shown, setShown] = useState(STEP);
@@ -437,19 +438,19 @@ function More({ nav, video }: PartProps<MusicVideoNav>) {
         </section>
       )}
       <MusicVideoRow
-        title={t('More from {name}', { name: video.name })}
+        title={phrase('More from {name}', { name: video.name })}
         to={musicVideosPath(null, video.name)}
         videos={ofChannel}
       />
       {kind ? (
         <MusicVideoRow
-          title={t('More {genre}', { genre: musicGenreName(kind) })}
+          title={phrase('More {genre}', { genre: musicGenrePhrase(kind) })}
           to={musicVideosPath(kind)}
           videos={ofKind}
         />
       ) : (
         <MusicVideoRow
-          title={t('New music videos')}
+          title={phrase('New music videos')}
           to={musicPath('videos')}
           videos={others}
         />

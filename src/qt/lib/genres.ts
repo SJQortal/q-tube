@@ -22,7 +22,7 @@
 //
 // Plain data and functions (no page, no node): scripts/test-genres.mjs.
 import type { CategoryIconName } from './categoryArt';
-import { msg, t, tc, tn, tr } from './i18n.ts';
+import { msg, t, tn, tr, type Phrase } from './i18n.ts';
 
 /** Genres (or categories) a title can have. */
 export const GENRES_MAX = 4;
@@ -690,27 +690,30 @@ export const TOP_CATEGORIES: readonly number[] = [
 export const isNew = (id: number): boolean =>
   isVideoCategory(id) && genreKeywords(id).length === 1;
 
-/** Names that are another word elsewhere, or could be: these say what they are, so msg() is not for them. */
-const APART: ReadonlyMap<string, () => string> = new Map([
-  ['Other', () => tc('genre', 'Other')],
-  ['Action', () => tc('film genre', 'Action')],
-  ['Western', () => tc('film genre', 'Western')],
-  ['Reality', () => tc('TV genre', 'Reality')],
-  ['Soap', () => tc('TV genre', 'Soap')],
-  ['History', () => tc('the past', 'History')],
-  ['Space', () => tc('astronomy', 'Space')],
-  ['Style', () => tc('fashion', 'Style')],
-  ['Review', () => tc('kind of video', 'Review')],
-  ['Classical', () => tc('music genre', 'Classical')],
-  ['Country', () => tc('music genre', 'Country')],
-  ['House', () => tc('music genre', 'House')],
-  ['Latin', () => tc('music genre', 'Latin')],
-  ['Metal', () => tc('music genre', 'Metal')],
-  ['World', () => tc('music genre', 'World')],
+/** Names that are another word elsewhere, or could be: with what they are, as in the files. */
+const APART: ReadonlyMap<string, string> = new Map([
+  ['Other', msg('Other ## genre')],
+  ['Action', msg('Action ## film genre')],
+  ['Western', msg('Western ## film genre')],
+  ['Reality', msg('Reality ## TV genre')],
+  ['Soap', msg('Soap ## TV genre')],
+  ['History', msg('History ## the past')],
+  ['Space', msg('Space ## astronomy')],
+  ['Style', msg('Style ## fashion')],
+  ['Review', msg('Review ## kind of video')],
+  ['Classical', msg('Classical ## music genre')],
+  ['Country', msg('Country ## music genre')],
+  ['House', msg('House ## music genre')],
+  ['Latin', msg('Latin ## music genre')],
+  ['Metal', msg('Metal ## music genre')],
+  ['World', msg('World ## music genre')],
 ]);
 /** The `name` of a genre as it is shown. */
-export const shownGenre = (name: string): string =>
-  APART.get(name)?.() ?? tr(name);
+export const shownGenre = (name: string): string => tr(APART.get(name) ?? name);
+/** The same for a text that is kept (tp). */
+export const genrePhrase = (name: string): Phrase => ({
+  text: APART.get(name) ?? name,
+});
 
 /** The English name by an id, to compare or to look for in what people wrote: never shown. */
 export const genreNameEn = (id: number | null | undefined): string =>

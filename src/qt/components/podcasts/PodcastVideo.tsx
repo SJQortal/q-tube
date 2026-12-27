@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { duration, type Chapter } from '../../lib/format';
-import { t, tc, tn } from '../../lib/i18n.ts';
+import { phrase, t, tc, tn, tp } from '../../lib/i18n.ts';
 import { useVideoList } from '../../lib/music/videoList';
 import { afterThis, videoKeyOf } from '../../lib/music/videoQueue';
 import { scrollMotion } from '../../lib/motion';
@@ -20,6 +20,7 @@ import {
   episodesWith,
   goesOn,
   topicName,
+  topicPhrase,
   topicsOf,
   variedOf,
 } from '../../lib/podcasts/library';
@@ -387,7 +388,8 @@ const QueueRow = memo(function QueueRow({
 const STEP = 25;
 
 function Queue({ nav }: { nav: PodcastNav }) {
-  const { title, to } = useVideoList();
+  const { title: called, to } = useVideoList();
+  const title = tp(called);
   const autoplay = useSettings((s) => s.autoplayNext);
   const update = useSettings((s) => s.update);
   const [shown, setShown] = useState(STEP);
@@ -515,7 +517,7 @@ function More({ nav, video }: PartProps<PodcastNav>) {
     <div className="mv-more">
       {notes && <ShowNotes text={notes} />}
       <EpisodeShelf
-        title={tc('a guest', 'More with {name}', { name: first ?? '' })}
+        title={phrase('More with {name} ## a guest', { name: first ?? '' })}
         icon={<MicVocal />}
         to={podcastsPath(null, plainName(first ?? ''))}
         episodes={withGuest.slice(0, IN_ROW)}
@@ -525,9 +527,9 @@ function More({ nav, video }: PartProps<PodcastNav>) {
       <EpisodeShelf
         title={
           topic === null
-            ? tc('podcasts', 'Other shows')
-            : tc('podcasts', 'Other shows: {topic}', {
-                topic: topicName(topic),
+            ? phrase('Other shows ## podcasts')
+            : phrase('Other shows: {topic} ## podcasts', {
+                topic: topicPhrase(topic),
               })
         }
         icon={topic === null ? <Podcast /> : <CategoryIcon id={topic} />}

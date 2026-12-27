@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { duration, num } from '../../lib/format';
-import { t, tc } from '../../lib/i18n.ts';
+import { t, tc, tp, type Phrase } from '../../lib/i18n.ts';
 import { videoKeyOf } from '../../lib/music/videoQueue';
 import { wholeTitle, withTitle } from '../../lib/podcasts/episodes';
 import { aboutIn } from '../../lib/podcasts/library';
@@ -200,7 +200,7 @@ export const EpisodeRow = memo(function EpisodeRow({
 
 /** What opens an episode of a list. It stays the same when the list grows, so that its cards are not drawn again. */
 function useOpens(
-  title: string,
+  title: Phrase,
   to: string,
   list: readonly PodcastEpisode[]
 ): (e: PodcastEpisode) => void {
@@ -229,7 +229,7 @@ export function EpisodeList({
   episodes: readonly PodcastEpisode[];
   lib: Pick<PodcastLibrary, 'showOf'>;
   /** What the queue calls this list, and its page. */
-  title: string;
+  title: Phrase;
   to: string;
   own?: boolean;
   /** Older ones may come while it is shown (usePodcasts' `fresh`): then those that are on the page stay where they are. */
@@ -272,7 +272,7 @@ export function EpisodeShelf({
   lib,
   loading,
 }: {
-  title: string;
+  title: Phrase;
   icon: ReactNode;
   to: string;
   episodes: readonly PodcastEpisode[];
@@ -284,7 +284,7 @@ export function EpisodeShelf({
   if (!episodes.length && !loading) return null;
   return (
     <ShelfRow
-      title={title}
+      title={tp(title)}
       to={to}
       icon={icon}
       count={episodes.length}

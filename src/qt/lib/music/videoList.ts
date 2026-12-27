@@ -1,14 +1,15 @@
 // The list a music video was opened from: the others of it play after it. Each video that was open
 // keeps its list, so that Back and a reload bring it back (sessionStorage).
 import { create } from 'zustand';
+import type { Phrase } from '../i18n.ts';
 import type { MusicVideo } from './types.ts';
 import { mixed, videoKeyOf } from './videoQueue.ts';
 
 export interface VideoList {
   /** Another list has another number. */
   id: number;
-  /** What the queue calls it. */
-  title: string;
+  /** What the queue calls it: kept, so not in the language of now. */
+  title: Phrase;
   /** Its page. */
   to: string | null;
   /** The videos (videoKeyOf), in the order they play in. */
@@ -28,7 +29,7 @@ export const useVideoList = create<VideoList>(() => ({
 let lastId = 0;
 /** One of these videos is opened, or was found to be like the one that is open. */
 export function listVideos(
-  title: string,
+  title: Phrase,
   to: string | null,
   videos: readonly MusicVideo[]
 ): void {
@@ -67,7 +68,7 @@ interface Kept {
 }
 const isList = (x: VideoList | null): x is VideoList =>
   Number.isFinite(x?.id) &&
-  typeof x?.title === 'string' &&
+  x?.title != null &&
   Array.isArray(x.keys) &&
   (x.ordered === null || Array.isArray(x.ordered));
 

@@ -56,7 +56,7 @@ import {
 } from '../components/ui';
 import { bytes } from '../lib/format';
 import { showChannel, useChannelHidden } from '../lib/hidden';
-import { listed, t, tc, tn } from '../lib/i18n.ts';
+import { listed, phrase, t, tc, tn } from '../lib/i18n.ts';
 import {
   albumsOfArtist,
   albumsOfGenre,
@@ -438,7 +438,7 @@ function Rows({ music }: { music: MusicData }) {
         </Link>
       </div>
       <MusicVideoRow
-        title={t('Music videos')}
+        title={phrase('Music videos')}
         to={musicPath('videos')}
         videos={videos.videos}
         loading={videos.loading}
@@ -592,7 +592,7 @@ function Found({
   return (
     <>
       <MusicVideoRow
-        title={t('Music videos')}
+        title={phrase('Music videos')}
         to={musicVideosPath(null, words)}
         videos={videos}
       />
@@ -874,7 +874,7 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
       ) : (
         <>
           <MusicVideoRow
-            title={t('Music videos')}
+            title={phrase('Music videos')}
             to={musicVideosPath(genre)}
             videos={videos}
           />
@@ -1052,7 +1052,7 @@ function ArtistPage({ artist: key }: { artist: string }) {
         </p>
       </Hero>
       <MusicVideoRow
-        title={t('Music videos')}
+        title={phrase('Music videos')}
         to={musicVideosPath(null, artist.name)}
         videos={videos}
       />

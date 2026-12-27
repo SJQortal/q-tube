@@ -5,7 +5,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import { firstName, shownEpisodeCode, shownTitle } from '../src/qt/lib/episodeCode.ts';
 import { bytes, compact, countdown, num, qort, timeAgo } from '../src/qt/lib/format.ts';
-import { listed, locale, msg, partsOf, setTexts, t, tc, tn, tr } from '../src/qt/lib/i18n.ts';
+import { genrePhrase, shownGenre } from '../src/qt/lib/genres.ts';
+import { listed, locale, msg, partsOf, phrase, setTexts, t, tc, tn, tp, tr } from '../src/qt/lib/i18n.ts';
 import { LANGUAGES, matchLanguage } from '../src/qt/lib/languages.ts';
 import { foundIn, searchMusic } from '../src/qt/lib/music/library.ts';
 import { check, collect, languages } from './texts.mjs';
@@ -152,6 +153,17 @@ test('a constant’s text with a meaning, and sizes in the units of the language
   setTexts('fr', { 'TV Series': 'Séries TV', 'TV Series ## one series': 'Série TV', Like: 'J’aime' });
   assert.deepEqual([tr('TV Series'), tr('TV Series ## one series'), tr('Like ## verb'), tr('Other ## x')], ['Séries TV', 'Série TV', 'J’aime', 'Other']);
   assert.equal(bytes(3.4 * 1048576).replace(/\s/, ' '), '3,4 Mo');
+});
+
+test('a text that is kept is shown in the language of then, with what is filled in', () => {
+  const kept = JSON.stringify([phrase('More from {name}', { name: 'Save' }), phrase('Other shows: {topic} ## podcasts', { topic: genrePhrase('House') }), [phrase('Save'), '“Save”'], 'Save', phrase('{n} of {all}', { n: 3, all: '4' })]);
+  const shown = () => JSON.parse(kept).map(tp);
+  assert.deepEqual(shown(), ['More from Save', 'Other shows: House', 'Save · “Save”', 'Save', '3 of 4']);
+  setTexts('de', { Save: 'Speichern', 'More from {name}': 'Mehr von {name}', 'Other shows: {topic} ## podcasts': 'Andere Podcasts: {topic}', House: 'Haus', 'House ## music genre': 'House-Musik', '{n} of {all}': '{n} von {all}' });
+  assert.deepEqual(shown(), ['Mehr von Save', 'Andere Podcasts: House-Musik', 'Speichern · “Save”', 'Save', '3 von 4']);
+  assert.equal(shownGenre('House'), 'House-Musik');
+  setTexts('ar', { 'More from {name}': 'المزيد من {name}' });
+  assert.equal(shown()[0], t('More from {name}', { name: 'Save' }));
 });
 
 test('Arabic: a text that begins with a name is still Arabic, and names stand apart in it', () => {

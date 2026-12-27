@@ -3,11 +3,12 @@
 import {
   genreName,
   genreNameEn,
+  genrePhrase,
   inGenre,
   PODCAST_TOPICS,
   type Filed,
 } from '../genres.ts';
-import { t, tn } from '../i18n.ts';
+import { phrase, t, tn, tp, type Phrase } from '../i18n.ts';
 import { foundIn } from '../music/library.ts';
 import { afterThis, videoKeyOf } from '../music/videoQueue.ts';
 import {
@@ -45,8 +46,12 @@ export function topicsOf(v: Filed): readonly number[] {
     topicsRead.set(v, (topics = TOPICS.filter((id) => inGenre(v, id))));
   return topics;
 }
+export const topicPhrase = (topic: PodcastTopic): Phrase =>
+  topic === 'interviews'
+    ? phrase('Interviews')
+    : genrePhrase(genreNameEn(topic));
 export const topicName = (topic: PodcastTopic): string =>
-  topic === 'interviews' ? t('Interviews') : genreName(topic);
+  tp(topicPhrase(topic));
 
 /**
  * How many there are, where older ones may still be missing (`whole`: none is). On a node of one's

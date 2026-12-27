@@ -7,6 +7,7 @@
 //   tn(n, '{n} video', '{n} videos')     with a number: every language has its own plurals
 //   tc('verb', 'Rev')                    a word that means two things in English: says which
 //   msg('Save')                          marks a text kept in a constant, shown later with tr(text)
+//   phrase('Hide {name}?', { name })     the same with what is filled in: kept in a store, shown with tp(phrase)
 //   <T text="By <a>{name}</a>" … />      a text with parts of its own (components/T.tsx)
 //
 // Always a whole sentence, never one glued from parts: the order of words differs. Never for what is
@@ -81,6 +82,24 @@ export function tr(text: string): string {
 
 /** Marks a text that is shown later (tr): the list of texts needs to know it. */
 export const msg = <const S extends string>(text: S): S => text;
+
+/**
+ * A text that is kept (in a store, on this device) and may be shown in another language than it was
+ * made in: the English one with what is filled in. A string stays as it is: a name, what the host
+ * said, a text kept before there were phrases. Several of them are joined with " · ".
+ */
+export type Phrase = string | { text: string; vars?: Record<string, Given | Phrase> } | Phrase[];
+type PhraseArgs<S extends string> = [VarsOf<S>] extends [never] ? [] : [vars: Record<VarsOf<S>, Given | Phrase>];
+
+/** Makes one: phrase('More from {name}', { name }), and with a meaning phrase('Other shows ## podcasts'). */
+export const phrase = <const S extends string>(text: S, ...[vars]: PhraseArgs<S>): Phrase => (vars ? { text, vars } : { text });
+
+/** A phrase in the language in use. */
+export function tp(p: Phrase): string {
+  if (typeof p === 'string') return p;
+  if (Array.isArray(p)) return p.map(tp).join(' · ');
+  return fill(tr(p.text), p.vars && Object.fromEntries(Object.entries(p.vars).map(([k, v]) => [k, typeof v === 'number' ? v : tp(v)])));
+}
 
 /** `what` says which of its meanings an English text has: tc('noun', 'Like'). */
 export function tc<const S extends string>(what: string, text: S, ...[vars]: Args<S>): string {

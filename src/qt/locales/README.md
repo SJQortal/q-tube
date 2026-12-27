@@ -16,6 +16,7 @@ Everything a person sees, hears from a screen reader or gets in a message goes t
 | `tn(n, '{n} video', '{n} videos')` | with a number: each language has its own plurals. `{n}` gets its separators by itself |
 | `tc('verb', 'Like')` | an English word with two meanings: says which one |
 | `msg('Save')` … `tr(label)` | a text kept in a constant is only marked there, and translated when it is shown |
+| `phrase('More from {name}', { name })` … `tp(title)` | the same with something filled in: a text kept in a store or on the device, shown later in the language of then |
 | `<T text="By <a>{name}</a>" tags={{ a: (x) => <Link to={to}>{x}</Link> }} vars={{ name }} />` | a sentence with a link or bold words in it (`components/T.tsx`; with `n` and `one` for plurals) |
 
 - **Whole sentences.** Never `t('Published by') + name`, never `n + t(' videos')`, never an English

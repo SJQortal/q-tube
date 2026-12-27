@@ -3,6 +3,7 @@
 // Run: node --experimental-strip-types --no-warnings --test scripts/test-music-videos.mjs
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { phrase, setTexts, tp } from '../src/qt/lib/i18n.ts';
 import {
   musicPageOf,
   musicVideoPath,
@@ -388,6 +389,30 @@ test('queue: what is kept is bounded, and may be damaged', () => {
     keepList(keyOf(videos[0]));
   }
   assert.equal(useVideoList.getState().title, 'Song 29');
+});
+
+test('queue: its name is in the language of then, after a reload too', () => {
+  const videos = Array.from({ length: 4 }, (_, i) => video(`Song ${i}`));
+  const [one, two] = videos.map(keyOf);
+  const titleNow = () => tp(useVideoList.getState().title);
+  listVideos([phrase('Music videos'), 'Save'], null, videos);
+  keepList(one);
+  assert.equal(titleNow(), 'Music videos · Save');
+  setTexts('de', { 'Music videos': 'Musikvideos', Save: 'Speichern' });
+  assert.equal(titleNow(), 'Musikvideos · Save');
+  listVideos('', null, []);
+  listFor(one, false);
+  assert.equal(titleNow(), 'Musikvideos · Save');
+  setTexts('en');
+  assert.equal(titleNow(), 'Music videos · Save');
+  // One that the version before kept: its name was a finished text.
+  const old = JSON.parse(kept.get('qt.video-lists'));
+  old.lists[0].title = 'Neue Musikvideos';
+  old.opened.push([two, old.lists[0].id]);
+  kept.set('qt.video-lists', JSON.stringify(old));
+  listVideos('', null, []);
+  listFor(two, true);
+  assert.equal(titleNow(), 'Neue Musikvideos');
 });
 
 test('queue: Shuffle and back', () => {

@@ -39,7 +39,7 @@ import { useDismissed } from '../lib/continueDismissed';
 import { showChannel, useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames';
 import { continueItems } from '../lib/homeSections';
-import { t, tc, tn } from '../lib/i18n.ts';
+import { phrase, t, tc, tn } from '../lib/i18n.ts';
 import { ownNode } from '../lib/missingDetails';
 import { forgetList } from '../lib/music/videoList';
 import { videoKeyOf } from '../lib/music/videoQueue';
@@ -53,6 +53,7 @@ import {
   searchEpisodes,
   searchShows,
   topicName,
+  topicPhrase,
   topicsOf,
 } from '../lib/podcasts/library';
 import {
@@ -380,7 +381,7 @@ function Rows({
           show={lib.showOf.get(newest[0].show) ?? null}
           onOpen={() =>
             listEpisodes(
-              t('New episodes'),
+              phrase('New episodes'),
               podcastsPath(null),
               newest,
               newest[0]
@@ -396,7 +397,7 @@ function Rows({
       )}
       <Continue lib={lib} />
       <EpisodeShelf
-        title={t('New episodes')}
+        title={phrase('New episodes')}
         icon={<Radio />}
         to={podcastsPath(null)}
         episodes={newest.slice(1)}
@@ -406,7 +407,7 @@ function Rows({
       />
       <ShowShelf shows={shows.slice(0, SHOWS_IN_ROW)} />
       <EpisodeShelf
-        title={t('Interviews')}
+        title={phrase('Interviews')}
         icon={<MicVocal />}
         to={podcastsPath('interviews')}
         episodes={interviews}
@@ -416,7 +417,7 @@ function Rows({
       {topics.slice(0, shown).map(({ topic, episodes }) => (
         <EpisodeShelf
           key={topic}
-          title={topicName(topic)}
+          title={topicPhrase(topic)}
           icon={<CategoryIcon id={topic} />}
           to={podcastsPath(topic)}
           episodes={episodes}
@@ -597,9 +598,10 @@ function FoundList({
           <EpisodeList
             episodes={episodes}
             lib={lib}
-            title={[topic === null ? '' : topicName(topic), `“${words}”`]
-              .filter(Boolean)
-              .join(' · ')}
+            title={[
+              ...(topic === null ? [] : [topicPhrase(topic)]),
+              `“${words}”`,
+            ]}
             to={podcastsPath(topic, words)}
             fresh={fresh}
             end={!above && shelf}
@@ -740,7 +742,7 @@ function AllEpisodes({
           key={topic}
           episodes={found}
           lib={lib}
-          title={name ?? t('Episodes')}
+          title={topic === null ? phrase('Episodes') : topicPhrase(topic)}
           to={podcastsPath(topic)}
           fresh={fresh}
           end={<LookBack whole={all} n={found.length} />}
