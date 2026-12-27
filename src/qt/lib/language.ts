@@ -19,6 +19,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The language on screen. Whoever shows texts that were made before it changed has it as a key (App.tsx). */
 export const useLanguage = create<{ language: Language }>(() => ({ language: 'en' }));
+/** For a memo() that is not made anew in another language: it draws itself again. */
+export const useWords = (): void => void useLanguage();
 
 /** What Settings says: '' is as in Hub. */
 let chosen = '';

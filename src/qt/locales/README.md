@@ -26,6 +26,8 @@ Everything a person sees, hears from a screen reader or gets in a message goes t
   of a file stays in the language the app started in.
 - **Never what is published, stored or compared**: metadata, tags, identifiers, keys, the texts of
   comments and descriptions, file names. Those stay as they are in every language.
+- Another language makes the pages anew (`Shell.tsx`). What stays, for what plays in it (the players,
+  the Revs), only draws itself again: a `memo()` in there calls `useWords()` (`lib/language.ts`).
 - Numbers, dates and lists: `num()`, `timeAgo()`, `dateTime()`, `bytes()` of `lib/format.ts`,
   `listed()` and `locale()` of `lib/i18n.ts`.
 - `t` is easily hidden by a variable named `t`: rename the variable.

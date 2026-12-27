@@ -701,7 +701,7 @@ const PageLayer = memo(function PageLayer({ kept, children }: { kept: KeptPage |
 export function Shell({ children }: { children: ReactNode }) {
   const collapsed = useUi((s) => s.railCollapsed);
   const drawer = useUi((s) => s.drawer);
-  // Another language: all but the players is made again, in its words. What plays goes on.
+  // Another language: all but the players and the Revs is made again, in its words. What plays goes on.
   const language = useLanguage((s) => s.language);
   const { nav, layer, kept, steps } = useShownRoute();
   // The new page is in the DOM: it opens at the top, or where it was left (Back, the host's back/forward).
@@ -735,7 +735,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </Fragment>
       <MiniPlayer />
       <MusicPlayer />
-      <RevHost key={`revs-${language}`} />
+      <RevHost />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { memo, useState, type PointerEvent } from 'react';
 import { copyAndSay } from '../../lib/clipboard';
 import { compact } from '../../lib/format';
 import { t, tc } from '../../lib/i18n.ts';
+import { useWords } from '../../lib/language';
 import { revLink, type Rev } from '../../lib/rev';
 import {
   useRevCounts,
@@ -61,6 +62,7 @@ export const RevRail = memo(function RevRail({
   onPoint?: (tab: RevSheetTab, on: HTMLElement | null) => void;
   onHide: (name: string) => void;
 }) {
+  useWords();
   const likeEmoji = useRevDoc(rev)?.likeEmoji;
   const counts = useRevCounts(rev);
   const likes = useRevLikes(active ? rev : null, false);

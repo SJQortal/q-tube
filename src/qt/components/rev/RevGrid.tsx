@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { compact, dateTime } from '../../lib/format';
 import { locale, t, tc, tn } from '../../lib/i18n.ts';
+import { useWords } from '../../lib/language';
 import { REV_REPLY_EVENT, revAttr } from '../../lib/longPress';
 import { revAgo, useRevs, type Rev } from '../../lib/rev';
 import { useRevCounts } from '../../lib/revQueries';
@@ -88,6 +89,7 @@ const RevTile = memo(function RevTile({
   linked: boolean;
   onPick: (id: string) => void;
 }) {
+  useWords();
   const [el, setEl] = useState<HTMLElement | null>(null);
   const near = useNear(el);
   const counts = useRevCounts(rev);
@@ -161,6 +163,7 @@ const RevGridRow = memo(function RevGridRow({
   ask: { id: string } | null;
   onPick: (id: string) => void;
 }) {
+  useWords();
   const { revs, name } = row;
   const seen = useRevs((s) => s.seen);
   // The Rev whose replies are read or written below the row.
