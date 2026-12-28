@@ -54,7 +54,6 @@ import {
   alreadyOnQdn,
   buildPlan,
   listedVersion,
-  MAX_VIDEO_BYTES,
   newPlaylistKeys,
   playlistBody,
   playlistKey,
@@ -658,8 +657,6 @@ export function PublishFlow({
         t('An audio file is published as a video, and this browser cannot make one. Open Q-Tube in the newest Qortal Hub, or publish a video file.')
       );
     const song = await readSong(file, signal);
-    if (song.copied && file.size > MAX_VIDEO_BYTES)
-      throw new Error(t('This file is larger than 2 GB, the most QDN takes in one file.'));
     update(key, { progress: 0.6 });
     // A cover that cannot be read is none.
     const cover = song.cover && (await imageToCover(song.cover).catch(() => null));

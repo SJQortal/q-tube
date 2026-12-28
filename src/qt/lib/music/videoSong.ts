@@ -1,6 +1,7 @@
 // A music video among the songs of the music player: there its sound plays, with its thumbnail as the
 // cover. It goes by its listing (the DOCUMENT); the file is the one the listing names. Pure, so it
 // can be tested on its own (scripts/test-video-song.mjs).
+import { isId, isName } from './ids.ts';
 import { fileKey } from './keys.ts';
 import type { MusicFile, Song } from './types.ts';
 import { splitVideoTitle } from './videoTitle.ts';
@@ -45,10 +46,12 @@ export function namedFile(
   ref: unknown,
   s: Pick<Song, 'name' | 'identifier'>
 ): MusicFile {
-  const { service, name, identifier } = (ref ?? {}) as Record<string, unknown>;
-  const text = (x: unknown): x is string => typeof x === 'string' && x !== '';
-  return text(name) && text(identifier)
-    ? { service: text(service) ? service : 'VIDEO', name, identifier }
+  const { name, identifier, ...of } = (ref ?? {}) as Record<string, unknown>;
+  const service = of.service || 'VIDEO';
+  // (Nothing that would lead out of the files of QDN: this goes into an address of the node.)
+  const isService = typeof service === 'string' && /^\w+$/.test(service);
+  return isService && isName(name) && isId(identifier)
+    ? { service, name, identifier }
     : usualFile(s);
 }
 

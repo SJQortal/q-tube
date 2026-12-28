@@ -175,7 +175,9 @@ export async function soundOf(body: ReadableStream<Uint8Array>, total: number, o
   if (failure) throw failure;
   if (!entryBytes || !samples.length) throw new AudioError(phrase('No sound found in this video.'));
   if (kind.ext !== 'm4a') {
-    const bytes = writeOwn(kind.ext, entryBytes, samples, heard ?? { skip: 0, length: sum(samples.map((x) => x.duration)) }, tags);
+    const { skip, length } = heard ?? { skip: 0, length: 0 };
+    // 0: to the end. A video made for streaming does not know how long it will be.
+    const bytes = writeOwn(kind.ext, entryBytes, samples, { skip, length: length || sum(samples.map((x) => x.duration)) - skip }, tags);
     if (bytes) return { bytes, ext: kind.ext, type: kind.type };
     // The older kinds of MPEG sound are named as MP3 is: they go into an .m4a.
     if (kind.ext !== 'mp3') throw new AudioError(phrase('This video file could not be read.'));

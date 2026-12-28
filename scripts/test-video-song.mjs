@@ -33,6 +33,15 @@ test('the file it plays from is the one its listing names', () => {
   for (const bad of [undefined, null, 'text', [], {}, { name: 'A' }, { name: 'A', identifier: '' }, { name: {}, identifier: 5 }]) assert.deepEqual(namedFile(bad, s), usual);
 });
 
+test('a listing that names no file leads nowhere else on the node', () => {
+  const song = songOfVideo(video);
+  const file = { service: 'VIDEO', name: 'Night Boats', identifier: 'qtube_vid_x_Ab12Cd' };
+  for (const bad of [{ service: '..' }, { service: '../admin/restart?' }, { service: 'VIDEO/a' }, { name: '..' }, { identifier: '..' }, { identifier: '../../x' }, { name: 'x'.repeat(5000) }])
+    assert.deepEqual(namedFile({ ...file, ...bad }, song), usualFile(song), JSON.stringify(bad).slice(0, 60));
+  for (const service of ['VIDEO', 'AUDIO', 'GIF_REPOSITORY']) assert.deepEqual(namedFile({ ...file, service }, song), { ...file, service });
+  for (const service of ['', null]) assert.deepEqual(namedFile({ ...file, service }, song), file);
+});
+
 test('a queue of songs and videos is the same after it was kept', () => {
   const song = { ...songOfVideo(video), service: 'AUDIO', identifier: 'earbump_song_x', key: 'AUDIO/Some Channel/earbump_song_x', source: 'earbump', size: 9 };
   const q = stepOn(withLast(queueOf([song, songOfVideo(video)], 0, { shuffle: false, repeat: 'no' }), [{ ...song, key: 'AUDIO/Some Channel/y', identifier: 'y' }]), true);

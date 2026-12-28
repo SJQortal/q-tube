@@ -60,7 +60,8 @@ export interface SongVideo {
 
 /**
  * The videos that were made, by the picked file: a publish that was declined or stopped does not make
- * them again, unless the picture is another one now (`look`). They go when the picked file does.
+ * them again, unless the picture or the title is another one now (`look`). They go when the picked
+ * file does.
  */
 const made = new WeakMap<File, SongVideo & { look: string }>();
 
@@ -69,14 +70,21 @@ export async function songVideo(
   item: SongItem,
   o: { signal: AbortSignal; onProgress: (done: number) => void }
 ): Promise<SongVideo> {
-  const words = wordsOf(item);
-  const look = item.cover ?? `${words.artist}\n${words.title}`;
+  // The file says of itself what its title says. The song's own tags can hold what was taken out of
+  // the title on purpose: a voice memo has the street it was recorded in as its name.
+  const says = { ...songWords(item.title), album: null };
+  const look = `${says.artist}\n${says.title}\n${item.cover ?? ''}`;
   const before = made.get(item.file);
   if (before?.look === look) return before;
   // Not two of them at once: a long mix takes a lot of room.
   made.delete(item.file);
-  const picture = await songPicture(coverOf(item), words);
-  const file = await makeSongVideo(item.file, item.song, picture, o);
+  const picture = await songPicture(coverOf(item), wordsOf(item));
+  const file = await makeSongVideo(
+    item.file,
+    { ...item.song, ...says },
+    picture,
+    o
+  );
   if (file.size > MAX_VIDEO_BYTES)
     throw new Error(
       t('It would be larger than 2 GB, the most QDN takes in one file.')

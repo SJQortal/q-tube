@@ -178,7 +178,7 @@ test('songs that waited while a movie was published are still there', () => {
   assert.deepEqual(changeKind(movie, published('Me'), 'music').videos, [], 'given up: nothing goes along');
 });
 
-test('the video of a song is made once, and anew for another picture', async () => {
+test('the video of a song is made once, and anew for another picture or title', async () => {
   let made = 0;
   globalThis.makeSongVideo = async (file) => (made++, new File(['a video ' + made], file.name.replace('.mp3', '.mp4'), { type: 'video/mp4' }));
   const o = () => ({ signal: new AbortController().signal, onProgress() {} });
@@ -193,8 +193,22 @@ test('the video of a song is made once, and anew for another picture', async () 
   assert.notEqual((await songVideo({ ...it, title: 'Harbor Lane - Slower River' }, o())).file, first.file, 'the title is in the picture');
   const covered = await songVideo({ ...it, cover: 'mine' }, o());
   assert.equal(made, 3);
-  assert.equal((await songVideo({ ...it, cover: 'mine', title: 'Another title' }, o())).file, covered.file, 'under a cover it is not');
+  assert.equal((await songVideo({ ...it, cover: 'mine', description: 'Words' }, o())).file, covered.file);
   assert.equal(made, 3);
+  assert.notEqual((await songVideo({ ...it, cover: 'mine', title: 'Another title' }, o())).file, covered.file, 'under a cover it is not, but the file says it');
+});
+
+test('the video says of itself what its title says, not what was taken out of that', async () => {
+  let says;
+  globalThis.makeSongVideo = async (file, { title, artist, album }) => ((says = [title, artist, album]), new File(['a video'], 'a.mp4', { type: 'video/mp4' }));
+  const memo = { ...tags, title: '12 Example Street', artist: 'Jo Example', album: 'Voice Memos' };
+  const [it] = list([mp3()], read(0, memo));
+  assert.equal(it.title, 'Jo Example - 12 Example Street');
+  const o = { signal: new AbortController().signal, onProgress() {} };
+  await songVideo(it, o);
+  assert.deepEqual(says, ['12 Example Street', 'Jo Example', null]);
+  await songVideo({ ...it, title: 'Rain on a roof' }, o);
+  assert.deepEqual(says, ['Rain on a roof', '', null]);
 });
 
 test('a video that failed, was stopped or is too large is not kept', async () => {
