@@ -947,6 +947,8 @@ export function Hero({
   children: ReactNode;
   actions?: ReactNode;
 }) {
+  /** A picture that turned out to be none: the cover is there then. */
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <div className="mu-hero">
       <IconButton
@@ -956,10 +958,15 @@ export function Hero({
       >
         <ArrowLeft />
       </IconButton>
-      {picture ? (
+      {picture && picture !== broken ? (
         <span className="mu-hero-cover mu-hero-picture" aria-hidden="true">
           <img src={picture} alt="" draggable={false} />
-          <img src={picture} alt="" draggable={false} />
+          <img
+            src={picture}
+            alt=""
+            draggable={false}
+            onError={() => setBroken(picture)}
+          />
         </span>
       ) : (
         <SongCover
