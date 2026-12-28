@@ -10,6 +10,7 @@ import {
   unknownFormat,
   type Source,
 } from './bytes.ts';
+import { flacEntry, flacInfo } from './flac.ts';
 import { soundEntry } from './mp3.ts';
 import { addStretch, sum, type Packed, type Stretches } from './sound.ts';
 import { itunesTags, type SongTags } from './tags.ts';
@@ -50,13 +51,28 @@ function entryOf(stsd: Uint8Array): Uint8Array {
     throw new SongError(
       phrase('This song is copy-protected, so it would not play for others.')
     );
-  if (type === 'Opus' || type === 'fLaC') return box(type, body);
-  if (type !== 'mp4a') throw unknownFormat(NAMES[type] ?? type.trim());
+  if (!['mp4a', 'Opus', 'fLaC'].includes(type))
+    throw unknownFormat(NAMES[type] ?? type.trim());
   // QuickTime writes more into it, and puts what the decoder needs one box deeper.
   const version = be(body, 8, 2);
   const more = body.subarray(
     28 + (version === 1 ? 16 : version === 2 ? 36 : 0)
   );
+  // The file's comments and pictures can be in there too: they do not go on.
+  if (type === 'fLaC') {
+    const info = flacInfo(boxAt(more, 'dfLa')?.subarray(8) ?? new Uint8Array());
+    if (!info) throw damaged();
+    return flacEntry(info);
+  }
+  if (type === 'Opus') {
+    const about = boxAt(more, 'dOps');
+    if (!about) throw damaged();
+    return soundEntry(
+      type,
+      { channels: be(body, 16, 2), rate: be(body, 24, 2) },
+      box('dOps', about)
+    );
+  }
   const esds = boxAt(more, 'esds') ?? boxAt(more, 'wave', 'esds');
   const kind = esds && kindIn(esds);
   if (!esds || !kind) throw damaged();

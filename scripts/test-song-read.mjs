@@ -250,6 +250,25 @@ test('an M4A in pieces, as streams have it', async () => {
   assert.equal(s.sound.length, 60 * 1024);
 });
 
+test('FLAC and Opus in an M4A: only what their decoder needs goes on, not the notes beside it', async () => {
+  const head = bytes(new Uint8Array(6), be(1, 2), new Uint8Array(8), be(2, 2), be(16, 2), be(0, 4), be(44100, 2), be(0, 2));
+  const info = make.streamInfo(90 * 1024);
+  const notes = make.comments('TITLE=Ferry', 'COMMENT=write to me at home');
+  const fLaC = box('fLaC', head, box('dfLa', be(0, 4), 0, be(34, 3), info, 0x84, be(notes.length, 3), notes));
+  const plain = await readSongFile(file(...flac([flacFrame(0)], 4096)));
+  const { list, blob } = m4a({ entry: fLaC });
+  const s = await readSongFile(blob);
+  await holds(blob, s, list);
+  assert.equal(s.sound.entry.length, plain.sound.entry.length);
+  assert.deepEqual([...s.sound.entry.slice(-34)], [...info]);
+
+  const dOps = box('dOps', 0, 2, be(312, 2), be(48000, 4), be(0, 2), 0);
+  const opus = await readSongFile(m4a({ entry: box('Opus', head, dOps, box('free', 'write to me at home')) }).blob);
+  assert.deepEqual([...opus.sound.entry.slice(-dOps.length)], [...dOps]);
+  await refused(m4a({ entry: box('fLaC', head) }).blob, DAMAGED);
+  await refused(m4a({ entry: box('Opus', head) }).blob, DAMAGED);
+});
+
 test('songs that would not play say why', async () => {
   await refused(m4a({ entry: mp4aEntry('drms') }).blob, /copy-protected/);
   await refused(m4a({ entry: mp4aEntry('alac') }).blob, /Apple Lossless \(ALAC\)/);
