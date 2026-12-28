@@ -2025,7 +2025,8 @@ export function PublishFlow({
                 <button
                   type="button"
                   className="btn pub-add"
-                  onClick={chooseFiles}
+                  // Cancel was here a moment ago: the second of two quick clicks on it does nothing.
+                  onClick={(e) => e.detail < 2 && chooseFiles()}
                   disabled={preparing}
                   aria-label={kind === 'video' ? t('Add more videos') : t('Add more files')}
                 >
