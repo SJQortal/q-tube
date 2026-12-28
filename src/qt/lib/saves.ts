@@ -81,7 +81,7 @@ const running = new Map<string, { end: Promise<Ended>; hooks: Set<SaveHooks>; st
 const keyOf = (x: SaveTarget) => `${x.what}/${x.service}/${x.name}/${x.identifier}`;
 
 /** The host lost its connection to the node while it fetched the file itself (GO's and Java's words). */
-const BROKE = /connect|network|time[d-]?\s?out|reset|unexpected end|abort|unable to resolve|EOF|HTTP 5\d\d|HTTP 408/i;
+const BROKE = /connect|network|time[d-]?\s?out|reset|unexpected end|abort|unable to resolve|\bEOF|HTTP 5\d\d|HTTP 408/i;
 const HOST_TRIES = 3;
 
 /**
