@@ -30,6 +30,7 @@ import {
   addToQueue,
   playOrPause,
   useSongState,
+  watchVideo,
 } from '../lib/music/player';
 import { songOfVideo } from '../lib/music/videoSong';
 import { listedPlace } from '../lib/playlistOrder.ts';
@@ -340,6 +341,12 @@ const VideoRow = memo(function VideoRow({
         className="icon-btn spl-watch"
         aria-label={t('Watch {title}', { title: song.title })}
         data-tip={t('Watch the video')}
+        onClick={(e) => {
+          // The one in the player: from where its sound is.
+          if (!state || e.metaKey || e.ctrlKey || e.shiftKey) return;
+          e.preventDefault();
+          watchVideo(song, to);
+        }}
       >
         <MonitorPlay />
       </Link>

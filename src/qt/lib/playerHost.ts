@@ -228,8 +228,15 @@ function here(): { path: string; q: URLSearchParams } {
 }
 const isTitle = (path: string) => path.startsWith('/title/');
 const bare = (id: string) => id.replace(/_metadata$/, '');
+const songLists = new Set<string>();
+/** The playlist at this path has songs: its page plays no video, unless `?i=` names one (pages/Watch.tsx). */
+export function noteSongs(path: string, songs: boolean): void {
+  if (songs) songLists.add(plain(path));
+  else songLists.delete(plain(path));
+}
+const listsSongs = (path: string, q: URLSearchParams) => songLists.has(plain(path)) && !q.get('i');
 /** Pages that play a video as they open: the watch pages, and a movie's or series' page opened to play. */
-export const playsVideo = (path: string, q: URLSearchParams): boolean => isWatch(path) || (isTitle(path) && q.get('play') === '1');
+export const playsVideo = (path: string, q: URLSearchParams): boolean => (isWatch(path) && !listsSongs(path, q)) || (isTitle(path) && q.get('play') === '1');
 /** Does it play the video that is on now? */
 function opensSame(path: string, q: URLSearchParams): boolean {
   const s = get().session;
@@ -417,7 +424,8 @@ export function attachPage(el: HTMLElement): () => void {
     const to = here();
     // The same page took its player away (a trailer over it, the next entry), or the next page plays a
     // video of its own: the video stops. (A watch page takes the slot in this same commit, see publish.)
-    if (location.pathname === slotPath || (isTitle(to.path) && playsVideo(to.path, to.q) && !opensSame(to.path, to.q))) return stop();
+    // (Not so from a playlist's video to its page with songs, at the same path.)
+    if ((location.pathname === slotPath && !listsSongs(to.path, to.q)) || (isTitle(to.path) && playsVideo(to.path, to.q) && !opensSame(to.path, to.q))) return stop();
     if (opensSame(to.path, to.q)) {
       // This video again, on a page that may have to load first: its player waits, and plays on. No page for it: the bar.
       set({ place: 'none' });

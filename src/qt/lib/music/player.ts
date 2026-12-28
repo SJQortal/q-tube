@@ -750,16 +750,18 @@ function followVideo(e: Event) {
   // (After its end from its start, as a song.)
   useMusicTime.setState({ time: video.ended ? 0 : video.currentTime });
 }
-/** The page of a music video; when its sound plays, from where that is. */
-export function watchVideo(song: Song): void {
+/** The page of a music video, or its place in a playlist (`page`); when its sound plays, from where that is. */
+export function watchVideo(song: Song, page?: string): void {
   const { name, metadataId } = videoOfSong(song);
-  const path = musicVideoPath(name, metadataId);
+  const path = page ?? musicVideoPath(name, metadataId);
   closeNowPlaying();
   if (songNow(get().queue)?.key !== song.key) return navigate(path);
+  // The video itself plays, in the small player: it goes on.
+  if (isShown(song) && videoPlays()) return navigate(path);
   const { time } = useMusicTime.getState();
   // The page takes a moment to start: the sound does not run ahead of it.
   pauseMusic();
-  navigate(`${path}?t=${startParam(time)}`);
+  navigate(`${path}${page ? '&' : '?'}t=${startParam(time)}`);
   // It is open already, paused by the music.
   if (isShown(song)) livePlayer.current?.seek(time);
 }
