@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { AudioLines, GripVertical } from 'lucide-react';
+import { AudioLines, GripVertical, ListPlus } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -20,9 +20,11 @@ import {
 } from '../../lib/music/player';
 import type { QueueItem } from '../../lib/music/queue';
 import { artistLabel } from '../../lib/music/song';
+import { toSave } from '../../lib/playlistSongs';
 import { channelPath, Link } from '../../lib/router';
 import { scrollerOf } from '../../lib/scroller';
 import { songTarget } from '../../lib/sources/links';
+import { openPlaylistEditor } from '../playlist/actions';
 import { SourceLink } from '../SourceLink';
 import { T } from '../T';
 import { Button } from '../ui';
@@ -219,6 +221,14 @@ function Queue() {
         <span className="faint">
           {next.length ? tn(next.length, '{n} song', '{n} songs') : ''}
         </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<ListPlus />}
+          onClick={saveQueue}
+        >
+          {t('Save as playlist')}
+        </Button>
         {next.length > 0 && (
           <Button size="sm" variant="ghost" onClick={clearNext}>
             {tc('the queue', 'Clear')}
@@ -273,6 +283,18 @@ function Queue() {
       )}
     </section>
   );
+}
+
+/** Opens the editor over this view with a new playlist of everything in the player, in its order. */
+function saveQueue(): void {
+  const { items, at } = useMusicPlayer.getState().queue;
+  openPlaylistEditor({
+    mode: 'new',
+    start: toSave(
+      items.map((x) => x.song),
+      at
+    ),
+  });
 }
 
 /** A song on its way to another place: from and to which row, and how far it has been dragged (px). */
