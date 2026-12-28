@@ -29,7 +29,7 @@ export function files() {
     }
   };
   follow('src/main.tsx');
-  return [...seen].filter((f) => !/src\/qt\/dev\/|src\/i18n\/|lib\/(i18n|languages?)\.ts$/.test(f)).sort();
+  return [...seen].filter((f) => !/src\/qt\/dev\/|src\/i18n\/|lib\/(i18n|languages)\.ts$/.test(f)).sort();
 }
 
 const parse = (f) => ts.createSourceFile(f, readFileSync(join(ROOT, f), 'utf8'), ts.ScriptTarget.Latest, true, f.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);

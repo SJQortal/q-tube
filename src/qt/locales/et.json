@@ -2589,6 +2589,7 @@
   "This is not your channel": "See ei ole sinu kanal",
   "This is one episode of a series.": "See on üks sarja episood.",
   "This kind of qortal:// link can’t be added here.": "Sellist qortal:// linki ei saa siia lisada.",
+  "This language did not load": "Seda keelt ei õnnestunud laadida",
   "This like is being saved now. Try again when it is done.": "Seda meeldimist praegu salvestatakse. Proovi uuesti, kui see on valmis.",
   "This link has a broken %-code.": "Lingis on vigane %-kood.",
   "This link is too long ({n} characters at most).": {

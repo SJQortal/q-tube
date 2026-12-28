@@ -2520,6 +2520,7 @@
   "This is not your channel": "自分のチャンネルではありません",
   "This is one episode of a series.": "これはシリーズの中の1話です。",
   "This kind of qortal:// link can’t be added here.": "この種類のqortal://リンクはここに追加できません。",
+  "This language did not load": "この言語を読み込めませんでした",
   "This like is being saved now. Try again when it is done.": "このいいねは現在保存中です。完了してからもう一度お試しください。",
   "This link has a broken %-code.": "このリンクの%コードが正しくありません。",
   "This link is too long ({n} characters at most).": {
