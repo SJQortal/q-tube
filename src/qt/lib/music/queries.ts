@@ -10,6 +10,7 @@ import type { MusicGenre } from './genres.ts';
 import { useKept } from './kept';
 import { stampOf } from './keys.ts';
 import { buildLibrary, EMPTY_LIBRARY, type MusicLibrary } from './library.ts';
+import { artistPath, musicVideosPath } from './paths.ts';
 import {
   followMusic,
   readAlbum,
@@ -17,7 +18,7 @@ import {
   useMusicLists,
   type MusicState,
 } from './store';
-import { isTalk } from './text.ts';
+import { artistKey, isTalk } from './text.ts';
 import type { Album, AlbumTracks, MusicVideo, Song } from './types.ts';
 import {
   genresOfArtists,
@@ -26,6 +27,7 @@ import {
   readKinds,
 } from './videoKinds.ts';
 import { videoKeyOf } from './videoQueue.ts';
+import { isVideoSong } from './videoSong.ts';
 
 type From = [
   MusicState['earbump'],
@@ -138,7 +140,8 @@ function asListed(
   kept: readonly Song[],
   { lib, complete }: Pick<MusicData, 'lib' | 'complete'>,
   lists: Pick<MusicState, 'earbump' | 'qmusic'>,
-  hidden: ReadonlySet<string>
+  hidden: ReadonlySet<string>,
+  keep: (name: string, id: string) => boolean
 ): Song[] {
   const all = complete
     ? new Set([...lists.earbump, ...lists.qmusic].map((s) => s.key))
@@ -147,7 +150,9 @@ function asListed(
     .filter(
       (s) =>
         !isHiddenName(hidden, s.name) &&
-        (!all || s.source === 'qshare' || all.has(s.key))
+        (isVideoSong(s)
+          ? keep(s.name, s.identifier)
+          : !all || s.source === 'qshare' || all.has(s.key))
     )
     .map((s) => lib.byKey.get(s.key) ?? s);
 }
@@ -161,10 +166,11 @@ function useKeptSongs(
   const earbump = useMusicLists((s) => s.earbump);
   const qmusic = useMusicLists((s) => s.qmusic);
   const hidden = useHiddenKeys();
+  const keep = useKeep();
   const { lib, complete } = music;
   const songs = useMemo(
-    () => asListed(kept, { lib, complete }, { earbump, qmusic }, hidden),
-    [kept, lib, complete, earbump, qmusic, hidden]
+    () => asListed(kept, { lib, complete }, { earbump, qmusic }, hidden, keep),
+    [kept, lib, complete, earbump, qmusic, hidden, keep]
   );
   return { songs, ready };
 }
@@ -290,3 +296,14 @@ function knowsOf(artists: MusicLibrary['artists']): KnowsArtist {
 /** For splitVideoTitle. */
 export const useKnowsArtist = (): KnowsArtist =>
   knowsOf(useMusic().lib.artists);
+/** The same outside of Music, by the lists read so far: none is read for it. */
+export const knowsArtistNow = (): KnowsArtist =>
+  knowsOf((made?.lib ?? EMPTY_LIBRARY).artists);
+
+/** The page of a song's artist. One of whom only videos are here has none of its own: their videos. */
+export function pageOfArtist(song: Song, artist: string): string {
+  const key = artistKey(artist);
+  return isVideoSong(song) && !made?.lib.artists.some((a) => a.key === key)
+    ? musicVideosPath(null, artist)
+    : artistPath(artist);
+}

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { AudioLines, GripVertical } from 'lucide-react';
+import { AudioLines, GripVertical, PlaySquare } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { t, tc, tn } from '../../lib/i18n.ts';
 import { SOURCE_NAMES } from '../../lib/music/parse';
-import { artistPath } from '../../lib/music/paths';
 import {
   clearNext,
   moveInQueue,
@@ -17,9 +16,13 @@ import {
   removeFromQueue,
   useMusicPlayer,
   useSongNow,
+  watchVideo,
 } from '../../lib/music/player';
+import { pageOfArtist } from '../../lib/music/queries';
 import type { QueueItem } from '../../lib/music/queue';
 import { artistLabel } from '../../lib/music/song';
+import type { Song } from '../../lib/music/types';
+import { isVideoSong } from '../../lib/music/videoSong';
 import { channelPath, Link } from '../../lib/router';
 import { scrollerOf } from '../../lib/scroller';
 import { songTarget } from '../../lib/sources/links';
@@ -33,7 +36,7 @@ import {
   MusicSeek,
   MusicVolume,
 } from './MusicControls';
-import { SongCover } from './SongCover';
+import { CoverOfSong } from './SongCover';
 import { SongMenu } from './SongMenu';
 import { useMusicWord } from './useMusicWord';
 
@@ -45,12 +48,15 @@ export function NowPlaying() {
   return (
     <div className="mn-body">
       <section className="mn-song" aria-label={t('This song')}>
-        <SongCover key={song.key} cover={song.cover} className="mn-cover" />
+        <Picture key={song.key} song={song} />
         <div className="mn-about">
           <div className="mn-names">
             <h2 className="clamp-2">{song.title}</h2>
             {song.artist ? (
-              <Link className="mn-artist truncate" to={artistPath(song.artist)}>
+              <Link
+                className="mn-artist truncate"
+                to={pageOfArtist(song, song.artist)}
+              >
                 {song.artist}
               </Link>
             ) : (
@@ -90,6 +96,26 @@ export function NowPlaying() {
         <MusicVolume />
       </section>
       <Queue />
+    </div>
+  );
+}
+
+/** The big picture, and on the one of a music video the way to its page. */
+function Picture({ song }: { song: Song }) {
+  if (!isVideoSong(song))
+    return <CoverOfSong song={song} className="mn-cover" />;
+  return (
+    <div className="mn-cover mn-video">
+      <CoverOfSong song={song} whole />
+      <button
+        type="button"
+        className="mn-watch"
+        aria-label={t('Watch the video')}
+        onClick={() => watchVideo(song)}
+      >
+        <PlaySquare aria-hidden />
+        <span>{t('Watch the video')}</span>
+      </button>
     </div>
   );
 }
@@ -246,7 +272,7 @@ function Queue() {
                   artist: artistLabel(next[i].song),
                 })}
               >
-                <SongCover cover={next[i].song.cover} className="mq-cover" />
+                <CoverOfSong song={next[i].song} className="mq-cover" />
                 <span className="mq-text">
                   <b className="truncate">{next[i].song.title}</b>
                   <span className="faint truncate">
