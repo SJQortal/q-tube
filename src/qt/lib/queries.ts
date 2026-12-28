@@ -883,12 +883,14 @@ export function useSuperlikes(v: VideoRefInput | null, load = true) {
     // one that shows them all already (read again) keeps showing them until the new list is here.
     // Those sent from here that the node does not list yet are among them.
     queryFn: async () => {
-      const listed = await svc.superlikes(v!, (newest) => {
+      const first = (newest: SuperLike[]) => {
         if (queryClient.getQueryData(key) !== undefined) return;
         const some = superLikesHere.withSent(v!, newest);
         someSuperlikes.add(some);
         queryClient.setQueryData(key, some);
-      });
+      };
+      // Read again (as when a message was not published: the node may be away), those there stay if it fails.
+      const listed = await svc.superlikes(v!, first, queryClient.getQueryData(key) !== undefined);
       return superLikesHere.withSent(v!, listed);
     },
     enabled: load && Boolean(v),

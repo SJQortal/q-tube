@@ -1878,11 +1878,12 @@ export async function superlikeListings(v: VideoRefInput, strict = false): Promi
 /**
  * A video's Super Likes (all of them, up to SUPERLIKES_MOST), each checked against its payment, newest
  * first. With more than a page of them, the newest page is checked first and handed to `first`, so
- * they can show while the older ones are checked (each is a payment and a message to read).
+ * they can show while the older ones are checked (each is a payment and a message to read). With
+ * `strict` a search that fails throws: it does not mean that there are none.
  */
-export async function superlikes(v: VideoRefInput, first?: (newest: SuperLike[]) => void): Promise<SuperLike[]> {
+export async function superlikes(v: VideoRefInput, first?: (newest: SuperLike[]) => void, strict = false): Promise<SuperLike[]> {
   const creator = await ownerForCheck(v.name);
-  const rows = await superlikeListings(v);
+  const rows = await superlikeListings(v, strict);
   const check = async ({ r, legacy }: { r: SearchRow; legacy: boolean }): Promise<SuperLike | null> => {
     const x = await readSuperlikeFull(r, creator);
     // 39 characters can be shared by two videos of one slug: an old-key Super Like counts only
