@@ -98,10 +98,18 @@ export default function TitlePublish({
   const [view, setView] = useState<View>('form');
   const before = titleKind === 'trailer' ? undefined : forms?.[formKind];
   const carry = forms?.videos;
+  // Songs picked in the window before: no movie and no episodes, they wait for the way back.
+  const songs = titleKind === 'trailer' ? 0 : (forms?.songs?.length ?? 0);
   const [draft, setDraft] = useState<PublishDraft>(() => before?.draft ?? emptyDraft(formKind));
-  const [notice, setNotice] = useState<{ tone: 'info' | 'danger' | 'warning'; text: string } | null>(() =>
-    titleKind === 'movie' && (carry?.length ?? 0) > 1 ? { tone: 'info', text: t('A movie is one video: the first one you picked is used. Choose TV Series to publish several as episodes.') } : null
-  );
+  const [notice, setNotice] = useState<{ tone: 'info' | 'danger' | 'warning'; text: string } | null>(() => {
+    const text = [
+      songs > 0 && tn(songs, 'The song you picked cannot go in here. Choose Music above to publish it.', 'The {n} songs you picked cannot go in here. Choose Music above to publish them.'),
+      titleKind === 'movie' && (carry?.length ?? 0) > 1 && t('A movie is one video: the first one you picked is used. Choose TV Series to publish several as episodes.'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return text ? { tone: 'info', text } : null;
+  });
   const [publicNode, setPublicNode] = useState(false);
   const [newKeys, setNewKeys] = useState<WatchNextRef[]>([]);
   const [plan, setPlan] = useState<TitlePlan | null>(null);
@@ -276,7 +284,7 @@ export default function TitlePublish({
       if (!ok) return;
     } else if (view === 'done') {
       if (!result?.ok && !(await leaveRest())) return;
-    } else if (hasFiles(draft) || waiting.current || (offer && dirty)) {
+    } else if (hasFiles(draft) || songs || waiting.current || (offer && dirty)) {
       const ok = await guard.ask({
         title: t('Close this window?'),
         body: titleKind === 'trailer' ? t('The file you picked is not kept.') : offer ? tr(NOT_KEPT) : t('What you typed is kept on this device for next time. The files you picked are not.'),
@@ -301,7 +309,7 @@ export default function TitlePublish({
       if (!ok) return;
     } else if (view === 'done') {
       if (!result?.ok && !(await leaveRest())) return;
-    } else if (to === 'rev' && (hasFiles(draft) || waiting.current || (offer && dirty))) {
+    } else if (to === 'rev' && (hasFiles(draft) || songs || waiting.current || (offer && dirty))) {
       const ok = await guard.ask({
         title: t('Discard what you picked?'),
         body: offer ? tr(NOT_KEPT) : t('The files you picked are not kept. What you typed stays on this device for next time.'),

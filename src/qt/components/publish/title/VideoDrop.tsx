@@ -9,6 +9,7 @@ import { isSubtitleFile, SUBTITLE_ACCEPT } from '../../../lib/subtitles/drafts';
 import { toast } from '../../../lib/store';
 import { MAX_VIDEO_BYTES, PUBLIC_NODE_FILE_LIMIT } from '../../../lib/publishVideo';
 import { takeSubtitleFiles } from '../../subtitles/SubsEdit';
+import { isSongFile } from '../songVideo';
 import { useFileDrop } from './useTitleForm';
 import { isVideoFile, VIDEO_ACCEPT } from './util';
 
@@ -17,7 +18,8 @@ function acceptVideos(files: File[]): File[] {
   const ok: File[] = [];
   const refused: string[] = [];
   for (const f of files) {
-    if (!isVideoFile(f)) refused.push(t('{name}: not a video file', { name: f.name }));
+    if (isSongFile(f)) refused.push(t('{name}: a song. Songs are published under Music.', { name: f.name }));
+    else if (!isVideoFile(f)) refused.push(t('{name}: not a video file', { name: f.name }));
     else if (f.size > MAX_VIDEO_BYTES) refused.push(t('{name}: larger than 2 GB', { name: f.name }));
     else ok.push(f);
   }
