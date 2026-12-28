@@ -5,6 +5,7 @@
 
 import { createFile, DataStream, Endianness, MP4BoxBuffer, type ISOFile, type Sample } from 'mp4box';
 import { phrase, PhraseError } from './i18n.ts';
+import { box, full, tagBox, UNITY, W, type SoundTags } from './mp4Boxes.ts';
 
 export class AudioError extends PhraseError {}
 
@@ -134,95 +135,6 @@ export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, 
 }
 
 // ---------------------------------------------------------------- a minimal MP4 (ISO BMFF) writer
-
-class W {
-  private parts: Uint8Array[] = [];
-  length = 0;
-  u8(n: number) {
-    this.bytes(Uint8Array.of(n & 255));
-  }
-  u16(n: number) {
-    this.bytes(Uint8Array.of((n >>> 8) & 255, n & 255));
-  }
-  u32(n: number) {
-    this.bytes(Uint8Array.of((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255));
-  }
-  str(s: string) {
-    this.bytes(new TextEncoder().encode(s));
-  }
-  zeros(n: number) {
-    this.bytes(new Uint8Array(n));
-  }
-  bytes(b: Uint8Array) {
-    this.parts.push(b);
-    this.length += b.length;
-  }
-  done(): Uint8Array {
-    const out = new Uint8Array(this.length);
-    let at = 0;
-    for (const p of this.parts) {
-      out.set(p, at);
-      at += p.length;
-    }
-    return out;
-  }
-}
-
-function box(type: string, ...body: Uint8Array[]): Uint8Array {
-  const w = new W();
-  const size = 8 + body.reduce((n, b) => n + b.length, 0);
-  w.u32(size);
-  // A type is four bytes as written ("\u00a9nam" is A9 6E 61 6D, not UTF-8).
-  w.bytes(Uint8Array.from(type, (c) => c.charCodeAt(0) & 255));
-  for (const b of body) w.bytes(b);
-  return w.done();
-}
-
-function full(type: string, version: number, flags: number, fill: (w: W) => void): Uint8Array {
-  const w = new W();
-  w.u8(version);
-  w.u8((flags >>> 16) & 255);
-  w.u16(flags & 0xffff);
-  fill(w);
-  return box(type, w.done());
-}
-
-const UNITY = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000];
-
-/** What a music player shows for the sound. */
-export interface SoundTags {
-  title?: string;
-  artist?: string;
-}
-
-/** Tag text: no control characters (a line break in a title shows as a space). */
-const tagText = (s: string) => s.normalize('NFC').replace(/[\t\n\r\u2028\u2029]+/g, ' ').replace(/\p{Cc}/gu, '').trim();
-
-/** moov/udta/meta/ilst with the title and artist, as iTunes writes them; null when there are none. */
-function tagBox(tags?: SoundTags): Uint8Array | null {
-  const items: Uint8Array[] = [];
-  for (const [type, value] of [['\u00a9nam', tags?.title], ['\u00a9ART', tags?.artist]] as const) {
-    const text = value ? tagText(value) : '';
-    if (!text) continue;
-    const data = new W();
-    data.u32(1); // UTF-8 text
-    data.u32(0); // no locale
-    data.str(text);
-    items.push(box(type, box('data', data.done())));
-  }
-  if (!items.length) return null;
-  const hdlr = full('hdlr', 0, 0, (w) => {
-    w.u32(0);
-    w.str('mdir');
-    w.str('appl');
-    w.zeros(8);
-    w.u8(0);
-  });
-  return box('udta', full('meta', 0, 0, (w) => {
-    w.bytes(hdlr);
-    w.bytes(box('ilst', ...items));
-  }));
-}
 
 function writeM4a(entry: Uint8Array, timescale: number, samples: AudioSample[], tags?: SoundTags): Uint8Array {
   const duration = samples.reduce((n, s) => n + s.duration, 0);
