@@ -20,7 +20,7 @@ import { useCard, useHistory, usePlaceState } from '../lib/queries';
 import { copyAndSay } from '../lib/clipboard';
 import { channelPath, Link, navigate, playlistPath, setQuery, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
-import { isMine } from '../lib/service';
+import { isMine, titleHint } from '../lib/service';
 import { toast, useUi } from '../lib/store';
 import { useRunsPast } from '../lib/useRunsPast';
 import type { HistoryEntry, Playlist, PlaylistItem } from '../lib/types';
@@ -258,9 +258,9 @@ function episodeTag(v: PlaylistItem): string | null {
 }
 
 /** The playlist in the music player, from the open video on (deleted ones, not in `videos`, left out). */
-function listen({ pl, index, title }: PlaylistNav, videos: readonly PlaylistItem[]) {
+function listen({ pl, index }: PlaylistNav, videos: readonly PlaylistItem[]) {
   playSongs(
-    videos.map((v) => songOfVideo({ name: v.name, metadataId: v.metadataId, title: title(pl.videos.indexOf(v)) })),
+    videos.map((v) => songOfVideo({ name: v.name, metadataId: v.metadataId, title: entryTitle(v, titleHint(v.name, v.metadataId)) })),
     { start: Math.max(0, videos.indexOf(pl.videos[index])) },
   );
 }
