@@ -60,7 +60,7 @@ import {
 } from './queue.ts';
 import { artistLabel, songSrc } from './song';
 import type { Song } from './types.ts';
-import { findFile, isToFind, songFile, songSize } from './videoFile';
+import { findFile, isGuess, isToFind, songFile, songSize } from './videoFile';
 import { isVideoSong, videoOfSong } from './videoSong.ts';
 
 export interface MusicPlayer {
@@ -240,12 +240,19 @@ function load(from = 0) {
   useMusicTime.setState({ time: from, duration: from ? duration : 0 });
   set({ percent: null, problem: null, getting: get().on });
   showCard();
-  if (from || !takeSpare(item.song.key)) ask();
+  if (from || !takeSpare(item.song)) ask();
+  else if (isGuess(item.song)) void find(item.song, false);
   early();
 }
 /** The song waits in the other element already: that one plays now. */
-function takeSpare(key: string): boolean {
-  if (!el || !spare || spareKey !== key || spare.error) {
+function takeSpare(song: Song): boolean {
+  if (
+    !el ||
+    !spare ||
+    spareKey !== song.key ||
+    spare.error ||
+    !isIn(spare, song)
+  ) {
     dropSpare();
     return false;
   }
@@ -266,7 +273,7 @@ function fillSpare(song: Song) {
   // It broke off (the node started anew): once more, after a while.
   const again = spare.error !== null && Date.now() - spareAt >= AGAIN_MS;
   const file = songFile(song);
-  if (!file || (spareKey === song.key && !again)) return;
+  if (!file || (spareKey === song.key && !again && isIn(spare, song))) return;
   spareKey = song.key;
   spareAt = Date.now();
   spare.src = songSrc(file);
@@ -299,11 +306,10 @@ async function find(song: Song, waits: boolean) {
   else if (get().on) skip(msg('It is no longer on QDN.'));
   else broken = true;
 }
-/** Its listing came late, and names another file than the one that was tried. */
-function isOther(song: Song): boolean {
-  const file = isVideoSong(song) && songFile(song);
-  const src = el?.getAttribute('src');
-  return Boolean(file && src && src !== songSrc(file));
+/** The element has the song's file. Of a video whose listing came late it may be another one. */
+function isIn(audio: HTMLAudioElement, song: Song): boolean {
+  const file = songFile(song);
+  return file !== null && audio.getAttribute('src') === songSrc(file);
 }
 function play() {
   const mine = el;
@@ -469,7 +475,7 @@ function tick() {
   lastTick = now;
   const item = itemNow(get().queue);
   if (!el || !item || loaded !== item.id || !get().on) return;
-  if (!sounded && isOther(item.song)) return ask();
+  if (!sounded && el.hasAttribute('src') && !isIn(el, item.song)) return ask();
   const at = el.currentTime;
   const heardNow =
     !broken && !el.paused && at !== lastTime && el.readyState > 1;

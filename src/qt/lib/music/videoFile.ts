@@ -37,6 +37,10 @@ export function useSongSrc(s: Song | null): string | null {
     : null;
 }
 
+/** Only where nearly all are: its listing may still come, and name another file. */
+export const isGuess = (s: Song): boolean =>
+  isVideoSong(s) && found()[s.key]?.again !== undefined;
+
 const finding = new Map<string, Promise<MusicFile | null>>();
 /** Its listing is still to be read (again, when it did not come before). */
 export function isToFind(s: Song): boolean {
