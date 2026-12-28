@@ -17,7 +17,7 @@ const KINDS: { id: Kind; label: () => string; hint: string; icon: typeof Video }
   { id: 'series', label: () => tc('one series', 'TV Series'), hint: msg('Seasons and episodes'), icon: Tv },
   { id: 'rev', label: () => 'Rev', hint: msg('Short and vertical'), icon: Clapperboard },
   { id: 'podcast', label: () => t('Podcast'), hint: msg('Talks and interviews'), icon: Mic },
-  { id: 'music', label: () => t('Music'), hint: msg('Music videos and concerts'), icon: Music },
+  { id: 'music', label: () => t('Music'), hint: msg('Songs, music videos and concerts'), icon: Music },
 ];
 const COLS = 3;
 

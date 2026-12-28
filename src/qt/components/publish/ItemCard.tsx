@@ -1,4 +1,4 @@
-// One picked video in the publish window: its thumbnail, title and description, and under
+// One picked video or song in the publish window: its thumbnail, title and description, and under
 // "More options" its link and the videos that play after it.
 import clsx from 'clsx';
 import { AlertTriangle, ChevronDown, Film, Trash2 } from 'lucide-react';
@@ -11,7 +11,8 @@ import type { WatchNextRef } from '../../lib/metaDoc';
 import { oneLine, TITLE_MAX } from '../../lib/publishVideo';
 import { WatchNextPicker, type WatchNextLocal } from '../WatchNextPicker';
 import { SubsRow } from '../subtitles/SubsEdit';
-import { needsPicture, type Item, type ItemAction } from './items';
+import { isSong, needsPicture, type Item, type ItemAction } from './items';
+import { useSongPicture } from './songMaker';
 import { ThumbPicker, ThumbsToCome } from './ThumbPicker';
 
 const PHASE_TEXT: Record<Item['phase'], string> = {
@@ -36,6 +37,7 @@ export function ItemCard({
   index,
   count,
   showErrors,
+  making,
   dispatch,
   onError,
   owner,
@@ -45,6 +47,8 @@ export function ItemCard({
   index: number;
   count: number;
   showErrors: boolean;
+  /** The video of this song is made now: how much of it is done, 0 to 1. */
+  making: number | null;
   dispatch: (a: ItemAction) => void;
   onError: (message: string) => void;
   /** The name it is published as: their newest videos are offered as picks. */
@@ -61,10 +65,13 @@ export function ItemCard({
       ? t('Add a title.')
       : null;
   const coverError =
-    showErrors && item.phase === 'ready' && !item.cover
+    showErrors && needsPicture(item)
       ? t('Choose a thumbnail: this file has no picture of its own.')
       : null;
   const busy = item.phase !== 'ready' && item.phase !== 'failed';
+  const song = isSong(item);
+  const picture = useSongPicture(item);
+  const shown = item.song ? picture : item.cover;
   const [linkLeft, setLinkLeft] = useState(false);
   const linkCheck = item.link.trim() ? normalizeLink(item.link) : null;
   const linkError =
@@ -85,23 +92,23 @@ export function ItemCard({
     >
       <div className="pub-item-media">
         <div className="pub-preview">
-          {item.cover ? (
+          {shown ? (
             <img
-              src={item.cover}
+              src={shown}
               alt={t('Thumbnail of {title}', { title: item.title || item.file.name })}
             />
-          ) : busy ? null : (
+          ) : busy || item.song ? null : (
             <div className="pub-preview-empty" aria-hidden="true">
               <Film />
             </div>
           )}
-          {busy && (
+          {(busy || making !== null) && (
             <div className="pub-preview-busy" role="status">
               <span className="spinner" aria-hidden="true" />
-              <span>{tr(PHASE_TEXT[item.phase])}</span>
+              <span>{busy ? tr(PHASE_TEXT[item.phase]) : t('Making the video…')}</span>
               <span className="pub-bar" aria-hidden="true">
                 <span
-                  style={{ width: `${Math.round(item.progress * 100)}%` }}
+                  style={{ width: `${Math.round((making ?? item.progress) * 100)}%` }}
                 />
               </span>
             </div>
@@ -110,7 +117,7 @@ export function ItemCard({
             <span className="pub-duration">{clock(item.duration)}</span>
           )}
         </div>
-        {busy && <ThumbsToCome />}
+        {busy && <ThumbsToCome song={song} />}
         {item.phase === 'ready' && (
           <ThumbPicker
             file={item.file}
@@ -119,15 +126,29 @@ export function ItemCard({
             custom={item.custom}
             cover={item.cover}
             length={item.duration}
+            song={item.song ? { ownCover: item.ownCover } : undefined}
             onPick={(cover) => update({ cover })}
             onCustom={(custom) => update({ custom, cover: custom.cover })}
             onUseForAll={
-              count > 1 && item.custom
-                ? () => dispatch({ type: 'coverAll', custom: item.custom! })
+              count > 1 && item.cover
+                ? () =>
+                    dispatch({
+                      type: 'coverAll',
+                      custom:
+                        item.custom?.cover === item.cover
+                          ? item.custom
+                          : { cover: item.cover!, extract: null },
+                    })
                 : undefined
             }
             onError={onError}
           />
+        )}
+        {item.song && (
+          <p className="pub-hint">
+            {t('It is published as a video with this picture.')}
+            {!item.song.copied && ` ${t('Its sound is converted first, so that it plays everywhere.')}`}
+          </p>
         )}
         {coverError && (
           <p className="pub-error" role="alert">
@@ -147,6 +168,14 @@ export function ItemCard({
           </div>
         ) : (
           <>
+            {item.trouble && (
+              <div className="pub-note danger" tabIndex={-1} data-pub-invalid="true">
+                <AlertTriangle aria-hidden="true" />
+                <div>
+                  <strong>{t('The video could not be made.')}</strong> {item.trouble}
+                </div>
+              </div>
+            )}
             <div className="pub-field">
               <div className="pub-label-row">
                 <label htmlFor={`${id}-title`}>{t('Title')}</label>
@@ -186,7 +215,7 @@ export function ItemCard({
                 id={`${id}-desc`}
                 rows={count > 1 ? 2 : 4}
                 value={item.description}
-                placeholder={t('Tell viewers about your video')}
+                placeholder={song ? t('Tell people about it') : t('Tell viewers about your video')}
                 onText={(description) => update({ description })}
               />
             </div>

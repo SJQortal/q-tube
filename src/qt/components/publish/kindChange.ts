@@ -54,6 +54,8 @@ export interface CarriedVideo {
   title: string;
   description: string;
   cover: string | null;
+  /** A song: no movie and no episode. */
+  song?: boolean;
   /** The title is only the file's name, the picture only a moment of the video: nobody chose them. */
   made?: { title: boolean; cover: boolean };
 }
@@ -87,6 +89,8 @@ export interface PublishForms extends Trip {
   /** The kind was chosen among the genres: their list opens again. */
   openGenres: boolean;
   videos: CarriedVideo[];
+  /** Songs that were picked. In a movie or a series they wait here for a kind that takes them. */
+  songs?: CarriedVideo[];
   video?: VideoForm;
   movie?: TitleForm;
   series?: TitleForm;
@@ -342,6 +346,17 @@ export function changeKind(
     next.videos = left.waiting
       ? [...known, ...now.filter((v) => !known.some((k) => k.file === v.file))]
       : now;
+  }
+  const picks = [...next.videos, ...(before?.songs ?? [])];
+  const songs = picks.filter((v) => v.song);
+  if (songs.length) {
+    // In the order they were picked, once they are back.
+    const at = (v: CarriedVideo) =>
+      (next.video?.items ?? []).findIndex((it) => it.file === v.file) >>> 0;
+    next.videos = isVideoKind(to)
+      ? picks.sort((a, b) => at(a) - at(b))
+      : picks.filter((v) => !v.song);
+    if (!isVideoKind(to)) next.songs = songs;
   }
   const filed =
     'videos' in left

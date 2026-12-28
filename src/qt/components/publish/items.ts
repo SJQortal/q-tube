@@ -12,7 +12,9 @@ import {
 } from '../../lib/genres';
 import type { WatchNextRef } from '../../lib/metaDoc';
 import {
+  cut,
   newVideoKeys,
+  TITLE_MAX,
   titleFromFileName,
   VIDEO_BASE,
   slugOf,
@@ -21,6 +23,8 @@ import {
 import { withFooterLink, linkOf } from '../../lib/videoLinks';
 import type { CarriedVideo, PublishForms } from './kindChange';
 import { bestFrame, type Frame } from './media';
+import { titleFromTags } from './songTitle.ts';
+import { isSongFile, type SongInfo } from './songVideo';
 
 export interface Item {
   key: string;
@@ -39,8 +43,14 @@ export interface Item {
   frames: Frame[];
   /** A picture the user picked, or a moment taken from the video. */
   custom: { cover: string; extract: string | null } | null;
-  /** The chosen thumbnail (one of the frames or `custom`). */
+  /** The chosen thumbnail (one of the frames or `custom`). A song without one gets a card with its title. */
   cover: string | null;
+  /** What was read of a song: it is published as a video with its cover as the picture (songMaker.ts). */
+  song: SongInfo | null;
+  /** The cover in a song's file. */
+  ownCover: string | null;
+  /** Why no video could be made of a song. Publish tries it again. */
+  trouble: string | null;
   /** Its random id and code, drawn when it is added: its listing key is known before it is published. */
   keys: VideoKeys;
   /** Up to two listings that play after it (any channel's, or another video of this publish). */
@@ -48,6 +58,12 @@ export interface Item {
   /** A link written as the last line of its description (lib/videoLinks), as typed. */
   link: string;
 }
+
+export type SongItem = Item & { song: SongInfo };
+
+/** Also before it is read. */
+export const isSong = (it: Item): boolean => isSongFile(it.file);
+export const isReadSong = (it: Item): it is SongItem => it.song !== null;
 
 export type ItemAction =
   | { type: 'add'; items: Item[] }
@@ -61,6 +77,8 @@ export type ItemAction =
       cover: string | null;
       warning: string | null;
     }
+  /** The same for a song: `cover` is the one in its file. */
+  | { type: 'song'; key: string; song: SongInfo; cover: string | null }
   | { type: 'remove'; key: string }
   | { type: 'watchNext'; key: string; value: WatchNextRef[] }
   | { type: 'coverAll'; custom: NonNullable<Item['custom']> }
@@ -71,7 +89,7 @@ let seq = 0;
 
 /** Nothing in the file to take a thumbnail from, and none chosen yet. */
 export const needsPicture = (it: Item): boolean =>
-  it.phase === 'ready' && !it.frames.length && !it.cover;
+  it.phase === 'ready' && !it.frames.length && !it.cover && !it.song;
 
 export function newItem(file: File): Item {
   return {
@@ -87,6 +105,9 @@ export function newItem(file: File): Item {
     frames: [],
     custom: null,
     cover: null,
+    song: null,
+    ownCover: null,
+    trouble: null,
     keys: newVideoKeys(titleFromFileName(file.name)),
     watchNext: [],
     link: '',
@@ -141,6 +162,25 @@ export function itemsReducer(items: Item[], a: ItemAction): Item[] {
             }
           : it
       );
+    case 'song':
+      return items.map((it) =>
+        it.key === a.key
+          ? {
+              ...it,
+              phase: 'ready',
+              progress: 1,
+              duration: a.song.duration,
+              song: a.song,
+              ownCover: a.cover,
+              cover: it.custom ? it.custom.cover : a.cover,
+              // Its name can have been typed while the file was read.
+              title:
+                it.title === titleFromFileName(it.file.name)
+                  ? cut(titleFromTags(a.song) ?? it.title, TITLE_MAX)
+                  : it.title,
+            }
+          : it
+      );
     case 'remove': {
       // Picks of the removed video go with it.
       const gone = items.find((it) => it.key === a.key);
@@ -166,7 +206,12 @@ export function itemsReducer(items: Item[], a: ItemAction): Item[] {
       return items.map((it) =>
         it.phase === 'failed'
           ? it
-          : { ...it, custom: a.custom, cover: a.custom.cover }
+          : {
+              ...it,
+              // The song whose own cover it is has it among its choices already.
+              custom: it.ownCover === a.custom.cover ? it.custom : a.custom,
+              cover: a.custom.cover,
+            }
       );
     case 'linkAll':
       return items.map((it) =>
@@ -189,6 +234,7 @@ export const carriedVideos = (items: Item[]): CarriedVideo[] =>
       title: it.title,
       description: written(it),
       cover: it.cover,
+      song: isSong(it),
       made: {
         title: it.title === titleFromFileName(it.file.name),
         cover: !it.custom && it.cover === bestFrame(it.frames)?.cover,
@@ -223,7 +269,7 @@ export function itemsOf(forms: PublishForms | null | undefined): Item[] {
   );
 }
 
-/** Video files from a drop or a file picker; the rest are left out. */
+/** Video files and songs from a drop or a file picker; the rest are left out. */
 export function videoFiles(list: FileList | File[] | null | undefined): {
   videos: File[];
   skipped: number;
@@ -231,6 +277,7 @@ export function videoFiles(list: FileList | File[] | null | undefined): {
   const all = Array.from(list ?? []);
   const videos = all.filter(
     (f) =>
+      isSongFile(f) ||
       f.type.startsWith('video/') ||
       /\.(mp4|m4v|webm|ogv|ogg|mov|mkv)$/i.test(f.name)
   );

@@ -518,6 +518,19 @@
   object-fit: cover;
   pointer-events: none;
 }
+/* A song's covers: whole, and no larger than a video's four frames. */
+.pub-thumb-row.song {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+.pub-thumb-row.song img {
+  object-fit: contain;
+}
+.pub-thumb-opt > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--text-2);
+}
 .pub-thumb-opt:hover {
   opacity: 1;
 }

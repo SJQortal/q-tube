@@ -337,8 +337,8 @@ export async function readVideo(
 
 // ---------------------------------------------------------------- pictures
 
-/** A picked image as a thumbnail: WebP, within 1200 x 1200 (as a frame thumbnail). */
-export function imageToCover(file: File): Promise<string> {
+/** A picked image, or the one in a song's file, as a thumbnail: WebP, within 1200 x 1200 (as a frame thumbnail). */
+export function imageToCover(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     new Compressor(file, {
       quality: COVER.quality,
@@ -367,6 +367,12 @@ async function picture(dataUrl: string): Promise<HTMLImageElement> {
   await img.decode();
   return img;
 }
+
+/** The picture of a song's video as its thumbnail and as a hover frame. */
+export const stillPictures = (picture: HTMLCanvasElement) => ({
+  cover: encode(picture, picture.width, picture.height, COVER),
+  extract: encode(picture, picture.width, picture.height, EXTRACT),
+});
 
 /** Hover frames from a picture, for a file without any picture of its own. */
 export async function coverToExtracts(cover: string): Promise<string[]> {
