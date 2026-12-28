@@ -2,8 +2,8 @@
 import type { VideoCard } from '../types';
 import type { MusicGenre } from './genres.ts';
 
-/** Where a song was published: Ear-Bump, Q-Music, or a file of a share in Q-Share. */
-export type SongSource = 'earbump' | 'qmusic' | 'qshare';
+/** Where a song was published: Ear-Bump, Q-Music, a file of a share in Q-Share, or a video of Q-Tube (videoSong.ts). */
+export type SongSource = 'earbump' | 'qmusic' | 'qshare' | 'qtube';
 
 /** A file on QDN. */
 export interface MusicFile {

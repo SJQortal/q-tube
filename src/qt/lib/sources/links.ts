@@ -128,6 +128,8 @@ export function sourceTarget(item: SourceItem): SourceTarget | null {
 export function songTarget(
   s: Pick<Song, 'source' | 'name' | 'identifier' | 'albumKey' | 'listedAs'>
 ): SourceTarget | null {
+  // A video of Q-Tube is at home here.
+  if (s.source === 'qtube') return null;
   if (s.source !== 'qshare') return sourceTarget({ ...s, source: s.source });
   if (!s.albumKey) return null;
   const cut = s.albumKey.lastIndexOf('/');

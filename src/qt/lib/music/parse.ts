@@ -434,4 +434,5 @@ export const SOURCE_NAMES: Record<SongSource, string> = {
   earbump: sourceLabel('earbump'),
   qmusic: sourceLabel('qmusic'),
   qshare: sourceLabel('qshare'),
+  qtube: 'Q-Tube',
 };
