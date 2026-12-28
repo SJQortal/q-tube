@@ -734,7 +734,8 @@ function followVideo(e: Event) {
   if (get().on || !video || e.target !== video || !song) return;
   if (!isVideoSong(song) || !isShown(song)) return;
   watched = true;
-  useMusicTime.setState({ time: video.currentTime });
+  // (After its end from its start, as a song.)
+  useMusicTime.setState({ time: video.ended ? 0 : video.currentTime });
 }
 /** The page of a music video; when its sound plays, from where that is. */
 export function watchVideo(song: Song): void {
