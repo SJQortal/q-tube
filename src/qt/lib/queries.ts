@@ -14,6 +14,7 @@ import { useHiddenKeys, useHiddenNames } from './hidden';
 import { dropHidden, isHiddenName } from './hiddenNames.ts';
 import { onePerChannel } from './onePerChannel.ts';
 import { keptPlaces } from './playlistOrder.ts';
+import { placesAmong } from './playlistSongs.ts';
 import { listedBy } from './sources/subwire.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
@@ -267,7 +268,7 @@ export function usePlaylistSummary(card: Pick<PlaylistCard, 'name' | 'identifier
     queryFn: () => svc.playlistSummary(card!.name, card!.identifier, stamp),
     enabled: Boolean(card) && visible,
     // No picture although there is a first video: its listing may only be late.
-    staleTime: (q) => (q.state.data && !q.state.data.image && q.state.data.first ? 60_000 : Infinity),
+    staleTime: (q) => (q.state.data && !q.state.data.image && !q.state.data.songCover && q.state.data.first ? 60_000 : Infinity),
     gcTime: 30 * 60_000,
     retry: 1,
   });
@@ -278,8 +279,8 @@ export function usePlaylist(name: string, id: string) {
 }
 
 /**
- * A playlist as it plays (`pl`): someone else's without the videos of channels you hid, your own
- * whole. `listed` is every video it lists; `at` the listed place of each video of `pl` (null when
+ * A playlist as it plays (`pl`): someone else's without the videos and songs of channels you hid,
+ * your own whole. `listed` is every video it lists; `at` the listed place of each video of `pl` (null when
  * none is left out): links use those places (lib/playlistOrder.ts).
  */
 export function useShownPlaylist(name: string, id: string) {
@@ -290,7 +291,9 @@ export function useShownPlaylist(name: string, id: string) {
   const { pl, at } = useMemo(() => {
     if (!listed || session?.names.some((n) => n.toLowerCase() === listed.name.toLowerCase())) return { pl: listed, at: null };
     const at = keptPlaces(listed.videos, (v) => !isHiddenName(hide, v.name));
-    return at ? { pl: { ...listed, videos: at.map((i) => listed.videos[i]) }, at } : { pl: listed, at };
+    const songs = listed.songs?.filter((s) => !isHiddenName(hide, s.song.name));
+    if (!at) return { pl: songs?.length === listed.songs?.length ? listed : { ...listed, songs }, at };
+    return { pl: { ...listed, videos: at.map((i) => listed.videos[i]), songs: songs && placesAmong(songs, at) }, at };
   }, [listed, hide, session]);
   return { ...q, listed, pl, at };
 }

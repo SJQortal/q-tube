@@ -129,6 +129,9 @@
   background: var(--surface-2);
   border: 1px solid transparent;
   min-width: 0;
+  /* A list of hundreds: rows out of view are laid out only when they come near. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
 }
 .ple-entry.is-gone .ple-entry-title,
 .ple-entry.is-gone .ple-thumb {
@@ -189,6 +192,20 @@
 }
 .ple-thumb .duration {
   font-size: 10.5px;
+}
+/* A song's cover, as high as a video's picture. */
+.ple-song {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto;
+}
+.ple-kind {
+  margin-right: 5px;
+}
+.ple-kind svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1.5px;
 }
 .ple-entry-text {
   min-width: 0;
@@ -301,6 +318,10 @@
   }
   .ple-thumb {
     width: 72px;
+  }
+  .ple-song {
+    width: 42px;
+    height: 42px;
   }
   .ple-num {
     display: none;

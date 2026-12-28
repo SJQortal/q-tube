@@ -19,6 +19,7 @@ import type { HoverClip } from './hoverClip';
 import { t } from './i18n.ts';
 import { forgetMissing } from './missingDetails';
 import type { WatchNextRef } from './metaDoc';
+import { addVideos, keepVideos, songsHeader } from './playlistSongs.ts';
 import { withFooterLink } from './videoLinks';
 
 export const VIDEO_BASE = 'qtube_vid_';
@@ -368,6 +369,8 @@ export function playlistHeader(p: {
   genres?: unknown;
   /** The entries in play order. */
   videos: readonly { code?: unknown }[];
+  /** The body's songs. */
+  songs?: unknown;
   /** The playlist's description. */
   text: string;
 }): string {
@@ -375,7 +378,7 @@ export function playlistHeader(p: {
     .slice(0, PLAYLIST_HEADER_CODES)
     .map((v) => `c:${cleanCode(v.code)};`)
     .join('');
-  return qdnDescription(headerCodes(p) + codes, plainDescription(p.text, PLAYLIST_DESCRIPTION_MAX));
+  return qdnDescription(headerCodes(p) + songsHeader(p.songs) + codes, plainDescription(p.text, PLAYLIST_DESCRIPTION_MAX));
 }
 
 /** Builds every request the publish sends, without sending anything. */
@@ -566,7 +569,7 @@ export function playlistBody(
     if (ordered) entry.order = next++;
     return entry;
   });
-  return { ...pl.doc, videos: [...before, ...added] };
+  return addVideos({ ...pl.doc, videos: before }, added) as Record<string, unknown> & { videos: PlaylistVideo[] };
 }
 
 /** The playlist as published (playlistBody). */
@@ -588,6 +591,7 @@ export function playlistResource(
       subcategory: pl.subcategory,
       genres: pl.genres,
       videos: body.videos,
+      songs: body.songs,
       text: pl.text,
     }),
     identifier: pl.identifier,
@@ -608,14 +612,11 @@ export function refreshPlaylist(
   if (!doc || !Array.isArray(doc.videos))
     throw new Error(t('Could not read that playlist. Try again in a moment.'));
   const own = new Set(plan.videos.map((v) => v.metadataId));
-  pl.doc = doc;
-  pl.before = (doc.videos as PlaylistVideo[]).filter(
-    (b) =>
-      !(
-        own.has(b?.identifier) &&
-        String(b?.name).toLowerCase() === plan.name.toLowerCase()
-      )
-  );
+  pl.doc = keepVideos(doc, (x) => {
+    const b = x as PlaylistVideo | null;
+    return !(b && own.has(b.identifier) && String(b.name).toLowerCase() === plan.name.toLowerCase());
+  });
+  pl.before = pl.doc.videos as PlaylistVideo[];
   pl.title = String(doc.title ?? '');
   pl.category = doc.category;
   pl.subcategory = doc.subcategory;

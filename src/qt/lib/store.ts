@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { phrase, PhraseError, tp, type Phrase } from './i18n.ts';
+import type { Song } from './music/types.ts';
 
 export interface Toast {
   id: number;
@@ -45,7 +46,8 @@ export type PublishType = 'video' | 'music' | 'podcast' | 'movie' | 'series' | '
 
 /**
  * The playlist editor: a new playlist (published as `name` when given, else the active name;
- * `addVideo` is listed first) or the playlist `identifier` of `name` to edit.
+ * `addVideo` is listed first, or it begins with the songs and music videos of `start`) or the
+ * playlist `identifier` of `name` to edit.
  */
 export interface PlaylistStudio {
   kind: 'playlist';
@@ -53,6 +55,13 @@ export interface PlaylistStudio {
   name?: string;
   identifier?: string;
   addVideo?: { name: string; metadataId: string };
+  start?: StartSongs;
+}
+
+/** What a new playlist of music begins with; `left`: how many of the player's queue found no room in it. */
+export interface StartSongs {
+  songs: readonly Song[];
+  left?: number;
 }
 
 interface UiState {

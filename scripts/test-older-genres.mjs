@@ -903,7 +903,7 @@ test('a playlist keeps them as well while something else of it is changed', asyn
       doc: src.doc,
       loaded,
       fields: { ...loaded, ...fields },
-      videos: [],
+      entries: [],
     });
   const renamed = body({ title: 'Our songs' });
   assert.deepEqual(renamed.genres, [302, LATER]);

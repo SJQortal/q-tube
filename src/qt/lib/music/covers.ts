@@ -162,6 +162,29 @@ function show(file: MusicFile): () => void {
   };
 }
 
+/** The picture's address once it came; null when there is none, or it takes longer than `patience` (ms). */
+export function coverCame(
+  file: MusicFile,
+  patience: number
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const stop = show(file);
+    const c = covers.get(fileKey(file))!;
+    const end = () => {
+      clearTimeout(late);
+      subs.delete(look);
+      stop();
+      resolve(c.url);
+    };
+    const look = () => {
+      if (c.url || c.none) end();
+    };
+    const late = window.setTimeout(end, patience);
+    subs.add(look);
+    look();
+  });
+}
+
 function tidy(): void {
   for (const [key, c] of covers) {
     if (covers.size <= SPARE) return;

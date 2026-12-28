@@ -1119,7 +1119,7 @@ function SaveButton({ video }: { video: VideoDetail }) {
       >
         {saved ? t('Saved') : t('Save')}
       </Button>
-      {anchor && <SaveMenuLazy video={{ name: video.name, identifier: video.identifier, metadataId: video.metadataId, title: video.title, created: video.created }} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <SaveMenuLazy save={{ name: video.name, identifier: video.identifier, metadataId: video.metadataId, title: video.title, created: video.created }} anchor={anchor} onClose={() => setAnchor(null)} />}
     </>
   );
 }

@@ -22,6 +22,7 @@ import { HOST, isGo, toBase64 } from './core';
 import { CLIP_DOCUMENT_BUDGET, documentSize, type HoverClip } from './hoverClip';
 import { msg, t, tc, tr } from './i18n.ts';
 import type { WatchNextRef } from './metaDoc';
+import { addVideos } from './playlistSongs.ts';
 import {
   DOCUMENT_BUDGET,
   listedAt,
@@ -948,7 +949,7 @@ export function orphanListings(plan: TitlePlan, landed: Set<string>): PublishRes
 function seriesWithEpisodes(ref: TitleRef, raw: Record<string, unknown>, added: VideoRef[]): PublishResource {
   const rows: unknown[] = Array.isArray(raw.videos) ? [...(raw.videos as unknown[])] : [];
   let next = nextOrder(rows);
-  const videos = [...rows, ...added.map((v) => ({ ...v, order: next++ }))];
+  const doc = addVideos(raw, added.map((v) => ({ ...v, order: next++ })));
   const title = (typeof raw.title === 'string' && raw.title.trim()) || ref.identifier;
   const description = typeof raw.description === 'string' ? raw.description : '';
   return docResource(
@@ -957,11 +958,11 @@ function seriesWithEpisodes(ref: TitleRef, raw: Record<string, unknown>, added: 
       service: 'PLAYLIST',
       identifier: ref.identifier,
       title: title.slice(0, 50),
-      description: playlistHeader({ category: CATEGORY_SERIES, subcategory: raw.subcategory, genres: raw.genres, videos: videos as { code?: unknown }[], text: description }),
+      description: playlistHeader({ category: CATEGORY_SERIES, subcategory: raw.subcategory, genres: raw.genres, videos: doc.videos as { code?: unknown }[], songs: raw.songs, text: description }),
       filename: 'playlist.json',
       tag1: QTUBE_VIDEO_BASE,
     },
-    { ...raw, videos }
+    doc
   );
 }
 
@@ -991,13 +992,12 @@ function collectionWithMovie(tools: Tools, ref: TitleRef, raw: Record<string, un
     duration: movie.doc.duration,
     quality: movie.doc.quality,
   };
-  const videos = [...rows, entry];
   const titles = rows.map((row) => {
     const v = tools.parse.parseVideoRef(row);
     return v?.label || v?.episodeTitle || v?.identifier || '';
   });
   const own = tools.seriesBundle.hasOwnDescription(raw.description, titles);
-  const doc: Record<string, unknown> = { ...raw, videos };
+  const doc: Record<string, unknown> & { videos: unknown[] } = addVideos(raw, [entry]);
   if (!own) {
     const list = [...titles, movie.title].join('\n');
     doc.description = list.replace(/\s+/g, ' ').trim();
@@ -1010,7 +1010,7 @@ function collectionWithMovie(tools: Tools, ref: TitleRef, raw: Record<string, un
       service: 'PLAYLIST',
       identifier: ref.identifier,
       title: title.slice(0, 50),
-      description: playlistHeader({ category: raw.category ?? CATEGORY_MOVIES, subcategory: raw.subcategory, genres: raw.genres, videos: videos as { code?: unknown }[], text: String(doc.description ?? '') }),
+      description: playlistHeader({ category: raw.category ?? CATEGORY_MOVIES, subcategory: raw.subcategory, genres: raw.genres, videos: doc.videos as { code?: unknown }[], songs: raw.songs, text: String(doc.description ?? '') }),
       filename: 'playlist.json',
       tag1: QTUBE_VIDEO_BASE,
     },
