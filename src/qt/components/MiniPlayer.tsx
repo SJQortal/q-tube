@@ -201,7 +201,8 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
         case 'loadstart':
           return setAble(false);
         case 'canplay':
-          return setAble(true);
+          // Not one of the beginning, heard after the jump to the saved place.
+          return v.readyState >= 3 ? setAble(true) : undefined;
       }
       setWaiting(false);
       setPlaying(!v.paused);
