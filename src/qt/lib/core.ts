@@ -399,7 +399,10 @@ export function dataUrlToObjectUrl(dataUrl: string | undefined | null): string |
   }
 }
 
+/** A piece of an address, which anybody can have written. ("." and ".." would lead to another one.) */
+const piece = (x: string) => (/^\.\.?$/.test(x) ? `${x}%20` : enc(x));
+
 /** The node's address for a file, for <video src> and <img src>. */
 export function resourceUrl(service: string, name: string, identifier: string, opts: { async?: boolean } = {}): string {
-  return `/arbitrary/${service}/${enc(name)}/${enc(identifier)}${opts.async ? '?async=true' : ''}`;
+  return `/arbitrary/${piece(service)}/${piece(name)}/${piece(identifier)}${opts.async ? '?async=true' : ''}`;
 }
