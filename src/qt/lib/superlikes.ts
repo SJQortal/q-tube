@@ -2,7 +2,8 @@
 // the host is asked for the payment, then the message is published, and what became of it is said on
 // its card. Money comes first: a press pays at most once, and what is paid is written down on this
 // device before anything else can fail, so its message can still be published after Q-Tube was loaded
-// again. What is written down is always paid: nothing read from there is ever paid for.
+// again. A payment that is asked for is written down too: loaded again before the answer, its card says
+// that it may have gone out, so that nobody pays twice unwarned. Only a press ever pays.
 // Touches neither React nor the host or the node (scripts/test-superlikes.mjs tests it).
 import type { Phrase } from './i18n.ts';
 import type { SuperLike } from './types';
@@ -10,7 +11,7 @@ import type { SuperLike } from './types';
 /** A Super Like counts when its message is published this soon after its payment, here and in older Q-Tubes. */
 export const PUBLISH_WITHIN_MS = 180_000;
 const KEY = 'qt.superlikes.paid.v1';
-/** A paid one that nobody dealt with is dropped after a day. */
+/** A paid one that nobody dealt with, or one whose payment is not known, is dropped after a day. */
 const KEEP_PAID_MS = 24 * 3600_000;
 /** One that went through shows until the node lists it, but not longer than this. */
 const KEEP_SENT_MS = 3600_000;
@@ -22,7 +23,7 @@ export type OwnState =
   | 'sent'
   /** Declined or failed: nothing was paid. */
   | 'unpaid'
-  /** The host gave no answer about the payment. */
+  /** The host gave no answer about the payment, or Q-Tube was closed before it. */
   | 'unknown'
   /** Paid, and its message is not published. */
   | 'unpublished';
@@ -81,6 +82,8 @@ export interface SuperlikeHost {
   why(e: unknown): Phrase;
   /** Told of each step (paid, published, or not), before its card shows it. */
   told?(s: OwnSuperlike): void;
+  /** Another window of Q-Tube has published a paid one, or given it up. */
+  over?(s: OwnSuperlike): void;
 }
 
 const keyOf = (v: Video) => `${v.name.toLowerCase()}/${v.metadataId}`;
@@ -98,43 +101,53 @@ export const isSameSuperlike = (l: SuperLike, s: OwnSuperlike): boolean => (l.id
 
 // ---------------------------------------------------------------- what is written down
 
-const storage = (): Storage | null => {
-  try {
-    return (globalThis as { localStorage?: Storage }).localStorage ?? null;
-  } catch {
-    return null;
-  }
-};
+/** The device's, which every app on the node writes to, and for when that is full the window's own: it lasts over a reload. */
+const storages = (): Storage[] =>
+  (['localStorage', 'sessionStorage'] as const).flatMap((which) => {
+    try {
+      const x = (globalThis as { localStorage?: Storage; sessionStorage?: Storage })[which];
+      x?.getItem(KEY);
+      return x ?? [];
+    } catch {
+      return [];
+    }
+  });
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Other apps on the node share this storage: what does not look like a paid Super Like is left out. */
-function readPaid(): OwnSuperlike[] {
+/** Other apps on the node share this storage: what does not look like a Super Like that is or may be paid is left out. */
+function read(text: string | null): OwnSuperlike[] {
   try {
-    const list = JSON.parse(storage()?.getItem(KEY) || '[]') as unknown;
+    const list = JSON.parse(text || '[]') as unknown;
     if (!Array.isArray(list)) return [];
     return (list as (Partial<OwnSuperlike> | null)[]).flatMap((s) => {
       const p = s?.paid;
-      if (!s || !p || !/^qtube_superlike_[^_]{20}_[^_]+$/.test(String(s.identifier)) || !str(s.address) || !str(s.name) || !str(s.video?.name) || !str(s.video.metadataId)) return [];
-      if (!num(s.amount) || typeof s.comment !== 'string' || !str(p.signature) || p.signature.length <= 60 || !num(p.at) || Date.now() - p.at > KEEP_PAID_MS) return [];
-      return [{ identifier: s.identifier!, address: s.address, name: s.name, video: { name: s.video.name, metadataId: s.video.metadataId }, amount: s.amount, comment: s.comment, at: num(s.at) ? s.at : p.at, state: 'unpublished' as const, paid: { signature: p.signature, at: p.at }, created: num(s.created) ? s.created : undefined, asked: s.asked === true }];
+      if (!s || !/^qtube_superlike_[^_]{20}_[^_]+$/.test(String(s.identifier)) || !str(s.address) || !str(s.name) || !str(s.video?.name) || !str(s.video.metadataId) || !num(s.amount) || typeof s.comment !== 'string') return [];
+      if (p ? !str(p.signature) || p.signature.length <= 60 || !num(p.at) : (s.state !== 'paying' && s.state !== 'unknown') || !num(s.at)) return [];
+      if (Date.now() - (p?.at ?? s.at!) > KEEP_PAID_MS) return [];
+      return [{ identifier: s.identifier!, address: s.address, name: s.name, video: { name: s.video.name, metadataId: s.video.metadataId }, amount: s.amount, comment: s.comment, at: num(s.at) ? s.at : p!.at, state: p ? ('unpublished' as const) : ('unknown' as const), paid: p && { signature: p.signature, at: p.at }, created: num(s.created) ? s.created : undefined, asked: s.asked === true }];
     });
   } catch {
     return [];
   }
 }
+/** All that is written down. What is in both is newer in the window's own. */
+const readAll = (): OwnSuperlike[] => [...new Map(storages().flatMap((x) => read(x.getItem(KEY))).map((s) => [s.identifier, s])).values()];
 
-/** Writes `s` down as it is now; one that is over is taken out. False when this browser keeps nothing. */
-function writePaid(s: OwnSuperlike, over = false): boolean {
-  const list = readPaid().filter((x) => x.identifier !== s.identifier);
-  if (!over && s.paid) list.push({ ...s, why: undefined, asked: s.asked || s.state === 'publishing' });
-  try {
-    if (list.length) storage()!.setItem(KEY, JSON.stringify(list));
-    else storage()!.removeItem(KEY);
-    return true;
-  } catch {
-    return false;
-  }
+/** Writes `s` down as it is now; one that is over, or that nothing was paid for, is taken out. False when this browser keeps nothing. */
+function write(s: OwnSuperlike, over = s.state === 'sent' || s.state === 'unpaid'): boolean {
+  const list = readAll().filter((x) => x.identifier !== s.identifier);
+  if (!over) list.push({ ...s, why: undefined, asked: s.asked || s.state === 'publishing' });
+  let left = list.length > 0;
+  for (const x of storages())
+    try {
+      if (left) x.setItem(KEY, JSON.stringify(list));
+      else x.removeItem(KEY);
+      left = false;
+    } catch {
+      // Full: the next one.
+    }
+  return !left;
 }
 
 // ---------------------------------------------------------------- those of this page
@@ -142,7 +155,7 @@ function writePaid(s: OwnSuperlike, over = false): boolean {
 const NONE: OwnSuperlike[] = [];
 
 export function ownSuperlikes(host: SuperlikeHost) {
-  const all = new Map(readPaid().map((s) => [s.identifier, s]));
+  const all = new Map(readAll().map((s) => [s.identifier, s]));
   /** Those written down: gone from there, another window of Q-Tube has dealt with them. */
   const written = new Set(all.keys());
   const running = new Set<string>();
@@ -166,13 +179,13 @@ export function ownSuperlikes(host: SuperlikeHost) {
   }
   function put(s: OwnSuperlike): OwnSuperlike {
     all.set(s.identifier, s);
-    if (s.paid && writePaid(s, s.state === 'sent')) written.add(s.identifier);
+    if (write(s)) written.add(s.identifier);
     watchTime(s);
     return s;
   }
   function remove(s: OwnSuperlike): void {
     all.delete(s.identifier);
-    if (s.paid) writePaid(s, true);
+    write(s, true);
   }
   all.forEach(watchTime);
   /** Nobody dealt with it for a day, or the node never listed it. */
@@ -281,20 +294,21 @@ export function ownSuperlikes(host: SuperlikeHost) {
 
   // Another window of Q-Tube wrote: what it has dealt with goes here too, and what it could not publish shows.
   globalThis.addEventListener?.('storage', (e) => {
-    const { key } = e as StorageEvent;
-    // Another app emptied the storage they all share: what is paid is written down again.
-    if (key === null) return all.forEach((s) => s.paid && s.state !== 'sent' && writePaid(s) && written.add(s.identifier));
+    const { key, oldValue } = e as StorageEvent;
+    // Another app emptied the storage they all share: what is or may be paid is written down again.
+    if (key === null) return all.forEach((s) => write(s) && written.add(s.identifier));
     if (key !== KEY) return;
-    const kept = readPaid();
-    for (const s of [...all.values()])
-      if (s.state === 'unpublished' && written.has(s.identifier) && !running.has(s.identifier) && !kept.some((k) => k.identifier === s.identifier)) all.delete(s.identifier);
+    const kept = readAll();
+    const isKept = (s: OwnSuperlike) => kept.some((k) => k.identifier === s.identifier && !k.paid === !s.paid);
+    for (const s of [...all.values()]) if ((s.state === 'unpublished' || s.state === 'unknown') && written.has(s.identifier) && !running.has(s.identifier) && !isKept(s)) all.delete(s.identifier);
     for (const s of kept)
-      if (!all.has(s.identifier) && !s.asked) {
+      if (s.paid && !all.has(s.identifier) && !s.asked) {
         all.set(s.identifier, s);
         written.add(s.identifier);
         watchTime(s);
       }
     changed();
+    read(oldValue).forEach((s) => s.paid && !isKept(s) && host.over?.(s));
   });
 
   return {
