@@ -3,7 +3,7 @@
 // a playlist of videos does, at `?i=<its place among the videos>` (pages/Watch.tsx).
 import clsx from 'clsx';
 import { Film, ListEnd, MonitorPlay, Pencil, Share2 } from 'lucide-react';
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Ago } from '../components/Ago';
 import { LongList } from '../components/music/LongList';
 import { SongRow } from '../components/music/SongList';
@@ -30,6 +30,7 @@ import {
   addToQueue,
   playOrPause,
   useSongState,
+  watchVideo,
 } from '../lib/music/player';
 import { songOfVideo } from '../lib/music/videoSong';
 import { listedPlace } from '../lib/playlistOrder.ts';
@@ -48,14 +49,18 @@ interface Row {
   /** A video, with its place among the videos. */
   video?: PlaylistItem;
   at?: number;
+  /** Neither the playlist nor Music has the title of this video. */
+  unnamed?: boolean;
 }
+/** The titles read since, by videoKeyOf. */
+type Titles = Readonly<Record<string, string>>;
 
 /** What the playlist itself calls a video. */
 const ownTitle = (v: PlaylistItem) =>
   v.label || v.episodeTitle || v.playlistTitle;
 
 /** Its songs and videos in their order, with what Music knows of them. Deleted videos are left out. */
-function useRows(pl: Playlist): Row[] {
+function useRows(pl: Playlist, titles: Titles): Row[] {
   const { byKey } = useMusic().lib;
   const { videos: known } = useMusicVideos();
   const knows = useKnowsArtist();
@@ -86,18 +91,19 @@ function useRows(pl: Playlist): Row[] {
       const { video, at } = x;
       if (!keep(video.name, video.metadataId)) return [];
       const listing = listings.get(videoKeyOf(video));
+      const title = ownTitle(video) || listing?.title;
       const song = songOfVideo(
         {
           name: video.name,
           metadataId: video.metadataId,
-          title: ownTitle(video) || listing?.title || video.title,
+          title: title || titles[videoKeyOf(video)] || video.title,
           created: listing?.created,
         },
         knows
       );
-      return [{ key: keyOf(song), song, video, at }];
+      return [{ key: keyOf(song), song, video, at, unnamed: !title }];
     });
-  }, [pl, byKey, known, knows, keep]);
+  }, [pl, titles, byKey, known, knows, keep]);
 }
 
 export default function SongPlaylistPage({
@@ -108,7 +114,16 @@ export default function SongPlaylistPage({
   /** Where its videos are in the playlist, when some are left out (useShownPlaylist). */
   places: readonly number[] | null;
 }) {
-  const rows = useRows(pl);
+  // The rows on screen read what such a video is called: the player says it too.
+  const [titles, setTitles] = useState<Titles>({});
+  const onTitle = useCallback(
+    (v: PlaylistItem, title: string) =>
+      setTitles((all) =>
+        all[videoKeyOf(v)] === title ? all : { ...all, [videoKeyOf(v)]: title }
+      ),
+    []
+  );
+  const rows = useRows(pl, titles);
   const songs = useMemo(() => rows.map((r) => r.song), [rows]);
   const videos = rows.filter((r) => r.video).length;
   const showComments = useSettings((s) => s.showComments);
@@ -213,12 +228,13 @@ export default function SongPlaylistPage({
           label={title}
         >
           {(i) => {
-            const { video, at } = rows[i];
+            const { video, at, unnamed } = rows[i];
             return video ? (
               <VideoRow
                 songs={songs}
                 index={i}
                 video={video}
+                onTitle={unnamed ? onTitle : undefined}
                 to={`${playlistPath(pl.name, pl.identifier)}?i=${listedPlace(places, at!)}`}
               />
             ) : (
@@ -246,31 +262,23 @@ const VideoRow = memo(function VideoRow({
   songs,
   index,
   video,
+  onTitle,
   to,
 }: {
   songs: readonly Song[];
   index: number;
   video: PlaylistItem;
+  onTitle?: (video: PlaylistItem, title: string) => void;
   to: string;
 }) {
   const [ref, visible] = useVisible<HTMLDivElement>('300px');
   const { data: card } = useCard(video.name, video.metadataId, visible, true);
-  const knows = useKnowsArtist();
-  const listed = songs[index];
-  // Music may not know it: its listing says what it is called.
-  const song =
-    card?.title && !ownTitle(video)
-      ? songOfVideo(
-          {
-            name: video.name,
-            metadataId: video.metadataId,
-            title: card.title,
-            created: listed.created,
-          },
-          knows
-        )
-      : listed;
-  const state = useSongState(listed.key);
+  const title = card?.title;
+  useEffect(() => {
+    if (title) onTitle?.(video, title);
+  }, [video, title, onTitle]);
+  const song = songs[index];
+  const state = useSongState(song.key);
   const plays = state === 'playing' || state === 'getting';
   const said = {
     title: song.title,
@@ -300,12 +308,7 @@ const VideoRow = memo(function VideoRow({
               : t('Play {title} by {artist}, published by {name}', said)
           }
           aria-current={state ? 'true' : undefined}
-          onClick={() =>
-            playOrPause(
-              songs.map((s, i) => (i === index ? song : s)),
-              index
-            )
-          }
+          onClick={() => playOrPause(songs, index)}
         >
           {song.title}
         </button>
@@ -338,6 +341,12 @@ const VideoRow = memo(function VideoRow({
         className="icon-btn spl-watch"
         aria-label={t('Watch {title}', { title: song.title })}
         data-tip={t('Watch the video')}
+        onClick={(e) => {
+          // The one in the player: from where its sound is.
+          if (!state || e.metaKey || e.ctrlKey || e.shiftKey) return;
+          e.preventDefault();
+          watchVideo(song, to);
+        }}
       >
         <MonitorPlay />
       </Link>

@@ -17,7 +17,7 @@ import { bytes, dateTime, duration, parseChapters, timeAgo } from '../lib/format
 import { scrollMotion } from '../lib/motion';
 import { leaveWatch, useMinimizeGesture } from '../lib/minimize';
 import { setActivePlayer } from '../lib/playerBus';
-import { beganEarly, close as closePlayer, keepInBar, usePlayerHost } from '../lib/playerHost';
+import { beganEarly, close as closePlayer, keepInBar, noteSongs, usePlayerHost } from '../lib/playerHost';
 import { RichText } from '../components/RichText';
 import { useRunsPast } from '../lib/useRunsPast';
 import { SkipNotice } from '../components/SkipNotice';
@@ -28,7 +28,7 @@ import { genreTags, isMusicFiled, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { t, tc } from '../lib/i18n.ts';
 import { categoryPath } from '../lib/music/videoGenres';
-import { backTarget, cameBack, channelPath, goBack, Link, madeAnew, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
+import { backTarget, cameBack, channelPath, goBack, Link, madeAnew, navigate, onStartAsked, playlistPath, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
 import { sourceTarget } from '../lib/sources/links';
@@ -82,6 +82,8 @@ function heldSideways(): boolean {
 export function PlaylistPage({ name, id }: { name: string; id: string }) {
   const { path, query } = useRoute();
   const { listed, pl, at, isLoading, error } = useShownPlaylist(name, id);
+  const songs = Boolean(pl?.songs?.length);
+  useEffect(() => noteSongs(playlistPath(name, id), songs), [songs, name, id]);
   const hide = useHiddenKeys();
   const keep = useKeep();
   if (isLoading) return <WatchSkeleton />;

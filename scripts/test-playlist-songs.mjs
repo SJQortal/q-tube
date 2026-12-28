@@ -368,6 +368,21 @@ test('the editor: saved unchanged it is the same body', async () => {
   assert.deepEqual(await saved(doc, (e) => e, { title: 'Other' }), { ...doc, title: 'Other' });
 });
 
+test('the editor: songs of a source that only a later version knows stay, and can be moved, named and taken out', async () => {
+  const later = { source: 'newapp', service: 'AUDIO', name: 'New Publisher', identifier: 'newapp_song_1', title: 'Later tune', artist: 'Someone', cover: { service: 'IMAGE' }, more: { mood: 3 } };
+  const doc = body({ songs: [songs[0], { at: 1, ...later }, songs[1], songs[2]] });
+  assert.deepEqual(await saved(doc, (e) => e, { title: 'Other' }), { ...doc, title: 'Other' });
+  // (Here it cannot be played: the page lists the others.)
+  assert.equal(short(doc), 'v1 s1 s2 v2 v3 s3');
+  const entries = D.entriesOf(doc);
+  assert.deepEqual([entries[2].title, entries[2].name, entries[2].song.artist, entries[2].song.cover], ['Later tune', 'New Publisher', 'Someone', null]);
+  const moved = await saved(doc, (e) => [...e.filter((x) => x.name !== 'New Publisher'), { ...e[2], rename: 'Much later' }]);
+  assert.deepEqual(moved.songs.at(-1), { at: 3, ...later, title: 'Much later' });
+  assert.deepEqual((await saved(doc, (e) => e.filter((_, i) => i !== 2))).songs, songs);
+  // What names no song at all is left out, as with videos.
+  assert.deepEqual((await saved(body({ songs: [...songs, { at: 1, source: 'newapp' }, { at: 1, source: 'newapp', name: ' ', identifier: 7 }] }), (e) => e)).songs, songs);
+});
+
 test('the editor: songs and videos change places, go, and get other titles', async () => {
   const doc = body();
   const swap = (a, b) => (e) => e.map((x, i) => (i === a ? e[b] : i === b ? e[a] : x));

@@ -715,17 +715,27 @@
   top: 0;
   z-index: 2;
   display: flex;
+  /* Long words on a phone: the buttons go under the title. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   min-height: 52px;
+  padding-block: 6px;
   background: var(--surface-1);
 }
 .mq-head h3 {
   font-size: 15px;
 }
 .mq-head .faint {
-  flex: 1;
+  flex: 1 0 auto;
   font-size: 12.5px;
+}
+.mq-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 8px;
+  margin-left: auto;
 }
 .mq-row {
   display: flex;
