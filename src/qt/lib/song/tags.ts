@@ -8,6 +8,8 @@ export interface SongTags {
   title: string | null;
   artist: string | null;
   album: string | null;
+  /** Its number on the album, behind that of the disc: 2003 is the third one of the second. */
+  track: number | null;
   cover: Blob | null;
 }
 
@@ -15,6 +17,7 @@ export const noTags = (): SongTags => ({
   title: null,
   artist: null,
   album: null,
+  track: null,
   cover: null,
 });
 
@@ -23,6 +26,7 @@ export const eitherTags = (a: SongTags, b: SongTags): SongTags => ({
   title: a.title ?? b.title,
   artist: a.artist ?? b.artist,
   album: a.album ?? b.album,
+  track: a.track ?? b.track,
   cover: a.cover ?? b.cover,
 });
 
@@ -39,6 +43,15 @@ export function tidy(text: string | null | undefined): string | null {
     .replace(/[\p{Cc}\uFEFF\uFFFD]/gu, '')
     .trim();
   return Array.from(s).slice(0, TEXT_MAX).join('') || null;
+}
+
+/** "3" or "3/12", and the disc in the same way. */
+function trackOf(
+  track: string | null | undefined,
+  disc: string | null | undefined
+): number | null {
+  const [n, d] = [parseInt(track ?? '', 10), parseInt(disc ?? '', 10)];
+  return n > 0 && n < 1000 ? 1000 * (d > 0 ? d : 1) + n : null;
 }
 
 /** A picture's type from its first bytes. */
@@ -152,9 +165,10 @@ function id3Frames(b: Uint8Array, version: number, unsynced: boolean) {
       if (size) break;
       continue;
     }
-    const wanted = /^(TT2|TP1|TP2|TAL|TIT2|TPE1|TPE2|TALB|PIC|APIC)$/.test(
-      name
-    );
+    const wanted =
+      /^(TT2|TP1|TP2|TAL|TRK|TPA|TIT2|TPE1|TPE2|TALB|TRCK|TPOS|PIC|APIC)$/.test(
+        name
+      );
     // Packed or locked ones are left out.
     if (!wanted || flags & (version === 4 ? 0x0c : 0xc0)) continue;
     let body = b.subarray(from, at);
@@ -181,6 +195,7 @@ function id3Frames(b: Uint8Array, version: number, unsynced: boolean) {
     title: word('TIT2', 'TT2'),
     artist: word('TPE1', 'TP1', 'TPE2', 'TP2'),
     album: word('TALB', 'TAL'),
+    track: trackOf(word('TRCK', 'TRK'), word('TPOS', 'TPA')),
     cover: pictures.cover,
   };
 }
@@ -236,7 +251,12 @@ export async function tagsAtEnd(
   if (last && letters(last, 0, 3) === 'TAG') {
     const text = (at: number) =>
       tidy(id3Text(0, last.subarray(at, at + 30)).split('\0')[0]);
-    tags = { title: text(3), artist: text(33), album: text(63), cover: null };
+    tags = {
+      ...noTags(),
+      title: text(3),
+      artist: text(33),
+      album: text(63),
+    };
     start -= 128;
   }
   const foot = await src.exactly(start - 32, 32);
@@ -303,6 +323,7 @@ export function vorbisTags(
     title: words.get('TITLE')?.[0] ?? null,
     artist: artists ? tidy([...new Set(artists)].join(', ')) : null,
     album: words.get('ALBUM')?.[0] ?? null,
+    track: trackOf(words.get('TRACKNUMBER')?.[0], words.get('DISCNUMBER')?.[0]),
     cover: pictures.cover,
   };
 }
@@ -335,6 +356,8 @@ export function itunesTags(moov: Uint8Array): SongTags {
       if (kind !== 'data' || data.length <= 8) continue;
       const value = data.subarray(8);
       if (type === 'covr') pictures.add(3, value);
+      else if (type === 'trkn' || type === 'disk')
+        words.set(type, String(be(value, 2, 2)));
       else if (!words.has(type) && value.length <= 1 << 16)
         words.set(
           type,
@@ -348,6 +371,7 @@ export function itunesTags(moov: Uint8Array): SongTags {
     title: word('\u00a9nam'),
     artist: word('\u00a9ART') ?? word('aART'),
     album: word('\u00a9alb'),
+    track: trackOf(word('trkn'), word('disk')),
     cover: pictures.cover,
   };
 }

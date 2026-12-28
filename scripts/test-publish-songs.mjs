@@ -136,6 +136,24 @@ test('what was typed or chosen while it was read stays', () => {
   assert.equal(it.ownCover, 'own', 'and the one in the file can still be chosen');
 });
 
+test('songs of an album that were picked at once stand in its order', () => {
+  const song = (n, track, album = 'Night Boats') => read(n, { ...tags, title: `Song ${track}`, album, track });
+  /** Each is read where it stands by then, as they were picked. */
+  const inTurn = (files, songs) => {
+    let items = itemsReducer([], { type: 'add', items: files.map(newItem) });
+    const keys = items.map((i) => i.key);
+    songs.forEach((s, n) => s && (items = itemsReducer(items, { ...s(items), key: keys[n] })));
+    return items;
+  };
+  const names = (items) => items.map((i) => i.title.split(' ').at(-1));
+  // (Windows hands over the last one that was clicked first; the second disc comes behind the first.)
+  assert.deepEqual(names(inTurn([mp3(), mp3(), mp3(), mp3()], [song(0, 2001), song(0, 1001), song(0, 1003), song(0, 1002)])), ['1001', '1002', '1003', '2001']);
+  assert.deepEqual(names(inTurn([mp3(), mp4(), mp3(), mp3('b.mp3'), mp3()], [song(0, 1002), null, song(0, 1001), song(0, null), song(0, 1001, 'Another')])), ['1001', 'harbour', '1002', 'null', '1001'], 'the others stay where they are');
+  let items = inTurn([mp3()], [song(0, 1002)]);
+  items = itemsReducer(items, { type: 'add', items: [newItem(mp3())] });
+  assert.deepEqual(names(itemsReducer(items, song(1, 1001)(items))), ['1002', '1001'], 'picked one after the other: as they were picked');
+});
+
 test('one cover for all: songs and videos', () => {
   const items = list([mp3(), mp3('02 copper.mp3'), mp4()], read(0, tags, 'own'), read(1), (i) => ({ type: 'ready', key: i[2].key, duration: 12, frames: [], cover: null, warning: null }), () => ({
     type: 'coverAll',

@@ -135,6 +135,7 @@ function tagsIn(b: Uint8Array): SongTags {
     title: out.TITLE ?? null,
     artist: out.ARTIST ?? null,
     album: out.ALBUM ?? null,
+    track: null,
     cover: null,
   };
 }
