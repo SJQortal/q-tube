@@ -349,7 +349,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
       {
         key: 'audio',
         icon: <Music />,
-        label: t('Download sound (M4A)'),
+        label: t('Download sound'),
         note: waiting ?? (soundWhy ? tp(soundWhy) : undefined),
         disabled: !info || Boolean(soundWhy),
         run: () => {
