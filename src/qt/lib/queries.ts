@@ -937,6 +937,7 @@ export const superLikesHere = ownSuperlikes({
   account: () => svc.currentSession()?.address ?? null,
   isDecline: isHubDecline,
   why: errorPhrase,
+  over: ({ video }) => void queryClient.invalidateQueries({ queryKey: qk.superlikes(video.name, video.metadataId) }),
   told(s) {
     const { name, metadataId } = s.video;
     const key = qk.superlikes(name, metadataId);

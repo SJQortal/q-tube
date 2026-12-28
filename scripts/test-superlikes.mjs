@@ -6,15 +6,20 @@ import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
 
 const kept = new Map();
+/** Of the window itself: for when the device's is full. */
+const keptHere = new Map();
+let full = false;
 let blocked = false;
-globalThis.localStorage = {
-  getItem: (k) => kept.get(k) ?? null,
+const storage = (map, isFull) => ({
+  getItem: (k) => map.get(k) ?? null,
   setItem: (k, v) => {
-    if (blocked) throw new Error('full');
-    kept.set(k, String(v));
+    if (blocked || (isFull() && String(v).length > (map.get(k) ?? '').length)) throw new Error('full');
+    map.set(k, String(v));
   },
-  removeItem: (k) => void kept.delete(k),
-};
+  removeItem: (k) => void map.delete(k),
+});
+globalThis.localStorage = storage(kept, () => full);
+globalThis.sessionStorage = storage(keptHere, () => false);
 const page = new EventTarget();
 globalThis.addEventListener = page.addEventListener.bind(page);
 const { asListed, isUnderWay, NoAnswer, ownSuperlikes, saysNoAnswer, timeLeft, tooLate } = await import('../src/qt/lib/superlikes.ts');
@@ -35,7 +40,7 @@ const one = (more = {}) => ({ identifier: `qtube_superlike_${'h'.repeat(20)}_s${
 
 /** Q-Tube opened once: its Super Likes, and a host that answers when told. */
 function open(account = 'Qann') {
-  const host = { account, paid: [], published: [], told: [], answers: [] };
+  const host = { account, paid: [], published: [], told: [], over: [], answers: [] };
   const ask = (list) => (s) =>
     new Promise((yes, no) => {
       list.push(s);
@@ -48,6 +53,7 @@ function open(account = 'Qann') {
     isDecline: (e) => e === DECLINED,
     why: (e) => e.message,
     told: (s) => host.told.push(s.state),
+    over: (s) => host.over.push(s.identifier),
   });
   const answer = (how) => async (x) => {
     host.answers.shift()[how](x);
@@ -69,7 +75,8 @@ function open(account = 'Qann') {
 mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 });
 beforeEach(() => {
   kept.clear();
-  blocked = false;
+  keptHere.clear();
+  full = blocked = false;
 });
 
 test('it is there from the press on: paid once, then published, then one like the others', async () => {
@@ -78,7 +85,6 @@ test('it is there from the press on: paid once, then published, then one like th
   assert.equal(q.here.send(s), true);
   assert.deepEqual(q.states(), ['paying']);
   assert.ok(isUnderWay(q.only()));
-  assert.deepEqual(written(), []);
   // A second press, of the same or of another one for that video, does nothing.
   assert.equal(q.here.send(s), false);
   assert.equal(q.here.send(one()), false);
@@ -222,7 +228,7 @@ test('after 3 minutes it is too late: told, not published any more, and in nobod
   assert.equal(written().length, 1);
   assert.equal(q.here.send(one()), true);
   q.here.drop(s.identifier);
-  assert.deepEqual(written(), []);
+  assert.deepEqual(written().map((w) => w.identifier === s.identifier), [false]);
   assert.deepEqual(q.states(), ['paying']);
 });
 
@@ -267,7 +273,7 @@ test('too late by the clock of the node, while the clock here says that there is
   assert.deepEqual(open().here.own('Qann', VIDEO).map((x) => tooLate(x)).sort(), [false, true]);
 });
 
-test('loaded again: a paid one is there and is published, never paid; one not paid yet is not', async () => {
+test('loaded again: a paid one is there and is published, never paid', async () => {
   const first = open();
   const s = one();
   first.here.send(s);
@@ -276,7 +282,6 @@ test('loaded again: a paid one is there and is published, never paid; one not pa
   await first.pays();
   // Closed while the message was being published, and the other payment was still asked for.
   const q = open();
-  assert.deepEqual(q.states(OTHER), []);
   assert.deepEqual([q.only().state, q.only().asked, q.only().amount, q.only().comment, q.only().name], ['unpublished', true, 5, 'Well tied!', 'Ann']);
   assert.deepEqual([q.paid.length, q.published.length], [0, 0]);
   q.here.again(s.identifier);
@@ -285,6 +290,34 @@ test('loaded again: a paid one is there and is published, never paid; one not pa
   await q.yes(Date.now());
   assert.deepEqual(q.states(), ['sent']);
   assert.equal(open().here.own('Qann', VIDEO).length, 0);
+});
+
+test('loaded again before the answer about the payment: it may have gone out, and only a press pays again', async () => {
+  const first = open();
+  const s = one();
+  first.here.send(s);
+  // Closed while the host asked: whether the user said yes there is not known here.
+  const q = open();
+  assert.deepEqual([q.only().state, q.only().amount, q.only().comment, q.only().paid], ['unknown', 5, 'Well tied!', undefined]);
+  mock.timers.tick(10 * MIN);
+  await settle();
+  assert.deepEqual([q.paid.length, q.published.length], [0, 0]);
+  // In nobody's way, and another account does not see it.
+  assert.equal(q.here.waitsFor('Qann', VIDEO), false);
+  assert.deepEqual(q.states(VIDEO, 'Qbob'), []);
+  assert.equal(q.here.again(s.identifier), true);
+  assert.equal(q.paid.length, 1);
+  await q.no(new NoAnswer('The request timed out'));
+  assert.equal(open().only().state, 'unknown');
+  q.here.drop(s.identifier);
+  assert.deepEqual([open().states(), written()], [[], []]);
+  // One that was declined is not kept, nor one that nobody dealt with for a day.
+  q.here.send(one());
+  await q.no(DECLINED);
+  assert.deepEqual(written(), []);
+  q.here.send(one({ video: OTHER }));
+  mock.timers.tick(25 * 60 * MIN);
+  assert.deepEqual(open().states(OTHER), []);
 });
 
 test('loaded again when its time is over, and a day later', async () => {
@@ -385,7 +418,7 @@ test('found among those listed after a reload, it is not offered to be published
 });
 
 test('another window of Q-Tube: what it dealt with goes, what it could not publish shows', async () => {
-  const wrote = () => page.dispatchEvent(Object.assign(new Event('storage'), { key: KEY }));
+  const wrote = (oldValue = null) => page.dispatchEvent(Object.assign(new Event('storage'), { key: KEY, oldValue }));
   const a = open();
   const b = open();
   const s = one();
@@ -398,10 +431,44 @@ test('another window of Q-Tube: what it dealt with goes, what it could not publi
   assert.deepEqual(b.states(), ['unpublished']);
   a.here.again(s.identifier);
   wrote();
+  assert.deepEqual(b.over, []);
+  const before = kept.get(KEY);
   await a.yes(Date.now());
-  wrote();
+  wrote(before);
   assert.deepEqual(b.states(), []);
   assert.equal(b.paid.length + b.published.length, 0);
+  // It is told to read the list again, which has that one now.
+  assert.deepEqual(b.over, [s.identifier]);
+});
+
+test('another window that is opened while the payment is asked for goes by what comes of it', async () => {
+  const wrote = () => page.dispatchEvent(Object.assign(new Event('storage'), { key: KEY }));
+  const a = open();
+  const s = one();
+  a.here.send(s);
+  const b = open();
+  assert.deepEqual(b.states(), ['unknown']);
+  await a.pays();
+  wrote();
+  assert.deepEqual([a.states(), b.states()], [['publishing'], []]);
+  await a.no(DECLINED);
+  wrote();
+  assert.deepEqual([a.states(), b.states()], [['unpublished'], ['unpublished']]);
+  assert.equal(b.paid.length + b.published.length, 0);
+});
+
+test('the storage of the device is full: a paid one is still there after a reload', async () => {
+  const s = one();
+  const q = open();
+  q.here.send(s);
+  full = true;
+  await q.pays();
+  await q.no(DECLINED);
+  const p = open();
+  assert.deepEqual([p.only().state, p.only().paid.signature], ['unpublished', q.only().paid.signature]);
+  p.here.again(s.identifier);
+  await p.yes(Date.now());
+  assert.deepEqual([p.states(), p.paid.length, kept.size, keptHere.size], [['sent'], 0, 0, 0]);
 });
 
 test('another app empties the storage: what is paid stays, and is written down again', async () => {
@@ -425,7 +492,7 @@ test('another app empties the storage: what is paid stays, and is written down a
 test('what does not look like a paid Super Like is left out', () => {
   const paid = { signature: '5'.repeat(88), at: Date.now() };
   const good = { ...one(), at: Date.now(), paid };
-  const wrong = [{ paid: undefined }, { paid: { ...paid, signature: 'short' } }, { paid: { ...paid, at: null } }, { identifier: 'qc_v1_qtube_comment' }, { video: { name: VIDEO.name } }, { amount: '5' }, { comment: null }, { name: '' }];
+  const wrong = [{ paid: undefined }, { paid: undefined, state: 'paying', at: '1' }, { paid: undefined, state: 'unpublished' }, { paid: { ...paid, signature: 'short' } }, { paid: { ...paid, at: null } }, { identifier: 'qc_v1_qtube_comment' }, { video: { name: VIDEO.name } }, { amount: '5' }, { comment: null }, { name: '' }];
   const bad = [null, 7, {}, ...wrong.map((x) => ({ ...one(), at: Date.now(), paid, ...x }))];
   kept.set(KEY, JSON.stringify([...bad, good]));
   assert.equal(open().only().identifier, good.identifier);
