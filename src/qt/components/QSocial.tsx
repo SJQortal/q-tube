@@ -696,7 +696,8 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
       list.push(x);
     };
     const superlike = (s: SuperLike): SupportItem => ({ kind: 'superlike', name: s.name, amount: s.amount, comment: s.comment, created: s.created, signature: s.signature, row: s });
-    const here = sent.filter((s) => !data?.some((l) => isSameSuperlike(l, s)));
+    // Q-Tube was closed while it was published, and its time is over: only the list knows whether it was in time.
+    const here = sent.filter((s) => !data?.some((l) => isSameSuperlike(l, s)) && !(isLoading && s.asked && tooLate(s)));
     // One that went through is one like the others, also while there is no list to be in.
     here.filter((s) => s.state === 'sent').forEach((s) => add(superlike(asListed(s))));
     (data ?? []).forEach((s) => add(superlike(s)));
@@ -704,7 +705,7 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
     // One from a channel you hid stays only while answers to it still show (they may be yours).
     const kept = hide.size ? list.flatMap((x) => (!isHiddenName(hide, x.name) ? [x] : x.row && answers?.get(rowKey(x.row))?.length ? [{ ...x, muted: true }] : [])) : list;
     return [...here.filter((s) => s.state !== 'sent').map((s) => ({ ...superlike(asListed(s)), own: s })), ...kept.sort((a, b) => b.created - a.created)];
-  }, [data, extra?.items, sent, hide, answers]);
+  }, [data, isLoading, extra?.items, sent, hide, answers]);
   const focus = useFocusParam();
   const focusAt = focus && !isLoading ? items.findIndex((x) => x.row?.identifier === focus) : -1;
   const focusRef = useRef<HTMLDivElement>(null);
