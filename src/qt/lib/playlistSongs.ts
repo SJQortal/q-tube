@@ -16,7 +16,7 @@ import {
 } from './music/ids.ts';
 import { fileKey } from './music/keys.ts';
 import { line, titleOfId } from './music/text.ts';
-import type { MusicFile, Song } from './music/types.ts';
+import type { MusicFile, Song, SongSource } from './music/types.ts';
 
 type Fields = Record<string, unknown>;
 type Body = Fields | null | undefined;
@@ -166,6 +166,29 @@ export function songOfEntry(entry: unknown): Song | null {
     cover: isShare
       ? fileOf(entry.cover, ['THUMBNAIL', 'FILE'])
       : ownCover(file),
+    size: 0,
+    created: 0,
+  };
+}
+
+/**
+ * What the editor shows of an entry that is no song here, as one of a source that only a later version
+ * knows: it cannot be played, and stays in the playlist. Null when it names nothing.
+ */
+export function unknownSong(entry: Fields): Song | null {
+  const name = line(entry.name, 40);
+  const identifier = line(entry.identifier);
+  if (!name || !identifier) return null;
+  const file = { service: String(entry.service), name, identifier };
+  return {
+    ...file,
+    key: fileKey(file),
+    source: entry.source as SongSource,
+    title: line(entry.title) || titleOfId(identifier),
+    artist: line(entry.artist, 120) || null,
+    album: null,
+    genres: [],
+    cover: null,
     size: 0,
     created: 0,
   };

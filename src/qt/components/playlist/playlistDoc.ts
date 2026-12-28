@@ -10,7 +10,7 @@ import { filedFrom, filedFromHeader, genresKey, sameFiling, type Filed } from '.
 import { t } from '../../lib/i18n.ts';
 import type { MusicFile, Song } from '../../lib/music/types.ts';
 import { isVideoSong, videoOfSong } from '../../lib/music/videoSong.ts';
-import { entryOfSong, isSameSong, placesOf, songOfEntry, withPlaces, type Placed } from '../../lib/playlistSongs.ts';
+import { entryOfSong, isSameSong, placesOf, songOfEntry, unknownSong, withPlaces, type Placed } from '../../lib/playlistSongs.ts';
 import { htmlToPlainText, loadMeta } from '../../lib/service';
 import type { PlaylistSource } from '../../lib/types';
 import { SHRINK_STEPS, shrinkPicture } from '../publish/media';
@@ -77,7 +77,7 @@ export function entriesOf(doc: Record<string, unknown> | null): DraftEntry[] {
   const out: DraftEntry[] = [];
   for (const p of placesOf(doc)) {
     if ('song' in p) {
-      const song = songOfEntry(p.song);
+      const song = songOfEntry(p.song) ?? unknownSong(p.song);
       if (song) out.push({ ...songDraft(song), original: p.song });
       continue;
     }
