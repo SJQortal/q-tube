@@ -923,8 +923,11 @@ const cardOf = (s: OwnSuperlike) => [...document.querySelectorAll<HTMLElement>('
 function isSeen(s: OwnSuperlike): boolean {
   const card = cardOf(s);
   if (!card || document.hidden || (document.fullscreenElement && !document.fullscreenElement.contains(card))) return false;
-  const { top, bottom } = card.getBoundingClientRect();
-  return bottom > 56 && top < innerHeight;
+  const { left, right, top, bottom } = card.getBoundingClientRect();
+  const from = Math.max(top, 56);
+  const to = Math.min(bottom, innerHeight);
+  // (Under Now playing or a window it is not: that is what is found there.)
+  return to > from && card.contains(document.elementFromPoint((left + right) / 2, (from + to) / 2));
 }
 
 /** The Super Likes sent from here: they show at once, and say there themselves what became of them. */
