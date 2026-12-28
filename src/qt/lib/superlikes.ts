@@ -79,8 +79,8 @@ export interface SuperlikeHost {
 
 const keyOf = (v: Video) => `${v.name.toLowerCase()}/${v.metadataId}`;
 
-/** How long the message can still be published in time. */
-export const timeLeft = (s: OwnSuperlike): number => (s.paid ? Math.max(0, s.paid.at + PUBLISH_WITHIN_MS - Date.now()) : 0);
+/** How long the message can still be published in time. None for one that was published too late, also when the clock here is behind the node's. */
+export const timeLeft = (s: OwnSuperlike): number => (s.paid && s.created === undefined ? Math.max(0, s.paid.at + PUBLISH_WITHIN_MS - Date.now()) : 0);
 /** Paid, but its message can no longer be shown as a Super Like. */
 export const tooLate = (s: OwnSuperlike): boolean => s.state === 'unpublished' && timeLeft(s) <= 0;
 /** On its way, or paid and still to be published: it counts already, and another one for the video waits for it. */
@@ -111,7 +111,7 @@ function readPaid(): OwnSuperlike[] {
       const p = s?.paid;
       if (!s || !p || !/^qtube_superlike_[^_]{20}_[^_]+$/.test(String(s.identifier)) || !str(s.address) || !str(s.name) || !str(s.video?.name) || !str(s.video.metadataId)) return [];
       if (!num(s.amount) || typeof s.comment !== 'string' || !str(p.signature) || p.signature.length <= 60 || !num(p.at) || Date.now() - p.at > KEEP_PAID_MS) return [];
-      return [{ identifier: s.identifier!, address: s.address, name: s.name, video: { name: s.video.name, metadataId: s.video.metadataId }, amount: s.amount, comment: s.comment, at: num(s.at) ? s.at : p.at, state: 'unpublished' as const, paid: { signature: p.signature, at: p.at }, asked: s.asked === true }];
+      return [{ identifier: s.identifier!, address: s.address, name: s.name, video: { name: s.video.name, metadataId: s.video.metadataId }, amount: s.amount, comment: s.comment, at: num(s.at) ? s.at : p.at, state: 'unpublished' as const, paid: { signature: p.signature, at: p.at }, created: num(s.created) ? s.created : undefined, asked: s.asked === true }];
     });
   } catch {
     return [];

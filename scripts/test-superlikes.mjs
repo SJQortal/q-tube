@@ -239,6 +239,28 @@ test('approved too late it is published, but no Super Like', async () => {
   assert.equal(p.only().state, 'sent');
 });
 
+test('too late by the clock of the node, while the clock here says that there is time: not offered again', async () => {
+  const q = open();
+  const s = one();
+  q.here.send(s);
+  await q.pays();
+  await q.yes(Date.now() + 3 * MIN + 1);
+  assert.equal(q.only().state, 'unpublished');
+  assert.equal(timeLeft(q.only()), 0);
+  assert.ok(tooLate(q.only()));
+  assert.equal(q.here.again(s.identifier), false);
+  assert.equal(q.published.length, 1);
+  // Nor after a reload.
+  const p = open();
+  assert.ok(tooLate(p.only()));
+  assert.equal(p.here.again(s.identifier), false);
+  // One that waits for its message is not in that case.
+  assert.equal(p.here.send(one()), true);
+  await p.pays();
+  await p.no(DECLINED);
+  assert.deepEqual(open().here.own('Qann', VIDEO).map((x) => tooLate(x)).sort(), [false, true]);
+});
+
 test('loaded again: a paid one is there and is published, never paid; one not paid yet is not', async () => {
   const first = open();
   const s = one();
