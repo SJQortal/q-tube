@@ -25,7 +25,7 @@ export function containerOf(mimeType?: string | null): string {
   return sub ? sub.toUpperCase() : 'MP4';
 }
 
-/** Null when the sound can be saved as .m4a (MP4 files, as on the Watch page); else why not. */
+/** Null when the sound can be saved on its own (MP4 files, as on the Watch page); else why not. */
 export function soundUnavailable(mimeType?: string | null): Phrase | null {
   if (!mimeType || /mp4|m4v|quicktime/i.test(mimeType)) return null;
   return phrase('Only MP4 videos have sound that can be saved as .m4a. This one is {type}.', { type: containerOf(mimeType) });
@@ -85,7 +85,7 @@ const BROKE = /connect|network|time[d-]?\s?out|reset|unexpected end|abort|unable
 const HOST_TRIES = 3;
 
 /**
- * Saves `target` (video file, or its sound as .m4a) with an item in Notifications that follows it and
+ * Saves `target` (video file, or only its sound) with an item in Notifications that follows it and
  * a short message at the start. Saved: the host took it. Cancelled: the person said no (in the
  * host's window, or Cancel in Notifications), quietly. Failed: a message says why. The one already
  * under way is joined, not started twice. `left`: one cut short when Q-Tube closed. `first`: its

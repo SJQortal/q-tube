@@ -1,11 +1,19 @@
-// Audio only: copy the AAC sound of an MP4 video into a plain .m4a file, without re-encoding.
-// mp4box reads the video as it streams in; the .m4a is written here (one track, one chunk,
-// "moov" first so players can start it at once), with the video's title and channel as the
-// sound's title and artist (iTunes tags, which music players read).
+// Audio only: copy the sound of an MP4 video into a file of its own, without re-encoding: AAC into a
+// plain .m4a, and MP3, FLAC and Opus (a song that was published as a video, components/publish/
+// songVideo.ts) back into the kind of file they came from.
+// mp4box reads the video as it streams in; the file is written here (an .m4a with one track, one
+// chunk, "moov" first so players can start it at once), with the video's title and channel as the
+// sound's title and artist (tags that music players read).
 
 import { createFile, DataStream, Endianness, MP4BoxBuffer, type ISOFile, type Sample } from 'mp4box';
 import { phrase, PhraseError } from './i18n.ts';
-import { box, full, tagBox, UNITY, W, type SoundTags } from './mp4Boxes.ts';
+import { box, boxAt, full, tagBox, tagText, UNITY, W, type SoundTags } from './mp4Boxes.ts';
+import { joined } from './song/bytes.ts';
+import { flacStart } from './song/flac.ts';
+import { newLengthFrame } from './song/mp3.ts';
+import { opusHead, writeOgg } from './song/ogg.ts';
+import { sum } from './song/sound.ts';
+import { id3Tag } from './song/tags.ts';
 
 export class AudioError extends PhraseError {}
 
@@ -13,6 +21,20 @@ interface AudioSample {
   data: Uint8Array;
   duration: number;
 }
+
+export interface SavedSound {
+  bytes: Uint8Array;
+  /** The ending of its file, and the type that goes with it. */
+  ext: 'm4a' | 'mp3' | 'flac' | 'opus';
+  type: string;
+}
+
+const KINDS: { is: RegExp; ext: SavedSound['ext']; type: string }[] = [
+  { is: /^mp4a\.(6b|69)\b/i, ext: 'mp3', type: 'audio/mpeg' },
+  { is: /^mp4a/, ext: 'm4a', type: 'audio/mp4' },
+  { is: /^flac$/i, ext: 'flac', type: 'audio/flac' },
+  { is: /^opus$/i, ext: 'opus', type: 'audio/ogg' },
+];
 
 /** Where the index ("moov") is, from the first bytes: at the start, after the media data, or not known yet. */
 function moovPlace(head: Uint8Array): { at: 'start' } | { at: 'end'; offset: number } | null {
@@ -31,17 +53,22 @@ function moovPlace(head: Uint8Array): { at: 'start' } | { at: 'end'; offset: num
 }
 
 /**
- * The .m4a bytes of an MP4 video's sound. `total` is the video size, for progress. `fetchFrom`
+ * An MP4 video's sound as a file of its own. `total` is the video size, for progress. `fetchFrom`
  * reads the file from an offset (an HTTP range): used when the index is at the end of the file,
  * so it is read first and the video still streams through without being held in memory.
  */
-export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, onProgress?: (frac: number | null) => void, fetchFrom?: (offset: number) => Promise<ArrayBuffer>, tags?: SoundTags): Promise<Uint8Array> {
+export async function soundOf(body: ReadableStream<Uint8Array>, total: number, onProgress?: (frac: number | null) => void, fetchFrom?: (offset: number) => Promise<ArrayBuffer>, tags?: SoundTags): Promise<SavedSound> {
   const src = createFile() as ISOFile;
   let failure: Error | null = null;
   let audioId = -1;
   let entryBytes: Uint8Array | null = null;
   let timescale = 0;
+  let kind = KINDS[1];
+  /** Which part of the sound is to be heard, in its own ticks: what comes before the song is not. */
+  let heard: { skip: number; length: number } | null = null;
   const samples: AudioSample[] = [];
+  /** What came up to the index: mp4box does not give everything back that it says about the sound. */
+  let start: { at: number; bytes: Uint8Array }[] = [];
 
   src.onError = (_mod: string, msg: string) => {
     failure = new AudioError(phrase('This video file could not be read ({reason}).', { reason: msg }));
@@ -52,18 +79,32 @@ export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, 
       failure = new AudioError(phrase('This video has no sound.'));
       return;
     }
-    if (!a.codec.startsWith('mp4a')) {
+    const found = KINDS.find((k) => k.is.test(a.codec));
+    if (!found) {
       failure = new AudioError(phrase('Its sound is {codec}, which cannot go in an .m4a file without converting.', { codec: a.codec }));
       return;
     }
+    kind = found;
     const entry = src.getTrackById(a.id)?.mdia.minf.stbl.stsd.entries[0];
     if (!entry) {
       failure = new AudioError(phrase('This video file could not be read.'));
       return;
     }
-    const ds = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
-    entry.write(ds as unknown as Parameters<typeof entry.write>[0]);
-    entryBytes = new Uint8Array(ds.buffer, 0, ds.getPosition()).slice();
+    if (kind.ext === 'm4a') {
+      const ds = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
+      entry.write(ds as unknown as Parameters<typeof entry.write>[0]);
+      entryBytes = new Uint8Array(ds.buffer, 0, ds.getPosition()).slice();
+    } else {
+      const from = entry.start ?? 0;
+      entryBytes = new Uint8Array(entry.size);
+      for (const { at, bytes } of start) {
+        const part = bytes.subarray(Math.max(0, from - at), Math.max(0, from + entry.size - at));
+        if (part.length) entryBytes.set(part, Math.max(0, at - from));
+      }
+      const edit = a.edits?.length === 1 ? a.edits[0] : null;
+      if (edit && edit.media_time >= 0) heard = { skip: edit.media_time, length: Math.round((edit.segment_duration * a.timescale) / info.timescale) };
+    }
+    start = [];
     audioId = a.id;
     timescale = a.timescale;
     // Every track is "extracted", so the stream can drop what it has read (video samples are thrown away).
@@ -102,6 +143,7 @@ export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, 
       void reader.cancel().catch(() => undefined);
       throw e;
     });
+    start.push({ at: place.offset, bytes: new Uint8Array(tail) });
     src.appendBuffer(MP4BoxBuffer.fromArrayBuffer(tail, place.offset));
     if (failure) {
       await reader.cancel().catch(() => undefined);
@@ -120,6 +162,7 @@ export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, 
     const value = await next();
     if (!value) break;
     const buf = MP4BoxBuffer.fromArrayBuffer(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer, offset);
+    if (audioId < 0) start.push({ at: offset, bytes: value });
     offset += value.byteLength;
     src.appendBuffer(buf);
     if (failure) {
@@ -131,7 +174,29 @@ export async function mp4ToM4a(body: ReadableStream<Uint8Array>, total: number, 
   src.flush();
   if (failure) throw failure;
   if (!entryBytes || !samples.length) throw new AudioError(phrase('No sound found in this video.'));
-  return writeM4a(entryBytes, timescale, samples, tags);
+  if (kind.ext !== 'm4a') {
+    const bytes = writeOwn(kind.ext, entryBytes, samples, heard ?? { skip: 0, length: sum(samples.map((x) => x.duration)) }, tags);
+    if (bytes) return { bytes, ext: kind.ext, type: kind.type };
+    // The older kinds of MPEG sound are named as MP3 is: they go into an .m4a.
+    if (kind.ext !== 'mp3') throw new AudioError(phrase('This video file could not be read.'));
+  }
+  return { bytes: writeM4a(entryBytes, timescale, samples, tags), ext: 'm4a', type: 'audio/mp4' };
+}
+
+/** A song's packets as the file they came from. Null when the video does not say what that needs. */
+function writeOwn(ext: 'mp3' | 'flac' | 'opus', entry: Uint8Array, samples: AudioSample[], { skip, length }: { skip: number; length: number }, tags: SoundTags = {}): Uint8Array | null {
+  const packets = samples.map((s) => s.data);
+  const [title, artist] = [tagText(tags.title ?? ''), tagText(tags.artist ?? '')];
+  if (ext === 'mp3') {
+    const first = newLengthFrame(packets[0], packets.map((p) => p.length), skip, length);
+    return first && joined([id3Tag(title, artist), first, ...packets]);
+  }
+  const comments = [...(title ? [`TITLE=${title}`] : []), ...(artist ? [`ARTIST=${artist}`] : [])];
+  // What its decoder needs is in a box behind the entry's own 36 bytes.
+  const about = boxAt(entry.subarray(36), ext === 'flac' ? 'dfLa' : 'dOps');
+  if (!about) return null;
+  if (ext === 'opus') return joined(writeOgg(opusHead(about), packets, length, comments));
+  return about.length < 42 ? null : joined([flacStart(about.subarray(8, 42), comments), ...packets]);
 }
 
 // ---------------------------------------------------------------- a minimal MP4 (ISO BMFF) writer

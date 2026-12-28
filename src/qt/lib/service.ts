@@ -2497,22 +2497,22 @@ async function wholeFile(reader: ReadableStreamDefaultReader<Uint8Array>, first:
   return blob;
 }
 
-/** A video's sound as an .m4a file (MP4 videos with AAC sound; no re-encoding), titled inside as the video is. */
+/** A video's sound as a file of its own (MP4 videos, no re-encoding: .m4a, for songs also .mp3, .flac and .opus), titled inside as the video is. */
 export async function saveAudioFile(v: SaveRequest): Promise<SaveResult> {
   const url = videoSrc(v);
   v.onStage?.('fetch');
   v.onProgress?.(null);
   const { body, total } = await readFile(url, v);
-  const { mp4ToM4a } = await import('./audio');
-  const bytes = await mp4ToM4a(body, total || v.size || 0, v.onProgress, async (from) => new Response((await readFile(url, v, from)).body).arrayBuffer(), { title: v.title, artist: v.name });
+  const { soundOf } = await import('./audio');
+  const { bytes, ext, type } = await soundOf(body, total || v.size || 0, v.onProgress, async (from) => new Response((await readFile(url, v, from)).body).arrayBuffer(), { title: v.title, artist: v.name });
   const go = isGo();
-  const filename = fileNameFor(v.title, 'm4a', { host: go ? 'go' : 'hub', fallback: `Sound by ${v.name}` });
+  const filename = fileNameFor(v.title, ext, { host: go ? 'go' : 'hub', fallback: `Sound by ${v.name}` });
   // Cancelled while the sound was being put together: the host is not asked.
   if (v.signal?.aborted) throw aborted();
   v.onStage?.('save');
   v.onProgress?.(null);
-  await saveBlob(new Blob([bytes as BlobPart], { type: 'audio/mp4' }), filename);
-  return { filename, where: go ? goFolderFor('audio/mp4') : null, hostNotes: go && bytes.length > GO_NOTES_ABOVE, written: false };
+  await saveBlob(new Blob([bytes as BlobPart], { type }), filename);
+  return { filename, where: go ? goFolderFor(type) : null, hostNotes: go && bytes.length > GO_NOTES_ABOVE, written: false };
 }
 
 const videoFallback = (v: { name: string }) => `Video by ${v.name}`;

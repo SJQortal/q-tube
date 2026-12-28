@@ -106,7 +106,7 @@ export function copyLink(item: ActionItem): void {
 // ---------------------------------------------------------------- downloads
 
 /**
- * Save the video file or its sound as .m4a (lib/saves.ts): followed in Notifications, with a short
+ * Save the video file or only its sound (lib/saves.ts): followed in Notifications, with a short
  * message at the start; a failure says why, a decline in the host stays quiet.
  */
 export async function download(item: ActionItem, what: 'video' | 'audio', known?: FileInfo | null): Promise<void> {
