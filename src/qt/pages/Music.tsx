@@ -9,6 +9,7 @@ import {
   History,
   LayoutGrid,
   ListEnd,
+  ListMusic,
   MicVocal,
   Music,
   Pause,
@@ -100,6 +101,7 @@ import {
   useSongState,
 } from '../lib/music/player';
 import { refreshMusic, useMusicLists } from '../lib/music/store';
+import { useMusicPlaylists, useSession } from '../lib/queries';
 import { cameBack, channelPath, goBack, Link, navigate } from '../lib/router';
 import { scrollerOf } from '../lib/scroller';
 import {
@@ -109,7 +111,9 @@ import {
 } from '../lib/sources/links';
 import { confirmDialog, useSettings } from '../lib/store';
 import { usePullRefresh } from '../lib/touchGestures';
+import type { PlaylistCard as PlaylistCardData } from '../lib/types';
 import { Sentinel } from './Feed';
+import { PlaylistCard } from './Home';
 import { MusicVideos } from './MusicVideos';
 
 export function MusicPage({ path }: { path: string }) {
@@ -218,7 +222,7 @@ function GridWait({ className }: { className?: string }) {
 }
 
 /** A list in its order, or mixed. */
-function PlayAll({ songs }: { songs: readonly Song[] }) {
+export function PlayAll({ songs }: { songs: readonly Song[] }) {
   if (!songs.length) return null;
   return (
     <>
@@ -482,6 +486,7 @@ function Rows({ music }: { music: MusicData }) {
               ))}
         </ShelfRow>
       )}
+      <PlaylistShelf ready={!loading} />
       {lib.genres.length > 0 && (
         <ShelfRow
           title={t('Genres')}
@@ -526,6 +531,37 @@ function Rows({ music }: { music: MusicData }) {
         />
       )}
     </>
+  );
+}
+
+const HOME_PLAYLISTS = 24;
+
+/** The newest playlists of music, yours first. They are asked for once the songs are here. */
+function PlaylistShelf({ ready }: { ready: boolean }) {
+  const { data = [] } = useMusicPlaylists(ready);
+  const session = useSession();
+  const row = useMemo(() => {
+    const mine = new Set(session?.names.map((n) => n.toLowerCase()));
+    const isMine = (p: PlaylistCardData) => mine.has(p.name.toLowerCase());
+    return [...data.filter(isMine), ...data.filter((p) => !isMine(p))].slice(
+      0,
+      HOME_PLAYLISTS
+    );
+  }, [data, session]);
+  if (!row.length) return null;
+  return (
+    <ShelfRow
+      title={t('Playlists')}
+      icon={<ListMusic />}
+      count={row.length}
+      first={`${row[0].name}/${row[0].identifier}`}
+    >
+      {row.map((p) => (
+        <div key={`${p.name}/${p.identifier}`} className="shelf-item">
+          <PlaylistCard p={p} />
+        </div>
+      ))}
+    </ShelfRow>
   );
 }
 
@@ -894,20 +930,25 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
   );
 }
 
-/** The top of the page of one artist, album or song: its picture and what is known of it. */
-function Hero({
+/** The top of the page of one artist, album, song or playlist: its picture and what is known of it. */
+export function Hero({
   cover,
+  picture,
   round,
   title,
   children,
   actions,
 }: {
   cover: MusicFile | null | undefined;
+  /** A playlist's own picture (a data: address), instead of a cover: drawn whole, whatever its shape. */
+  picture?: string | null;
   round?: boolean;
   title: string;
   children: ReactNode;
   actions?: ReactNode;
 }) {
+  /** A picture that turned out to be none: the cover is there then. */
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <div className="mu-hero">
       <IconButton
@@ -917,10 +958,22 @@ function Hero({
       >
         <ArrowLeft />
       </IconButton>
-      <SongCover
-        cover={cover}
-        className={round ? 'mu-hero-cover round' : 'mu-hero-cover'}
-      />
+      {picture && picture !== broken ? (
+        <span className="mu-hero-cover mu-hero-picture" aria-hidden="true">
+          <img src={picture} alt="" draggable={false} />
+          <img
+            src={picture}
+            alt=""
+            draggable={false}
+            onError={() => setBroken(picture)}
+          />
+        </span>
+      ) : (
+        <SongCover
+          cover={cover}
+          className={round ? 'mu-hero-cover round' : 'mu-hero-cover'}
+        />
+      )}
       <div className="mu-hero-text">
         <h1 className="clamp-2">{title}</h1>
         {children}
@@ -1206,7 +1259,7 @@ function AlbumPage({
 }
 
 /** What the publisher wrote about an album: its first lines, the rest on a press. */
-function About({ text }: { text: string }) {
+export function About({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const long = text.length > 220 || text.split('\n').length > 3;
   return (

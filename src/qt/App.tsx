@@ -302,7 +302,7 @@ function Root() {
         <ConfirmHost />
         <TooltipLayer />
         <ManagedSubtitles />
-        {studio?.kind === 'playlist' && <PlaylistEditorLazy mode={studio.mode} name={studio.name} identifier={studio.identifier} addVideo={studio.addVideo} onClose={() => useUi.getState().openStudio(null)} />}
+        {studio?.kind === 'playlist' && <PlaylistEditorLazy mode={studio.mode} name={studio.name} identifier={studio.identifier} addVideo={studio.addVideo} start={studio.start} onClose={() => useUi.getState().openStudio(null)} />}
         {studio && studio.kind !== 'playlist' && (
           <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
             <Studio />

@@ -2,10 +2,10 @@
 // under the playlist's own name. Opened through openStudio({ kind: 'playlist', … }); loaded on demand.
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, ChevronsUp, GripVertical, ImagePlus, ListPlus, ListVideo, MoreHorizontal, PenLine, Plus, Trash2, Wand2, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { ArrowDown, ArrowUp, ChevronsUp, Film, GripVertical, ImagePlus, ListPlus, ListVideo, MoreHorizontal, Music2, PenLine, Plus, Trash2, Wand2, X } from 'lucide-react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { HOST } from '../../lib/core';
-import { filedKind, GENRE_WORDS, sameFiling, type Filed } from '../../lib/genres';
+import { filedKind, GENRE_WORDS, MUSIC, sameFiling, type Filed } from '../../lib/genres';
 import { useIsGone } from '../../lib/gone';
 import { qort } from '../../lib/format';
 import { t, tc, tn } from '../../lib/i18n.ts';
@@ -14,19 +14,21 @@ import { TITLE_MAX, unitFee } from '../../lib/publishVideo';
 import { deletePlaylistFlow, playlistChanged, useActiveName, useCard, useRecentNames, useSession } from '../../lib/queries';
 import { navigate, playlistPath } from '../../lib/router';
 import { inPlaylistOrder, isMine, loadMeta, noNameText, playlistSource, prettyTitle, publishPlaylist, titleHint } from '../../lib/service';
-import { confirmDialog, errorText, isHubDecline, toast } from '../../lib/store';
+import { confirmDialog, errorText, isHubDecline, toast, type StartSongs } from '../../lib/store';
 import type { PlaylistSource } from '../../lib/types';
 import { GenreField } from '../GenreField';
 import { LikeCount } from '../LikeCount';
 import { NameSwitch } from '../NameSwitch';
 import { imageToCover } from '../publish/media';
 import { MentionBox } from '../MentionBox';
+import { SongCover } from '../music/SongCover';
 import { T } from '../T';
 import { Avatar, Banner, Button, IconButton, Menu, MenuItem, Modal, Skeleton } from '../ui';
 import { Thumb, useVisible } from '../VideoCard';
 import { AddVideos, type PickedVideo } from './AddVideos';
 import { usePlaylistBusy } from './changes';
-import { buildBody, entriesOf, ENTRY_TITLE_MAX, fieldsOf, newEntry, newPlaylistIds, newTitles, preparePublish, resolveCodes, tidiedTitles, videosOf, type DraftEntry, type PlaylistFields } from './playlistDoc';
+import { firstPicture, useFirstPicture } from './firstPicture';
+import { buildBody, entriesOf, ENTRY_TITLE_MAX, entryOfPlayed, fieldsOf, newEntry, newPlaylistIds, newTitles, placedOf, preparePublish, resolveCodes, tidiedTitles, type DraftEntry, type PlaylistFields } from './playlistDoc';
 import '../../styles/playlist.css';
 
 export interface PlaylistEditorProps {
@@ -37,11 +39,22 @@ export interface PlaylistEditorProps {
   identifier?: string;
   /** New: the first video of the list. */
   addVideo?: { name: string; metadataId: string };
+  /** New: the songs and music videos it begins with. */
+  start?: StartSongs;
   onClose(): void;
 }
 
 const DESCRIPTION_MAX = 5000;
-type Cover = 'keep' | 'first' | 'custom';
+type Cover = 'keep' | 'first' | 'custom' | 'none';
+
+/** What all of these songs have in common: their album, else their artist. */
+function commonName(songs: StartSongs['songs']): string {
+  const one = (of: (s: StartSongs['songs'][number]) => string | null) => {
+    const name = songs[0] && of(songs[0]);
+    return songs.length > 1 && name && songs.every((s) => of(s) === name) ? name : '';
+  };
+  return one((s) => s.album) || one((s) => s.artist);
+}
 
 function useUnitFee() {
   return useQuery({ queryKey: ['unit-fee'], queryFn: unitFee, staleTime: 30 * 60_000 }).data ?? 0.01;
@@ -51,7 +64,7 @@ export default function PlaylistEditor(props: PlaylistEditorProps) {
   return props.mode === 'edit' ? <EditLoader {...props} /> : <NewPlaylist {...props} />;
 }
 
-function NewPlaylist({ name, addVideo, onClose }: PlaylistEditorProps) {
+function NewPlaylist({ name, addVideo, start, onClose }: PlaylistEditorProps) {
   const session = useSession();
   const active = useActiveName();
   const preset = name ? session?.names.find((n) => n.toLowerCase() === name.toLowerCase()) : undefined;
@@ -62,7 +75,7 @@ function NewPlaylist({ name, addVideo, onClose }: PlaylistEditorProps) {
         <Banner tone="info">{session ? noNameText(t('Publishing a playlist needs a Qortal name. Register one in {host}, then come back.', { host: HOST })) : t('Sign in with {host} to make a playlist.', { host: HOST })}</Banner>
       </Modal>
     );
-  return <EditorForm source={null} owner={owner} addVideo={addVideo} onClose={onClose} />;
+  return <EditorForm source={null} owner={owner} addVideo={addVideo} start={start} onClose={onClose} />;
 }
 
 function EditLoader({ name = '', identifier = '', onClose }: PlaylistEditorProps) {
@@ -86,7 +99,7 @@ function EditLoader({ name = '', identifier = '', onClose }: PlaylistEditorProps
   );
 }
 
-function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source: PlaylistSource | null; owner: string; addVideo?: { name: string; metadataId: string }; onClose(): void }) {
+function EditorForm({ source, owner: initialOwner, addVideo, start, onClose }: { source: PlaylistSource | null; owner: string; addVideo?: { name: string; metadataId: string }; start?: StartSongs; onClose(): void }) {
   const ids = useId();
   const editing = Boolean(source);
   const session = useSession();
@@ -94,17 +107,18 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
   const fee = useUnitFee();
   const loaded = useMemo<PlaylistFields | null>(() => (source ? fieldsOf(source) : null), [source]);
   const [initial] = useState(() => ({
-    entries: source ? entriesOf(source.doc) : addVideo ? [newEntry(addVideo)] : [],
+    entries: source ? entriesOf(source.doc) : start ? start.songs.map(entryOfPlayed) : addVideo ? [newEntry(addVideo)] : [],
+    title: start ? commonName(start.songs) : '',
   }));
   const [owner, setOwner] = useState(initialOwner);
-  const [title, setTitle] = useState(loaded?.title ?? '');
+  const [title, setTitle] = useState(loaded?.title ?? initial.title);
   const [description, setDescription] = useState(loaded?.description ?? '');
   const [cover, setCover] = useState<Cover>(editing ? 'keep' : 'first');
   const [custom, setCustom] = useState<string | null>(null);
   // What it is, once chosen here.
   const [filed, setFiled] = useState<Filed | null>(null);
   const [entries, setEntries] = useState<DraftEntry[]>(initial.entries);
-  const [adding, setAdding] = useState(!editing && !addVideo);
+  const [adding, setAdding] = useState(!editing && !addVideo && !start);
   const [busy, setBusy] = useState<null | 'save' | 'delete'>(null);
   const [error, setError] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -118,37 +132,45 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
   }, [error]);
 
   const first = entries[0] ?? null;
-  const firstCard = useCard(first?.name ?? '', first?.metadataId ?? '', Boolean(first) && !editing);
-  // A new playlist takes the first video's categories until others are chosen.
-  const shown: Filed = filed ?? loaded ?? firstCard.data ?? {};
+  const music = Boolean(start) || Boolean(first?.song);
+  const firstCard = useCard(first?.name ?? '', first?.metadataId ?? '', Boolean(first) && !editing && !music);
+  // A new playlist takes the first video's categories until others are chosen; songs are Music.
+  const shown: Filed = filed ?? loaded ?? (music ? { category: MUSIC } : firstCard.data) ?? {};
   const filing: Filed = { category: shown.category, subcategory: shown.subcategory, genres: shown.genres };
   const own = session != null && isMine(owner);
+  const songs = entries.filter((e) => e.song).length;
+  const picture = useFirstPicture(entries, songs > 0 && cover === 'first');
 
   const titleError = showErrors && !title.trim() ? t('Give the playlist a title.') : null;
   const listError = showErrors && !entries.length ? t('Add at least one video.') : null;
   const categoryError = showErrors && filing.category == null && !editing ? t('Choose a category.') : null;
   const dirty =
     entries !== initial.entries ||
-    title !== (loaded?.title ?? '') ||
+    title !== (loaded?.title ?? initial.title) ||
     description !== (loaded?.description ?? '') ||
     cover !== (editing ? 'keep' : 'first') ||
     (filed != null && !sameFiling(filed, loaded ?? {}));
 
-  const has = (v: { name: string; metadataId: string }) => entries.some((e) => e.name.toLowerCase() === v.name.toLowerCase() && e.metadataId === v.metadataId);
+  const has = (v: { name: string; metadataId: string }) => entries.some((e) => !e.song && e.name.toLowerCase() === v.name.toLowerCase() && e.metadataId === v.metadataId);
+  const noPicture = first?.song ? t('No picture (cards show the first song’s)') : t('No picture (cards show the first video’s)');
   const add = (v: PickedVideo) => {
     if (has(v)) return;
     setEntries((list) => [...list, newEntry(v)]);
   };
-  const move = (from: number, to: number) =>
-    setEntries((list) => {
-      if (to < 0 || to >= list.length || from === to) return list;
-      const next = [...list];
-      const [e] = next.splice(from, 1);
-      next.splice(to, 0, e);
-      return next;
-    });
-  const remove = (key: string) => setEntries((list) => list.filter((e) => e.key !== key));
-  const rename = (key: string, to: string) => setEntries((list) => list.map((e) => (e.key === key ? { ...e, rename: to } : e)));
+  // The same functions each time: a list of hundreds is not drawn again for every letter of the title.
+  const move = useCallback(
+    (from: number, to: number) =>
+      setEntries((list) => {
+        if (to < 0 || to >= list.length || from === to) return list;
+        const next = [...list];
+        const [e] = next.splice(from, 1);
+        next.splice(to, 0, e);
+        return next;
+      }),
+    [],
+  );
+  const remove = useCallback((key: string) => setEntries((list) => list.filter((e) => e.key !== key)), []);
+  const rename = useCallback((key: string, to: string) => setEntries((list) => list.map((e) => (e.key === key ? { ...e, rename: to } : e))), []);
   // "Tidy titles" reads the titles the playlist does not have; the list waits for it.
   const [tidying, setTidying] = useState(false);
   const tidyStop = useRef<AbortController | null>(null);
@@ -189,14 +211,14 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
     if (!entries.length || (!editing && filing.category == null) || !own || tidying) return;
     setBusy('save');
     try {
-      const firstPoster = cover === 'first' && first ? ((await loadMeta(first.name, first.metadataId).catch(() => null))?.poster ?? null) : null;
-      const image = cover === 'keep' ? (loaded?.image ?? null) : cover === 'custom' ? custom : firstPoster;
+      const firstPoster = async () => (songs ? firstPicture(entries) : first && ((await loadMeta(first.name, first.metadataId).catch(() => null))?.poster ?? null));
+      const image = cover === 'keep' ? (loaded?.image ?? null) : cover === 'custom' ? custom : cover === 'first' ? await firstPoster() : null;
       const fields: PlaylistFields = { title, description, image, ...filing };
       const codes = await resolveCodes(entries);
-      const videos = videosOf(entries, codes, await newTitles(entries));
+      const placed = placedOf(entries, codes, await newTitles(entries));
       const target = source ? { identifier: source.identifier, commentsId: undefined } : (newIds ?? newPlaylistIds(title));
       if (!source) setNewIds(target as { identifier: string; commentsId: string });
-      const body = buildBody({ doc: source?.doc ?? null, loaded, fields, videos, commentsId: target.commentsId });
+      const body = buildBody({ doc: source?.doc ?? null, loaded, fields, entries: placed, commentsId: target.commentsId });
       const r = await preparePublish({ name: owner, identifier: target.identifier, title, body, fallback: loaded ?? undefined, newPicture: cover !== 'keep' });
       await inPlaylistOrder(owner, target.identifier, () => publishPlaylist(r));
       playlistChanged(owner, target.identifier);
@@ -317,11 +339,13 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
                   <img src={loaded.image} alt="" />
                 ) : cover === 'custom' && custom ? (
                   <img src={custom} alt="" />
-                ) : cover === 'first' && first ? (
+                ) : cover === 'first' && songs && picture.data ? (
+                  <img src={picture.data} alt="" />
+                ) : cover === 'first' && first && !songs ? (
                   <Thumb name={first.name} metadataId={first.metadataId} visible hoverable={false} />
                 ) : (
-                  <div className="ple-cover-none">
-                    <ListVideo />
+                  <div className="ple-cover-none" aria-busy={(cover === 'first' && picture.isLoading) || undefined}>
+                    {songs ? <Music2 /> : <ListVideo />}
                   </div>
                 )}
               </div>
@@ -329,17 +353,23 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
                 {editing && (
                   <label className="ple-radio">
                     <input type="radio" name={`${ids}-cover`} checked={cover === 'keep'} onChange={() => setCover('keep')} disabled={Boolean(busy)} />
-                    {loaded?.image ? t('Current picture') : t('No picture (cards show the first video’s)')}
+                    {loaded?.image ? t('Current picture') : noPicture}
                   </label>
                 )}
                 <label className="ple-radio">
                   <input type="radio" name={`${ids}-cover`} checked={cover === 'first'} onChange={() => setCover('first')} disabled={Boolean(busy) || !first} />
-                  {t('First video’s thumbnail')}
+                  {songs ? t('First picture in the list') : t('First video’s thumbnail')}
                 </label>
                 <label className="ple-radio">
                   <input type="radio" name={`${ids}-cover`} checked={cover === 'custom'} onChange={() => (custom ? setCover('custom') : fileRef.current?.click())} disabled={Boolean(busy)} />
                   {t('Your own picture')}
                 </label>
+                {songs > 0 && (!editing || loaded?.image) && (
+                  <label className="ple-radio">
+                    <input type="radio" name={`${ids}-cover`} checked={cover === 'none'} onChange={() => setCover('none')} disabled={Boolean(busy)} />
+                    {noPicture}
+                  </label>
+                )}
                 <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={() => fileRef.current?.click()} disabled={Boolean(busy)}>
                   {t('Choose image')}
                 </Button>
@@ -368,10 +398,10 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
         <section className="ple-videos" aria-labelledby={`${ids}-videos`}>
           <div className="ple-videos-head">
             <h3 id={`${ids}-videos`}>
-              {t('Videos')} <span className="faint tabular">{entries.length}</span>
+              {!songs ? t('Videos') : songs < entries.length ? t('Songs and videos') : t('Songs')} <span className="faint tabular">{entries.length}</span>
             </h3>
             <span className="grow" />
-            {entries.length > 1 && (
+            {entries.length - songs > 1 && (
               <Button size="sm" variant="ghost" icon={<Wand2 />} onClick={() => void tidy()} loading={tidying} disabled={Boolean(busy) || tidying} data-tip={t('Remove the words every title starts with')}>
                 {tidying ? t('Reading the titles…') : t('Tidy titles')}
               </Button>
@@ -380,6 +410,9 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
               {adding ? t('Done adding') : t('Add videos')}
             </Button>
           </div>
+          {start?.left ? (
+            <Banner tone="info">{tn(start.left, 'One song of the queue is left out: there is no room for it in one playlist.', '{n} songs of the queue are left out: there is no room for them in one playlist.')}</Banner>
+          ) : null}
           {adding && <AddVideos owner={owner} has={has} onAdd={add} />}
           {listError && <Banner tone="warning">{listError}</Banner>}
           {entries.length > 0 ? (
@@ -393,7 +426,11 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
             <Banner tone="danger">{error}</Banner>
           </div>
         )}
-        <p className="faint ple-note">{t('Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.', { name: owner })}</p>
+        <p className="faint ple-note">
+          {songs
+            ? t('Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.', { name: owner })
+            : t('Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.', { name: owner })}
+        </p>
       </div>
     </Modal>
   );
@@ -401,14 +438,14 @@ function EditorForm({ source, owner: initialOwner, addVideo, onClose }: { source
 
 // ---------------------------------------------------------------- the list
 
-function EntryList({ entries, setEntries, onMove, onRemove, onRename, disabled }: { entries: DraftEntry[]; setEntries: React.Dispatch<React.SetStateAction<DraftEntry[]>>; onMove(from: number, to: number): void; onRemove(key: string): void; onRename(key: string, t: string): void; disabled: boolean }) {
+const EntryList = memo(function EntryList({ entries, setEntries, onMove, onRemove, onRename, disabled }: { entries: DraftEntry[]; setEntries: React.Dispatch<React.SetStateAction<DraftEntry[]>>; onMove(from: number, to: number): void; onRemove(key: string): void; onRename(key: string, t: string): void; disabled: boolean }) {
   const listRef = useRef<HTMLOListElement>(null);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
   useEffect(() => () => stopRef.current?.(), []);
 
   /** Pointer drag on the grip: the row follows the pointer; the list scrolls near its edges. */
-  const startDrag = (key: string, ev: ReactPointerEvent<HTMLButtonElement>) => {
+  const startDrag = useCallback((key: string, ev: ReactPointerEvent<HTMLButtonElement>) => {
     if (disabled || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
     ev.preventDefault();
     const id = ev.pointerId;
@@ -453,21 +490,23 @@ function EntryList({ entries, setEntries, onMove, onRemove, onRename, disabled }
     window.addEventListener('pointerup', stop);
     window.addEventListener('pointercancel', stop);
     stopRef.current = stop;
-  };
+  }, [disabled, setEntries]);
 
+  const mix = entries.some((e) => e.song);
   return (
     <ol ref={listRef} className={clsx('ple-list', dragKey && 'dragging')} data-no-drag>
       {entries.map((e, i) => (
-        <EntryRow key={e.key} e={e} index={i} count={entries.length} dragging={dragKey === e.key} disabled={disabled} onMove={onMove} onRemove={onRemove} onRename={onRename} onGrip={startDrag} />
+        <EntryRow key={e.key} e={e} index={i} count={entries.length} mix={mix} dragging={dragKey === e.key} disabled={disabled} onMove={onMove} onRemove={onRemove} onRename={onRename} onGrip={startDrag} />
       ))}
     </ol>
   );
-}
+});
 
-function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRename, onGrip }: { e: DraftEntry; index: number; count: number; dragging: boolean; disabled: boolean; onMove(from: number, to: number): void; onRemove(key: string): void; onRename(key: string, t: string): void; onGrip(key: string, ev: ReactPointerEvent<HTMLButtonElement>): void }) {
+/** `mix`: the list has songs, so each row says which it is. */
+const EntryRow = memo(function EntryRow({ e, index, count, mix, dragging, disabled, onMove, onRemove, onRename, onGrip }: { e: DraftEntry; index: number; count: number; mix: boolean; dragging: boolean; disabled: boolean; onMove(from: number, to: number): void; onRemove(key: string): void; onRename(key: string, t: string): void; onGrip(key: string, ev: ReactPointerEvent<HTMLButtonElement>): void }) {
   const [ref, visible] = useVisible<HTMLLIElement>('300px');
   // No search brought the playlist's videos: each asks whether its publisher deleted it.
-  const card = useCard(e.name, e.metadataId, visible, true);
+  const card = useCard(e.name, e.metadataId, visible && !e.song, true);
   const [editing, setEditing] = useState<{ from: string; text: string } | null>(null);
   const own = e.rename !== undefined && e.rename.trim() ? e.rename.trim() : e.title;
   const title = own || card.data?.title || titleHint(e.name, e.metadataId) || prettyTitle(e.metadataId);
@@ -494,7 +533,7 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
       </button>
       <span className="ple-num tabular">{index + 1}</span>
       <div className="ple-thumb">
-        <Thumb name={e.name} metadataId={e.metadataId} durationSec={card.data?.duration} visible={visible} hoverable={false} />
+        {e.song ? <SongCover cover={e.song.cover} visible={visible} className="ple-song" /> : <Thumb name={e.name} metadataId={e.metadataId} durationSec={card.data?.duration} visible={visible} hoverable={false} />}
       </div>
       <div className="grow ple-entry-text">
         {editing !== null ? (
@@ -523,9 +562,15 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
           </button>
         )}
         <div className="faint truncate">
+          {mix && (
+            <span className="ple-kind" role="img" aria-label={e.song ? t('Song') : t('Video')} data-tip={e.song ? t('Song') : t('Video')}>
+              {e.song ? <Music2 /> : <Film />}
+            </span>
+          )}
+          {e.song?.artist ? `${e.song.artist} · ` : ''}
           {e.name}
           {gone ? <span className="ple-gone"> · {t('deleted by its publisher')}</span> : missing ? ` · ${t('not found on QDN')}` : ''}
-          {!gone && <LikeCount v={{ name: e.name, metadataId: e.metadataId }} sep />}
+          {!gone && !e.song && <LikeCount v={{ name: e.name, metadataId: e.metadataId }} sep />}
         </div>
       </div>
       <div className="ple-entry-actions">
@@ -581,4 +626,4 @@ function EntryRow({ e, index, count, dragging, disabled, onMove, onRemove, onRen
       </div>
     </li>
   );
-}
+});

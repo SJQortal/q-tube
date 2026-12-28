@@ -5,18 +5,22 @@
 // the playlist itself, so links and Back keep working while shuffled.
 import { videoAttr } from '../lib/longPress';
 import clsx from 'clsx';
-import { ChevronDown, ChevronUp, ListVideo, Pencil, Play, Repeat, RotateCcw, Share2, Shuffle, SkipForward, Tv } from 'lucide-react';
+import { ChevronDown, ChevronUp, Headphones, ListMusic, ListVideo, Pencil, Play, Repeat, RotateCcw, Share2, Shuffle, SkipForward, Tv } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { duration } from '../lib/format';
+import { inEveryGenre, MUSIC } from '../lib/genres';
 import { useHold, useKeep } from '../lib/gone';
 import { t, tc, tn } from '../lib/i18n.ts';
+import { playSongs } from '../lib/music/player';
+import { songOfVideo } from '../lib/music/videoSong';
+import { playlistCount } from '../lib/playlistSongs.ts';
 import { listedPlace, shownOrder } from '../lib/playlistOrder.ts';
 import { goOnTo } from '../lib/startPlace.ts';
 import { useCard, useHistory, usePlaceState } from '../lib/queries';
 import { copyAndSay } from '../lib/clipboard';
 import { channelPath, Link, navigate, playlistPath, setQuery, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
-import { isMine } from '../lib/service';
+import { isMine, titleHint } from '../lib/service';
 import { toast, useUi } from '../lib/store';
 import { useRunsPast } from '../lib/useRunsPast';
 import type { HistoryEntry, Playlist, PlaylistItem } from '../lib/types';
@@ -253,6 +257,14 @@ function episodeTag(v: PlaylistItem): string | null {
   return [v.season != null ? `S${v.season}` : null, v.episode != null ? episode : null].filter(Boolean).join(' · ');
 }
 
+/** The playlist in the music player, from the open video on (deleted ones, not in `videos`, left out). */
+function listen({ pl, index }: PlaylistNav, videos: readonly PlaylistItem[]) {
+  playSongs(
+    videos.map((v) => songOfVideo({ name: v.name, metadataId: v.metadataId, title: entryTitle(v, titleHint(v.name, v.metadataId)) })),
+    { start: Math.max(0, videos.indexOf(pl.videos[index])) },
+  );
+}
+
 /** Opens the Premium playlist editor on this playlist (the request shape of its studio kind). */
 function editPlaylist(pl: Playlist) {
   type Studio = Parameters<ReturnType<typeof useUi.getState>['openStudio']>[0];
@@ -291,7 +303,7 @@ function PlaylistHeader({ nav, actions }: { nav: PlaylistNav; actions?: ReactNod
         </Link>
         <div className="pl-head-meta faint">
           {seasons >= 2 ? `${tn(seasons, '{n} season', '{n} seasons')} · ` : ''}
-          {tn(count, '{n} video', '{n} videos')}
+          {playlistCount(count, pl.songs?.length)}
           {totalSec > 0 ? ` · ${duration(totalSec)}` : ''}
           {pl.year ? ` · ${pl.year}` : ''}
         </div>
@@ -322,6 +334,17 @@ function PlaylistHeader({ nav, actions }: { nav: PlaylistNav; actions?: ReactNod
         <Button size="sm" icon={<Repeat />} className={clsx(nav.loop && 'on')} aria-pressed={nav.loop} onClick={() => nav.setLoop(!nav.loop)}>
           {tc('play it again and again', 'Loop')}
         </Button>
+        {pl.songs?.length ? (
+          <Button size="sm" icon={<ListMusic />} onClick={() => navigate(playlistPath(pl.name, pl.identifier))}>
+            {t('Open this playlist')}
+          </Button>
+        ) : (
+          inEveryGenre(pl, [MUSIC]) && (
+            <Button size="sm" icon={<Headphones />} data-tip={t('Play it in the music player')} onClick={() => listen(nav, videos)}>
+              {tc('verb', 'Listen')}
+            </Button>
+          )
+        )}
         <Button size="sm" icon={<Share2 />} aria-label={t('Share: copy playlist link')} data-tip={t('Copy playlist link')} onClick={() => nav.copyLink()}>
           {tc('verb', 'Share')}
         </Button>

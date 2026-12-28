@@ -9,6 +9,13 @@ import {
   qshareGenre,
   readMusicGenres,
 } from './genres.ts';
+import {
+  EARBUMP_PREFIX,
+  isId,
+  isName,
+  QMUSIC_PREFIX,
+  QSHARE_PREFIX,
+} from './ids.ts';
 import { albumKey, fileKey, stampOf } from './keys.ts';
 import {
   cleanArtist,
@@ -30,9 +37,7 @@ import type {
   SongSource,
 } from './types.ts';
 
-export const EARBUMP_PREFIX = 'earbump_song_';
-export const QMUSIC_PREFIX = 'enjoymusic_song_';
-export const QSHARE_PREFIX = 'qshare_file_';
+export { EARBUMP_PREFIX, QMUSIC_PREFIX, QSHARE_PREFIX };
 /** Any of them in a share's description files it under Music (`sub:301`, or a second tag `cat:301`). */
 export const QSHARE_MUSIC = ['sub:301', 'cat:301'];
 
@@ -45,15 +50,6 @@ const TITLE_CUT = 49;
 const TRACKS_MAX = 1000;
 const FILES_MAX = 5000;
 
-const ID = /^[^/\\?#%\p{Cc}]{1,64}$/u;
-const isId = (x: unknown): x is string => typeof x === 'string' && ID.test(x);
-/** A registered name can hold nearly anything, but is at most 40 bytes long. */
-const isName = (x: unknown): x is string =>
-  typeof x === 'string' &&
-  x.trim() !== '' &&
-  x.length <= 40 &&
-  x !== '.' &&
-  x !== '..';
 const isTime = (x: unknown): x is number =>
   typeof x === 'number' && Number.isFinite(x) && x > 0;
 

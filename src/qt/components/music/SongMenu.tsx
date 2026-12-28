@@ -3,6 +3,7 @@ import {
   EyeOff,
   Heart,
   ListEnd,
+  ListPlus,
   ListStart,
   MicVocal,
   MoreHorizontal,
@@ -10,6 +11,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import { APP_NAME } from '../../lib/appName';
 import { copyAndSay } from '../../lib/clipboard';
 import { hideChannel } from '../../lib/hidden';
@@ -19,17 +21,31 @@ import { songPath } from '../../lib/music/paths';
 import { addToQueue, playNext, watchVideo } from '../../lib/music/player';
 import { pageOfArtist } from '../../lib/music/queries';
 import type { Song } from '../../lib/music/types';
-import { isVideoSong } from '../../lib/music/videoSong';
+import { isVideoSong, videoOfSong } from '../../lib/music/videoSong';
 import { channelPath, navigate } from '../../lib/router';
-import { isMine } from '../../lib/service';
+import { isMine, videoIdOf } from '../../lib/service';
 import { songTarget } from '../../lib/sources/links';
 import { videoLink } from '../../lib/startAt';
 import { toast } from '../../lib/store';
+import { SaveMenuLazy } from '../playlist/lazy';
 import { OpenInSourceItem } from '../SourceLink';
 import { IconButton, Menu, MenuItem } from '../ui';
 
 const songLink = (song: Song) =>
   `qortal://APP/${encodeURIComponent(APP_NAME)}${songPath(song)}`;
+
+/** What "Save to playlist" saves: a music video goes there as the video it is. */
+function toSave(song: Song) {
+  if (!isVideoSong(song)) return { song };
+  const video = videoOfSong(song);
+  const { title, artist, created } = song;
+  return {
+    ...video,
+    identifier: videoIdOf(video.metadataId),
+    title: artist ? `${artist} - ${title}` : title,
+    created: created || null,
+  };
+}
 
 /** What can be done with one song. `playing`: it is the one in the player. `onRemove`: it is in a list it can be taken out of. */
 export function SongMenu({
@@ -46,32 +62,48 @@ export function SongMenu({
   removeLabel?: string;
   up?: boolean;
 }) {
+  const [button, setButton] = useState<HTMLElement | null>(null);
+  /** The one that was there when it was pressed: in the player the next one can start meanwhile. */
+  const [saving, setSaving] = useState<Song | null>(null);
   return (
-    <Menu
-      up={up}
-      label={t('Actions for {title}', { title: song.title })}
-      trigger={(open) => (
-        <IconButton
-          label={t('More about “{title}”', { title: song.title })}
-          data-tip={tc('more actions', 'More')}
-          size="sm"
-          className="song-more"
-          onClick={open}
-        >
-          <MoreHorizontal />
-        </IconButton>
-      )}
-    >
-      {(close) => (
-        <SongActions
-          song={song}
-          playing={playing}
-          onRemove={onRemove}
-          removeLabel={removeLabel}
-          close={close}
+    <>
+      <Menu
+        up={up}
+        label={t('Actions for {title}', { title: song.title })}
+        trigger={(open) => (
+          <IconButton
+            label={t('More about “{title}”', { title: song.title })}
+            data-tip={tc('more actions', 'More')}
+            size="sm"
+            className="song-more"
+            onClick={(e) => {
+              setButton(e.currentTarget);
+              open();
+            }}
+          >
+            <MoreHorizontal />
+          </IconButton>
+        )}
+      >
+        {(close) => (
+          <SongActions
+            song={song}
+            playing={playing}
+            onRemove={onRemove}
+            removeLabel={removeLabel}
+            onSave={() => setSaving(song)}
+            close={close}
+          />
+        )}
+      </Menu>
+      {saving && button && (
+        <SaveMenuLazy
+          save={toSave(saving)}
+          anchor={button}
+          onClose={() => setSaving(null)}
         />
       )}
-    </Menu>
+    </>
   );
 }
 
@@ -80,12 +112,14 @@ function SongActions({
   playing,
   onRemove,
   removeLabel,
+  onSave,
   close,
 }: {
   song: Song;
   playing?: boolean;
   onRemove?: () => void;
   removeLabel?: string;
+  onSave: () => void;
   close: () => void;
 }) {
   const liked = useIsLiked(song.key);
@@ -111,6 +145,9 @@ function SongActions({
         onClick={act(() => toggleLiked(song))}
       >
         {liked ? t('Remove from Liked songs') : tc('verb', 'Like')}
+      </MenuItem>
+      <MenuItem icon={<ListPlus />} onClick={act(onSave)}>
+        {t('Save to playlist…')}
       </MenuItem>
       {onRemove && (
         <MenuItem icon={<X />} onClick={act(onRemove)}>

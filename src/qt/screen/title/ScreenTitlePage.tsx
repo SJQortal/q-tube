@@ -32,7 +32,7 @@ import { holdBack, keepInBar, usePlayerHost } from '../../lib/playerHost';
 import { useCard, useResourceStatus, useSession, useToggleSaved, useWatchLater } from '../../lib/queries';
 import { useKeep } from '../../lib/gone';
 import { letGoRef } from '../../lib/letGo';
-import { channelPath, Link, madeAnew, navigate, setQuery, watchPath } from '../../lib/router';
+import { channelPath, Link, madeAnew, navigate, playlistPath, setQuery, useRoute, watchPath } from '../../lib/router';
 import { useTitleTips, useTrailer } from '../../lib/screenQueries';
 import type { SaveStage } from '../../lib/saveNotes';
 import { isMine, videoSrc } from '../../lib/service';
@@ -518,8 +518,12 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const item = loaded?.status === 'ok' ? loaded.item : null;
   const category = item?.category ?? 0;
   const playlistRoute = titleRef.service === 'PLAYLIST';
-  // Neither a movie nor an episode (a link made by hand): its page is the watch page.
-  const plainPath = titleRef.service === 'DOCUMENT' && category > 0 && !isScreenCategory(category) ? watchPath(titleRef.name, titleRef.identifier) : null;
+  // Neither a movie nor an episode (a link made by hand): its page is the watch page. A playlist with
+  // songs has a page of its own (a note about a comment on it leads here, `c`).
+  const { query } = useRoute();
+  const comment = query.get('c');
+  const songsPath = playlistRoute && item?.songs && !isScreenCategory(category) ? `${playlistPath(titleRef.name, titleRef.identifier)}${comment ? `?c=${encodeURIComponent(comment)}` : ''}` : null;
+  const plainPath = songsPath ?? (titleRef.service === 'DOCUMENT' && category > 0 && !isScreenCategory(category) ? watchPath(titleRef.name, titleRef.identifier) : null);
   useEffect(() => {
     if (plainPath) navigate(plainPath, { replace: true });
   }, [plainPath]);

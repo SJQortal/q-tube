@@ -27,6 +27,7 @@ import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
 import type { PeerAnswer } from './peers.ts';
+import { headerSongs, readPlaces } from './playlistSongs.ts';
 import { NoAnswer, PUBLISH_WITHIN_MS, saysNoAnswer, type NewSuperlike, type Payment } from './superlikes.ts';
 import { noteStreams } from './nodeStreams';
 import { askAnew } from './streaming.ts';
@@ -1166,8 +1167,8 @@ export function setSubscribed(name: string, on: boolean): Promise<string[]> {
 
 /**
  * How many videos a playlist's QDN header lists (`**category:C;subcategory:S;c:<code>;…**`; classic
- * lists at most 10, so 10 means "10 or more"). Null when the header cannot tell: none, no codes,
- * cut by the node (no closing `**`), or damaged by the classic editor (text glued to a code, so
+ * lists at most 10, so 10 means "10 or more"). Null when the header cannot tell: none, no codes
+ * (unless it says that there are songs), cut by the node (no closing `**`), or damaged by the classic editor (text glued to a code, so
  * more codes follow the header).
  */
 export function playlistHeaderCount(description: string | null | undefined): number | null {
@@ -1176,10 +1177,19 @@ export function playlistHeaderCount(description: string | null | undefined): num
   if (!m) return null;
   const rest = d.slice(m[0].length);
   if (/(^|;)c:/.test(rest)) return null;
-  return (m[1].match(/(?:^|;)c:[^;]*/g) ?? []).length || null;
+  return (m[1].match(/(?:^|;)c:[^;]*/g) ?? []).length || (headerSongs(d) ? 0 : null);
 }
 
-function playlistRows(q: { query?: string; names?: string[]; limit?: number; offset?: number }): Promise<SearchRow[]> {
+interface PlaylistQuery {
+  query?: string;
+  names?: string[];
+  /** Filed under this category (genres.ts), or also under it. */
+  category?: number;
+  limit?: number;
+  offset?: number;
+}
+
+function playlistRows(q: PlaylistQuery): Promise<SearchRow[]> {
   const names = (q.names || []).filter(Boolean);
   return search({
     service: 'PLAYLIST',
@@ -1187,6 +1197,7 @@ function playlistRows(q: { query?: string; names?: string[]; limit?: number; off
     query: q.query?.trim() || undefined,
     name: names.length ? names : undefined,
     exactmatchnames: names.length ? true : undefined,
+    description: q.category === undefined ? undefined : `category:${q.category};`,
     includemetadata: true,
     reverse: true,
     limit: q.limit ?? 24,
@@ -1203,13 +1214,14 @@ function playlistCard(r: SearchRow): PlaylistCard {
     created: r.created,
     updated: r.updated,
     count: playlistHeaderCount(r.metadata?.description),
+    songs: headerSongs(r.metadata?.description),
     // QDN titles are cut to 50 characters: the playlist's own title is the whole one.
     titleGuessed: !qdnTitle || qdnTitle.length >= 50,
     ...parseCategoryHeader(r.metadata?.description),
   };
 }
 
-export async function playlists(q: { query?: string; names?: string[]; limit?: number; offset?: number }): Promise<PlaylistCard[]> {
+export async function playlists(q: PlaylistQuery): Promise<PlaylistCard[]> {
   return (await playlistRows(q)).filter((r) => r.size > 64).map(playlistCard);
 }
 
@@ -1278,11 +1290,7 @@ function playlistItem(e: unknown): PlaylistItem | null {
   return item;
 }
 
-const playlistItems = (doc: PlaylistBody | null): PlaylistItem[] =>
-  (Array.isArray(doc?.videos) ? doc.videos : [])
-    .slice(0, 1000)
-    .map(playlistItem)
-    .filter((x): x is PlaylistItem => x !== null);
+const playlistItems = (doc: PlaylistBody | null) => readPlaces(doc, playlistItem);
 
 export async function playlist(name: string, identifier: string): Promise<Playlist> {
   const [{ doc, removed }, row] = await Promise.all([
@@ -1292,6 +1300,7 @@ export async function playlist(name: string, identifier: string): Promise<Playli
       .catch(() => undefined),
   ]);
   const num = (v: unknown) => finiteOrNull(v);
+  const { videos, songs } = playlistItems(doc);
   return {
     name,
     identifier,
@@ -1299,7 +1308,8 @@ export async function playlist(name: string, identifier: string): Promise<Playli
     description: String(doc?.description || (typeof doc?.htmlDescription === 'string' ? htmlToPlainText(doc.htmlDescription) : '')),
     image: typeof doc?.image === 'string' && doc.image.startsWith('data:image') ? doc.image : null,
     created: row?.created ?? null,
-    videos: playlistItems(doc),
+    videos,
+    ...(songs.length ? { songs } : {}),
     raw: (doc ?? {}) as Record<string, unknown>,
     removed: removed || undefined,
     category: num(doc?.category),
@@ -1321,6 +1331,8 @@ interface SummaryRecord {
 const summaryMem = new Lru<string, PlaylistSummary>(300);
 const summarySlot = limiter(3);
 const COVER_MAX = 480;
+/** What is kept of a playlist that changed since then says how many songs it has. */
+const SONGS_SINCE = Date.UTC(2026, 11, 27);
 
 /** A data: image URL as a webp of at most 480 px on its longer side (small ones stay as they are). */
 async function smallCover(dataUrl: string): Promise<string | null> {
@@ -1355,10 +1367,10 @@ async function smallCover(dataUrl: string): Promise<string | null> {
 async function summaryRecord(name: string, identifier: string, stamp: number): Promise<SummaryRecord> {
   const key = `${name}/${identifier}`;
   const kept = await idb.get<SummaryRecord>(`pl:${key}`);
-  if (kept && kept.stamp === stamp && Array.isArray(kept.refs)) return kept;
+  if (kept && kept.stamp === stamp && Array.isArray(kept.refs) && (kept.s.songs !== undefined || stamp < SONGS_SINCE)) return kept;
   return summarySlot(async () => {
     const { doc, removed } = await playlistBody(name, identifier);
-    const items = playlistItems(doc);
+    const { videos: items, songs } = playlistItems(doc);
     const category = finiteOrNull(doc?.category);
     const seasons = new Set(items.map((i) => i.season).filter((x) => x !== undefined)).size;
     const episodic = items.some((i) => i.season !== undefined || i.episode !== undefined);
@@ -1369,6 +1381,8 @@ async function summaryRecord(name: string, identifier: string, stamp: number): P
       s: {
         title: String(doc?.title || '').trim(),
         count: items.length,
+        songs: songs.length,
+        songCover: songs[0]?.at === 0 ? songs.find((x) => x.song.cover)?.song.cover : null,
         totalSec: Math.round(items.reduce((n, i) => n + (i.duration ?? 0), 0)),
         description: String(doc?.description || (typeof doc?.htmlDescription === 'string' ? htmlToPlainText(doc.htmlDescription) : '')).slice(0, 2000),
         first: items[0] ? { name: items[0].name, metadataId: items[0].metadataId } : null,
@@ -1391,7 +1405,7 @@ export const playlistVideos = async (name: string, identifier: string, stamp: nu
 /**
  * A playlist card's picture, exact count, length and kind, from one read of the playlist; kept on
  * this device until the playlist changes (`stamp` = its `updated`, else `created`). The cover is
- * the playlist's picture, else the first video's poster.
+ * the playlist's picture, else the first video's poster (`songCover`: the first song's picture).
  */
 export async function playlistSummary(name: string, identifier: string, stamp: number): Promise<PlaylistSummary> {
   const memKey = `${name}/${identifier}/${stamp}`;
@@ -1410,9 +1424,10 @@ export async function playlistSummary(name: string, identifier: string, stamp: n
   const first = left[0] ? { name: left[0].name, metadataId: left[0].metadataId } : refs.length ? null : rec.s.first;
   const count = refs.length ? rec.s.count - (refs.length - left.length) : rec.s.count;
   let image = rec.cover ? dataUrlToObjectUrl(rec.cover) : null;
+  const songCover = image ? null : rec.s.songCover;
   let late = false;
-  if (!image && first) image = await poster(first.name, first.metadataId).catch(() => ((late = true), null));
-  const out: PlaylistSummary = { ...rec.s, count, first, image };
+  if (!image && !songCover && first) image = await poster(first.name, first.metadataId).catch(() => ((late = true), null));
+  const out: PlaylistSummary = { ...rec.s, count, first, image, songCover };
   // Without its first video's picture yet: not kept, so the next look asks again.
   if (!late) summaryMem.set(memKey, out);
   return out;

@@ -1,5 +1,7 @@
 // Shapes shared by the data layer and the screens.
 import type { WatchNextRef } from './metaDoc';
+import type { MusicFile } from './music/types.ts';
+import type { ListedSong } from './playlistSongs.ts';
 
 export type { QComment } from './commentTree.ts';
 export type { CommentThread } from './threads';
@@ -201,6 +203,8 @@ export interface Playlist {
   description: string;
   image: string | null;
   videos: PlaylistItem[];
+  /** Its songs, each with its place among `videos` (lib/playlistSongs.ts). */
+  songs?: readonly ListedSong[];
   created: number | null;
   raw: Record<string, unknown>;
   /** The body is a deleted placeholder (`D`): "This playlist was removed". */
@@ -218,8 +222,10 @@ export interface PlaylistCard {
   title: string;
   created: number;
   updated?: number;
-  /** From the QDN header; null when the header cannot tell (no codes, cut, or damaged by the classic editor). */
+  /** Its videos, from the QDN header; null when the header cannot tell (no codes, cut, or damaged by the classic editor). */
   count: number | null;
+  /** Its songs, from the header too. */
+  songs?: number;
   /** The QDN title is missing or cut: use the summary's title once it is loaded (playlistCardTitle). */
   titleGuessed?: boolean;
   category?: number | null;
@@ -230,11 +236,15 @@ export interface PlaylistCard {
 /** What a playlist card shows, from one read of the playlist (kept on this device until it changes). */
 export interface PlaylistSummary {
   title: string;
+  /** Its videos. */
   count: number;
+  songs?: number;
   /** Sum of the entries' durations (seconds); 0 when no entry has one. */
   totalSec: number;
   /** Object URL of the cover (the playlist's picture, else the first video's poster); null when there is none. */
   image: string | null;
+  /** Without a picture of its own, and with a song first: the cover of that song. */
+  songCover?: MusicFile | null;
   description: string;
   first: { name: string; metadataId: string } | null;
   kind: 'series' | 'collection' | 'playlist';

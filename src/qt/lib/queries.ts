@@ -15,7 +15,9 @@ import type { ChannelInfo, CommentThread, FeedQuery, HistoryEntry, LibraryVideo,
 import { useHiddenKeys, useHiddenNames } from './hidden';
 import { dropHidden, isHiddenName } from './hiddenNames.ts';
 import { onePerChannel } from './onePerChannel.ts';
+import { inEveryGenre, MUSIC } from './genres';
 import { keptPlaces } from './playlistOrder.ts';
+import { placesAmong } from './playlistSongs.ts';
 import { listedBy } from './sources/subwire.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
@@ -261,6 +263,21 @@ export function usePlaylists(q: { query?: string; names?: string[] }, enabled = 
   return useQuery({ queryKey: ['playlists', q], queryFn: () => svc.playlists({ ...q, limit: 30 }), enabled, staleTime: 2 * 60_000 });
 }
 
+const MUSIC_PLAYLISTS = 100;
+
+/** The newest playlists filed under Music, without those of channels you hid. */
+export function useMusicPlaylists(enabled: boolean) {
+  const r = useQuery({
+    queryKey: ['playlists', 'music'],
+    queryFn: async () => (await svc.playlists({ category: MUSIC, limit: MUSIC_PLAYLISTS })).filter((p) => inEveryGenre(p, [MUSIC])),
+    enabled,
+    staleTime: 2 * 60_000,
+  });
+  const hide = useHiddenKeys();
+  const data = useMemo(() => r.data?.filter((p) => !isHiddenName(hide, p.name)), [r.data, hide]);
+  return { ...r, data };
+}
+
 /** A playlist card's picture, exact count and kind (read once the card is near the screen). */
 export function usePlaylistSummary(card: Pick<PlaylistCard, 'name' | 'identifier' | 'created' | 'updated'> | null, visible: boolean) {
   const stamp = card ? (card.updated ?? card.created) : 0;
@@ -269,7 +286,7 @@ export function usePlaylistSummary(card: Pick<PlaylistCard, 'name' | 'identifier
     queryFn: () => svc.playlistSummary(card!.name, card!.identifier, stamp),
     enabled: Boolean(card) && visible,
     // No picture although there is a first video: its listing may only be late.
-    staleTime: (q) => (q.state.data && !q.state.data.image && q.state.data.first ? 60_000 : Infinity),
+    staleTime: (q) => (q.state.data && !q.state.data.image && !q.state.data.songCover && q.state.data.first ? 60_000 : Infinity),
     gcTime: 30 * 60_000,
     retry: 1,
   });
@@ -280,8 +297,8 @@ export function usePlaylist(name: string, id: string) {
 }
 
 /**
- * A playlist as it plays (`pl`): someone else's without the videos of channels you hid, your own
- * whole. `listed` is every video it lists; `at` the listed place of each video of `pl` (null when
+ * A playlist as it plays (`pl`): someone else's without the videos and songs of channels you hid,
+ * your own whole. `listed` is every video it lists; `at` the listed place of each video of `pl` (null when
  * none is left out): links use those places (lib/playlistOrder.ts).
  */
 export function useShownPlaylist(name: string, id: string) {
@@ -292,7 +309,9 @@ export function useShownPlaylist(name: string, id: string) {
   const { pl, at } = useMemo(() => {
     if (!listed || session?.names.some((n) => n.toLowerCase() === listed.name.toLowerCase())) return { pl: listed, at: null };
     const at = keptPlaces(listed.videos, (v) => !isHiddenName(hide, v.name));
-    return at ? { pl: { ...listed, videos: at.map((i) => listed.videos[i]) }, at } : { pl: listed, at };
+    const songs = listed.songs?.filter((s) => !isHiddenName(hide, s.song.name));
+    if (!at) return { pl: songs?.length === listed.songs?.length ? listed : { ...listed, songs }, at };
+    return { pl: { ...listed, videos: at.map((i) => listed.videos[i]), songs: songs && placesAmong(songs, at) }, at };
   }, [listed, hide, session]);
   return { ...q, listed, pl, at };
 }

@@ -18,6 +18,8 @@ import { useChecked } from '../lib/gone';
 import { useHiddenKeys } from '../lib/hidden';
 import { dropHidden } from '../lib/hiddenNames.ts';
 import { t, tc, tn } from '../lib/i18n.ts';
+import { useCover } from '../lib/music/covers';
+import { playlistCount } from '../lib/playlistSongs.ts';
 import { useFeed, useFeedNames, useHistory, usePlaylistSummary, useSavedLists, useSession, useTrending } from '../lib/queries';
 import { videoKey } from '../lib/recommend';
 import { useVisible, type CardInput } from '../components/VideoCard';
@@ -275,16 +277,16 @@ function QtubeHome({ cats }: { cats: readonly number[] }) {
 /** A playlist's QDN header lists at most this many videos: a full one means "this many or more". */
 const HEADER_MAX = 10;
 
-/** "17 videos", "Series · 3 seasons", "102 episodes", "8 movies"; null while unknown. */
-function stackLabel(kind: 'series' | 'collection' | 'playlist' | undefined, count: number | null, seasons: number): string | null {
+/** "17 videos", "9 songs", "Series · 3 seasons", "102 episodes", "8 movies"; null while unknown. */
+function stackLabel(kind: 'series' | 'collection' | 'playlist' | undefined, count: number | null, songs: number | undefined, seasons: number): string | null {
   if (kind === 'series') return seasons > 1 ? `${tc('one series', 'Series')} · ${tn(seasons, '{n} season', '{n} seasons')}` : count != null ? tn(count, '{n} episode', '{n} episodes') : tc('one series', 'Series');
   if (count == null) return null;
   if (kind === 'collection') return tn(count, '{n} movie', '{n} movies');
-  return tn(count, '{n} video', '{n} videos');
+  return playlistCount(count, songs);
 }
 
 /**
- * A playlist as a card: its picture (or its first video's poster) drawn whole over a blurred copy,
+ * A playlist as a card: its picture (or that of its first video or song) drawn whole over a blurred copy,
  * whatever its shape; the count on a stack on the right; "Play all" on hover. The playlist is read
  * once, when the card comes near the screen (kept on this device until the playlist changes).
  */
@@ -294,11 +296,12 @@ export function PlaylistCard({ p, showChannel = true }: { p: PlaylistCardData; s
   const title = playlistCardTitle(p, sum);
   // Until the playlist is read (or when it cannot be), the count comes from its QDN header.
   const atLeast = !sum && p.count != null && p.count >= HEADER_MAX;
-  const stack = sum?.removed ? t('Removed') : atLeast ? tn(p.count!, '{n}+ video', '{n}+ videos') : stackLabel(sum?.kind, sum ? sum.count : p.count, sum?.seasons ?? 0);
+  const stack = sum?.removed ? t('Removed') : atLeast ? playlistCount(p.count!, p.songs, true) : stackLabel(sum?.kind, sum ? sum.count : p.count, (sum ?? p).songs, sum?.seasons ?? 0);
+  const cover = useCover(sum?.songCover, visible);
   const waiting = !isFetched;
   return (
     <Link ref={ref} to={playlistPath(p.name, p.identifier)} className="vcard pl-card" aria-label={`${title}${stack ? `, ${stack}` : ''}`}>
-      <PlaylistPicture image={sum?.image} waiting={waiting}>
+      <PlaylistPicture image={sum?.image ?? cover} waiting={waiting}>
         {(stack || waiting) && (
           <span className="pl-stack" aria-hidden="true">
             <ListVideo />

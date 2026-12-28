@@ -123,7 +123,7 @@ function SaveButton({ v }: { v: CardInput & { created?: number | null } }) {
       >
         {saved ? <Check /> : <Clock />}
       </button>
-      {anchor && <SaveMenuLazy video={{ name: v.name, identifier: v.identifier, metadataId: v.metadataId, title: v.title, created: v.created }} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <SaveMenuLazy save={{ name: v.name, identifier: v.identifier, metadataId: v.metadataId, title: v.title, created: v.created }} anchor={anchor} onClose={() => setAnchor(null)} />}
     </>
   );
 }

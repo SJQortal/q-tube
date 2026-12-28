@@ -10,6 +10,7 @@ import { genreKeywords, genreName, genresFor, genresOf, inGenre, MOVIES, readCat
 import { idb, isGo, limiter, type SearchRow } from './core';
 import * as ix from './deepIndex';
 import { isNoise, joinedName, norm, parseQuery, tokens } from './search';
+import { headerSongs } from './playlistSongs.ts';
 import { history, loadMeta, playlistHeaderCount, prettyTitle, recentVideos, titleHint, videoIdOf, VIDEO_PREFIX, type RecentVideo } from './service';
 import { loadRatingIndex, peekGroupedSeries, titleHash, type CatalogItem, type CreditRole, type RatingSummary } from './subscreen';
 import type { TextEntry } from './textLog';
@@ -73,6 +74,8 @@ export interface DeepPlaylistHit {
   /** How many videos it holds; with `atLeast`, that many or more (its header lists only the first ten). */
   count?: number | null;
   atLeast?: boolean;
+  /** And how many songs. */
+  songs?: number;
   /** A series put together from single episodes: never published as a playlist, so it has only a title page. */
   grouped?: boolean;
 }
@@ -1094,7 +1097,7 @@ function playlistHits(st: State, w: Words, f: DeepFilters, hidden: Set<string>):
     const exact = st.sizes.get(key);
     const count = exact ?? playlistHeaderCount(desc);
     const atLeast = exact == null && count === 10;
-    if (score > 0 && fits(filed, count, atLeast)) out.push({ name: r.name, identifier: r.identifier, title, created: r.created, score, ...filed, count, atLeast });
+    if (score > 0 && fits(filed, count, atLeast)) out.push({ name: r.name, identifier: r.identifier, title, created: r.created, score, ...filed, count, atLeast, songs: headerSongs(desc) });
   }
   // Auto-grouped series (credits and tips name them by a made-up ref): shown only when this session
   // knows the group, for its title and its publishers.

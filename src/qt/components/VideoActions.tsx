@@ -68,7 +68,7 @@ function Layer() {
   return (
     <>
       {req && <Actions key={n} req={req} onClose={close} onSave={openSave} />}
-      {save && save.nav === nav && <SaveMenuLazy video={save.video} anchor={save.anchor} onClose={() => setSave(null)} />}
+      {save && save.nav === nav && <SaveMenuLazy save={save.video} anchor={save.anchor} onClose={() => setSave(null)} />}
     </>
   );
 }

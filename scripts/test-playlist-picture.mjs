@@ -178,7 +178,7 @@ const edited = (src, change) => {
       doc: src.doc,
       loaded,
       fields,
-      videos: D.videosOf(D.entriesOf(src.doc), new Map()),
+      entries: D.placedOf(D.entriesOf(src.doc), new Map()),
     }),
     fallback: loaded,
     newPicture: 'image' in change,
