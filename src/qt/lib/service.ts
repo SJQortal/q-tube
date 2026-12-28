@@ -27,7 +27,7 @@ import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
 import type { PeerAnswer } from './peers.ts';
-import { NoAnswer, PUBLISH_WITHIN_MS, type NewSuperlike, type Payment } from './superlikes.ts';
+import { NoAnswer, PUBLISH_WITHIN_MS, saysNoAnswer, type NewSuperlike, type Payment } from './superlikes.ts';
 import { noteStreams } from './nodeStreams';
 import { askAnew } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
@@ -1946,8 +1946,8 @@ export async function paySuperlike({ video, amount }: NewSuperlike): Promise<Pay
   if (!of?.owner) throw new PhraseError(phrase('“{name}” is not a registered name.', { name: video.name }));
   const asked = Date.now();
   const tx = await qr<{ signature?: string; timestamp?: number }>({ action: 'SEND_COIN', coin: 'QORT', recipient: of.owner, amount }).catch((e: unknown) => {
-    // The wait was over, or the host lost the node while it sent the payment: it may have gone out.
-    throw /timed out|timeout|failed to fetch|network ?error|load failed/i.test(errorText(e)) ? new NoAnswer(errorText(e)) : e;
+    // It may have gone out all the same.
+    throw saysNoAnswer(errorText(e)) ? new NoAnswer(errorText(e)) : e;
   });
   const signature = String(tx?.signature || '');
   // The host said yes, but not to what: nobody can tell from here that nothing was paid.

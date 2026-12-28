@@ -17,7 +17,7 @@ globalThis.localStorage = {
 };
 const page = new EventTarget();
 globalThis.addEventListener = page.addEventListener.bind(page);
-const { asListed, isUnderWay, NoAnswer, ownSuperlikes, timeLeft, tooLate } = await import('../src/qt/lib/superlikes.ts');
+const { asListed, isUnderWay, NoAnswer, ownSuperlikes, saysNoAnswer, timeLeft, tooLate } = await import('../src/qt/lib/superlikes.ts');
 
 const KEY = 'qt.superlikes.paid.v1';
 const MIN = 60_000;
@@ -145,6 +145,12 @@ test('no answer about the payment is not "nothing was paid"', async () => {
   await q.no(new NoAnswer('The request timed out'));
   assert.equal(q.only().state, 'unknown');
   assert.equal(q.paid.length, 1);
+});
+
+test('which words of the host about a payment are no answer', () => {
+  for (const text of ['The request timed out', 'Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed', 'Transaction was not able to be processed', 'Failed to parse response as both JSON and text.']) assert.ok(saysNoAnswer(text), text);
+  // The node or the host refused, and says why.
+  for (const text of ['User declined request', 'Insufficient funds', 'Transaction invalid: NO_BALANCE', 'Unable to fetch the balance']) assert.ok(!saysNoAnswer(text), text);
 });
 
 test('paid but not published: written down before the message is asked for, and only ever published again', async () => {

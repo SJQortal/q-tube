@@ -63,6 +63,12 @@ export interface OwnSuperlike extends NewSuperlike {
 
 /** Thrown by `pay` when no answer came: the payment may have gone out all the same. */
 export class NoAnswer extends Error {}
+/**
+ * Whether the host's words about a payment mean that: the wait was over, or it sent the payment and
+ * lost the node, or could not read what the node answered (Hub: "Transaction was not able to be
+ * processed" when there was no reason in it, as with the error page of a public node's proxy).
+ */
+export const saysNoAnswer = (text: string): boolean => /timed out|timeout|failed to fetch|network ?error|load failed|not able to be processed|failed to parse response/i.test(text);
 
 export interface SuperlikeHost {
   /** Asks the user for the payment and makes it. */
