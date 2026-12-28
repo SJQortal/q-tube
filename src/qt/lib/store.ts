@@ -131,11 +131,13 @@ export const layerOpen = (): boolean => layers.length > 0;
 
 /**
  * A comment, reply or Super Like message is being written: typed text in a box, or the cursor in a
- * comment box. The next video would replace the page and its comments under the writer.
+ * comment box. The next video would replace the page and its comments under the writer. The same for
+ * a Super Like that is not through yet: its message may need another press within 3 minutes.
  */
 export function writingOnPage(): boolean {
   const active = document.activeElement;
   if (isTextField(active) && active.closest('.comments, .superlikes')) return true;
+  if (document.querySelector('.superlike:is(.sending, .unpublished)')) return true;
   // Only comment boxes: a window's text (the playlist editor, a Super Like) holds the count while
   // the window is open (layerOpen) and lets it run on once closed.
   return [...document.querySelectorAll<HTMLTextAreaElement>('.comments textarea, .superlikes textarea')].some((t) => t.value.trim() !== '');
