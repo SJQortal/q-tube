@@ -224,6 +224,7 @@ test('only songs that can be one of Music are read', () => {
     { ...ear(1), service: 'VIDEO' }, { ...ear(1), service: 'FILE' }, { ...track(1), service: 'APP' }, { ...track(1), service: 'THUMBNAIL' },
     { ...ear(1), identifier: 'qtube_vid_x' }, { ...ear(1), source: 'qmusic' }, { ...ear(1), identifier: undefined },
     { ...ear(1), identifier: `earbump_song_${'x'.repeat(80)}` }, { ...track(1), identifier: '../../admin' }, { ...track(1), identifier: 'a?b' }, { ...track(1), identifier: 'a%2Fb' },
+    { ...track(1), identifier: '..' }, { ...track(1), identifier: '.' },
     { ...ear(1), name: '' }, { ...ear(1), name: '..' }, { ...ear(1), name: 'x'.repeat(41) }, { ...ear(1), name: 7 },
   ];
   for (const x of bad) assert.equal(P.songOfEntry(x), null, JSON.stringify(x));

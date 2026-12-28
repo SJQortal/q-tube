@@ -5,7 +5,8 @@ export const EARBUMP_PREFIX = 'earbump_song_';
 export const QMUSIC_PREFIX = 'enjoymusic_song_';
 export const QSHARE_PREFIX = 'qshare_file_';
 
-const ID = /^[^/\\?#%\p{Cc}]{1,64}$/u;
+// (Not "." or "..": in an address they lead to another one.)
+const ID = /^(?!\.\.?$)[^/\\?#%\p{Cc}]{1,64}$/u;
 export const isId = (x: unknown): x is string =>
   typeof x === 'string' && ID.test(x);
 /** A registered name can hold nearly anything, but is at most 40 bytes long. */
