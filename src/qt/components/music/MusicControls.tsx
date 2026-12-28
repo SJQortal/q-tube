@@ -41,7 +41,7 @@ import {
 } from '../../lib/music/player';
 import type { Repeat } from '../../lib/music/queue';
 import type { Song } from '../../lib/music/types';
-import { songSrc } from '../../lib/music/song';
+import { useSongSrc } from '../../lib/music/videoFile';
 import { useNodeStreams } from '../../lib/nodeStreams';
 import { WHEEL_IDLE, WHEEL_VOLUME, wheelStep } from '../../lib/playerKeys';
 import { useLoadedParts } from '../../lib/useStartWait';
@@ -196,9 +196,9 @@ const KEY_STEP = 5;
 
 /** The parts of the song that are on the node, in grey, on one that plays it while it fetches it. */
 export function SongLoaded() {
-  const song = useSongNow();
+  const src = useSongSrc(useSongNow());
   const streams = useNodeStreams();
-  const parts = useLoadedParts(streams && song ? songSrc(song) : null);
+  const parts = useLoadedParts(streams ? src : null);
   return parts?.map((p) => (
     <span
       key={p.from}

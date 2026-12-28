@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ArrowLeft, Bell, Captions, Check, Clock, Copy, Download, Eye, EyeOff, Film, HardDrive, Home, Music, ExternalLink, ListVideo, ListPlus, Loader2, MoreHorizontal, Pencil, ScrollText, Share2, Tags, Trash2, VideoOff } from 'lucide-react';
+import { ArrowLeft, Bell, Captions, Check, Clock, Copy, Download, Eye, EyeOff, Film, HardDrive, Home, Music, ExternalLink, ListEnd, ListStart, ListVideo, ListPlus, Loader2, MoreHorizontal, Pencil, ScrollText, Share2, Tags, Trash2, VideoOff } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { SaveMenuLazy } from '../components/playlist/lazy';
 import { CategoryIcon } from '../components/CategoryIcon';
@@ -24,7 +24,7 @@ import { SkipNotice } from '../components/SkipNotice';
 import { OpenInSourceItem } from '../components/SourceLink';
 import { VideoLinks } from '../components/VideoLinks';
 import { cardsAnew, deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
-import { genreTags, mainGenre } from '../lib/genres';
+import { genreTags, isMusicFiled, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { t, tc } from '../lib/i18n.ts';
 import { categoryPath } from '../lib/music/videoGenres';
@@ -1297,6 +1297,28 @@ function MomentLinkItem({ link, close }: { link: MomentLink; close: () => void }
   );
 }
 
+/** Its sound in the queue of the music player: this page has a queue of its own. */
+function MusicQueueItems({ video, close }: { video: VideoDetail; close: () => void }) {
+  const add = (how: 'playVideoNext' | 'addVideoToQueue') => () => {
+    close();
+    void import('../lib/music/queueVideo').then((m) => m[how]({ name: video.rowName, metadataId: video.metadataId, title: video.title, created: video.created }));
+  };
+  const note = <span className="menu-note"> {t('Music player')}</span>;
+  return (
+    <>
+      <MenuItem icon={<ListStart />} onClick={add('playVideoNext')}>
+        {t('Play next')}
+        {note}
+      </MenuItem>
+      <MenuItem icon={<ListEnd />} onClick={add('addVideoToQueue')}>
+        {t('Add to queue')}
+        {note}
+      </MenuItem>
+      <div className="menu-sep" role="separator" />
+    </>
+  );
+}
+
 /** `sound`: an episode of SubWire that is only sound. What is about a video of Q-Tube is left out. */
 function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boolean; mine: boolean; link: MomentLink }) {
   const openStudio = useUi((s) => s.openStudio);
@@ -1321,6 +1343,7 @@ function MoreMenu({ video, sound, mine, link }: { video: VideoDetail; sound: boo
       <Menu trigger={(open) => <Button size="sm" icon={<MoreHorizontal />} loading={opening} onClick={open} aria-label={tc('more to do', 'More')} />}>
         {(close) => (
           <>
+            {!sound && isMusicFiled(video) && <MusicQueueItems video={video} close={close} />}
             <MomentLinkItem link={link} close={close} />
             {video.sourceUrl && (
               <MenuItem

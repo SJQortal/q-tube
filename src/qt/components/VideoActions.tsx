@@ -7,15 +7,17 @@
 /* eslint-disable react-refresh/only-export-components */
 import { QueryClientProvider } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, Clock, Film, Heart, Link2, ListPlus, MessageCircle, Music, X } from 'lucide-react';
+import { Check, Clock, Film, Heart, Link2, ListEnd, ListPlus, ListStart, MessageCircle, Music, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { bytes, duration } from '../lib/format';
+import { isMusicFiled } from '../lib/genres';
 import { hostTop } from '../lib/hostBars';
 import { locale, t, tc, tp } from '../lib/i18n.ts';
 import { REV_REPLY_EVENT, type VideoActionsRequest } from '../lib/longPress';
+import { addVideoToQueue, playVideoNext } from '../lib/music/queueVideo';
 import { queryClient, useActiveName, useCard, usePoster } from '../lib/queries';
 import { askRevReplies, clock, revAgo, revPosterId } from '../lib/rev';
 import { useRevLike, useRevLikes } from '../lib/revQueries';
@@ -97,11 +99,17 @@ function focusTarget(el: HTMLElement): HTMLElement | null {
   return el.matches(FOCUSABLE) ? el : el.querySelector<HTMLElement>(FOCUSABLE);
 }
 
-/** The day of the <time> in the pressed item (a card's date: components/Ago.tsx), as "Mar 12, 2026"; '' for none. */
+/** The <time> in the pressed item (a card's date: components/Ago.tsx); NaN for none. */
+const timeOf = (el: HTMLElement): number => Date.parse(el.querySelector('time[datetime]')?.getAttribute('datetime') ?? '');
+/** The same as "Mar 12, 2026"; '' for none. */
 function dayOf(el: HTMLElement): string {
-  const at = Date.parse(el.querySelector('time[datetime]')?.getAttribute('datetime') ?? '');
+  const at = timeOf(el);
   return Number.isFinite(at) ? new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 }
+
+/** The pressed item is one of Music's own. */
+const inMusic = (el: HTMLElement): boolean => el.matches(MUSIC_VIDEO) || Boolean(el.querySelector(MUSIC_VIDEO));
+const MUSIC_VIDEO = 'a[href*="/music/video/"]';
 
 /** When a Rev was posted, as "3 h ago". */
 const revWhen = (created: number): string => (Date.now() - created < 60_000 ? t('just now') : t('{time} ago', { time: revAgo(created) }));
@@ -120,6 +128,7 @@ function useHead(item: ActionItem, info: FileInfo | null, day: string) {
       sub: [item.name, length, day].filter(Boolean).join(' · '),
       picture: poster ?? null,
       portrait: false,
+      music: Boolean(card && isMusicFiled(card)),
     };
   }
   return {
@@ -127,6 +136,7 @@ function useHead(item: ActionItem, info: FileInfo | null, day: string) {
     sub: item.rev ? `${clock(item.rev.durationMs)} · ${revWhen(item.rev.created)}` : item.name,
     picture: revPicture,
     portrait: true,
+    music: false,
   };
 }
 
@@ -286,6 +296,15 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
       },
     });
   if (item.kind === 'video') {
+    if (head.music || inMusic(req.el)) {
+      const add = (how: typeof playVideoNext) => () => {
+        onClose();
+        how({ name: item.name, metadataId: item.metadataId, title: head.title, created: info?.created ?? (timeOf(req.el) || null) });
+      };
+      // The page of a music video has a queue of its own: this one is the music player's.
+      const note = t('Music player');
+      entries.push({ key: 'next', icon: <ListStart />, label: t('Play next'), note, run: add(playVideoNext) }, { key: 'queue', icon: <ListEnd />, label: t('Add to queue'), note, run: add(addVideoToQueue) });
+    }
     entries.push({
       key: 'later',
       icon: later.saved ? <Check /> : <Clock />,

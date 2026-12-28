@@ -160,6 +160,7 @@ test('the names of the apps are the ones the lists of songs use', () => {
     earbump: 'Ear-Bump',
     qmusic: 'Q-Music',
     qshare: 'Q-Share',
+    qtube: 'Q-Tube',
   });
 });
 

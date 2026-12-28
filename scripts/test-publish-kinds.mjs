@@ -26,6 +26,7 @@ import {
   genresFor,
   headerCodes,
   INTERVIEW,
+  isMusicFiled,
   isTalkFiled,
   kindWith,
   MUSIC,
@@ -574,6 +575,11 @@ test('a podcast about music is a talk, and a music video is none', () => {
   assert.ok(isTalkFiled(filedAs('podcast', [MUSIC, INTERVIEW])));
   assert.ok(!isTalkFiled(filedAs('music', [302])));
   assert.ok(!isTalkFiled({ ...nothing, category: MUSIC }));
+  // And only the music video is in Music.
+  assert.ok(isMusicFiled({ ...nothing, category: MUSIC }));
+  assert.ok(isMusicFiled(filedAs('music', [302])));
+  assert.ok(!isMusicFiled(filedAs('podcast', [MUSIC, PODCAST])));
+  assert.ok(!isMusicFiled(nothing));
 });
 
 // ------------------------------------------------------------ one window from its opening to Publish

@@ -29,7 +29,7 @@ import {
   MusicVolume,
   SongLoaded,
 } from './MusicControls';
-import { SongCover } from './SongCover';
+import { CoverOfSong } from './SongCover';
 import { useMusicWord } from './useMusicWord';
 import '../../styles/music-player.css';
 
@@ -115,7 +115,7 @@ function MusicBar({ song }: { song: Song }) {
             title: song.title,
           })}
         >
-          <SongCover cover={song.cover} className="mb-cover" />
+          <CoverOfSong song={song} className="mb-cover" />
           <span className="mb-text">
             <b className="truncate">{song.title}</b>
             <span

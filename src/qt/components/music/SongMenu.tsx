@@ -6,6 +6,7 @@ import {
   ListStart,
   MicVocal,
   MoreHorizontal,
+  PlaySquare,
   User,
   X,
 } from 'lucide-react';
@@ -14,12 +15,15 @@ import { copyAndSay } from '../../lib/clipboard';
 import { hideChannel } from '../../lib/hidden';
 import { t, tc } from '../../lib/i18n.ts';
 import { toggleLiked, useIsLiked } from '../../lib/music/kept';
-import { artistPath, songPath } from '../../lib/music/paths';
-import { addToQueue, playNext } from '../../lib/music/player';
+import { songPath } from '../../lib/music/paths';
+import { addToQueue, playNext, watchVideo } from '../../lib/music/player';
+import { pageOfArtist } from '../../lib/music/queries';
 import type { Song } from '../../lib/music/types';
+import { isVideoSong } from '../../lib/music/videoSong';
 import { channelPath, navigate } from '../../lib/router';
 import { isMine } from '../../lib/service';
 import { songTarget } from '../../lib/sources/links';
+import { videoLink } from '../../lib/startAt';
 import { toast } from '../../lib/store';
 import { OpenInSourceItem } from '../SourceLink';
 import { IconButton, Menu, MenuItem } from '../ui';
@@ -85,6 +89,7 @@ function SongActions({
   close: () => void;
 }) {
   const liked = useIsLiked(song.key);
+  const video = isVideoSong(song);
   const act = (what: () => void) => () => {
     close();
     what();
@@ -113,10 +118,15 @@ function SongActions({
         </MenuItem>
       )}
       <div className="menu-sep" role="separator" />
+      {video && (
+        <MenuItem icon={<PlaySquare />} onClick={act(() => watchVideo(song))}>
+          {t('Watch the video')}
+        </MenuItem>
+      )}
       {song.artist && (
         <MenuItem
           icon={<MicVocal />}
-          onClick={act(() => navigate(artistPath(song.artist!)))}
+          onClick={act(() => navigate(pageOfArtist(song, song.artist!)))}
         >
           {t('Go to artist')}
         </MenuItem>
@@ -130,7 +140,13 @@ function SongActions({
       <MenuItem
         icon={<Copy />}
         onClick={act(() =>
-          copyAndSay(songLink(song), () => toast.success(t('Song link copied')))
+          video
+            ? copyAndSay(videoLink(song.name, song.identifier), () =>
+                toast.success(t('Link copied'))
+              )
+            : copyAndSay(songLink(song), () =>
+                toast.success(t('Song link copied'))
+              )
         )}
       >
         {t('Copy link')}

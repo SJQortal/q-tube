@@ -30,6 +30,18 @@
 :root[data-ui-theme='lite'] .song-cover {
   border-radius: 2px;
 }
+/* A music video's picture is wide. Where there is room for it, it shows whole, over itself out of focus. */
+.song-cover.whole img {
+  position: relative;
+  object-fit: contain;
+}
+.song-cover.whole .sc-fill {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  filter: blur(22px) brightness(0.55);
+  transform: scale(1.2);
+}
 
 .music-word {
   color: var(--accent-text);
@@ -553,6 +565,60 @@
 .mn-song > :not(.mn-cover) {
   width: 100%;
   max-width: 480px;
+}
+/* The way to its page is on the picture, under the part of it that shows: the rest stays in place
+   when a song follows. */
+.mn-video {
+  position: relative;
+  container-type: inline-size;
+}
+.mn-video > .song-cover {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.mn-watch {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 16px);
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: rgb(0 0 0 / 0.62);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+.mn-watch:hover {
+  background: rgb(0 0 0 / 0.8);
+}
+.mn-watch:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.mn-watch svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+@container (max-width: 220px) {
+  .mn-watch {
+    bottom: 6px;
+    padding: 0 11px;
+  }
+  .mn-watch > span {
+    display: none;
+  }
 }
 .mn-about {
   display: flex;

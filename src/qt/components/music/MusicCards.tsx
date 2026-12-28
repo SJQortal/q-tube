@@ -11,7 +11,7 @@ import { useAlbumTracks } from '../../lib/music/queries';
 import type { Album, Artist, Song } from '../../lib/music/types';
 import { Link } from '../../lib/router';
 import { GenreIcon } from './GenreIcon';
-import { SongCover } from './SongCover';
+import { CoverOfSong, SongCover } from './SongCover';
 import { SongStateIcon } from './SongStateIcon';
 import { useOnScreen } from './useOnScreen';
 
@@ -114,7 +114,7 @@ export const SongCard = memo(function SongCard({
       onClick={() => playOrPause(songs, index)}
     >
       <span className="mu-song-cover">
-        <SongCover cover={song.cover} visible={visible} className="mu-cover" />
+        <CoverOfSong song={song} visible={visible} className="mu-cover" />
         <span className="mu-song-state">
           {state && <SongStateIcon state={state} />}
         </span>

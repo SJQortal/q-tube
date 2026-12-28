@@ -1488,6 +1488,11 @@
   height: 16px;
   color: var(--text-2);
 }
+.menu-note {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
 .menu-item.danger {
   color: var(--danger);
 }

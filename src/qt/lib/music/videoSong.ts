@@ -2,10 +2,10 @@
 // cover. It goes by its listing (the DOCUMENT); the file is the one the listing names. Pure, so it
 // can be tested on its own (scripts/test-video-song.mjs).
 import { fileKey } from './keys.ts';
-import type { Song } from './types.ts';
+import type { MusicFile, Song } from './types.ts';
 import { splitVideoTitle } from './videoTitle.ts';
 
-interface VideoRef {
+export interface VideoRef {
   name: string;
   /** `qtube_vid_…_metadata`. */
   metadataId: string;
@@ -32,6 +32,24 @@ export function songOfVideo(
     size: 0,
     created: v.created ?? 0,
   };
+}
+
+/** Where Q-Tube puts the file of a video, for one whose listing cannot be read. */
+export const usualFile = (s: Pick<Song, 'name' | 'identifier'>): MusicFile => ({
+  service: 'VIDEO',
+  name: s.name,
+  identifier: s.identifier.replace(/_metadata$/, ''),
+});
+/** The file a listing names, which anybody can have written. */
+export function namedFile(
+  ref: unknown,
+  s: Pick<Song, 'name' | 'identifier'>
+): MusicFile {
+  const { service, name, identifier } = (ref ?? {}) as Record<string, unknown>;
+  const text = (x: unknown): x is string => typeof x === 'string' && x !== '';
+  return text(name) && text(identifier)
+    ? { service: text(service) ? service : 'VIDEO', name, identifier }
+    : usualFile(s);
 }
 
 export const isVideoSong = (s: Pick<Song, 'source'>): boolean =>

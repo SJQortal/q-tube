@@ -3,14 +3,16 @@ import { memo } from 'react';
 import { t } from '../../lib/i18n.ts';
 import { musicGenreName } from '../../lib/music/genres';
 import { artistLabel } from '../../lib/music/keys';
-import { albumPath, artistPath, genrePath } from '../../lib/music/paths';
+import { albumPath, genrePath, musicPath } from '../../lib/music/paths';
 import { playOrPause, useSongState } from '../../lib/music/player';
+import { pageOfArtist } from '../../lib/music/queries';
 import type { Song } from '../../lib/music/types';
+import { isVideoSong } from '../../lib/music/videoSong';
 import { channelPath, Link } from '../../lib/router';
 import { Ago } from '../Ago';
 import { LongList } from './LongList';
 import { LikeSong } from './MusicControls';
-import { SongCover } from './SongCover';
+import { CoverOfSong } from './SongCover';
 import { SongMenu } from './SongMenu';
 import { SONG_ROW } from './songRow';
 import { SongStateIcon } from './SongStateIcon';
@@ -33,6 +35,12 @@ function About({ song }: { song: Song }) {
       </Link>
     ) : (
       song.album
+    );
+  if (isVideoSong(song))
+    return (
+      <Link to={musicPath('videos')} tabIndex={-1}>
+        {t('Music videos')}
+      </Link>
     );
   const genre = song.genres[0];
   return genre ? (
@@ -81,7 +89,7 @@ export const SongRow = memo(function SongRow({
         {inAlbum ? (
           <span className="sr-number">{song.track ?? index + 1}</span>
         ) : (
-          <SongCover cover={song.cover} className="sr-cover" />
+          <CoverOfSong song={song} className="sr-cover" />
         )}
         <span className="sr-state">
           {state && <SongStateIcon state={state} />}
@@ -104,7 +112,7 @@ export const SongRow = memo(function SongRow({
         <span className="sr-line">
           {song.artist ? (
             <Link
-              to={artistPath(song.artist)}
+              to={pageOfArtist(song, song.artist)}
               className="sr-artist truncate"
               tabIndex={-1}
             >
@@ -133,7 +141,7 @@ export const SongRow = memo(function SongRow({
       </Link>
       {!inAlbum && (
         <span className="sr-when">
-          <Ago at={song.created} />
+          {song.created ? <Ago at={song.created} /> : null}
         </span>
       )}
       <LikeSong song={song} />
