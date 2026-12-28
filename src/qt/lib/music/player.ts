@@ -551,6 +551,8 @@ const NEVER: Record<string, string> = {
   UNSUPPORTED: msg('Your node cannot open it.'),
   BUILD_FAILED: msg('Your node cannot open it.'),
 };
+/** So long a video that is not where nearly all are waits for its listing: that may name another place. */
+const GUESS_MS = 20_000;
 /** Asks the node how far it is with the song, and for the song again when that helps. */
 async function lookUp(song: Song) {
   const file = songFile(song);
@@ -570,7 +572,12 @@ async function lookUp(song: Song) {
   noteStatus(songSrc(file), s);
   if (!get().on) return;
   // (Not while it plays: what it has goes on, and the node may be wrong for a moment.)
-  if (NEVER[s.status] && (!sounded || broken)) return skip(NEVER[s.status]);
+  if (NEVER[s.status] && (!sounded || broken)) {
+    // (One that was heard is where it was looked for.)
+    const waits = !sounded && isGuess(song) && waited < GUESS_MS;
+    if (waits && s.status === 'NOT_PUBLISHED') return void find(song, false);
+    return skip(NEVER[s.status]);
+  }
   const here = s.status === 'READY';
   const percent = here
     ? null
