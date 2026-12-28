@@ -6,8 +6,8 @@ import { Button } from './ui';
 /** An unavailable entry is skipped after this long. */
 const SKIP_AFTER_S = 6;
 
-/** "Skipping unavailable video · Cancel", counting down over the player. */
-export function SkipNotice({ onSkip, onCancel }: { onSkip: () => void; onCancel: () => void }) {
+/** "Skipping unavailable video · Cancel", counting down over the player. `sound`: it is an episode of only sound. */
+export function SkipNotice({ sound, onSkip, onCancel }: { sound: boolean; onSkip: () => void; onCancel: () => void }) {
   const [left, setLeft] = useState(SKIP_AFTER_S);
   const skip = useRef(onSkip);
   const cancel = useRef(onCancel);
@@ -35,7 +35,11 @@ export function SkipNotice({ onSkip, onCancel }: { onSkip: () => void; onCancel:
   }, [left]);
   return (
     <div className="pl-skip" role="status">
-      <span>{left > 0 ? t('Skipping unavailable video in {seconds}', { seconds: left }) : t('Skipping unavailable video…')}</span>
+      {sound ? (
+        <span>{left > 0 ? t('Skipping unavailable episode in {seconds}', { seconds: left }) : t('Skipping unavailable episode…')}</span>
+      ) : (
+        <span>{left > 0 ? t('Skipping unavailable video in {seconds}', { seconds: left }) : t('Skipping unavailable video…')}</span>
+      )}
       <Button size="sm" variant="ghost" onClick={onCancel}>
         {t('Cancel')}
       </Button>

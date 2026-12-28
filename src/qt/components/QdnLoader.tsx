@@ -23,14 +23,16 @@ export interface QdnLoaderProps {
   src: string | null;
   /** It broke off, and goes on when the node has all of it. */
   whole?: boolean;
-  /** It starts further in: 0-1 of its length (startsFrom in lib/startWait.ts). */
-  from?: number;
+  /** It starts further in: 0-1 of its length, null where that is not known (startsFrom in lib/startWait.ts). */
+  from?: number | null;
   /** The place where it was left is still being looked up. */
   unread?: boolean;
   /** It plays by itself once it can. */
   auto?: boolean;
   /** What to say on a node that does not stream, all along and with nothing but how much is here. */
   fetching?: string;
+  /** It is an episode of only sound, and called that. */
+  sound?: boolean;
   /** With the number of peers it comes from, on a node that streams. Not in the small player, which hides this screen. */
   withPeers?: boolean;
 }
@@ -69,7 +71,7 @@ function scatter(n: number): number[] {
 /** At most this many cells animate in at a time. */
 const ANIMATED = 24;
 
-export function QdnLoader({ src, whole, from, unread, auto = true, fetching, withPeers = true }: QdnLoaderProps) {
+export function QdnLoader({ src, whole, from, unread, auto = true, fetching, sound = false, withPeers = true }: QdnLoaderProps) {
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
@@ -81,7 +83,7 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, wit
     const progress = w.progress || null;
     w = { ...w, phase: 'fetch', progress, percent: progress && Math.floor(progress * 100), have: null, need: null };
   }
-  const words = waitWords(w, auto, fetching);
+  const words = waitWords(w, auto, fetching, sound);
   const known = w.progress != null;
   const frac = w.progress ?? 0;
   // The icon in place of the seconds: a mast while the node looks and fetches, a film once it is here.
@@ -133,7 +135,13 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, wit
   const pct = known ? Math.floor(frac * 100) : null;
   const meter = {
     role: 'progressbar',
-    'aria-label': streams ? tc('name of a progress bar', 'Until the video starts') : tc('name of a progress bar', 'Video download'),
+    'aria-label': streams
+      ? sound
+        ? tc('name of a progress bar', 'Until the episode starts')
+        : tc('name of a progress bar', 'Until the video starts')
+      : sound
+        ? tc('name of a progress bar', 'Episode download')
+        : tc('name of a progress bar', 'Video download'),
     'aria-valuemin': 0,
     'aria-valuemax': 100,
     'aria-valuenow': pct ?? undefined,
@@ -299,7 +307,12 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, wit
         </>
       )}
       {peers.list && peers.isOpen && (
-        <PeerPanel src={src} peers={peers.list} onClose={peers.close} />
+        <PeerPanel
+          src={src}
+          peers={peers.list}
+          sound={sound}
+          onClose={peers.close}
+        />
       )}
     </div>
   );

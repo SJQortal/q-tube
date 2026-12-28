@@ -779,7 +779,7 @@ test('one that starts further in counts to that place', () => {
   assert.equal(startsFrom({ startAt: 4, length: 100 }), 0);
   assert.equal(startsFrom({ startAt: 4, startExact: true, length: 100 }), 0.04);
   assert.equal(startsFrom({ startAt: 50, length: 100 }), 0.5);
-  assert.equal(startsFrom({ startAt: 50 }), 1);
+  assert.equal(startsFrom({ startAt: 50 }), null);
   assert.equal(startsFrom({}), 0);
   const clock = new StartClock();
   const from = { from: 0.5 };
@@ -799,6 +799,35 @@ test('one that starts further in counts to that place', () => {
   older.read(T, from);
   for (let i = 0; i <= 5; i++) older.note(plain(5 * i, 200), T + 1000 * i);
   assert.equal(older.read(T + 5000, from).need, 200);
+});
+
+test('further in, and nobody knows how long it is: no total, and no seconds', () => {
+  // (A sound says nothing of its length.)
+  const from = { from: startsFrom({ startAt: 1800, startExact: true }) };
+  const clock = new StartClock();
+  clock.read(T, from);
+  const read = (i, more) => {
+    clock.note({ ...streamed(Math.min(i, 6), 6, i, 40), ...more }, T + 700 * i);
+    return clock.read(T + 700 * i, from);
+  };
+  read(0);
+  read(1);
+  for (let i = 2; i < 40; i++) {
+    const w = read(i, { streamable: i > 5 });
+    assert.deepEqual(
+      [w.phase, w.have, w.need, w.seconds, shortWait(w)],
+      ['whole', null, null, null, null]
+    );
+    assert.equal(waitWords(w).sentence, 'Fetching the video…');
+    assert.equal(waitWords(w).more, null);
+  }
+  // Nobody sends any more
+  assert.equal(clock.read(T + 700 * 39 + 13_000, from).phase, 'stuck');
+  assert.equal(read(40, { status: 'READY' }).phase, 'ready');
+  // It broke off: then it does need all of them
+  const cut = new StartClock();
+  for (let i = 0; i < 20; i++) cut.note(streamed(6, 6, i, 40), T + 700 * i);
+  assert.equal(cut.read(T + 14_000, { ...from, whole: true }).need, 40);
 });
 
 test('only the list of the pieces is there: nobody has sent the video', () => {
@@ -980,6 +1009,36 @@ test('a node that streams tells no share of the file', () => {
   clock.note(streamed(5, 14), T + 700);
   assert.equal(clock.read(T + 700).percent, null);
   assert.equal(clock.last.localStartChunkCount, 5);
+});
+
+test('an episode of only sound is called that, in the same words', () => {
+  const wait = {
+    ...{ phase: 'whole', progress: 0.1, timed: true, seconds: null },
+    ...{ percent: null, have: 2, need: 9, almost: false, last: false },
+    unusual: false,
+  };
+  const waits = [
+    ...['connect', 'search', 'found', 'start', 'whole', 'fetch', 'stuck'],
+    ...['build', 'broken', 'blocked', 'ready'],
+  ].flatMap((phase) => [
+    { ...wait, phase },
+    { ...wait, phase, unusual: true },
+    { ...wait, phase, seconds: 5 },
+    { ...wait, phase, seconds: 0 },
+    { ...wait, phase, almost: true },
+    { ...wait, phase, last: true },
+  ]);
+  let named = 0;
+  for (const w of waits)
+    for (const auto of [true, false]) {
+      const words = JSON.stringify(waitWords(w, auto));
+      if (words.includes('video')) named++;
+      assert.equal(
+        JSON.stringify(waitWords(w, auto, undefined, true)),
+        words.replaceAll('video', 'episode')
+      );
+    }
+  assert.ok(named > 20, `${named} of ${2 * waits.length}`);
 });
 
 test('times in words', () => {

@@ -18,7 +18,7 @@ import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
 import type { RowPage } from './podcasts/rows.ts';
 import { isAskedFor, type RowSearch } from './podcasts/searches.ts';
-import { besideTitle, isOnlySound, saidIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
+import { besideTitle, isOnlySound, saidIn, videoIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
 import { episodeMark, isSubwireEpisode, listedBy, readSubwireEpisode, SUBWIRE_EPISODES, SUBWIRE_SOUNDS, type SubwireEpisode } from './sources/subwire.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
@@ -620,6 +620,16 @@ export async function isSoundEpisode(episode: { name: string; identifier: string
 async function fetchSound(name: string, episodeId: string): Promise<MetaRecord | null> {
   const asked = Date.now();
   const e = readSubwireEpisode(await fetchListing(name, episodeId), name);
+  const video = videoIn(e);
+  if (video) {
+    // Its publisher put a video in the place of the sound: then it is that video here, also where it
+    // was kept as sound.
+    const key = `${name}/${episodeId}`;
+    metaMem.delete(key);
+    posterUrls.delete(key);
+    void idb.del(`m:${key}`);
+    throw new MovedError(video);
+  }
   if (!e?.media.sound) return null;
   const rec: MetaRecord = {
     v: RECORD_VERSION,
@@ -751,7 +761,13 @@ export function loadMeta(name: string, metadataId: string, opts: { fresh?: boole
 
 /** A listing's details for its card; throws while the node has none (a 404 can mean "not fetched yet"), so that is not kept as the answer. */
 async function listed(name: string, metadataId: string): Promise<MetaRecord> {
-  const rec = await loadMeta(name, metadataId);
+  const rec = await loadMeta(name, metadataId).catch(async (err) => {
+    if (!(err instanceof MovedError)) throw err;
+    // An episode of a list of this device that is a video now: it looks like that one, which its page
+    // leads to. (The frames and the clip are kept under the video's own id.)
+    const now = await loadMeta(name, err.to);
+    return now && { ...now, extracts: 0, clip: false };
+  });
   if (!rec && isGone(name, metadataId)) throw new GoneError();
   if (!rec) throw new Error(t('The node does not have this listing yet.'));
   return rec;
@@ -798,7 +814,7 @@ export async function hoverClip(name: string, metadataId: string): Promise<Hover
   return (rec?.clip && (await idb.get<HoverClip>(`c:${key}`))) || null;
 }
 
-/** What is at an address is shown at another one: `to`, of the same publisher. */
+/** What is at an address is shown at another one: `to`, a video of the same publisher. */
 export class MovedError extends Error {
   constructor(readonly to: string) {
     super('This is another video now.');
@@ -823,7 +839,13 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
   if (meta && row?.updated && stamp !== row.updated) {
     // Edited since it was cached: fetch the new version, unless this session did well after the
     // edit (right after one, a node can still give the old text).
-    const fresh = (fetchedNow.get(key) ?? 0) > row.updated + 120_000 ? meta : await loadMeta(name, metadataId, { fresh: true }).catch(() => null);
+    const fresh =
+      (fetchedNow.get(key) ?? 0) > row.updated + 120_000
+        ? meta
+        : await loadMeta(name, metadataId, { fresh: true }).catch((err) => {
+            if (err instanceof MovedError) throw err;
+            return null;
+          });
     if (fresh) {
       // Read that soon after the edit it shows, but does not count as the new version for good.
       if ((fetchedNow.get(key) ?? 0) > row.updated + 120_000) {
@@ -833,11 +855,6 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
       if (fresh !== meta) posterUrls.delete(key);
       meta = fresh;
     }
-  }
-  if (!meta && row && isSubwireEpisode(metadataId)) {
-    // Its publisher put a video in the place of the sound: then it is that video here.
-    const now = await subwireEpisode(row.name, metadataId).catch(() => null);
-    if (now && !now.media.sound) throw new MovedError(now.media.identifier);
   }
   if (!meta && isSubwireEpisode(metadataId)) throw new Error(row ? t('The details of this episode are not available from the network right now.') : t('This episode could not be found.'));
   if (!meta) throw new Error(row ? t('This video’s details are not available from the network right now.') : t('This video could not be found.'));

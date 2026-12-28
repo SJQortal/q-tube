@@ -9,10 +9,10 @@ import {
   MicVocal,
   Podcast,
 } from 'lucide-react';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { duration, type Chapter } from '../../lib/format';
 import { phrase, t, tc, tn, tp } from '../../lib/i18n.ts';
-import { useVideoList } from '../../lib/music/videoList';
+import { movedInList, useVideoList } from '../../lib/music/videoList';
 import { afterThis, videoKeyOf } from '../../lib/music/videoQueue';
 import { scrollMotion } from '../../lib/motion';
 import { titleIn, wholeTitle, withTitle } from '../../lib/podcasts/episodes';
@@ -112,6 +112,12 @@ export function PodcastVideoPage({
   const show = all ?? some;
   const { data: beside } = useSubwireNotes(here?.row.v);
   const { keys, listed } = useListOf(hereKey);
+  /** It is a video now, which has its place in the list: this page only leads there. */
+  const isOver = useRef(false);
+  const onMoved = useCallback((from: string, to: string) => {
+    isOver.current = true;
+    movedInList(from, to);
+  }, []);
   const nav = useMemo<PodcastNav>(() => {
     const ofShow = show?.episodes ?? [];
     const own = new Map(ofShow.map((e) => [videoKeyOf(e.row.v), e]));
@@ -134,6 +140,7 @@ export function PodcastVideoPage({
     return {
       look: 'podcast-video',
       pathOf: podcastVideoPath,
+      onMoved,
       here,
       show,
       after,
@@ -148,10 +155,22 @@ export function PodcastVideoPage({
       there: beside?.title ?? null,
       ui: UI,
     };
-  }, [listed, keys, hereKey, here, show, lib, loading, error, refetch, beside]);
+  }, [
+    listed,
+    keys,
+    hereKey,
+    here,
+    show,
+    lib,
+    loading,
+    error,
+    refetch,
+    beside,
+    onMoved,
+  ]);
   // Opened from a link or another page: its show is what goes on, also when a later one is open.
   useEffect(() => {
-    if (!all || !complete || !here) return;
+    if (!all || !complete || !here || isOver.current) return;
     if (useVideoList.getState().keys.includes(hereKey)) return;
     if (!isLeaving())
       listEpisodes(all.title, showPath(all), all.episodes, here);

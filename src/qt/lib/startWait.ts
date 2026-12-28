@@ -287,8 +287,11 @@ export interface StartWait {
 export interface WaitFor {
   /** It broke off, and goes on when the node has all of it. */
   whole?: boolean;
-  /** It starts further in, 0-1 of its length: the node sends that once the download is there. */
-  from?: number;
+  /**
+   * It starts further in, 0-1 of its length: the node sends that once the download is there. Null: how
+   * long it is, and so how far in that is, is not known.
+   */
+  from?: number | null;
   /** Pieces that it needs beyond that place, when not as many as a video. */
   beyond?: number;
   /** It may still turn out that it starts further in: the place where it was left is not read yet. */
@@ -340,10 +343,10 @@ export function startsFrom(p: {
   startAt?: number;
   startExact?: boolean;
   length?: number | null;
-}): number {
+}): number | null {
   const at = p.startAt ?? 0;
   if (at <= (p.startExact ? 0 : 5)) return 0;
-  return p.length ? Math.min(1, at / p.length) : 1;
+  return p.length ? Math.min(1, at / p.length) : null;
 }
 
 /** What is known of one file, from every answer of the node (`note`). */
@@ -433,8 +436,12 @@ export class StartClock {
 
   read(
     now: number,
-    { whole = false, from = 0, beyond = BEYOND, unread = false }: WaitFor = {}
+    waitFor: WaitFor = {}
   ): StartWait {
+    const { whole = false, beyond = BEYOND, unread = false } = waitFor;
+    const isSomewhere = waitFor.from === null;
+    // (Somewhere: the last piece is the only one that is surely enough.)
+    const from = isSomewhere ? 1 : (waitFor.from ?? 0);
     const s = this.s;
     if (now - this.lookedAt > LOOKED_AWAY) {
       this.looksFrom = now;
@@ -487,6 +494,8 @@ export class StartClock {
     // The count of all may have one more: the list of them.
     const needsAll = toStart != null && total > 0 && toStart.need >= total - 1;
     if (!whole && !needsAll && isComing && toEnd && this.streams) {
+      // How many pieces there are up to there nobody can tell, nor how long these take.
+      if (isSomewhere) return wait('whole', { ...before, ...stuck });
       // The first seconds are needed as well, wherever it starts: the node sends nothing before.
       const needsStart = s.streamable === false;
       const ofStart = !needsStart
@@ -604,11 +613,15 @@ export function shortWait(w: StartWait): string | null {
     : `${Math.floor((100 * have) / w.need)}%`;
 }
 
-/** The wait in words. `auto`: it plays by itself then. `fetching`: the words for that on a node that does not stream. */
+/**
+ * The wait in words. `auto`: it plays by itself then. `fetching`: the words for that on a node that does
+ * not stream. `sound`: it is an episode of only sound.
+ */
 export function waitWords(
   w: StartWait,
   auto = true,
-  fetching = t('Fetching from the Qortal network')
+  fetching = t('Fetching from the Qortal network'),
+  sound = false
 ): {
   /** The time in two parts (or how much is here: "45", "%"), null when there is none. */
   time: [string, string] | null;
@@ -643,17 +656,31 @@ export function waitWords(
     case 'search':
       return w.unusual
         ? say(
-            t('Still looking for the video…'),
-            tc('the video', 'Nobody who has it answered yet')
+            sound
+              ? t('Still looking for the episode…')
+              : t('Still looking for the video…'),
+            sound
+              ? tc('the episode', 'Nobody who has it answered yet')
+              : tc('the video', 'Nobody who has it answered yet')
           )
-        : say(t('Looking for the video…'));
+        : say(
+            sound ? t('Looking for the episode…') : t('Looking for the video…')
+          );
     case 'found':
       return w.unusual
         ? say(
-            tc('of the video', 'Waiting for the beginning…'),
-            tc('of the video', 'Nobody has sent its first piece yet')
+            sound
+              ? tc('of the episode', 'Waiting for the beginning…')
+              : tc('of the video', 'Waiting for the beginning…'),
+            sound
+              ? tc('of the episode', 'Nobody has sent its first piece yet')
+              : tc('of the video', 'Nobody has sent its first piece yet')
           )
-        : say(t('Found it, the video is coming…'));
+        : say(
+            sound
+              ? t('Found it, the episode is coming…')
+              : t('Found it, the video is coming…')
+          );
     case 'fetch':
       return say(fetching);
     case 'stuck':
@@ -663,17 +690,25 @@ export function waitWords(
           : tc('of a file', 'Waiting for more pieces…')
       );
     case 'build':
-      return say(t('Preparing the video…'));
+      return say(
+        sound ? t('Preparing the episode…') : t('Preparing the video…')
+      );
     case 'broken':
       return say(
-        t('Your node could not put the video together.'),
+        sound
+          ? t('Your node could not put the episode together.')
+          : t('Your node could not put the video together.'),
         tc('the node', 'It tries again in a few minutes')
       );
     case 'blocked':
       return say(t('Your node blocks this channel.'));
     case 'ready':
       return say(
-        auto ? tc('a video or song', 'Starting…') : tc('a video', 'Ready…')
+        auto
+          ? tc('a video or song', 'Starting…')
+          : sound
+            ? tc('an episode', 'Ready…')
+            : tc('a video', 'Ready…')
       );
     default: {
       const more =
@@ -694,8 +729,12 @@ export function waitWords(
                 ? tc('of a file', 'Waiting for the last piece…')
                 : tc('of a file', 'Waiting for the last pieces…')
               : w.phase === 'start'
-                ? tc('of the video', 'Waiting for more of the beginning…')
-                : t('Fetching the video…'),
+                ? sound
+                  ? tc('of the episode', 'Waiting for more of the beginning…')
+                  : tc('of the video', 'Waiting for more of the beginning…')
+                : sound
+                  ? t('Fetching the episode…')
+                  : t('Fetching the video…'),
           more
         );
       if (!w.seconds)
@@ -704,15 +743,23 @@ export function waitWords(
       return {
         time: inTime(w.seconds),
         line: auto
-          ? tc('the video; under a large number: 12 s', 'until it starts')
-          : tc('the video; under a large number: 12 s', 'until it is ready'),
+          ? sound
+            ? tc('the episode; under a large number: 12 s', 'until it starts')
+            : tc('the video; under a large number: 12 s', 'until it starts')
+          : sound
+            ? tc('the episode; under a large number: 12 s', 'until it is ready')
+            : tc('the video; under a large number: 12 s', 'until it is ready'),
         sentence: auto
           ? tc('a video or song; time: 12 s', 'Starts in about {time}', {
               time,
             })
-          : tc('a video; time: 12 s', 'Ready in about {time}', { time }),
+          : sound
+            ? tc('an episode; time: 12 s', 'Ready in about {time}', { time })
+            : tc('a video; time: 12 s', 'Ready in about {time}', { time }),
         more,
-        spoken: t('The video is on its way…'),
+        spoken: sound
+          ? t('The episode is on its way…')
+          : t('The video is on its way…'),
       };
     }
   }

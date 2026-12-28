@@ -35,6 +35,11 @@ export const saidIn = (e: SubwireEpisode | null): Omit<Learned, 'at'> => {
   const plays = sound || /^qtube_vid_.+_metadata$/.test(identifier);
   return { title: e.title, file: plays ? { identifier, sound } : null };
 };
+/** The video that an episode is, by its document; null for only sound, and for one with nothing to play. */
+export const videoIn = (e: SubwireEpisode | null): string | null => {
+  const { file } = saidIn(e);
+  return file && !file.sound ? file.identifier : null;
+};
 
 const MINUTE = 60_000;
 /** A video with the title of the episode is published within this time of it… */

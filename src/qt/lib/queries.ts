@@ -165,6 +165,11 @@ export function usePoster(name: string, metadataId: string, enabled: boolean) {
   return useQuery({ queryKey: qk.poster(name, metadataId), queryFn: () => svc.poster(name, metadataId), enabled, refetchInterval: untilListed, retry: notGone, staleTime: Infinity, gcTime: 30 * 60_000 });
 }
 
+/** What a listing is shown with has changed: its cards read it anew. */
+export function cardsAnew(name: string, metadataId: string): void {
+  for (const queryKey of [qk.card(name, metadataId), qk.poster(name, metadataId)]) void queryClient.invalidateQueries({ queryKey });
+}
+
 export function useExtracts(name: string, metadataId: string, enabled: boolean) {
   return useQuery({ queryKey: ['extracts', name, metadataId], queryFn: () => svc.extracts(name, metadataId), enabled, staleTime: Infinity });
 }

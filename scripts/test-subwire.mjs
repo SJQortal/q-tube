@@ -28,6 +28,7 @@ import {
   saidIn,
   stampOf,
   subwireItems,
+  videoIn,
   videoOf,
   windowsOf,
 } from '../src/qt/lib/podcasts/subwire.ts';
@@ -201,6 +202,26 @@ test('the document of an episode: title, notes, cover and file', () => {
   const file = (more) => ({ media: [{ ...document().media[0], ...more }] });
   const sound = document(file({ mimeType: 'audio/mpeg' }));
   assert.equal(readSubwireEpisode(sound, 'Publisher').media.sound, true);
+});
+
+test('an episode is at the address of a video only when its document names one', () => {
+  const read = (more) =>
+    videoIn(
+      readSubwireEpisode(
+        document({ media: [{ ...document().media[0], ...more }] }),
+        'Publisher'
+      )
+    );
+  assert.equal(read(), 'qtube_vid_some_1_metadata');
+  assert.equal(read({ mimeType: 'audio/mpeg' }), null);
+  // Itself, another episode, or no listing of a video: there is nothing to go to.
+  for (const identifier of [
+    `${SUBWIRE_EPISODES}aaaaaaaaaaaaaaa-v1`,
+    'qtube_vid_some_1',
+    'qtube_playlist_some_1',
+  ])
+    assert.equal(read({ identifier }), null);
+  assert.equal(videoIn(null), null);
 });
 
 test('what is private, no episode, or has nothing to play is not read', () => {

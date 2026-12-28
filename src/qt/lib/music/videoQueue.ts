@@ -79,6 +79,14 @@ export function afterThis<T>(list: readonly T[], at: number): T[] {
   return at < 0 ? [...list] : [...list.slice(at + 1), ...list.slice(0, at)];
 }
 
+/** The same with `to` in the place of `from`, and nowhere else. */
+export const inPlaceOf = (
+  keys: readonly string[],
+  from: string,
+  to: string
+): string[] =>
+  keys.flatMap((k) => (k === from ? to : k === to ? [] : k));
+
 /** The same in any order; `first` stays the first. */
 export function mixed(
   keys: readonly string[],

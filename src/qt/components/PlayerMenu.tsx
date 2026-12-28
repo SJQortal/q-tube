@@ -30,6 +30,8 @@ export interface PlayerMenuProps {
   isPicture: (t: Node) => boolean;
   /** The video playing, for its links. */
   video: { name: string; metadataId: string } | null;
+  /** It is an episode of only sound. */
+  sound: boolean;
   canLoop: boolean;
   looping: boolean;
   canPip: boolean;
@@ -44,7 +46,7 @@ export interface PlayerMenuProps {
 
 const clock = (s: number) => duration(Math.max(0, Math.floor(s))) || '0:00';
 
-export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop, looping, canPip, onLoop, onPip, onKeys, onClose, onClosedOnPicture }: PlayerMenuProps) {
+export default function PlayerMenu({ at, box, menuRef, isPicture, video, sound, canLoop, looping, canPip, onLoop, onPip, onKeys, onClose, onClosedOnPicture }: PlayerMenuProps) {
   // Placed inside the player (it flips at the right and bottom edges). The keyboard's menu opens it
   // in the middle with its first item focused; a right-click's has the keys (↓ goes to the first).
   const [pos, setPos] = useState<{ left: number; top: number; max: number } | null>(null);
@@ -119,7 +121,7 @@ export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop
       ref={menuRef}
       className="qp-ctx"
       role="menu"
-      aria-label={t('Video')}
+      aria-label={sound ? tc('podcast', 'Episode') : t('Video')}
       tabIndex={-1}
       onKeyDown={onKey}
       style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.max } : { left: 0, top: 0, visibility: 'hidden' }}

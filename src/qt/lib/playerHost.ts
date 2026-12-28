@@ -3,6 +3,7 @@ import type { QPlayerHandle, QPlayerProps } from '../components/QPlayer';
 import { saveProgress } from './queries';
 import { href, isWatch, madeAnew, match } from './router';
 import { accountKnown, currentSession } from './service';
+import { isSubwireEpisode } from './sources/subwire.ts';
 import { splitTail } from './startAt';
 import { goOnTo } from './startPlace.ts';
 import { fileState, type FileState } from './streaming.ts';
@@ -334,6 +335,15 @@ export function patchFile(now: FileState, more: Pick<PlayerData, 'src' | 'progre
   const s = get().session;
   if (s) patch({ ...more, ...fileState(s.player, now, Boolean(s.cut)) });
 }
+/** While in the bar: the episode it was to play is the video `to` now (MovedError in service.ts), which plays instead. */
+export function moveInBar(to: string) {
+  const s = get().session;
+  if (!s) return;
+  const page = s.item.page.replace(encodeURIComponent(s.item.metadataId), encodeURIComponent(to));
+  const item: PlayItem = { ...s.item, identifier: bare(to), metadataId: to, page };
+  // A link's moment stays. Any other place was the sound's: the bar looks up whether the video has its own.
+  set({ session: { ...s, key: keyOf(item), item, pages: [pageAddress(page)], player: { ...s.player, startUnread: !s.player.startExact, poster: '', sound: false } } });
+}
 /** Play or pause before there is a video: whether it starts by itself once it can. */
 export function holdBack(hold: boolean) {
   const s = get().session;
@@ -462,7 +472,7 @@ function playInBar(e: BarEntry) {
   set({
     broken: false,
     // (`startUnread`: the bar looks up where it was left.)
-    session: { id: newSession(), key: keyOf(item), item, hold: false, pages: [pageAddress(e.page)], player: { src: null, poster: '', ready: false, startUnread: true, theater, seekStep, autoPlay: true, meta: { title: e.title, artist: e.name } } },
+    session: { id: newSession(), key: keyOf(item), item, hold: false, pages: [pageAddress(e.page)], player: { src: null, poster: '', ready: false, startUnread: true, sound: isSubwireEpisode(e.metadataId), theater, seekStep, autoPlay: true, meta: { title: e.title, artist: e.name } } },
   });
 }
 
@@ -633,7 +643,7 @@ setKeepsPlayer((to, q) => {
   if (place !== 'page' || !session) return again;
   if (asked) leaving = true;
   if (playsVideo(to, q) && !again) return false;
-  if (document.fullscreenElement && !/^\/(video|playlist)\//.test(to)) void document.exitFullscreen().catch(() => undefined);
+  if (document.fullscreenElement && !isWatch(to)) void document.exitFullscreen().catch(() => undefined);
   if (again) return true;
   if (!asked && !plays() && !awaited()) return false;
   if (!asked) {

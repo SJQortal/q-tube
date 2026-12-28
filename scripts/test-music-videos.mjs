@@ -23,6 +23,7 @@ import {
   listFor,
   listVideos,
   mixVideos,
+  movedInList,
   useVideoList,
 } from '../src/qt/lib/music/videoList.ts';
 import {
@@ -292,6 +293,26 @@ test('queue: after the last one comes the first', () => {
   assert.deepEqual(afterThis(['a', 'b', 'c', 'd'], 2), ['d', 'a', 'b']);
   assert.deepEqual(afterThis(['a'], 0), []);
   assert.deepEqual(afterThis(['a', 'b'], -1), ['a', 'b']);
+});
+
+test('queue: one that is another video now has that one in its place, and only there', () => {
+  const list = [1, 2, 3, 4].map((n) => video(`${n}`));
+  const keyOf = (n) => videoKeyOf(list[n - 1].v);
+  const now = 'publisher/now_metadata';
+  listVideos('A list', null, list);
+  movedInList(keyOf(2), now);
+  assert.deepEqual(useVideoList.getState().keys, [
+    ...[keyOf(1), now, keyOf(3), keyOf(4)],
+  ]);
+  // It stood in the list already, and that is mixed
+  mixVideos(true, keyOf(1));
+  movedInList(keyOf(3), keyOf(4));
+  const { keys, ordered } = useVideoList.getState();
+  assert.deepEqual(ordered, [keyOf(1), now, keyOf(4)]);
+  assert.deepEqual([...keys].sort(), [...ordered].sort());
+  // Not in this list: it stays as it is
+  movedInList(keyOf(3), now);
+  assert.equal(useVideoList.getState().keys, keys);
 });
 
 test('queue: mixed, with the open one first and nothing lost', () => {

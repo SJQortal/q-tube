@@ -23,7 +23,7 @@ import { useRunsPast } from '../lib/useRunsPast';
 import { SkipNotice } from '../components/SkipNotice';
 import { OpenInSourceItem } from '../components/SourceLink';
 import { VideoLinks } from '../components/VideoLinks';
-import { deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
+import { cardsAnew, deleteVideoFlow, qk, queryClient, saveProgress, useAccountKnown, useCard, useEngagementKeys, useRecoContext, useChannel, useExtracts, useFeed, useFollow, useFollowed, useHistory, usePlaceState, usePoster, useShownPlaylist, useResourceStatus, useSession, useSubscribe, useVideo, useWatchLater } from '../lib/queries';
 import { genreTags, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { t, tc } from '../lib/i18n.ts';
@@ -223,6 +223,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   // A shared link's moment (t=90, 90s, 1:30, 1m30s, 1h2m3s).
   const [linkAt] = useState(() => parseStart(watchQuery.get('t')));
   const player = useRef<QPlayerHandle>(null);
+  const playback = useRef({ time: 0, duration: 0 });
   // A link with a moment opened for this page while it shows (Hub, a notification): it goes there.
   useEffect(() => onStartAsked((s) => player.current?.seek(s)), []);
   const shell = useRef<HTMLDivElement>(null);
@@ -258,6 +259,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const place = usePlaceState();
   const wantsPlace = linkAt == null && settings.resume && settings.keepHistory;
   const unread = wantsPlace && place !== 'read';
+  const waitsForPlace = wantsPlace && place === 'wait';
   // Coming from the mini player or moving inside a playlist: keep playing.
   // (Made anew in another language: as it was to play before.)
   const [fromMini] = useState(() => usePlayerHost.getState().place === 'mini' || Boolean(playlist?.moved()) || (madeAnew() && Boolean(usePlayerHost.getState().session?.player.autoPlay)));
@@ -303,9 +305,18 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const inPlaylist = Boolean(playlist);
   const inDisplay = Boolean(display);
   const pathOf = display?.pathOf ?? watchPath;
+  const onMoved = display?.onMoved;
   useEffect(() => {
-    if (moved) navigate(`${pathOf(name, moved)}${linkAt == null ? '' : `?t=${linkAt}`}`, { replace: true });
-  }, [moved, name, pathOf, linkAt]);
+    if (!moved || waitsForPlace) return;
+    cardsAnew(name, metadataId);
+    const now = videoKey({ name, metadataId: moved });
+    onMoved?.(here, now);
+    if (goesOn) goOnTo(now);
+    // The video goes on from where the sound was left, or is by now (kept from an earlier visit, it may
+    // have begun already). One that was watched itself has a place of its own.
+    const at = linkAt ?? (Math.floor(playback.current.time || (placeIn(history, name, moved) ? 0 : startAt)) || null);
+    navigate(`${pathOf(name, moved)}${at == null ? '' : `?t=${at}`}`, { replace: true });
+  }, [moved, waitsForPlace, name, metadataId, here, goesOn, pathOf, onMoved, linkAt, history, startAt]);
   const [queue] = useState<WatchQueue>(() => (playlist ? null : useWatchQueue.getState().take(here)) ?? { items: [], played: [] });
   useEffect(() => {
     if (inPlaylist || !useWatchQueue.getState().take(here)) useWatchQueue.getState().clear();
@@ -610,7 +621,6 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
   // ------------------------------------------------------------ history and the mini player
 
-  const playback = useRef({ time: 0 });
   // The account's saved place is still to be read: it is not written over.
   const save = (position: number, duration: number | null, force = false) => {
     if (!(unread && (session || !accountKnown))) saveProgress({ name, identifier: vid, metadataId, title, position, duration, created: video?.created, category: video?.category }, force);
@@ -773,30 +783,33 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           ref={player}
           src={src}
           poster={poster ?? ''}
-          ready={ready && !(wantsPlace && place === 'wait')}
+          ready={ready && !waitsForPlace}
           complete={complete}
           failed={notPublished || Boolean(error)}
           problem={error ? errorText(error) : sound ? SOUND_NOT_ON_NETWORK : NOT_ON_NETWORK}
+          sound={sound}
           progress={(status.data?.percentLoaded ?? 0) / 100}
           frames={frames}
           startAt={startAt}
           startExact={linkAt != null}
-          length={video?.duration}
+          // (An episode of only sound does not say how long it is: known once it was heard.)
+          length={video?.duration ?? placeIn(history, name, metadataId)?.duration}
           startUnread={unread}
           autoPlay={settings.autoplay || fromMini || replays > 0}
           theater={settings.theater}
           onTheater={() => settings.update({ theater: !settings.theater })}
           onTime={(at, d) => {
-            playback.current.time = at;
+            playback.current = { time: at, duration: d };
             askNearEnd(at, d);
             save(at, d || null);
           }}
           onPause={(at, d) => {
-            playback.current.time = at;
+            playback.current = { time: at, duration: d };
             save(at, d || null, true);
           }}
           onEnded={() => {
-            save(video?.duration ?? 0, video?.duration ?? null, true);
+            const end = video?.duration ?? playback.current.duration;
+            save(end || playback.current.time, end || null, true);
             setEndedOnce(true);
             if (playlist && playlist.next == null) setPlaylistEnded(true);
           }}
@@ -809,7 +822,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
           seekStep={settings.seekStep}
         />
         )}
-        {skipping && <SkipNotice onSkip={skip} onCancel={() => setSkipCancelled(true)} />}
+        {skipping && <SkipNotice sound={sound} onSkip={skip} onCancel={() => setSkipCancelled(true)} />}
         {playlist && (playlistEnded || goneEnd) && (
           <playlist.ui.End
             nav={playlist}

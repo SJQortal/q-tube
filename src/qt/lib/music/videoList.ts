@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import type { Phrase } from '../i18n.ts';
 import type { MusicVideo } from './types.ts';
-import { mixed, videoKeyOf } from './videoQueue.ts';
+import { inPlaceOf, mixed, videoKeyOf } from './videoQueue.ts';
 
 export interface VideoList {
   /** Another list has another number. */
@@ -53,6 +53,16 @@ export function mixVideos(on: boolean, here: string): void {
       ordered: ordered ?? keys,
     });
   else if (ordered) useVideoList.setState({ keys: ordered, ordered: null });
+}
+
+/** `from` is shown at the address of `to` now: that one goes on from its place in the list. */
+export function movedInList(from: string, to: string): void {
+  const { keys, ordered } = useVideoList.getState();
+  if (!keys.includes(from)) return;
+  useVideoList.setState({
+    keys: inPlaceOf(keys, from, to),
+    ordered: ordered && inPlaceOf(ordered, from, to),
+  });
 }
 
 // ---------------------------------------------------------------- kept for Back and a reload

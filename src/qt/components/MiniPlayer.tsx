@@ -7,12 +7,13 @@ import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
 import { useLanguage } from '../lib/language';
 import { t, tc, tn } from '../lib/i18n.ts';
-import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
+import { movedInList } from '../lib/music/videoList';
+import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, moveInBar, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
 import { useNodeStreams } from '../lib/nodeStreams';
-import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
+import { cardsAnew, useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
 import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
-import { isMine, videoSrc } from '../lib/service';
+import { isMine, MovedError, videoSrc } from '../lib/service';
 import { isSubwireEpisode } from '../lib/sources/subwire.ts';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
 import { shortWait, startsFrom } from '../lib/startWait.ts';
@@ -51,44 +52,55 @@ function Follow({ session }: { session: Session }) {
   const known = Boolean(item.metadataId);
   const listing = useVideo(item.name, item.metadataId, known && !item.videoRef);
   const d = listing.data;
+  const moved = listing.error instanceof MovedError ? listing.error.to : null;
   const poster = usePoster(item.name, item.metadataId, known && !player.poster).data;
   const ref = item.videoRef;
   const st = useResourceStatus(ref).data;
   useEffect(() => {
-    if (!d || ref) return;
+    if (!moved || ref) return;
+    cardsAnew(item.name, item.metadataId);
+    // (Its page goes on with the list that it was played from.)
+    movedInList(videoKey({ name: item.name, metadataId: item.metadataId }), videoKey({ name: item.name, metadataId: moved }));
+    moveInBar(moved);
+  }, [moved, ref, item.name, item.metadataId]);
+  useEffect(() => {
+    if (!d || ref || moved) return;
     patch(
-      { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
+      { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined }, ...(d.duration && { length: d.duration }) },
       { title: d.title, created: d.created, category: d.category, videoRef: d.videoRef },
     );
-  }, [d, ref, item.name, player.poster]);
+  }, [d, ref, moved, item.name, player.poster]);
   useEffect(() => {
     if (poster && !player.poster) patch({ poster, meta: player.meta && { ...player.meta, artwork: poster } });
   }, [poster, player.poster, player.meta]);
   useEffect(() => {
-    if (listing.isError && !ref) patch({ failed: true });
+    if (listing.isError && !ref && !moved) patch({ failed: true });
     else if (st) {
       patchFile(
         { ready: canStart(st), complete: st.status === 'READY', failed: st.status === 'NOT_PUBLISHED' },
         { src: player.src ?? (ref ? videoSrc(ref) : null), progress: (st.percentLoaded ?? 0) / 100 },
       );
     }
-  }, [listing.isError, st, ref, player.src]);
+  }, [listing.isError, moved, st, ref, player.src]);
   return null;
 }
 
 /**
  * The place saved last time, for a video that Next started here, or whose page closed before it
- * could be read: the video goes there once it is.
+ * could be read: the video goes there once it is. One that was only sound before goes to `startAt`,
+ * where that was left, unless it has a place itself.
  */
-function LatePlace({ item }: { item: Session['item'] }) {
+function LatePlace({ item, startAt = 0, length }: { item: Session['item']; startAt: number | undefined; length: number | null | undefined }) {
   const resume = useSettings((s) => s.resume);
   const [goesOn] = useState(() => wentOnTo(videoKey(item)));
   useEffect(() => goOnTo(''), []);
   const place = usePlaceState();
   const { data: history } = useHistory();
   useEffect(() => {
-    if (place === 'read') patch({ startUnread: false, startAt: resume ? startPlace(placeIn(history, item.name, item.metadataId), goesOn) : 0 });
-  }, [place, history, item.name, item.metadataId, resume, goesOn]);
+    if (place !== 'read') return;
+    const was = placeIn(history, item.name, item.metadataId);
+    patch({ startUnread: false, startAt: !resume ? 0 : was ? startPlace(was, goesOn) : startAt, length: length ?? was?.duration });
+  }, [place, history, item.name, item.metadataId, resume, goesOn, startAt, length]);
   return null;
 }
 
@@ -338,7 +350,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
       }}
     >
       {!(player.ready && player.complete) && <Follow session={session} />}
-      {player.startUnread && <LatePlace item={item} />}
+      {player.startUnread && <LatePlace item={item} startAt={player.startAt} length={player.length} />}
       <div
         className="mini-video"
         onDoubleClick={() => {
@@ -353,7 +365,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           </div>
         ) : (
           (loading || (waiting && on)) && (
-            <div className="mini-loading" role="status" aria-label={t('Loading the video')}>
+            <div className="mini-loading" role="status" aria-label={player.sound ? t('Loading the episode') : t('Loading the video')}>
               <Loader2 aria-hidden />
               {loading && streams ? <TimeLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
@@ -366,7 +378,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
             if (e.target === e.currentTarget) poke();
           }}
         >
-          <button className="mini-btn mini-open" onClick={open} aria-label={t('Open the video')} aria-keyshortcuts="i" data-tip={tc('verb', 'Open (i)')}>
+          <button className="mini-btn mini-open" onClick={open} aria-label={player.sound ? t('Open the episode') : t('Open the video')} aria-keyshortcuts="i" data-tip={tc('verb', 'Open (i)')}>
             <Maximize2 />
           </button>
           <button className="mini-btn mini-close" onClick={close} aria-label={t('Close')} data-tip={t('Close')}>
