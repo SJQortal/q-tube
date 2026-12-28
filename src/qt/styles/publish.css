@@ -31,6 +31,10 @@
   outline: none;
   animation: pop-in var(--t-slow) var(--ease-out);
 }
+/* A step is no wider than it needs: with the switch beside its heading it is, or Close would be cut off. */
+.pub:has(.pub-types) {
+  width: min(704px, 100%);
+}
 .pub.is-details {
   width: min(840px, 100%);
 }
@@ -1573,10 +1577,6 @@
 .pub-type:disabled {
   opacity: 0.5;
   cursor: default;
-}
-/* The step with the files is no wider than they need: with the switch beside its heading it is. */
-.pub.is-pick:has(.pub-types) {
-  width: min(704px, 100%);
 }
 /* On small screens the switch takes its own row under the heading; on phones each icon stands over its
    label, so that all of them fit. */
