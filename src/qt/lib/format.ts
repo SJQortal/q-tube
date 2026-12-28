@@ -71,6 +71,9 @@ export function qort(n: number | null | undefined, digits = 2): string {
   return `${n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })} QORT`;
 }
 
+/** An amount as it is paid, with all its decimals and without the unit. */
+export const exactAmount = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 8, useGrouping: false });
+
 /** "5 QORT", "7.50 QORT". */
 export const qortShort = (n: number) => qort(n, Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2);
 

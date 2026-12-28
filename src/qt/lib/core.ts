@@ -368,7 +368,10 @@ export function toBase64(text: string): string {
 
 // ---------------------------------------------------------------- hashing (same as qapp-core)
 
-export async function qtubeHash(text: string, length = 20): Promise<string> {
+export const qtubeHash = async (text: string, length = 20): Promise<string> => qtubeHashNow(text, length);
+
+/** The same, for what cannot wait. */
+export function qtubeHashNow(text: string, length = 20): string {
   let s = '';
   sha256(text).forEach((b) => (s += String.fromCharCode(b)));
   return btoa(s).replace(/\+/g, '.').replace(/\//g, '~').replace(/_/g, '!').replace(/=+$/, '').slice(0, length);
