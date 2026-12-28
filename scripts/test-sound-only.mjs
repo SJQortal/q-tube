@@ -79,9 +79,9 @@ test('AAC stays an .m4a', async () => {
 });
 
 /** A video as another program made it, with sound of the kind `entry`. */
-function other(entry, list = range(100, (i) => noise(200, i))) {
+function other(entry, list = range(100, (i) => noise(200, i)), more = {}) {
   const ftyp = box('ftyp', 'isom', be(0, 4), 'isom');
-  const index = (at) => moov({ sizes: list.map((p) => p.length), at: [at], each: list.length, entry });
+  const index = (at) => moov({ sizes: list.map((p) => p.length), at: [at], each: list.length, entry, ...more });
   const size = index(0).length;
   return new Blob([ftyp, index(ftyp.length + size + 8), box('mdat', ...list)]);
 }
@@ -96,4 +96,16 @@ test('sound of other kinds is refused, or kept in an .m4a, as before', async () 
   assert.ok(Buffer.from(got.bytes).includes(Buffer.from(two[59])));
   const three = await saved(other(mp4aEntry('mp4a', 0x6b), range(60, (i) => mp3Frame(128, i))));
   assert.equal(three.ext, 'mp3');
+});
+
+test('a video made for streaming says that its sound goes on to the end, not how long it is', async () => {
+  const mp3 = await saved(other(mp4aEntry('mp4a', 0x6b), range(60, (i) => mp3Frame(128, i)), { ticks: 1152, elst: [[0, 1105]] }));
+  assert.deepEqual([mp3.ext, mp3.song.sound.skip, mp3.song.sound.length], ['mp3', 1105, 60 * 1152 - 1105]);
+
+  const dOps = box('dOps', 0, 2, be(312, 2), be(48000, 4), be(0, 2), 0);
+  const opus = await saved(other(box('Opus', mp4aEntry().subarray(8, 36), dOps), range(100, (i) => opusPacket(200, i)), { ticks: 960, rate: 48000, elst: [[0, 312]] }));
+  assert.equal(opus.ext, 'opus');
+  // The last page of an Ogg file says how many samples there are up to its end.
+  const b = Buffer.from(opus.bytes);
+  assert.equal(Number(b.readBigInt64LE(b.lastIndexOf('OggS') + 6)), 100 * 960);
 });
