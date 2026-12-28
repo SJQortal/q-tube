@@ -84,6 +84,17 @@ test('the index points at every frame and packet, two seconds of each by turns',
   });
 });
 
+test('a whole picture comes more often where a second of sound is big', async () => {
+  const { sound } = await readSongFile(file(...range(2800, (i) => mp3Frame(192, i))));
+  const still = stillOf(PICTURE.setup, PICTURE.key);
+  for (const [times, every] of [[1, KEY_EVERY], [5, 8], [40, TURN]]) {
+    const big = { ...sound, sizes: sound.sizes.map((n) => n * times), where: { at: [0], size: [sum(sound.sizes) * times] } };
+    const { keys } = track(boxAt(songMp4(big, still, {})[1], 'moov'), 0);
+    assert.deepEqual(keys, range(keys.length, (i) => i * every + 1), `${times} times`);
+    assert.ok(keys.length > 2);
+  }
+});
+
 test('only a beginning that was cut away is left out, not the silence of an encoder', async () => {
   const frames = file(...range(300, (i) => mp3Frame(128, i)));
   const { sound } = await readSongFile(frames);

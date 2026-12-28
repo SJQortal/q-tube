@@ -14,10 +14,13 @@ import { sum, type Packed } from './sound.ts';
 import { STILL_HEIGHT, STILL_WIDTH, type Still } from './still.ts';
 
 /**
- * Seconds from one whole picture to the next. A jump lands on one: the player reads the sound from
- * there on, and goes through the frames after it. The picture itself is 10 to 100 KB each time.
+ * Seconds from one whole picture to the next, at most. A jump lands on one: the player reads the
+ * sound from there on, and goes through the frames after it. The picture itself is 10 to 100 KB
+ * each time.
  */
 export const KEY_EVERY = 30;
+/** Bytes of sound from one to the next, at most: seconds of a FLAC are as big as minutes of an MP3. */
+const KEY_BYTES = 1 << 20;
 /** Seconds of picture before it is the sound's turn. There is a frame a second. */
 export const TURN = 2;
 
@@ -196,7 +199,11 @@ export function songMp4(song: Packed, still: Still, tags: SoundTags): Piece[] {
   /** Where in the body each group begins. */
   const at: { video: number[]; audio: number[] } = { video: [], audio: [] };
   let size = 0;
-  const same = Array.from({ length: Math.min(KEY_EVERY, seconds) }, (_, i) =>
+  const every = Math.min(
+    KEY_EVERY,
+    Math.max(TURN, Math.floor((KEY_BYTES * seconds) / sum(song.sizes)))
+  );
+  const same = Array.from({ length: Math.min(every, seconds) }, (_, i) =>
     i ? still.same(i) : still.key
   );
 
@@ -210,8 +217,8 @@ export function songMp4(song: Packed, still: Still, tags: SoundTags): Piece[] {
     video.groups.push(next - s);
     at.video.push(size);
     for (let i = s; i < next; i++) {
-      const frame = same[i % KEY_EVERY];
-      if (i % KEY_EVERY === 0) video.keys!.push(i + 1);
+      const frame = same[i % every];
+      if (i % every === 0) video.keys!.push(i + 1);
       video.sizes.push(frame.length);
       body.push(frame);
       size += frame.length;
