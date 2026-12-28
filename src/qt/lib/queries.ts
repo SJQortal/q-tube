@@ -2,7 +2,7 @@ import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQu
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getAhead } from './ahead';
 import * as cm from './comments';
-import { dataUrlToObjectUrl } from './core';
+import { dataUrlToObjectUrl, searchAnew } from './core';
 import { exactAmount } from './format';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
 import { t, tc, tp } from './i18n.ts';
@@ -375,6 +375,7 @@ export function useToggleSavedPlaylist() {
 /** A playlist was published or deleted: lists, its page and its card read it again. */
 export function playlistChanged(name: string, identifier: string): void {
   const lower = name.toLowerCase();
+  searchAnew();
   void queryClient.invalidateQueries({ queryKey: ['playlists'] });
   void queryClient.invalidateQueries({ predicate: (q) => (q.queryKey[0] === 'playlist' || q.queryKey[0] === 'plsum' || q.queryKey[0] === 'playlist-now') && String(q.queryKey[1]).toLowerCase() === lower && q.queryKey[2] === identifier });
 }
@@ -1103,6 +1104,12 @@ export function saveProgress(v: LibraryVideo & { position: number; duration: num
       queryClient.setQueryData<HistoryEntry[]>(key, (old) => old && [entry, ...old.filter((h) => !(h.name === entry.name && h.metadataId === entry.metadataId))]);
     })
     .catch(() => undefined);
+}
+
+/** Videos were published or changed: the lists they can be in are read again. */
+export function videosChanged(): void {
+  searchAnew();
+  for (const list of ['feed', 'music-videos', 'podcasts']) void queryClient.invalidateQueries({ queryKey: [list] });
 }
 
 /** Delete one of your videos after asking. Resolves true once it is done. */

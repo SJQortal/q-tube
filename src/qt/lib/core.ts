@@ -231,6 +231,8 @@ export function search(params: Record<string, string | number | boolean | string
   if (searchInflight.size > 200) searchInflight.delete(searchInflight.keys().next().value as string);
   return p;
 }
+/** Something was published: what was found just before it does not have it, and is no answer any more. */
+export const searchAnew = (): void => searchInflight.clear();
 
 /** A node that has them answers at once. One that takes longer is looking for them on the network. */
 const DETAILS_MS = 8_000;
