@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { t, tc, tn } from '../../lib/i18n.ts';
+import { t, tc } from '../../lib/i18n.ts';
 import { SOURCE_NAMES } from '../../lib/music/parse';
 import {
   clearNext,
@@ -23,7 +23,7 @@ import type { QueueItem } from '../../lib/music/queue';
 import { artistLabel } from '../../lib/music/song';
 import type { Song } from '../../lib/music/types';
 import { isVideoSong } from '../../lib/music/videoSong';
-import { toSave } from '../../lib/playlistSongs';
+import { playlistCount, toSave } from '../../lib/playlistSongs';
 import { channelPath, Link } from '../../lib/router';
 import { scrollerOf } from '../../lib/scroller';
 import { songTarget } from '../../lib/sources/links';
@@ -130,6 +130,7 @@ function Queue() {
   const queue = useMusicPlayer((s) => s.queue);
   const from = queue.at + 1;
   const next = queue.items.slice(from);
+  const videos = next.filter((x) => isVideoSong(x.song)).length;
   const box = useRef<HTMLElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const held = useRef<
@@ -245,7 +246,7 @@ function Queue() {
       <div className="mq-head">
         <h3>{tc('in the queue', 'Next')}</h3>
         <span className="faint">
-          {next.length ? tn(next.length, '{n} song', '{n} songs') : ''}
+          {next.length ? playlistCount(videos, next.length - videos) : ''}
         </span>
         <Button
           size="sm"

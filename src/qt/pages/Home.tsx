@@ -3,7 +3,7 @@ import { SuperlikeStrip } from '../components/SuperlikeStrip';
 import { RevRow, RevsWaiting } from '../components/rev/RevRow';
 import { ShowRevsButton, ShowRevsCard } from '../components/rev/ShowRevs';
 import { SyncChip } from '../components/SyncStatus';
-import { Clock, Flame, Heart, History, ListVideo, Play, Shuffle, Sparkles } from 'lucide-react';
+import { Clock, Flame, Heart, History, ListMusic, ListVideo, Play, Shuffle, Sparkles } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlaylistCardMenu } from '../components/playlist/PlaylistCardMenu';
 import { PlaylistPicture } from '../components/playlist/PlaylistPicture';
@@ -297,6 +297,8 @@ export function PlaylistCard({ p, showChannel = true }: { p: PlaylistCardData; s
   // Until the playlist is read (or when it cannot be), the count comes from its QDN header.
   const atLeast = !sum && p.count != null && p.count >= HEADER_MAX;
   const stack = sum?.removed ? t('Removed') : atLeast ? playlistCount(p.count!, p.songs, true) : stackLabel(sum?.kind, sum ? sum.count : p.count, (sum ?? p).songs, sum?.seasons ?? 0);
+  /** The page of one with songs does not play by itself. */
+  const { songs } = sum ?? p;
   const cover = useCover(sum?.songCover, visible);
   const waiting = !isFetched;
   return (
@@ -309,8 +311,8 @@ export function PlaylistCard({ p, showChannel = true }: { p: PlaylistCardData; s
           </span>
         )}
         <span className="pl-play" aria-hidden="true">
-          <Play />
-          {t('Play all')}
+          {songs ? <ListMusic /> : <Play />}
+          {songs ? tc('verb', 'Open') : t('Play all')}
         </span>
       </PlaylistPicture>
       <div className="vmeta">
