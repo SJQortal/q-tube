@@ -51,8 +51,8 @@ export function LongList({
     if (i >= 0 && i < count) setFocused({ i, key: rowKey(i) });
   };
   const onBlur = (e: FocusEvent) => {
-    // The whole window lost it: it comes back to the row.
-    if (document.hasFocus() && !list.current!.contains(e.relatedTarget))
+    // The whole window lost it: it comes back to the row. (No list: the page with it is going away.)
+    if (document.hasFocus() && !list.current?.contains(e.relatedTarget))
       setFocused(null);
   };
   useLayoutEffect(() => {
