@@ -9,12 +9,17 @@
 // song again once it has more. A song that gives nothing for a minute, or that cannot be had, is
 // skipped, and the player says so. The next song is fetched meanwhile, and waits loaded in a second
 // element, so that it follows at once.
+//
+// A music video (videoSong.ts) is a song like any other here: its sound plays. Only which file that
+// is has to be read first (videoFile.ts).
 import { create } from 'zustand';
 import { idb } from '../core';
 import { hiddenNamesNow } from '../hidden';
 import { hiddenKeys, isHiddenName } from '../hiddenNames.ts';
 import { msg, t, tn, tr } from '../i18n.ts';
 import { claimMediaKeys, type MediaClaim } from '../mediaKeys';
+import { navigate } from '../router';
+import { startParam } from '../startAt';
 import {
   close as closeVideo,
   holdBack,
@@ -23,7 +28,7 @@ import {
 } from '../playerHost';
 import { getAhead } from '../ahead';
 import { nodeStreams } from '../nodeStreams';
-import { status } from '../service';
+import { poster, status } from '../service';
 import { LS, toast, useSettings } from '../store';
 import { askAgainIn, canStart } from '../streaming.ts';
 import { noteStatus } from '../useStartWait';
@@ -31,6 +36,7 @@ import { heardNext, heardStart, type HeardVolume } from '../volume.ts';
 import type { ResourceStatus } from '../types';
 import { coverSrc } from './covers';
 import { notePlayed } from './kept';
+import { musicVideoPath } from './paths';
 import {
   atItem,
   comingUp,
@@ -54,6 +60,8 @@ import {
 } from './queue.ts';
 import { artistLabel, songSrc } from './song';
 import type { Song } from './types.ts';
+import { findFile, isToFind, songFile, songSize } from './videoFile';
+import { isVideoSong, videoOfSong } from './videoSong.ts';
 
 export interface MusicPlayer {
   queue: Queue;
@@ -223,8 +231,9 @@ function load(from = 0) {
   broken = asking = sounded = false;
   again = answers = 0;
   said = null;
-  still = waited = 0;
+  still = waited = muteAt = 0;
   statusAt = 0;
+  watched = false;
   sign = '';
   // On from a place in the same song: its length is known from before, and tells how far that is.
   const { duration } = useMusicTime.getState();
@@ -256,10 +265,11 @@ function fillSpare(song: Song) {
   if (!spare || onlyOne) return;
   // It broke off (the node started anew): once more, after a while.
   const again = spare.error !== null && Date.now() - spareAt >= AGAIN_MS;
-  if (spareKey === song.key && !again) return;
+  const file = songFile(song);
+  if (!file || (spareKey === song.key && !again)) return;
   spareKey = song.key;
   spareAt = Date.now();
-  spare.src = songSrc(song);
+  spare.src = songSrc(file);
 }
 function dropSpare() {
   spareKey = null;
@@ -274,8 +284,26 @@ function ask() {
   broken = false;
   askedAt = Date.now();
   startAt = useMusicTime.getState().time;
-  el.src = songSrc(item.song);
+  const file = songFile(item.song);
+  if (file) el.src = songSrc(file);
+  if (!file || isToFind(item.song)) void find(item.song, !file);
   if (get().on) play();
+}
+/** Reads which file the video in the player is. `waits`: nothing plays before that is known. */
+async function find(song: Song, waits: boolean) {
+  const mine = turn;
+  if (waits) empty();
+  const file = await findFile(song);
+  if (!waits || mine !== turn) return;
+  if (file) ask();
+  else if (get().on) skip(msg('It is no longer on QDN.'));
+  else broken = true;
+}
+/** Its listing came late, and names another file than the one that was tried. */
+function isOther(song: Song): boolean {
+  const file = isVideoSong(song) && songFile(song);
+  const src = el?.getAttribute('src');
+  return Boolean(file && src && src !== songSrc(file));
 }
 function play() {
   const mine = el;
@@ -297,7 +325,10 @@ function unload() {
   loaded = null;
   broken = false;
   dropSpare();
-  if (!el) return;
+  empty();
+}
+function empty() {
+  if (!el?.hasAttribute('src')) return;
   el.removeAttribute('src');
   el.load();
 }
@@ -342,6 +373,7 @@ export function attachMusic(audio: HTMLAudioElement): () => void {
   const offVideo = usePlayerHost.subscribe((s, was) => {
     if (s.place === 'mini' && was.place !== 'mini') queueMicrotask(meetBar);
   });
+  document.addEventListener('timeupdate', followVideo, true);
   const offHidden = useSettings.subscribe((s, was) => {
     if (s.hidden !== was.hidden) dropHiddenSongs();
   });
@@ -351,6 +383,7 @@ export function attachMusic(audio: HTMLAudioElement): () => void {
     off.forEach((f) => f());
     document.removeEventListener('play', onOther, true);
     document.removeEventListener('volumechange', onOther, true);
+    document.removeEventListener('timeupdate', followVideo, true);
     offVideo();
     offHidden();
     window.removeEventListener('pagehide', keepPlace);
@@ -436,13 +469,17 @@ function tick() {
   lastTick = now;
   const item = itemNow(get().queue);
   if (!el || !item || loaded !== item.id || !get().on) return;
+  if (!sounded && isOther(item.song)) return ask();
   const at = el.currentTime;
   const heardNow =
     !broken && !el.paused && at !== lastTime && el.readyState > 1;
   lastTime = at;
   quiet = heardNow ? 0 : quiet + gap;
   if (heardNow) {
-    if (!sounded && at > 0.2) {
+    if (!sounded && isMute(item.song)) {
+      muteAt ||= now;
+      if (now - muteAt > MUTE_MS) return skip(msg('It could not be played.'));
+    } else if (!sounded && at > 0.2) {
       sounded = true;
       failures = 0;
       notePlayed(item.song);
@@ -483,6 +520,13 @@ function tick() {
   if (wait !== null && !asking && now - statusAt >= wait)
     void lookUp(item.song);
 }
+/** So long a video may run without any sound: it has none, or none this browser can decode. */
+const MUTE_MS = 1500;
+let muteAt = 0;
+const isMute = (song: Song): boolean =>
+  isVideoSong(song) &&
+  (el as { webkitAudioDecodedByteCount?: number } | null)
+    ?.webkitAudioDecodedByteCount === 0;
 /** How long after its last answer the node is asked about the song again; null: not at all. */
 function askIn(): number | null {
   const isWaiting = quiet >= 1500 || broken;
@@ -503,9 +547,11 @@ const NEVER: Record<string, string> = {
 };
 /** Asks the node how far it is with the song, and for the song again when that helps. */
 async function lookUp(song: Song) {
+  const file = songFile(song);
+  if (!file) return;
   const mine = turn;
   asking = true;
-  const s = await status(song.service, song.name, song.identifier, false).catch(
+  const s = await status(file.service, file.name, file.identifier, false).catch(
     () => null
   );
   if (mine !== turn) return;
@@ -515,7 +561,7 @@ async function lookUp(song: Song) {
   if (!s) return;
   said = s;
   answers++;
-  noteStatus(songSrc(song), s);
+  noteStatus(songSrc(file), s);
   if (!get().on) return;
   // (Not while it plays: what it has goes on, and the node may be wrong for a moment.)
   if (NEVER[s.status] && (!sounded || broken)) return skip(NEVER[s.status]);
@@ -602,6 +648,8 @@ function early() {
     return;
   }
   if (Date.now() - earlyAt < EARLY_MS || !sounded || get().getting) return;
+  // Small, and nothing can be fetched before it is known.
+  for (const s of songs) if (isToFind(s)) void findFile(s);
   const { time, duration } = useMusicTime.getState();
   if (
     nodeStreams() &&
@@ -610,12 +658,14 @@ function early() {
   )
     return;
   const [next, later] = songs;
-  if (!next) return;
-  const s = getAhead(next);
+  const file = next && songFile(next);
+  if (!file) return;
+  const s = getAhead(file);
   if (canStart(s)) fillSpare(next);
   // One at a time: they would share the line.
-  if (s?.status === 'READY' && later?.size > 0 && later.size <= EARLY_MAX)
-    getAhead(later);
+  const after = s?.status === 'READY' && later && songFile(later);
+  const size = after ? songSize(later) : 0;
+  if (after && size > 0 && size <= EARLY_MAX) getAhead(after);
 }
 
 // ---------------------------------------------------------------- one sound at a time
@@ -651,19 +701,53 @@ function giveWay() {
 }
 /** A video went into the mini player: there is one bar. */
 function meetBar() {
-  const { session, place, broken: bad } = usePlayerHost.getState();
+  const { session, place } = usePlayerHost.getState();
   if (!session || place !== 'mini' || !get().on) return;
-  const { player, hold } = session;
   // It plays once it is here. One that is paused gives the bar to the music (its place is saved).
-  if (
-    !livePlayer.current?.video &&
-    player.autoPlay &&
-    !hold &&
-    !player.failed &&
-    !bad
-  )
-    giveWay();
+  if (videoComes()) giveWay();
   else closeVideo();
+}
+/** A video is being fetched, and plays once it is here. */
+function videoComes(): boolean {
+  const { session, broken: bad } = usePlayerHost.getState();
+  if (!session || livePlayer.current?.video) return false;
+  const { player, hold } = session;
+  return Boolean(player.autoPlay && !hold && !player.failed && !bad);
+}
+function videoPlays(): boolean {
+  const v = livePlayer.current?.video;
+  return v ? !v.paused && !v.ended : videoComes();
+}
+
+const isShown = (song: Song): boolean => {
+  const { name, metadataId } = videoOfSong(song);
+  const v = usePlayerHost.getState().session?.item;
+  return (
+    v?.metadataId === metadataId && v.name.toLowerCase() === name.toLowerCase()
+  );
+};
+/** Its video was watched since the sound stopped: the sound goes on from where that is now. */
+let watched = false;
+function followVideo(e: Event) {
+  const video = livePlayer.current?.video;
+  const song = songNow(get().queue);
+  if (get().on || !video || e.target !== video || !song) return;
+  if (!isVideoSong(song) || !isShown(song)) return;
+  watched = true;
+  useMusicTime.setState({ time: video.currentTime });
+}
+/** The page of a music video; when its sound plays, from where that is. */
+export function watchVideo(song: Song): void {
+  const { name, metadataId } = videoOfSong(song);
+  const path = musicVideoPath(name, metadataId);
+  closeNowPlaying();
+  if (songNow(get().queue)?.key !== song.key) return navigate(path);
+  const { time } = useMusicTime.getState();
+  // The page takes a moment to start: the sound does not run ahead of it.
+  pauseMusic();
+  navigate(`${path}?t=${startParam(time)}`);
+  // It is open already, paused by the music.
+  if (isShown(song)) livePlayer.current?.seek(time);
 }
 
 let keys: MediaClaim | null = null;
@@ -692,14 +776,35 @@ function letKeysGo() {
   keys?.release();
   keys = null;
 }
+/** The picture of the video in the player, once it was read. */
+let picture: { of: string; src: string | null } | null = null;
 function showCard() {
   const s = songNow(get().queue);
+  const video = s && isVideoSong(s) ? s : null;
   keys?.card(
     s && {
       title: s.title,
       artist: artistLabel(s),
       album: s.album ?? 'Q-Tube',
-      artwork: s.cover && coverSrc(s.cover),
+      artwork: video
+        ? picture?.of === s.key
+          ? picture.src
+          : null
+        : s.cover && coverSrc(s.cover),
+    }
+  );
+  if (!keys || !video || picture?.of === video.key) return;
+  picture = { of: video.key, src: null };
+  const { name, metadataId } = videoOfSong(video);
+  void poster(name, metadataId).then(
+    (src) => {
+      if (picture?.of !== video.key) return;
+      picture.src = src;
+      showCard();
+    },
+    () => {
+      // The node does not have it yet: it is asked again the next time.
+      if (picture?.of === video.key) picture = null;
     }
   );
 }
@@ -806,9 +911,14 @@ export function playMusic(): void {
   if (!item || get().on) return;
   failures = 0;
   begin();
-  if (loaded !== item.id) load(useMusicTime.getState().time);
+  const { time } = useMusicTime.getState();
+  if (loaded !== item.id) load(time);
   else if (broken) ask();
-  else play();
+  else {
+    if (watched) seekMusic(time);
+    play();
+  }
+  watched = false;
 }
 export function pauseMusic(): void {
   if (!get().on) return;
@@ -886,7 +996,10 @@ function jumpAgain(to: number) {
 
 const list = (songs: Song | readonly Song[]): readonly Song[] =>
   'key' in songs ? [songs] : songs;
-/** Into the queue right after the song that plays. With nothing in the player, it plays. */
+/**
+ * Into the queue right after the song that plays. With nothing in the player, it plays, unless a
+ * video does: that one goes on, and the queue waits for its Play.
+ */
 export function playNext(songs: Song | readonly Song[]): void {
   put(list(songs), withNext, ([{ title }, ...more]) =>
     more.length
@@ -894,7 +1007,7 @@ export function playNext(songs: Song | readonly Song[]): void {
       : t('“{title}” plays next', { title })
   );
 }
-/** To the end of the queue: it plays last. With nothing in the player, it plays. */
+/** To the end of the queue: it plays last. With nothing in the player, as with playNext. */
 export function addToQueue(songs: Song | readonly Song[]): void {
   put(list(songs), withLast, ([{ title }, ...more]) =>
     more.length
@@ -912,7 +1025,7 @@ function put(
   says: (songs: readonly Song[]) => string
 ) {
   if (!songs.length) return;
-  if (!itemNow(get().queue))
+  if (!itemNow(get().queue) && !videoPlays())
     return playSongs(songs, { start: 0, shuffle: false });
   setQueue(how(get().queue, songs));
   toast.brief(says(songs));
