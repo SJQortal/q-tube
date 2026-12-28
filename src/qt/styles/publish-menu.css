@@ -66,24 +66,24 @@
     transform var(--t-fast) var(--ease-out);
   animation: publish-tile-in 260ms var(--ease-out) backwards;
 }
-.publish-tile[data-kind='rev'] {
-  --kind: var(--kind-rev);
-  animation-delay: 25ms;
-}
 .publish-tile[data-kind='movie'] {
   --kind: var(--kind-movie);
-  animation-delay: 50ms;
+  animation-delay: 25ms;
 }
 .publish-tile[data-kind='series'] {
   --kind: var(--kind-series);
-  animation-delay: 75ms;
+  animation-delay: 50ms;
 }
-.publish-tile[data-kind='music'] {
-  --kind: var(--kind-music);
-  animation-delay: 100ms;
+.publish-tile[data-kind='rev'] {
+  --kind: var(--kind-rev);
+  animation-delay: 75ms;
 }
 .publish-tile[data-kind='podcast'] {
   --kind: var(--kind-podcast);
+  animation-delay: 100ms;
+}
+.publish-tile[data-kind='music'] {
+  --kind: var(--kind-music);
   animation-delay: 125ms;
 }
 @keyframes publish-tile-in {

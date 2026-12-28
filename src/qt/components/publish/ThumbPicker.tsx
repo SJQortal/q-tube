@@ -1,14 +1,16 @@
 // Choosing a video's thumbnail: one of the frames taken from it (the best one is picked
-// automatically), a moment picked on a slider, or a picture from the device.
+// automatically), a moment picked on a slider, or a picture from the device. For a song it is the
+// picture of its video: the cover in its file, a picture from the device, or a card with its title.
 import clsx from 'clsx';
-import { Check, ImagePlus, Scissors } from 'lucide-react';
+import { Check, ImagePlus, Scissors, Type } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { duration as clock } from '../../lib/format';
 import { t, tc } from '../../lib/i18n.ts';
 import { grabFrame, imageToCover, type Frame } from './media';
 
 interface Choice {
-  cover: string;
+  /** Null: the card with a song's title. */
+  cover: string | null;
   label: string;
 }
 
@@ -19,6 +21,7 @@ export function ThumbPicker({
   custom,
   cover,
   length,
+  song,
   disabled,
   onPick,
   onCustom,
@@ -31,8 +34,10 @@ export function ThumbPicker({
   custom: { cover: string; extract: string | null } | null;
   cover: string | null;
   length: number;
+  /** It is a song, with this cover in its file. */
+  song?: { ownCover: string | null };
   disabled?: boolean;
-  onPick: (cover: string) => void;
+  onPick: (cover: string | null) => void;
   onCustom: (custom: { cover: string; extract: string | null }) => void;
   /** Shown when there are several videos: the picked picture for all of them. */
   onUseForAll?: () => void;
@@ -46,6 +51,9 @@ export function ThumbPicker({
       cover: f.cover,
       label: t('Frame {number}, at {time}', { number: i + 1, time: clock(f.time) || '0:00' }),
     })),
+    ...(song?.ownCover
+      ? [{ cover: song.ownCover, label: t('The cover in the file') }]
+      : []),
     ...(custom
       ? [
           {
@@ -54,11 +62,10 @@ export function ThumbPicker({
           },
         ]
       : []),
+    ...(song ? [{ cover: null, label: t('No cover, only the title') }] : []),
   ];
-  const selected = Math.max(
-    0,
-    choices.findIndex((c) => c.cover === cover)
-  );
+  const chosen = choices.findIndex((c) => c.cover === cover);
+  const selected = Math.max(0, chosen);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -96,9 +103,9 @@ export function ThumbPicker({
 
   return (
     <div className="pub-thumbs">
-      {choices.length > 0 && (
+      {choices.length > (song ? 1 : 0) && (
         <div
-          className="pub-thumb-row"
+          className={clsx('pub-thumb-row', song && 'song')}
           role="radiogroup"
           aria-label={t('Thumbnail for {title}', { title: title || file.name })}
         >
@@ -110,16 +117,21 @@ export function ThumbPicker({
               }}
               type="button"
               role="radio"
-              aria-checked={i === selected && cover != null}
+              aria-checked={i === chosen}
               aria-label={c.label}
+              title={c.cover ? undefined : c.label}
               tabIndex={i === selected ? 0 : -1}
               className="pub-thumb-opt"
               disabled={disabled}
               onClick={() => onPick(c.cover)}
               onKeyDown={(e) => onKey(e, i)}
             >
-              <img src={c.cover} alt="" draggable={false} />
-              {i === selected && cover != null && (
+              {c.cover ? (
+                <img src={c.cover} alt="" draggable={false} />
+              ) : (
+                <Type aria-hidden="true" />
+              )}
+              {i === chosen && (
                 <span className="pub-thumb-check" aria-hidden="true">
                   <Check />
                 </span>
@@ -150,14 +162,14 @@ export function ThumbPicker({
             {tc('of the video', 'Pick a moment')}
           </button>
         )}
-        {onUseForAll && custom && cover === custom.cover && (
+        {onUseForAll && cover && (song || cover === custom?.cover) && (
           <button
             type="button"
             className="pub-chip"
             disabled={disabled}
             onClick={onUseForAll}
           >
-            {t('Use for all videos')}
+            {song ? t('Use for all') : t('Use for all videos')}
           </button>
         )}
         <input
@@ -188,14 +200,16 @@ export function ThumbPicker({
 }
 
 /** Keeps the place of the four thumbnails and their buttons, so the fields below do not move when they come. */
-export function ThumbsToCome() {
+export function ThumbsToCome({ song }: { song?: boolean }) {
   return (
     <div className="pub-thumbs" aria-hidden="true">
-      <div className="pub-thumb-row">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="pub-thumb-wait" />
-        ))}
-      </div>
+      {!song && (
+        <div className="pub-thumb-row">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="pub-thumb-wait" />
+          ))}
+        </div>
+      )}
       <div className="pub-thumb-actions-wait" />
     </div>
   );

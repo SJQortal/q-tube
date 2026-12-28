@@ -1,25 +1,23 @@
-// The Publish button's menu: Video, Rev, Movie, TV Series, Music and Podcast as tiles with an icon of
-// their own. A popover under the top bar's button; on phones a panel above the bottom bar, over a shade.
+// The Publish button's menu: Video, Movie, TV Series, Rev, Podcast and Music as tiles with an icon of
+// their own, on every page in this order. A popover under the top bar's button; on phones a panel above the bottom bar, over a shade.
 import { Clapperboard, Film, Mic, Music, Tv, Video } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { FiledKind } from '../lib/genres';
 import { msg, t, tc, tr } from '../lib/i18n.ts';
 import { openQuickRev } from '../lib/rev';
-import { useRoute } from '../lib/router';
 import { useUi } from '../lib/store';
 import '../styles/publish-menu.css';
-import { publishKindAt } from './publish/kindChange';
 import { Menu } from './ui';
 
 type Kind = 'rev' | FiledKind;
 
 const KINDS: { id: Kind; label: () => string; hint: string; icon: typeof Video }[] = [
   { id: 'video', label: () => t('Video'), hint: msg('For your channel'), icon: Video },
-  { id: 'rev', label: () => 'Rev', hint: msg('Short and vertical'), icon: Clapperboard },
   { id: 'movie', label: () => t('Movie'), hint: msg('With poster and genre'), icon: Film },
   { id: 'series', label: () => tc('one series', 'TV Series'), hint: msg('Seasons and episodes'), icon: Tv },
-  { id: 'music', label: () => t('Music'), hint: msg('Music videos and concerts'), icon: Music },
+  { id: 'rev', label: () => 'Rev', hint: msg('Short and vertical'), icon: Clapperboard },
   { id: 'podcast', label: () => t('Podcast'), hint: msg('Talks and interviews'), icon: Mic },
+  { id: 'music', label: () => t('Music'), hint: msg('Songs, music videos and concerts'), icon: Music },
 ];
 const COLS = 3;
 
@@ -36,9 +34,6 @@ function onGridKey(e: KeyboardEvent<HTMLDivElement>) {
 
 export function PublishMenu({ trigger, up }: { trigger: (toggle: () => void, open: boolean) => ReactNode; up?: boolean }) {
   const openStudio = useUi((s) => s.openStudio);
-  // On Music's pages Music comes first.
-  const here = publishKindAt(useRoute().path);
-  const kinds = [...KINDS].sort((a, b) => Number(b.id === here) - Number(a.id === here));
   const pick = (kind: Kind) => {
     if (kind === 'rev') openQuickRev();
     else openStudio({ kind: 'upload', type: kind });
@@ -54,7 +49,7 @@ export function PublishMenu({ trigger, up }: { trigger: (toggle: () => void, ope
               {t('What do you want to publish?')}
             </div>
             <div className="publish-tiles" role="none" onKeyDown={onGridKey}>
-              {kinds.map(({ id, label, hint, icon: Icon }) => (
+              {KINDS.map(({ id, label, hint, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"

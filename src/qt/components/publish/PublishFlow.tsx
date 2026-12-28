@@ -1,6 +1,7 @@
 // The publish window: pick or drop video files, check the details (the title comes from the
 // file name and the thumbnail from a frame), publish, and watch the result. A full-screen sheet
-// on phones, a centred dialog on larger screens.
+// on phones, a centred dialog on larger screens. A song goes the same way: its title and cover come
+// from its tags, and it becomes a video when Publish is pressed (songMaker.ts).
 //
 // Publishing is one request, confirmed once in Qortal Hub: each video file right before its
 // listing, then its subtitles, then the playlist (more requests past 20 resources; an existing
@@ -53,6 +54,7 @@ import {
   alreadyOnQdn,
   buildPlan,
   listedVersion,
+  MAX_VIDEO_BYTES,
   newPlaylistKeys,
   playlistBody,
   playlistKey,
@@ -116,21 +118,26 @@ import {
 import { linkOf, normalizeLink } from '../../lib/videoLinks';
 import {
   carriedVideos,
+  isReadSong,
+  isSong,
   itemListingKey,
   itemsOf,
   itemsReducer,
   loadPrefs,
   localItemOf,
+  needsPicture,
   newItem,
   savePrefs,
   videoFiles,
   type Item,
   type ItemAction,
+  type SongItem,
 } from './items';
 import {
   bestFrame,
   checkVideo,
   coverToExtracts,
+  imageToCover,
   readVideo,
 } from './media';
 import { DoneView, ProgressView } from './ProgressStep';
@@ -154,6 +161,8 @@ import {
   summaryOf,
   type SendState,
 } from './sendState';
+import { songVideo, type SongVideo } from './songMaker';
+import { canMakeSongVideo, isSongFile, readSong, SONG_ACCEPT } from './songVideo';
 import { TypeSwitch, type SwitchType } from './TypeSwitch';
 
 /** Your playlists for "Add to a playlist": pages of 100 (five at most), newest first. */
@@ -179,12 +188,26 @@ type Notice = {
   text: string;
   /** About the subtitle files: gone once they are complete. */
   subtitles?: boolean;
+  /** About songs that no video could be made of: gone with them. */
+  songs?: boolean;
 } | null;
 
-/** What a video published as Music or a podcast is for, under the button that picks it. */
-const KIND_HINT: Partial<Record<VideoKind, string>> = {
-  music: msg('Music videos, concerts, live sets and mixes. You pick what kind of music it is.'),
-  podcast: msg('Podcasts and interviews. You pick what they are about.'),
+/** What the area for the files says. Songs are taken in all three; Video speaks only of videos. */
+const PICK_TEXT: Record<VideoKind, { title: string; files: string; about?: string }> = {
+  video: {
+    title: msg('Drag and drop video files here'),
+    files: msg('MP4 or WebM, up to 2 GB each. You can pick several at once, and their subtitle files (SRT, VTT, ASS) with them.'),
+  },
+  music: {
+    title: msg('Drag and drop songs or music videos here'),
+    files: msg('MP3, M4A, FLAC, WAV and more, or MP4 and WebM videos, up to 2 GB each. You can pick several at once, a whole album too, and their subtitle files (SRT, VTT, ASS) with them.'),
+    about: msg('Songs, music videos, concerts, live sets and mixes. A song becomes a video with its cover as the picture. You pick what kind of music it is.'),
+  },
+  podcast: {
+    title: msg('Drag and drop video or audio files here'),
+    files: msg('MP4 and WebM videos, or MP3, M4A, FLAC, WAV and more, up to 2 GB each. You can pick several at once, and their subtitle files (SRT, VTT, ASS) with them.'),
+    about: msg('Podcasts and interviews. An audio file becomes a video with its cover as the picture. You pick what they are about.'),
+  },
 };
 
 export function PublishFlow({
@@ -238,6 +261,8 @@ export function PublishFlow({
   const [showErrors, setShowErrors] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [preparing, setPreparing] = useState(false);
+  // The song whose video is made now, how much of it is done and how much of all of them (0 to 1).
+  const [making, setMaking] = useState<{ key: string; done: number; all: number } | null>(null);
   const [send, setSend] = useState<SendState | null>(null);
   const [removing, setRemoving] = useState(false);
   const [publicNode, setPublicNode] = useState<boolean | null>(null);
@@ -262,6 +287,7 @@ export function PublishFlow({
   const queue = useRef<{ key: string; file: File }[]>([]);
   const current = useRef<{ key: string; ctrl: AbortController } | null>(null);
   const running = useRef(false);
+  const songWork = useRef<AbortController | null>(null);
   // The publish as it goes, read between its awaits (the state above is for drawing it).
   const sendRef = useRef<SendState | null>(null);
   // The playlist's turn is held (svc.inPlaylistOrder): its other changes wait for this publish.
@@ -287,8 +313,10 @@ export function PublishFlow({
     (i) => i.phase !== 'ready' && i.phase !== 'failed'
   );
   // Made while the details are filled in, once no file is being read any more.
+  // (The picture of a song's video never moves.)
+  const filmed = ready.filter((i) => !i.song).map((i) => i.file);
   useHoverClips(
-    ready.map((i) => i.file),
+    filmed,
     phase === 'edit' && !processing && !preparing
   );
   const prepPct = items.length
@@ -324,6 +352,7 @@ export function PublishFlow({
     balance.data < feeTotal;
   useBalanceWatch(lowBalance);
   // One from before that is two categories now is no choice yet. Music and podcasts need none.
+  const allSongs = kind === 'music' && items.length > 0 && items.every(isSong);
   const noCategory = category == null || Boolean(oldChoice(filed));
   const categoryError = showErrors && noCategory ? t('Choose a category.') : null;
   const playlistError =
@@ -341,7 +370,13 @@ export function PublishFlow({
   // ---------------------------------------------------------------- dialog behaviour
 
   useDialogFocus(dialog, chooseBtn);
-  useEffect(() => () => current.current?.ctrl.abort(), []);
+  useEffect(
+    () => () => {
+      current.current?.ctrl.abort();
+      songWork.current?.abort();
+    },
+    []
+  );
 
   // A new step: screen readers hear its heading.
   useEffect(() => {
@@ -502,8 +537,10 @@ export function PublishFlow({
       if (!ok) return;
     } else if (phase === 'edit' && items.length) {
       const ok = await ask({
-        title: t('Discard these videos?'),
-        body: t('The videos you picked and the details you entered are not kept.'),
+        title: allSongs ? t('Discard these songs?') : t('Discard these videos?'),
+        body: allSongs
+          ? t('The songs you picked and the details you entered are not kept.')
+          : t('The videos you picked and the details you entered are not kept.'),
         confirmLabel: t('Discard'),
         tone: 'danger',
       });
@@ -548,7 +585,7 @@ export function PublishFlow({
   /** The one picked video, when a Rev can be this long and this big. */
   const revFile = () => {
     const [it] = items;
-    if (items.length !== 1 || it.phase !== 'ready') return null;
+    if (items.length !== 1 || it.phase !== 'ready' || it.song) return null;
     return revVideoProblem({ durationMs: it.duration * 1000, size: it.file.size }) ? null : it;
   };
 
@@ -612,6 +649,23 @@ export function PublishFlow({
   const update = (key: string, patch: Partial<Item>) =>
     dispatchItems({ type: 'update', key, patch });
 
+  /** What is in a song's file. No video is made yet: its picture is still to be chosen. */
+  async function takeSong(key: string, file: File, signal: AbortSignal) {
+    update(key, { phase: 'checking', progress: 0.1 });
+    if (!file.size) throw new Error(t('This file is empty.'));
+    if (!(await canMakeSongVideo()))
+      throw new Error(
+        t('An audio file is published as a video, and this browser cannot make one. Open Q-Tube in the newest Qortal Hub, or publish a video file.')
+      );
+    const song = await readSong(file, signal);
+    if (song.copied && file.size > MAX_VIDEO_BYTES)
+      throw new Error(t('This file is larger than 2 GB, the most QDN takes in one file.'));
+    update(key, { progress: 0.6 });
+    // A cover that cannot be read is none.
+    const cover = song.cover && (await imageToCover(song.cover).catch(() => null));
+    if (!signal.aborted) dispatchItems({ type: 'song', key, song, cover });
+  }
+
   async function pump() {
     if (running.current) return;
     running.current = true;
@@ -621,6 +675,10 @@ export function PublishFlow({
         const ctrl = new AbortController();
         current.current = { key, ctrl };
         try {
+          if (isSongFile(file)) {
+            await takeSong(key, file, ctrl.signal);
+            continue;
+          }
           update(key, { phase: 'checking', progress: 0.05 });
           const check = await checkVideo(file);
           if (ctrl.signal.aborted) continue;
@@ -685,7 +743,9 @@ export function PublishFlow({
     if (skipped)
       toast.info(
         tn(skipped, 'One file was skipped', '{n} files were skipped'),
-        t('Only video files and their subtitles can be published here.')
+        kind === 'video'
+          ? t('Only video files and their subtitles can be published here.')
+          : t('Only audio, video and subtitle files can be published here.')
       );
     if (!videos.length) return;
     const added = videos.map(newItem);
@@ -693,9 +753,13 @@ export function PublishFlow({
     queue.current.push(...added.map((i) => ({ key: i.key, file: i.file })));
     setNotice(null);
     setAnnounce(
-      added.length === 1
-        ? t('{file} added. Getting thumbnails.', { file: added[0].file.name })
-        : tn(added.length, '{n} video added. Getting thumbnails.', '{n} videos added. Getting thumbnails.')
+      added.some(isSong)
+        ? added.length === 1
+          ? t('{file} added.', { file: added[0].file.name })
+          : tn(added.length, '{n} file added.', '{n} files added.')
+        : added.length === 1
+          ? t('{file} added. Getting thumbnails.', { file: added[0].file.name })
+          : tn(added.length, '{n} video added. Getting thumbnails.', '{n} videos added. Getting thumbnails.')
     );
     void pump();
   }
@@ -1085,6 +1149,62 @@ export function PublishFlow({
     });
   }
 
+  /**
+   * Makes the videos of the songs, one after the other. One that fails says so on its card, and the
+   * others go on: they are kept for the next try. Null when nothing can be sent yet.
+   */
+  async function makeSongs(songs: SongItem[]): Promise<Map<string, SongVideo> | null> {
+    const ctrl = new AbortController();
+    songWork.current = ctrl;
+    const made = new Map<string, SongVideo>();
+    songs.forEach((i) => i.trouble && update(i.key, { trouble: null }));
+    try {
+      for (const [n, song] of songs.entries()) {
+        const show = (part: number) => {
+          const done = Math.floor(100 * part) / 100;
+          setMaking((m) =>
+            m?.key === song.key && m.done === done
+              ? m
+              : { key: song.key, done, all: (n + done) / songs.length }
+          );
+        };
+        show(0);
+        try {
+          made.set(song.key, await songVideo(song, { signal: ctrl.signal, onProgress: show }));
+        } catch (e) {
+          if (ctrl.signal.aborted) break;
+          update(song.key, { trouble: errorText(e) });
+        }
+      }
+    } finally {
+      songWork.current = null;
+      if (alive.current) setMaking(null);
+    }
+    if (!alive.current) return null;
+    if (ctrl.signal.aborted) {
+      // The Cancel button is gone: focus stays in the window.
+      dialog.current?.focus({ preventScroll: true });
+      setNotice({ tone: 'info', text: t('Stopped. Nothing was published.') });
+      return null;
+    }
+    const failed = songs.length - made.size;
+    if (!failed) return made;
+    setNotice({
+      tone: 'danger',
+      songs: true,
+      text:
+        failed === ready.length
+          ? t('No video could be made, so nothing was published.')
+          : tn(
+              failed,
+              '{n} video could not be made, so nothing was published yet. Remove it to publish the others, or press Publish to try again.',
+              '{n} videos could not be made, so nothing was published yet. Remove them to publish the others, or press Publish to try again.'
+            ),
+    });
+    focusFirstError();
+    return null;
+  }
+
   async function publish() {
     if (preparing || processing || phase !== 'edit') return;
     if (!session) {
@@ -1106,7 +1226,7 @@ export function PublishFlow({
       return;
     }
     const missing =
-      ready.some((i) => !i.title.trim() || !i.cover || (i.link.trim() && !normalizeLink(i.link).ok)) ||
+      ready.some((i) => !i.title.trim() || needsPicture(i) || (i.link.trim() && !normalizeLink(i.link).ok)) ||
       noCategory ||
       (playlistSel === 'new' && !plTitle.trim());
     if (missing) {
@@ -1125,20 +1245,24 @@ export function PublishFlow({
     }
     setPreparing(true);
     setNotice(null);
-    const clipsAsked = clipsToPublish(ready.map((i) => i.file));
+    const clipsAsked = clipsToPublish(filmed);
     const subsAtStart = subDrafts();
     const editsAtStart = edits.current;
     // The Publish button is disabled now: focus stays in the window, so Escape still works.
     dialog.current?.focus({ preventScroll: true });
     setAnnounce(t('Getting the videos ready to publish.'));
     try {
+      // First: it can take minutes, and the playlist is read as it is after them.
+      const songs = await makeSongs(ready.filter(isReadSong));
+      if (!songs) return;
       let playlist: PlaylistChoice = { kind: 'none' };
       if (playlistSel === 'new')
         playlist = {
           kind: 'new',
           title: plTitle,
           description: plDesc,
-          cover: ready[0].cover!,
+          // The first video's, once it is known.
+          cover: '',
         };
       else if (playlistSel !== 'none') {
         const { doc } = await svc.playlistBodyNow(name, playlistSel);
@@ -1149,16 +1273,18 @@ export function PublishFlow({
       const clips = await clipsAsked;
       const videos: VideoInput[] = await Promise.all(
         ready.map(async (i) => ({
-          file: i.file,
           title: i.title,
           description: i.description,
-          cover: i.cover!,
-          extracts: i.frames.length
-            ? i.frames.map((f) => f.extract)
-            : await coverToExtracts(i.cover!),
-          duration: i.duration,
           link: linkOf(i.link),
-          hoverClip: clips.get(i.file),
+          ...(songs.get(i.key) ?? {
+            file: i.file,
+            cover: i.cover!,
+            extracts: i.frames.length
+              ? i.frames.map((f) => f.extract)
+              : await coverToExtracts(i.cover!),
+            duration: i.duration,
+            hoverClip: clips.get(i.file),
+          }),
         }))
       );
       if (!alive.current) return;
@@ -1209,6 +1335,7 @@ export function PublishFlow({
         videos[k].watchNext = picks.slice(0, 2);
       });
       if (playlist.kind === 'new') {
+        playlist.cover = videos[0].cover;
         playlistKeys.current ??= newPlaylistKeys(plTitle);
         playlist.keys = playlistKeys.current;
       }
@@ -1250,7 +1377,7 @@ export function PublishFlow({
       }
       setCovers(
         Object.fromEntries(
-          plan.videos.map((v, k) => [v.identifier, ready[k].cover!])
+          plan.videos.map((v, k) => [v.identifier, videos[k].cover])
         )
       );
       setPreparing(false);
@@ -1503,6 +1630,13 @@ export function PublishFlow({
     local: localOf(it),
   });
 
+  // Video's own list of files stays one of videos, unless there is a song already. Android greys out
+  // endings it does not know: in GO only the types count, and no subtitles are listed.
+  const songsToo = kind !== 'video' || items.some(isSong);
+  const accept = isGo()
+    ? `video/*${songsToo ? ',audio/*' : ''}`
+    : `video/*,${songsToo ? `${SONG_ACCEPT},` : ''}${SUBTITLE_ACCEPT}`;
+
   const done = view === 'done' && send ? summaryOf(send) : null;
   const singleDone =
     done && done.total === 1 && done.complete ? send!.plan.videos[0] : null;
@@ -1518,8 +1652,12 @@ export function PublishFlow({
         : t('Publish videos')
       : view === 'details'
         ? items.length > 1
-          ? tn(items.length, '{n} video', '{n} videos')
-          : t('Video details')
+          ? allSongs
+            ? tn(items.length, '{n} song', '{n} songs')
+            : tn(items.length, '{n} video', '{n} videos')
+          : allSongs
+            ? t('Song details')
+            : t('Video details')
         : view === 'publishing'
           ? t('Publishing')
           : t('Done');
@@ -1561,7 +1699,7 @@ export function PublishFlow({
         </header>
 
         <div ref={body} className="pub-body" tabIndex={-1}>
-          {notice && !(notice.subtitles && !draftsNeed(subFiles)) && !(name && notice.text === tr(NAMES_UNREAD)) && (
+          {notice && !(notice.subtitles && !draftsNeed(subFiles)) && !(notice.songs && !items.some((i) => i.trouble)) && !(name && notice.text === tr(NAMES_UNREAD)) && (
             <div className={clsx('pub-note', notice.tone)} role="alert">
               {notice.tone === 'info' ? (
                 <Info aria-hidden="true" />
@@ -1586,11 +1724,9 @@ export function PublishFlow({
                 <span className="pub-drop-icon" aria-hidden="true">
                   <CloudUpload />
                 </span>
-                <p className="pub-drop-title">{t('Drag and drop video files here')}</p>
-                <p className="pub-hint">
-                  {t('MP4 or WebM, up to 2 GB each. You can pick several at once, and their subtitle files (SRT, VTT, ASS) with them.')}
-                </p>
-                {KIND_HINT[kind] && <p className="pub-hint">{tr(KIND_HINT[kind])}</p>}
+                <p className="pub-drop-title">{tr(PICK_TEXT[kind].title)}</p>
+                <p className="pub-hint">{tr(PICK_TEXT[kind].files)}</p>
+                {PICK_TEXT[kind].about && <p className="pub-hint">{tr(PICK_TEXT[kind].about)}</p>}
                 <button
                   ref={chooseBtn}
                   type="button"
@@ -1647,6 +1783,7 @@ export function PublishFlow({
                       index={i}
                       count={items.length}
                       showErrors={showErrors}
+                      making={making?.key === it.key ? making.done : null}
                       dispatch={dispatch}
                       onError={(m) => toast.error(t('Thumbnail'), m)}
                       owner={name}
@@ -1883,16 +2020,23 @@ export function PublishFlow({
               )}
             </div>
             <div className="pub-foot-actions">
-              <button
-                type="button"
-                className="btn pub-add"
-                onClick={chooseFiles}
-                disabled={preparing}
-                aria-label={t('Add more videos')}
-              >
-                <Plus aria-hidden="true" />
-                <span>{t('Add more')}</span>
-              </button>
+              {making ? (
+                <button type="button" className="btn" onClick={() => songWork.current?.abort()}>
+                  {t('Cancel')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn pub-add"
+                  // Cancel was here a moment ago: the second of two quick clicks on it does nothing.
+                  onClick={(e) => e.detail < 2 && chooseFiles()}
+                  disabled={preparing}
+                  aria-label={kind === 'video' ? t('Add more videos') : t('Add more files')}
+                >
+                  <Plus aria-hidden="true" />
+                  <span>{t('Add more')}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-primary pub-go"
@@ -1901,12 +2045,17 @@ export function PublishFlow({
               >
                 {preparing ? (
                   <>
-                    <span className="spinner" aria-hidden="true" /> {t('Preparing…')}
+                    <span className="spinner" aria-hidden="true" />{' '}
+                    {making
+                      ? t('Preparing… {percent}%', { percent: Math.floor(100 * making.all) })
+                      : t('Preparing…')}
                   </>
                 ) : processing ? (
                   t('Getting ready… {percent}%', { percent: prepPct })
                 ) : ready.length > 1 ? (
-                  tn(ready.length, 'Publish {n} video', 'Publish {n} videos')
+                  allSongs
+                    ? tn(ready.length, 'Publish {n} song', 'Publish {n} songs')
+                    : tn(ready.length, 'Publish {n} video', 'Publish {n} videos')
                 ) : (
                   t('Publish')
                 )}
@@ -1956,8 +2105,7 @@ export function PublishFlow({
         <input
           ref={fileInput}
           type="file"
-          // Android greys out endings it does not know, so GO lists videos only.
-          accept={isGo() ? 'video/*' : `video/*,${SUBTITLE_ACCEPT}`}
+          accept={accept}
           multiple
           hidden
           onChange={(e) => {

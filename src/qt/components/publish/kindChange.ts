@@ -54,6 +54,8 @@ export interface CarriedVideo {
   title: string;
   description: string;
   cover: string | null;
+  /** A song: no movie and no episode. */
+  song?: boolean;
   /** The title is only the file's name, the picture only a moment of the video: nobody chose them. */
   made?: { title: boolean; cover: boolean };
 }
@@ -87,6 +89,8 @@ export interface PublishForms extends Trip {
   /** The kind was chosen among the genres: their list opens again. */
   openGenres: boolean;
   videos: CarriedVideo[];
+  /** Songs that were picked. In a movie or a series they wait here for a kind that takes them. */
+  songs?: CarriedVideo[];
   video?: VideoForm;
   movie?: TitleForm;
   series?: TitleForm;
@@ -102,8 +106,11 @@ export type LeftForm = Pick<PublishForms, 'name' | 'openGenres'> &
         /** The videos it was opened with are not episodes yet: they are not taken out, only not in. */
         waiting?: boolean;
       }
-    /** Nothing goes along: it was published, or given up. */
-    | { kind: null }
+    /**
+     * Nothing goes along: it was published, or given up. `songs`: only the ones that waited, which
+     * were not in what was published.
+     */
+    | { kind: null; songs?: boolean }
   );
 
 export const emptyDraft = (kind: 'movie' | 'series'): PublishDraft => ({
@@ -326,7 +333,19 @@ export function changeKind(
     openGenres: left.openGenres,
     videos: [],
   };
-  if (left.kind === null) return next;
+  if (left.kind === null) {
+    const { songs, video } = before ?? {};
+    if (left.songs && songs && video) {
+      // As they were left. A playlist belongs to one name.
+      const same = video.playlist === 'new' || video.owner === left.name;
+      next.video = same
+        ? video
+        : { ...video, playlist: 'none', owner: left.name };
+      if (isVideoKind(to)) next.videos = songs;
+      else next.songs = songs;
+    }
+    return next;
+  }
   const known = before?.videos ?? [];
   Object.assign(next, {
     video: before?.video,
@@ -342,6 +361,17 @@ export function changeKind(
     next.videos = left.waiting
       ? [...known, ...now.filter((v) => !known.some((k) => k.file === v.file))]
       : now;
+  }
+  const picks = [...next.videos, ...(before?.songs ?? [])];
+  const songs = picks.filter((v) => v.song);
+  if (songs.length) {
+    // In the order they were picked, once they are back.
+    const at = (v: CarriedVideo) =>
+      (next.video?.items ?? []).findIndex((it) => it.file === v.file) >>> 0;
+    next.videos = isVideoKind(to)
+      ? picks.sort((a, b) => at(a) - at(b))
+      : picks.filter((v) => !v.song);
+    if (!isVideoKind(to)) next.songs = songs;
   }
   const filed =
     'videos' in left

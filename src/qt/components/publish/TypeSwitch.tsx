@@ -1,5 +1,5 @@
-// What to publish, in the header of every publish window: Video · Rev · Movie · TV Series ·
-// Music · Podcast. The window decides what a switch keeps (all but a Rev keep the picked files).
+// What to publish, in the header of every publish window, in the order of the Publish button's menu:
+// Video · Movie · TV Series · Rev · Podcast · Music. The window decides what a switch keeps (all but a Rev keep the picked files).
 import clsx from 'clsx';
 import { Clapperboard, Film, Mic, Music, Tv, Video } from 'lucide-react';
 import { useRef, type KeyboardEvent } from 'react';
@@ -10,11 +10,11 @@ export type SwitchType = 'rev' | FiledKind;
 
 const TYPES: { id: SwitchType; label: string; icon: typeof Video }[] = [
   { id: 'video', label: msg('Video'), icon: Video },
-  { id: 'rev', label: 'Rev', icon: Clapperboard },
   { id: 'movie', label: msg('Movie'), icon: Film },
   { id: 'series', label: msg('TV Series ## one series'), icon: Tv },
-  { id: 'music', label: msg('Music'), icon: Music },
+  { id: 'rev', label: 'Rev', icon: Clapperboard },
   { id: 'podcast', label: msg('Podcast'), icon: Mic },
+  { id: 'music', label: msg('Music'), icon: Music },
 ];
 
 export function TypeSwitch({ value, onChange, disabled }: { value: SwitchType; onChange(t: SwitchType): void; disabled?: boolean }) {
