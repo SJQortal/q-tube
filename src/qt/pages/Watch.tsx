@@ -315,7 +315,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
     if (goesOn) goOnTo(now);
     // The video goes on from where the sound was left, or is by now (kept from an earlier visit, it may
     // have begun already). One that was watched itself has a place of its own.
-    const at = linkAt ?? (Math.floor(playback.current.time || (placeIn(history, name, moved) ? 0 : startAt)) || null);
+    const at = linkAt ?? (Math.floor(playback.current.time || (placeIn(history, name, moved)?.position ? 0 : startAt)) || null);
     navigate(`${pathOf(name, moved)}${at == null ? '' : `?t=${at}`}`, { replace: true });
   }, [moved, waitsForPlace, name, metadataId, here, goesOn, pathOf, onMoved, linkAt, history, startAt]);
   const [queue] = useState<WatchQueue>(() => (playlist ? null : useWatchQueue.getState().take(here)) ?? { items: [], played: [] });
