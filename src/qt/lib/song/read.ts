@@ -1,7 +1,14 @@
 // Reads a song's file, whatever it is: by its first bytes, not by its name.
 import { phrase } from '../i18n.ts';
 import { isAac, readAac } from './aac.ts';
-import { be, letters, SongError, Source, unknownFormat } from './bytes.ts';
+import {
+  be,
+  damaged,
+  letters,
+  SongError,
+  Source,
+  unknownFormat,
+} from './bytes.ts';
 import { isFlac, readFlac } from './flac.ts';
 import { readM4a } from './m4a.ts';
 import { isMp3, readMp3 } from './mp3.ts';
@@ -54,6 +61,9 @@ function nameOf(b: Uint8Array): string | null {
   return null;
 }
 
+/** Seconds: 2 GB of the poorest sound are less than a month. */
+const LONGEST = 31 * 24 * 3600;
+
 /** Its tags, its length and where its sound is. Throws a SongError when it cannot be used. */
 export async function readSongFile(
   file: Blob,
@@ -62,11 +72,11 @@ export async function readSongFile(
   const src = new Source(file, { signal: o.signal, onRead: o.onProgress });
   if (!src.size) throw new SongError(phrase('This file is empty.'));
   const { sound, tags } = await read(src);
-  return {
-    sound,
-    tags,
-    duration: sound.length / (isPacked(sound) ? sound.timescale : sound.rate),
-  };
+  const duration =
+    sound.length / (isPacked(sound) ? sound.timescale : sound.rate);
+  // One damaged number can make it years: its video would fill the memory.
+  if (duration > LONGEST) throw damaged();
+  return { sound, tags, duration };
 }
 
 async function read(src: Source): Promise<Pick<Song, 'sound' | 'tags'>> {

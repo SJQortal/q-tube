@@ -232,6 +232,10 @@ test('an M4A that is cut off is read up to there; without its index it is refuse
   await refused(last.slice(0, last.size - 200), DAMAGED);
 });
 
+test('an M4A that says it goes on for years is damaged', async () => {
+  await refused(m4a({ ticks: 0x7fffffff }).blob, DAMAGED);
+});
+
 test('an M4A in pieces, as streams have it', async () => {
   const list = range(60, (i) => noise(200 + i, i));
   const none = ['stts', 'stsc', 'stco'].map((t) => box(t, be(0, 4), be(0, 4))).concat(box('stsz', be(0, 4), be(0, 4), be(0, 4)));
