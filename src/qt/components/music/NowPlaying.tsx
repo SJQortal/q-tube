@@ -248,19 +248,21 @@ function Queue() {
         <span className="faint">
           {next.length ? playlistCount(videos, next.length - videos) : ''}
         </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={<ListPlus />}
-          onClick={saveQueue}
-        >
-          {t('Save as playlist')}
-        </Button>
-        {next.length > 0 && (
-          <Button size="sm" variant="ghost" onClick={clearNext}>
-            {tc('the queue', 'Clear')}
+        <div className="mq-acts">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<ListPlus />}
+            onClick={saveQueue}
+          >
+            {t('Save as playlist')}
           </Button>
-        )}
+          {next.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={clearNext}>
+              {tc('the queue', 'Clear')}
+            </Button>
+          )}
+        </div>
       </div>
       {next.length ? (
         <LongList
