@@ -106,8 +106,11 @@ export type LeftForm = Pick<PublishForms, 'name' | 'openGenres'> &
         /** The videos it was opened with are not episodes yet: they are not taken out, only not in. */
         waiting?: boolean;
       }
-    /** Nothing goes along: it was published, or given up. */
-    | { kind: null }
+    /**
+     * Nothing goes along: it was published, or given up. `songs`: only the ones that waited, which
+     * were not in what was published.
+     */
+    | { kind: null; songs?: boolean }
   );
 
 export const emptyDraft = (kind: 'movie' | 'series'): PublishDraft => ({
@@ -330,7 +333,19 @@ export function changeKind(
     openGenres: left.openGenres,
     videos: [],
   };
-  if (left.kind === null) return next;
+  if (left.kind === null) {
+    const { songs, video } = before ?? {};
+    if (left.songs && songs && video) {
+      // As they were left. A playlist belongs to one name.
+      const same = video.playlist === 'new' || video.owner === left.name;
+      next.video = same
+        ? video
+        : { ...video, playlist: 'none', owner: left.name };
+      if (isVideoKind(to)) next.videos = songs;
+      else next.songs = songs;
+    }
+    return next;
+  }
   const known = before?.videos ?? [];
   Object.assign(next, {
     video: before?.video,

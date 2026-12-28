@@ -163,6 +163,21 @@ test('songs are no movie and no episodes, and are back in Music', () => {
   assert.equal(back.songs, undefined);
 });
 
+test('songs that waited while a movie was published are still there', () => {
+  const items = list([mp3(), mp4()], read(0, tags, 'own'), (i) => ({ type: 'update', key: i[0].key, patch: { title: 'My own words', description: 'And more' } }));
+  const form = { items, filings: { music: { category: 3, genres: [301] } }, playlist: 'mine', owner: 'Me', plTitle: '', plDesc: '' };
+  const movie = changeKind(null, { kind: 'music', name: 'Me', openGenres: false, videos: carriedVideos(items), form }, 'movie');
+  const published = (name, more) => ({ kind: null, name, openGenres: false, ...more });
+  const music = changeKind(movie, published('Me', { songs: true }), 'music');
+  assert.deepEqual(itemsOf(music), [items[0]], 'the song as it was, and not the movie');
+  assert.deepEqual(music.video.filings, form.filings);
+  assert.equal(music.video.playlist, 'mine');
+  assert.equal(changeKind(movie, published('Another', { songs: true }), 'music').video.playlist, 'none', 'a playlist belongs to one name');
+  const series = changeKind(movie, published('Me', { songs: true }), 'series');
+  assert.deepEqual([series.videos.length, series.songs.length, series.movie], [0, 1, undefined], 'or they wait on');
+  assert.deepEqual(changeKind(movie, published('Me'), 'music').videos, [], 'given up: nothing goes along');
+});
+
 test('the video of a song is made once, and anew for another picture', async () => {
   let made = 0;
   globalThis.makeSongVideo = async (file) => (made++, new File(['a video ' + made], file.name.replace('.mp3', '.mp4'), { type: 'video/mp4' }));

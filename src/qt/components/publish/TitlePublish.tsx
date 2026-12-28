@@ -258,6 +258,16 @@ export default function TitlePublish({
     });
   };
 
+  /** Published, and songs still wait for Music: asks before the window goes without them. */
+  const leaveSongs = async () =>
+    !songs ||
+    guard.ask({
+      title: t('Discard these songs?'),
+      body: t('The songs you picked and the details you entered are not kept.'),
+      confirmLabel: t('Discard'),
+      tone: 'danger',
+    });
+
   /** While publishing: each file goes with its listing (else in two steps). */
   const together = step ? step.oneRequest : !plan?.twoSteps;
   /**
@@ -283,7 +293,7 @@ export default function TitlePublish({
       });
       if (!ok) return;
     } else if (view === 'done') {
-      if (!result?.ok && !(await leaveRest())) return;
+      if (!(await (result?.ok ? leaveSongs() : leaveRest()))) return;
     } else if (hasFiles(draft) || songs || waiting.current || (offer && dirty)) {
       const ok = await guard.ask({
         title: t('Close this window?'),
@@ -309,6 +319,7 @@ export default function TitlePublish({
       if (!ok) return;
     } else if (view === 'done') {
       if (!result?.ok && !(await leaveRest())) return;
+      if (to === 'rev' && result?.ok && !(await leaveSongs())) return;
     } else if (to === 'rev' && (hasFiles(draft) || songs || waiting.current || (offer && dirty))) {
       const ok = await guard.ask({
         title: t('Discard what you picked?'),
@@ -326,7 +337,7 @@ export default function TitlePublish({
     }
     if (view === 'publishing' || view === 'done') {
       void stored.save();
-      onSwitchType(to, { kind: null, name, openGenres });
+      onSwitchType(to, { kind: null, name, openGenres, songs: view === 'done' });
       return;
     }
     work.current?.abort();
@@ -512,9 +523,9 @@ export default function TitlePublish({
     setAnnounce(t('Some parts were not published.'));
   }
 
-  function open() {
+  async function open() {
     const p = plan;
-    if (!p || !name) return;
+    if (!p || !name || confirmOpen() || !(await leaveSongs())) return;
     if (p.titleRef.service === 'PLAYLIST') navigate(playlistPath(p.titleRef.name, p.titleRef.identifier));
     else navigate(watchPath(p.titleRef.name, p.titleRef.identifier));
     onClose();
@@ -695,7 +706,7 @@ export default function TitlePublish({
                 </button>
               )}
               {result?.ok && titleKind !== 'trailer' && plan && (
-                <button type="button" className="btn" onClick={open}>
+                <button type="button" className="btn" onClick={() => void open()}>
                   {t('Open it')}
                 </button>
               )}
