@@ -28,6 +28,14 @@ import {
   videoIdOf,
   type SavedList,
 } from './service';
+import {
+  channelsNamed,
+  joinedName,
+  namesCovered,
+  norm,
+  tokens,
+  type NamedChannel,
+} from './searchWords.ts';
 import type { HistoryEntry, PlaylistCard, VideoCard } from './types';
 import { hiddenNamesNow, useHiddenNames } from './hidden';
 
@@ -52,32 +60,30 @@ export const MAX_ROUNDS_PER_PAGE = 2;
 export const AUTO_PAGES = 5;
 /** The spinner shows only after a request has waited this long. */
 export const BUSY_DELAY = 300;
+/** Channels are looked up by their names from this many letters on. */
+export const MIN_NAME_CHARS = 2;
+/** Channels per lookup. */
+export const NAMES_LIMIT = 100;
+/** Lookups of names kept. */
+const NAME_LOOKS_MAX = 24;
 /** Suggestion rows per kind, and in all. */
 export const ROWS = {
   query: 1,
   recent: 2,
   recentEmpty: 8,
-  channel: 2,
+  channel: 3,
+  /** With room left under the videos. */
+  channelMost: 6,
   video: 6,
   category: 1,
-  max: 10,
+  max: 12,
 } as const;
 /** Recent searches kept on this device. */
 export const RECENT_KEEP = 20;
 
 // ---------------------------------------------------------------- words
 
-/** Lowercase without accents. */
-export const norm = (s: string): string =>
-  s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
-/** The words of a text: letters and digits only, so `%`, `_`, `*`, `:` and quotes never reach the node. */
-export const tokens = (s: string): string[] =>
-  norm(s)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-/** A name or text with everything but letters and digits removed. */
-export const joinedName = (s: string): string =>
-  norm(s).replace(/[^\p{L}\p{N}]+/gu, '');
+export { joinedName, norm, tokens };
 
 const STOP = new Set(
   'the and of a an to in for on with vs at by is'.split(' ')
@@ -315,6 +321,8 @@ const sliceKey = (
 /** Pull to refresh: the next search asks the node again instead of reading the kept slices. */
 export function dropSlices(): void {
   for (const [k, e] of slices) if (e.slice) slices.delete(k);
+  nameLooks.clear();
+  found = [];
   changed();
 }
 
@@ -687,6 +695,69 @@ export function forgetSearch(text: string | 'all'): void {
 export const setRecentSearches = (list: string[]): void =>
   setPrefs({ recent: cleanList(list) });
 
+// ---------------------------------------------------------------- channels by name
+
+export interface ChannelResult {
+  name: string;
+  latest: number;
+}
+
+interface NameLook {
+  rows: ChannelResult[];
+  /** The node hit the limit: more names have the word. */
+  full: boolean;
+  at: number;
+}
+
+const nameLooks = new Map<string, NameLook>();
+/** What the lookups found, a new array after each. */
+let found: readonly ChannelResult[] = [];
+const foundNames = () => found;
+/** The node answers `mode=LATEST` (see channelsWith). */
+let latestAnswers = false;
+
+/** Every channel with Q-Tube videos that has `word` in its name: 1 request (2 in the fallback). */
+async function channelsWith(word: string): Promise<{ rows: ChannelResult[]; full: boolean }> {
+  const base = { service: 'DOCUMENT', identifier: VIDEO_PREFIX, name: word, exactmatchnames: false, reverse: true };
+  let rows = await search({ ...base, mode: 'LATEST', limit: NAMES_LIMIT });
+  let full = rows.length >= NAMES_LIMIT;
+  if (rows.length) latestAnswers = true;
+  // On a node with its cache off, LATEST is applied before the filters and finds nothing.
+  else if (!latestAnswers) {
+    const all = await search({ ...base, limit: SLICE_LIMIT });
+    full = all.length >= SLICE_LIMIT;
+    rows = all.filter((r) => r.size > 64 && r.identifier.endsWith('_metadata'));
+  }
+  const by = new Map<string, ChannelResult>();
+  for (const r of rows) {
+    const k = r.name.toLowerCase();
+    const c = by.get(k);
+    if (!c) by.set(k, { name: r.name, latest: r.created });
+    else c.latest = Math.max(c.latest, r.created);
+  }
+  return { rows: [...by.values()], full };
+}
+
+/** The word to look channels up by for this text, or null when what is known already answers. */
+function namePlan(text: string): string | null {
+  if (!useSearchPrefs.getState().nodeSuggest) return null;
+  const q = parseQuery(text);
+  const word = sendForm(q, longest(q.words));
+  if (word.length < MIN_NAME_CHARS) return null;
+  for (const [w, l] of nameLooks) if (Date.now() - l.at >= SLICE_TTL) nameLooks.delete(w);
+  return namesCovered([...nameLooks].map(([w, l]) => [w, l.full] as const), word) ? null : word;
+}
+
+async function lookUpNames(word: string): Promise<void> {
+  nameLooks.set(word, { ...(await channelsWith(word)), at: Date.now() });
+  for (const w of nameLooks.keys()) {
+    if (nameLooks.size <= NAME_LOOKS_MAX) break;
+    nameLooks.delete(w);
+  }
+  found = [...nameLooks.values()].flatMap((l) => l.rows);
+  notify();
+}
+
 // ---------------------------------------------------------------- the suggestion scheduler
 
 const sched = {
@@ -744,10 +815,11 @@ function suggestPlan(text: string): SliceSpec | null {
   return { anchor: a.anchor, field: a.field };
 }
 
-/** Runs the node plan for a settled text; at most one suggestion request is in flight. */
+/** Runs the node plan for a settled text: its videos and its channels, for one text at a time. */
 function runSuggest(text: string) {
   const spec = suggestPlan(text);
-  if (!spec) {
+  const word = namePlan(text);
+  if (!spec && word === null) {
     sched.pending = null;
     stopBusy();
     return;
@@ -758,15 +830,17 @@ function runSuggest(text: string) {
     return;
   }
   sched.inflight = true;
-  void fetchSlice(spec)
-    .catch(() => undefined)
-    .finally(() => {
-      sched.inflight = false;
-      const next = sched.pending;
-      sched.pending = null;
-      if (next !== null) runSuggest(next);
-      else stopBusy();
-    });
+  // Each shows as soon as it is here.
+  void Promise.allSettled([
+    spec && fetchSlice(spec),
+    word !== null && lookUpNames(word),
+  ]).then(() => {
+    sched.inflight = false;
+    const next = sched.pending;
+    sched.pending = null;
+    if (next !== null) runSuggest(next);
+    else stopBusy();
+  });
 }
 
 /** Plans node work for `text` after the typing pause (300 ms on touch, 220 ms with a mouse). */
@@ -808,7 +882,11 @@ export type SuggestRow =
       watched: boolean;
       fill: string;
       hits: Hits;
+      /** Where the typed words are in the channel's name. */
+      nameHits: Hits;
     }
+  /** The words name more channels than fit. */
+  | { kind: 'channels'; key: 'channels'; text: string }
   | {
       kind: 'category';
       key: `k:${number}`;
@@ -860,6 +938,8 @@ interface RowSources {
   feedNames: string[];
   myNames: string[] | undefined;
   live: readonly Slice[];
+  /** Channels looked up by name. */
+  found: readonly ChannelResult[];
 }
 
 /**
@@ -905,49 +985,37 @@ function buildRows(q: ParsedQuery, src: RowSources): SuggestRow[] {
     }
   }
 
-  // Channels: subscriptions and follows, your names, then names met in history, lists and slices.
-  const qj = q.all.join('');
-  const chans = new Map<string, { name: string; subscribed: boolean }>();
-  const addName = (name: string, subscribed: boolean) => {
+  // Channels: subscriptions and follows, your names, names met in history, lists and slices, and
+  // those the node has by that name.
+  const chans = new Map<string, NamedChannel>();
+  const addName = (name: string, how: Partial<NamedChannel>) => {
     const k = name.toLowerCase();
-    if (!chans.has(k) && !hide.has(k)) chans.set(k, { name, subscribed });
+    if (hide.has(k)) return;
+    const c = chans.get(k);
+    if (!c) chans.set(k, { name, subscribed: false, known: false, latest: 0, ...how });
+    else if (how.latest && how.latest > c.latest) c.latest = how.latest;
   };
-  src.feedNames.forEach((n) => addName(n, true));
-  src.myNames?.forEach((n) => addName(n, false));
-  src.history?.forEach((v) => addName(v.name, false));
-  src.lists?.forEach((l) => l.videos.forEach((v) => addName(v.name, false)));
-  for (const s of src.live) for (const r of s.rows) addName(r.name, false);
-  const chanRows: { name: string; subscribed: boolean; rank: number }[] = [];
-  for (const c of chans.values()) {
-    const nj = joinedName(c.name);
-    const rank =
-      nj === qj
-        ? 0
-        : nj.startsWith(qj)
-          ? c.subscribed
-            ? 1
-            : 2
-          : qj.length >= 3 && nj.includes(qj)
-            ? 3
-            : -1;
-    if (rank >= 0) chanRows.push({ ...c, rank });
-  }
-  chanRows
-    .sort((a, b) => a.rank - b.rank || a.name.length - b.name.length)
-    .slice(0, ROWS.channel)
-    .forEach((c) =>
-      out.push({
-        kind: 'channel',
-        key: `c:${c.name.toLowerCase()}`,
-        name: c.name,
-        subscribed: c.subscribed,
-        hits: hitRanges(c.name, q.all),
-      })
-    );
+  src.feedNames.forEach((n) => addName(n, { subscribed: true }));
+  src.myNames?.forEach((n) => addName(n, { known: true }));
+  src.history?.forEach((v) => addName(v.name, { known: true }));
+  src.lists?.forEach((l) => l.videos.forEach((v) => addName(v.name, { known: true })));
+  src.found.forEach((c) => addName(c.name, { latest: c.latest }));
+  for (const s of src.live) for (const r of s.rows) addName(r.name, { latest: r.created });
+  const named = channelsNamed(chans.values(), q.words, q.all.join(''));
+  const channelRow = (c: NamedChannel): SuggestRow => ({
+    kind: 'channel',
+    key: `c:${c.name.toLowerCase()}`,
+    name: c.name,
+    subscribed: c.subscribed,
+    hits: hitRanges(c.name, q.all),
+  });
+  const more: SuggestRow[] = named.length > ROWS.channel ? [{ kind: 'channels', key: 'channels', text: q.text }] : [];
+  out.push(...named.slice(0, ROWS.channel).map(channelRow));
+  const afterChannels = out.length;
 
   // Videos: history and saved lists first, then everything the session slices hold.
   const cat = q.phrase.length >= 3 ? categoryCalled(q.phrase) : undefined;
-  const room = Math.min(ROWS.video, ROWS.max - out.length - (cat ? 1 : 0));
+  const room = Math.min(ROWS.video, ROWS.max - out.length - more.length - (cat ? 1 : 0));
   if (room > 0) {
     const watched = new Set(
       (src.history ?? []).map((v) => `${v.name}/${v.metadataId}`)
@@ -971,12 +1039,16 @@ function buildRows(q: ParsedQuery, src: RowSources): SuggestRow[] {
       const k = `${name}/${metadataId}`;
       if (seen.has(k) || hide.has(name.toLowerCase()) || isGone(name, metadataId)) return;
       seen.add(k);
-      if (!passesSuggest(ix, q.words)) return;
-      const group = ix.titleJ.startsWith(q.phrase)
-        ? 0
-        : ix.titleJ.includes(q.phrase)
-          ? 1
-          : 2;
+      // A word of its channel's name counts too ("slayer phone"); with nothing in the title it comes last.
+      const inTitle = q.words.filter((w) => startsAny(ix.titleT, w)).length;
+      if (inTitle < q.words.length && !q.words.every((w) => startsAny(ix.titleT, w) || startsAny(ix.nameT, w))) return;
+      const group = !inTitle
+        ? 3
+        : ix.titleJ.startsWith(q.phrase)
+          ? 0
+          : ix.titleJ.includes(q.phrase)
+            ? 1
+            : 2;
       found.push({ name, metadataId, ix, lib, at, group });
     };
     src.history?.forEach((v) =>
@@ -1006,9 +1078,15 @@ function buildRows(q: ParsedQuery, src: RowSources): SuggestRow[] {
           watched: watched.has(`${v.name}/${v.metadataId}`),
           fill: fillOf(v.ix.title),
           hits: hitRanges(v.ix.title, q.all),
+          nameHits: hitRanges(v.name, q.words.filter((w) => !startsAny(v.ix.titleT, w))),
         })
       );
   }
+
+  // Few videos: more of the channels. All of them are a page of their own.
+  const spare = Math.max(0, ROWS.max - out.length - more.length - (cat ? 1 : 0));
+  const extra = named.slice(ROWS.channel, Math.min(ROWS.channelMost, ROWS.channel + spare)).map(channelRow);
+  out.splice(afterChannels, 0, ...extra, ...(named.length > ROWS.channel + extra.length ? more : []));
 
   if (cat)
     out.push({
@@ -1031,6 +1109,7 @@ export function useSuggestions(
 ): { rows: SuggestRow[]; busy: boolean } {
   const q = useMemo(() => parseQuery(text), [text]);
   const live = useSyncExternalStore(subscribeSlices, slicesSnapshot);
+  const found = useSyncExternalStore(subscribeSlices, foundNames);
   const busy = useSyncExternalStore(subscribeSlices, isBusy);
   const keep = useSearchPrefs((s) => s.keepSearches);
   const nodeSuggest = useSearchPrefs((s) => s.nodeSuggest);
@@ -1063,10 +1142,11 @@ export function useSuggestions(
         feedNames,
         myNames,
         live,
+        found,
       }),
     // goneV: a video found deleted leaves the rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [q, keep, recent, hidden, history, lists, feedNames, myNames, live, goneV]
+    [q, keep, recent, hidden, history, lists, feedNames, myNames, live, found, goneV]
   );
   return { rows, busy: open && hasWords && busy };
 }
@@ -1282,42 +1362,16 @@ export function useVideoSearch(q: string, cats: readonly number[]) {
 
 // ---------------------------------------------------------------- channels tab
 
-export interface ChannelResult {
-  name: string;
-  latest: number;
-}
-
-/** Channels with Q-Tube videos whose name holds every word: 1 request (2 in the fallback). */
+/** Channels with Q-Tube videos whose name holds every word. */
 export async function channelResults(q: ParsedQuery): Promise<ChannelResult[]> {
   if (!q.words.length) return [];
-  const base = {
-    service: 'DOCUMENT',
-    identifier: VIDEO_PREFIX,
-    name: sendForm(q, longest(q.words)),
-    exactmatchnames: false,
-  };
-  let rows = await search({
-    ...base,
-    mode: 'LATEST',
-    reverse: true,
-    limit: 100,
-  });
-  // On a node with its cache off, LATEST is applied before the filters and finds nothing.
-  if (!rows.length)
-    rows = (
-      await search({ ...base, reverse: true, limit: SLICE_LIMIT })
-    ).filter((r) => r.size > 64 && r.identifier.endsWith('_metadata'));
+  const { rows } = await channelsWith(sendForm(q, longest(q.words)));
   const qj = q.all.join('');
-  const by = new Map<string, ChannelResult>();
-  for (const r of rows) {
-    const nj = joinedName(r.name);
-    if (!q.words.every((w) => nj.includes(w))) continue;
-    const k = r.name.toLowerCase();
-    const c = by.get(k);
-    if (!c) by.set(k, { name: r.name, latest: r.created });
-    else c.latest = Math.max(c.latest, r.created);
-  }
-  return [...by.values()].sort(
+  const all = rows.filter((c) => {
+    const nj = joinedName(c.name);
+    return q.words.every((w) => nj.includes(w));
+  });
+  return all.sort(
     (a, b) =>
       Number(joinedName(b.name) === qj) - Number(joinedName(a.name) === qj) ||
       b.latest - a.latest

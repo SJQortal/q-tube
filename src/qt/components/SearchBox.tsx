@@ -7,6 +7,7 @@ import {
   PlaySquare,
   Search,
   TextSearch,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -160,6 +161,8 @@ function Lead({ row, phone }: { row: Row; phone: boolean }) {
       return <History />;
     case 'channel':
       return <Avatar name={row.name} size={phone ? 32 : 28} />;
+    case 'channels':
+      return <Users />;
     case 'video': {
       // Only a poster some card already loaded: a suggestion never fetches one.
       const src = queryClient.getQueryData<string | null>(
@@ -176,7 +179,7 @@ function Lead({ row, phone }: { row: Row; phone: boolean }) {
   }
 }
 
-function rowLabel(row: Row): { l1: ReactNode; l2?: string } {
+function rowLabel(row: Row): { l1: ReactNode; l2?: ReactNode } {
   switch (row.kind) {
     case 'link': {
       const { page, name, id } = row.link;
@@ -201,12 +204,17 @@ function rowLabel(row: Row): { l1: ReactNode; l2?: string } {
       return { l1: marked(row.text, row.hits) };
     case 'channel':
       return { l1: marked(row.name, row.hits), l2: t('Channel') };
+    case 'channels':
+      return { l1: t('Channels named “{q}”', { q: row.text }) };
     case 'video':
       return {
         l1: marked(row.title, row.hits),
-        l2: row.watched
-          ? `${row.name} · ${tc('a video', 'watched')}`
-          : row.name,
+        l2: (
+          <>
+            {marked(row.name, row.nameHits)}
+            {row.watched && ` · ${tc('a video', 'watched')}`}
+          </>
+        ),
       };
     case 'category':
       return { l1: row.label, l2: t('Category') };
@@ -422,6 +430,10 @@ export function SearchBox() {
       case 'channel':
         close();
         return navigate(channelPath(row.name));
+      case 'channels':
+        rememberSearch(row.text);
+        close();
+        return navigate(`/search?${new URLSearchParams({ q: row.text, tab: 'channels' })}`);
       case 'video':
         close();
         return navigate(watchPath(row.name, row.metadataId));
