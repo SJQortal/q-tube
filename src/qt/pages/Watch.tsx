@@ -189,7 +189,7 @@ interface RankedOrder {
 }
 
 /** What the page shown last had (Up next, and what became of its video): made anew in another language, it goes on with it. */
-let pageWas: { here: string; order: RankedOrder | null; stage: number; shown: number; playerFailed: boolean; skipCancelled: boolean; playlistEnded: boolean } | null = null;
+let pageWas: { here: string; goesOn: boolean; playback: { current: { time: number; duration: number } }; order: RankedOrder | null; stage: number; shown: number; playerFailed: boolean; skipCancelled: boolean; playlistEnded: boolean } | null = null;
 
 /** How the Up next list goes on: what its end does, and what to say there. */
 interface Endless {
@@ -223,7 +223,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   // A shared link's moment (t=90, 90s, 1:30, 1m30s, 1h2m3s).
   const [linkAt] = useState(() => parseStart(watchQuery.get('t')));
   const player = useRef<QPlayerHandle>(null);
-  const playback = useRef({ time: 0, duration: 0 });
+  const [was] = useState(() => (madeAnew() && pageWas?.here === videoKey({ name, metadataId: listedBy(identifier) }) ? pageWas : null));
+  const playback = useRef(was?.playback.current ?? { time: 0, duration: 0 });
   // A link with a moment opened for this page while it shows (Hub, a notification): it goes there.
   useEffect(() => onStartAsked((s) => player.current?.seek(s)), []);
   const shell = useRef<HTMLDivElement>(null);
@@ -246,7 +247,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const { data: frames } = useExtracts(name, metadataId, Boolean(video?.extracts));
 
   // Opened by Next, Up next or its playlist going on, not by hand.
-  const [goesOn] = useState(() => wentOnTo(videoKey({ name, metadataId })));
+  const [goesOn] = useState(() => was?.goesOn ?? wentOnTo(videoKey({ name, metadataId })));
   useEffect(() => goOnTo(''), []);
   // Where to start: where you stopped last time.
   const startAt = useMemo(() => {
@@ -375,7 +376,6 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const channelFeed = useFeed({ names: [name], limit: 16 }, !inDisplay);
   const topic = video ? mainGenre(video) : null;
   const related = useFeed({ categories: topic ? [topic] : [], limit: 16 }, Boolean(topic) && !inDisplay);
-  const [was] = useState(() => (madeAnew() && pageWas?.here === here ? pageWas : null));
   // Endless: 1 = more of the category, 2 = the newest videos (Home's For you list: free once Home was open), 3 = done.
   const [stage, setStage] = useState(was?.stage ?? 1);
   const latest = useFeed({ categories: [], limit: 60 }, stage >= 2 && !inDisplay);
@@ -548,8 +548,8 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
   const [skipCancelled, setSkipCancelled] = useState(was?.skipCancelled ?? false);
   const [playlistEnded, setPlaylistEnded] = useState(was?.playlistEnded ?? false);
   useEffect(() => {
-    pageWas = { here, order, stage, shown, playerFailed, skipCancelled, playlistEnded };
-  }, [here, order, stage, shown, playerFailed, skipCancelled, playlistEnded]);
+    pageWas = { here, goesOn, playback, order, stage, shown, playerFailed, skipCancelled, playlistEnded };
+  }, [here, goesOn, order, stage, shown, playerFailed, skipCancelled, playlistEnded]);
   useEffect(() => {
     const el = shell.current;
     if (!el || !inQueue) return;

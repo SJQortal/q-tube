@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { keepList, listFor, useVideoList } from '../../lib/music/videoList';
-import { cameBack } from '../../lib/router';
+import { cameBack, madeAnew } from '../../lib/router';
 
 /** The address of the video's page that is shown. */
 let shownAt = '';
@@ -18,7 +18,8 @@ export function useListOf(here: string): {
   const [back] = useState(cameBack);
   // Before the page looks for a list of its own.
   useLayoutEffect(() => {
-    shownAt = location.pathname;
+    // (Made anew in another language it is no other page: it may be the one being left.)
+    if (!madeAnew()) shownAt = location.pathname;
     listFor(here, back);
   }, [here, back]);
   const keys = useVideoList((s) => s.keys);
