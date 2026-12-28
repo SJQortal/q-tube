@@ -9,6 +9,7 @@ export const CHANGELOG: { version: string; date: string; parts: { title: string;
         title: 'New everywhere',
         notes: [
           'A new, much faster Q-Tube: pages open at once from what your device remembers, and Back returns you to the same spot.',
+          'Q-Tube speaks the twelve languages of Qortal Hub and follows the one you choose there. Settings has a choice of its own. What people publish stays as they wrote it.',
           'Five looks: Q-Tube Lite (plain and fast), Q-Tube Premium (matches Qortal Hub), Q-Tube Classic, Black and White, with accent colours, their own icons and their own loading animation.',
           'Made for phones too: a bar at the bottom, swipes between tabs, and a Back button that closes what is open first.',
           'What comes from another app says so, and the name of that app opens it there in a new tab: a song in Q-Music, its artist in Ear-Bump, an album in Q-Share, an episode in SubWire, a comment in Torq, a movie in Subscreen.',
