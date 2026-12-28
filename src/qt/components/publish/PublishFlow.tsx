@@ -188,6 +188,8 @@ type Notice = {
   text: string;
   /** About the subtitle files: gone once they are complete. */
   subtitles?: boolean;
+  /** About songs that no video could be made of: gone with them. */
+  songs?: boolean;
 } | null;
 
 /** What the area for the files says. Songs are taken in all three; Video speaks only of videos. */
@@ -1189,6 +1191,7 @@ export function PublishFlow({
     if (!failed) return made;
     setNotice({
       tone: 'danger',
+      songs: true,
       text:
         failed === ready.length
           ? t('No video could be made, so nothing was published.')
@@ -1696,7 +1699,7 @@ export function PublishFlow({
         </header>
 
         <div ref={body} className="pub-body" tabIndex={-1}>
-          {notice && !(notice.subtitles && !draftsNeed(subFiles)) && !(name && notice.text === tr(NAMES_UNREAD)) && (
+          {notice && !(notice.subtitles && !draftsNeed(subFiles)) && !(notice.songs && !items.some((i) => i.trouble)) && !(name && notice.text === tr(NAMES_UNREAD)) && (
             <div className={clsx('pub-note', notice.tone)} role="alert">
               {notice.tone === 'info' ? (
                 <Info aria-hidden="true" />
