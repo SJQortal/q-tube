@@ -60,7 +60,8 @@ export function SongMenu({
   up?: boolean;
 }) {
   const [button, setButton] = useState<HTMLElement | null>(null);
-  const [saving, setSaving] = useState(false);
+  /** The one that was there when it was pressed: in the player the next one can start meanwhile. */
+  const [saving, setSaving] = useState<Song | null>(null);
   return (
     <>
       <Menu
@@ -87,16 +88,16 @@ export function SongMenu({
             playing={playing}
             onRemove={onRemove}
             removeLabel={removeLabel}
-            onSave={() => setSaving(true)}
+            onSave={() => setSaving(song)}
             close={close}
           />
         )}
       </Menu>
       {saving && button && (
         <SaveMenuLazy
-          save={toSave(song)}
+          save={toSave(saving)}
           anchor={button}
-          onClose={() => setSaving(false)}
+          onClose={() => setSaving(null)}
         />
       )}
     </>
