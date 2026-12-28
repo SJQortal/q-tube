@@ -392,6 +392,24 @@ test('another window of Q-Tube: what it dealt with goes, what it could not publi
   assert.equal(b.paid.length + b.published.length, 0);
 });
 
+test('another app empties the storage: what is paid stays, and is written down again', async () => {
+  const q = open();
+  const s = one();
+  const x = one({ video: OTHER });
+  q.here.send(s);
+  await q.pays();
+  await q.no(DECLINED);
+  q.here.send(x);
+  await q.pays();
+  q.here.send(one({ video: { ...OTHER, metadataId: 'qtube_vid_boats_cccccc_metadata' } }));
+  kept.clear();
+  page.dispatchEvent(Object.assign(new Event('storage'), { key: null }));
+  assert.deepEqual([q.states(), q.states(OTHER)], [['unpublished'], ['publishing']]);
+  // (Those of the tests before are written down again too.)
+  const ours = written().filter((w) => [s.identifier, x.identifier].includes(w.identifier));
+  assert.deepEqual(ours.map((w) => [w.identifier, w.asked]), [[s.identifier, false], [x.identifier, true]]);
+});
+
 test('what does not look like a paid Super Like is left out', () => {
   const paid = { signature: '5'.repeat(88), at: Date.now() };
   const good = { ...one(), at: Date.now(), paid };

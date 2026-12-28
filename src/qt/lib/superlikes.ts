@@ -272,7 +272,9 @@ export function ownSuperlikes(host: SuperlikeHost) {
   // Another window of Q-Tube wrote: what it has dealt with goes here too, and what it could not publish shows.
   globalThis.addEventListener?.('storage', (e) => {
     const { key } = e as StorageEvent;
-    if (key !== KEY && key !== null) return;
+    // Another app emptied the storage they all share: what is paid is written down again.
+    if (key === null) return all.forEach((s) => s.paid && s.state !== 'sent' && writePaid(s) && written.add(s.identifier));
+    if (key !== KEY) return;
     const kept = readPaid();
     for (const s of [...all.values()])
       if (s.state === 'unpublished' && written.has(s.identifier) && !running.has(s.identifier) && !kept.some((k) => k.identifier === s.identifier)) all.delete(s.identifier);
