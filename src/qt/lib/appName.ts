@@ -1,9 +1,9 @@
 // The name this copy of Q-Tube is published under. Anyone can publish a copy under a name of their
 // own: the same build knows by itself where it runs, so nothing has to be changed for it.
-const w = window as Window & { _qdnName?: string; _qdnService?: string };
+const w = globalThis as typeof globalThis & { _qdnName?: string; _qdnService?: string };
 
 function published(): string | null {
-  const fromPath = /^\/render\/APP\/([^/]+)/i.exec(location.pathname)?.[1];
+  const fromPath = /^\/render\/APP\/([^/]+)/i.exec(w.location?.pathname ?? '')?.[1];
   try {
     if (fromPath) return decodeURIComponent(fromPath);
   } catch {
@@ -18,7 +18,8 @@ const name = published();
 export const otherName: string | null = name && name.toLowerCase() !== Q_TUBE.toLowerCase() ? name : null;
 /**
  * The name in links to titles and people. Videos, channels and playlists are always shared as
- * Q-Tube's: those open for everyone, whichever copy they came from.
+ * Q-Tube's: those open for everyone, whichever copy they came from. What only the newest version
+ * can show (songs, playlists with songs, episodes of only sound) goes by this name (inThisApp).
  */
 export const APP_NAME = otherName ?? Q_TUBE;
 

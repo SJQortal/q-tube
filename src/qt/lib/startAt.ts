@@ -1,5 +1,6 @@
 // A link's moment: `t=` on a video's address (t=90, t=90s, t=1:30, t=1m30s, t=1h2m3s), and the
 // link that carries it. Plain values only, so they are tested on their own (scripts/test-start-at.mjs).
+import { inThisApp } from './appName.ts';
 import { isSubwireEpisode, listedBy } from './sources/subwire.ts';
 
 /** The longest start a link may ask for: a day. Anything past the video's end is held back by the player. */
@@ -30,11 +31,12 @@ export function parseStart(raw: string | null | undefined): number | null {
 /** A moment as a link writes it: whole seconds (every Q-Tube that reads `t=` reads these). */
 export const startParam = (seconds: number): string => String(Math.max(0, Math.floor(seconds)));
 
-/** The link to a video (always Q-Tube's, so it opens for everyone), at `at` seconds when given (1 s or more). */
+/** The link to a video (Q-Tube's, so it opens for everyone), at `at` seconds when given (1 s or more). */
 export function videoLink(name: string, metadataId: string, at?: number | null): string {
   const id = listedBy(metadataId);
-  // (Only the display of Podcasts plays an episode of only sound.)
-  const link = `qortal://APP/Q-Tube/${isSubwireEpisode(id) ? 'podcasts/' : ''}video/${encodeURIComponent(name)}/${id}`;
+  const path = `video/${encodeURIComponent(name)}/${id}`;
+  // (Only the display of Podcasts plays an episode of only sound, and only the newest version has it.)
+  const link = isSubwireEpisode(id) ? inThisApp(`qortal://APP/Q-Tube/podcasts/${path}`) : `qortal://APP/Q-Tube/${path}`;
   return at != null && at >= 1 ? `${link}?t=${startParam(at)}` : link;
 }
 

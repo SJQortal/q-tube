@@ -13,6 +13,7 @@ import { useHold, useKeep } from '../lib/gone';
 import { t, tc, tn } from '../lib/i18n.ts';
 import { playSongs } from '../lib/music/player';
 import { songOfVideo } from '../lib/music/videoSong';
+import { playlistLink } from './playlist/actions';
 import { playlistCount } from '../lib/playlistSongs.ts';
 import { listedPlace, shownOrder } from '../lib/playlistOrder.ts';
 import { goOnTo } from '../lib/startPlace.ts';
@@ -242,7 +243,7 @@ function entryTitle(v: PlaylistItem, cardTitle?: string | null): string {
   return v.label || v.episodeTitle || v.playlistTitle || cardTitle || v.title;
 }
 
-const playlistShareLink = (pl: Playlist, index: number) => `qortal://APP/Q-Tube/playlist/${encodeURIComponent(pl.name)}/${encodeURIComponent(pl.identifier)}?i=${index}`;
+const playlistShareLink = (pl: Playlist, index: number) => `${playlistLink(pl, pl.songs?.length)}?i=${index}`;
 
 /** The playlist header's Share: the playlist's link, at the video playing. */
 function copyPlaylistLink(pl: Playlist, index: number) {

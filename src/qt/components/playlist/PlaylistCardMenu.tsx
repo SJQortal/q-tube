@@ -21,8 +21,8 @@ export function SavePlaylistButton({ p, size = 'sm' }: { p: PlaylistRef; size?: 
   );
 }
 
-/** The ⋯ menu of a playlist card. Clicks stay in the menu (the card around it is a link). */
-export function PlaylistCardMenu({ p, className }: { p: PlaylistRef; className?: string }) {
+/** The ⋯ menu of a playlist card (`songs`: how many it has beside its videos). Clicks stay in the menu (the card around it is a link). */
+export function PlaylistCardMenu({ p, songs, className }: { p: PlaylistRef; songs?: number; className?: string }) {
   const session = useSession();
   const own = Boolean(session) && isMine(p.name);
   const s = useSavedPlaylist(p);
@@ -54,7 +54,7 @@ export function PlaylistCardMenu({ p, className }: { p: PlaylistRef; className?:
               icon={<Copy />}
               onClick={() => {
                 close();
-                copyAndSay(playlistLink(p), () => toast.success(t('Playlist link copied'), t('Paste it in Q-Chat, a Q-App or a message.')));
+                copyAndSay(playlistLink(p, songs), () => toast.success(t('Playlist link copied'), t('Paste it in Q-Chat, a Q-App or a message.')));
               }}
             >
               {t('Copy link')}

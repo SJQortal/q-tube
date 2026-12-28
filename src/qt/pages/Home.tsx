@@ -327,7 +327,7 @@ export function PlaylistCard({ p, showChannel = true }: { p: PlaylistCardData; s
             </span>
           </div>
         </div>
-        {!sum?.removed && <PlaylistCardMenu p={{ name: p.name, identifier: p.identifier, title, created: p.created }} />}
+        {!sum?.removed && <PlaylistCardMenu p={{ name: p.name, identifier: p.identifier, title, created: p.created }} songs={songs} />}
       </div>
     </Link>
   );

@@ -160,7 +160,7 @@ export default function SongPlaylistPage({
               aria-label={t('Share: copy playlist link')}
               data-tip={t('Copy playlist link')}
               onClick={() =>
-                copyAndSay(playlistLink(pl), () =>
+                copyAndSay(playlistLink(pl, pl.songs?.length), () =>
                   toast.success(
                     t('Playlist link copied'),
                     t('Paste it in Q-Chat, a Q-App or a message.')
