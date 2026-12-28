@@ -449,6 +449,9 @@ const isTalk = (id: number): boolean => id === PODCAST || id === INTERVIEW;
 /** Whether a title says that it is a podcast or an interview. */
 export const isTalkFiled = (v: Filed): boolean =>
   (exactGenres(v) ?? []).some(isTalk);
+/** Whether a video is in Music. (A talk about music has a page of its own.) */
+export const isMusicFiled = (v: Filed): boolean =>
+  inEveryGenre(v, [MUSIC]) && !isTalkFiled(v);
 
 /** What podcasts and interviews are about: categories of videos, so that every app finds them there too. */
 export const PODCAST_TOPICS: readonly number[] = [

@@ -3,7 +3,7 @@
 // app (and LinQ / YT-LinQ) write them, so all of them show the same videos and conversations.
 import { parseCategoryHeader } from './categories';
 import { keepClip } from './clipStore';
-import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, isTalkFiled, MUSIC } from './genres';
+import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, isMusicFiled, MUSIC } from './genres';
 import { newestOlderComments, newestSharedComments } from './commentIndex';
 import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, mediaFormat } from './fileName';
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
@@ -455,11 +455,7 @@ const LISTED_MAX = 5000;
 export const musicVideos = () =>
   videosFound(
     genreSearches([MUSIC]).map((one) => ({ ...one, limit: LISTED_MAX })),
-    (r) => {
-      // (A talk about music has a page of its own.)
-      const filed = filedFromHeader(r.metadata?.description);
-      return inEveryGenre(filed, [MUSIC]) && !isTalkFiled(filed);
-    },
+    (r) => isMusicFiled(filedFromHeader(r.metadata?.description)),
   );
 /**
  * Videos that may be podcasts or interviews (lib/podcasts/episodes.ts knows which of them are), the
