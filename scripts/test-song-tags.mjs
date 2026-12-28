@@ -20,6 +20,16 @@ test('texts in every script that ID3 knows', () => {
   assert.deepEqual(words(u), ['Lågt vatten', 'Ada, Bo', 'Ὠδή']);
 });
 
+test('the number on the album, behind that of the disc', () => {
+  const id = (...list) => readId3(id3(3, list.map(([name, text]) => id3Frame(name, bytes(0, text))))).track;
+  assert.deepEqual([id(['TRCK', '3/12']), id(['TRCK', '03'], ['TPOS', '2/2']), id(['TPOS', '2']), id(['TRCK', 'A1']), id(['TRCK', '0'])], [1003, 2003, null, null, null]);
+  assert.equal(readId3(id3(2, [bytes('TRK', be(3, 3), bytes(0, '11'))])).track, 1011);
+  assert.equal(vorbisTags(comments('TRACKNUMBER=7', 'DISCNUMBER=3')).track, 3007);
+  assert.equal(vorbisTags(comments('TITLE=Tide')).track, null);
+  const data = (n) => box('data', be(0, 8), be(0, 2), be(n, 2), be(12, 2), be(0, 2));
+  assert.equal(itunesTags(bytes(new Uint8Array(0), box('udta', box('meta', be(0, 4), box('ilst', box('trkn', data(5)), box('disk', data(2))))))).track, 2005);
+});
+
 test('ID3 version 2, with its short names and its own kind of picture', async () => {
   const f = (name, body) => bytes(name, be(body.length, 3), body);
   const t = readId3(id3(2, [f('TT2', bytes(0, 'Tide\0')), f('TP2', bytes(0, 'Band')), f('TAL', bytes(0, 'Shore')), f('PIC', bytes(0, 'PNG', 3, 'front\0', png(7)))]));

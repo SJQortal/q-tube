@@ -84,6 +84,7 @@ import {
   useRecentNames,
   useSession,
   useSetActiveName,
+  videosChanged,
 } from '../../lib/queries';
 import { openQuickRev } from '../../lib/rev';
 import { revVideoProblem } from '../../lib/revLimits.ts';
@@ -844,7 +845,7 @@ export function PublishFlow({
     const sum = summaryOf(s);
     if (sum.uploaded.length) savePrefs(kind, filed);
     if (sum.listed.length) {
-      void queryClient.invalidateQueries({ queryKey: ['feed'] });
+      videosChanged();
       void queryClient.invalidateQueries({ queryKey: ['playlists'] });
     }
     void queryClient.invalidateQueries({ queryKey: ['balance'] });

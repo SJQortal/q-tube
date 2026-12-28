@@ -28,6 +28,8 @@ import { isSongFile, type SongInfo } from './songVideo';
 
 export interface Item {
   key: string;
+  /** The same for all that were picked at once. */
+  pick: string;
   file: File;
   title: string;
   description: string;
@@ -94,6 +96,7 @@ export const needsPicture = (it: Item): boolean =>
 export function newItem(file: File): Item {
   return {
     key: `v${++seq}`,
+    pick: '',
     file,
     title: titleFromFileName(file.name),
     description: '',
@@ -141,10 +144,34 @@ export function localItemOf(
   );
 }
 
+/**
+ * Songs of one album that were picked at once, by their numbers on it: a file window or a drop hands
+ * them over in an order of its own, and a playlist takes them as they stand here. The rest stay put.
+ */
+function byTrack(items: Item[]): Item[] {
+  const albums = new Map<string, Item[]>();
+  for (const it of items) {
+    if (!it.song?.album || !it.song.track) continue;
+    const album = `${it.pick}/${it.song.album.toLowerCase()}`;
+    const songs = albums.get(album);
+    if (songs) songs.push(it);
+    else albums.set(album, [it]);
+  }
+  const at = new Map<Item, Item>();
+  for (const was of albums.values()) {
+    const now = [...was].sort((a, b) => a.song!.track! - b.song!.track!);
+    was.forEach((it, i) => at.set(it, now[i]));
+  }
+  return items.map((it) => at.get(it) ?? it);
+}
+
 export function itemsReducer(items: Item[], a: ItemAction): Item[] {
   switch (a.type) {
     case 'add':
-      return [...items, ...a.items];
+      return [
+        ...items,
+        ...a.items.map((it) => ({ ...it, pick: a.items[0].key })),
+      ];
     case 'update':
       return items.map((it) => (it.key === a.key ? { ...it, ...a.patch } : it));
     case 'ready':
@@ -163,23 +190,25 @@ export function itemsReducer(items: Item[], a: ItemAction): Item[] {
           : it
       );
     case 'song':
-      return items.map((it) =>
-        it.key === a.key
-          ? {
-              ...it,
-              phase: 'ready',
-              progress: 1,
-              duration: a.song.duration,
-              song: a.song,
-              ownCover: a.cover,
-              cover: it.custom ? it.custom.cover : a.cover,
-              // Its name can have been typed while the file was read.
-              title:
-                it.title === titleFromFileName(it.file.name)
-                  ? cut(titleFromTags(a.song) ?? it.title, TITLE_MAX)
-                  : it.title,
-            }
-          : it
+      return byTrack(
+        items.map((it) =>
+          it.key === a.key
+            ? {
+                ...it,
+                phase: 'ready',
+                progress: 1,
+                duration: a.song.duration,
+                song: a.song,
+                ownCover: a.cover,
+                cover: it.custom ? it.custom.cover : a.cover,
+                // Its name can have been typed while the file was read.
+                title:
+                  it.title === titleFromFileName(it.file.name)
+                    ? cut(titleFromTags(a.song) ?? it.title, TITLE_MAX)
+                    : it.title,
+              }
+            : it
+        )
       );
     case 'remove': {
       // Picks of the removed video go with it.

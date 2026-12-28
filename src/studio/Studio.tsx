@@ -16,7 +16,7 @@ import { clearDrafts } from '../qt/lib/subtitles/drafts';
 import { HOST } from '../qt/lib/core';
 import { t } from '../qt/lib/i18n.ts';
 import { listingPublished } from '../qt/lib/metaDoc';
-import { queryClient, useActiveName } from '../qt/lib/queries';
+import { queryClient, useActiveName, videosChanged } from '../qt/lib/queries';
 import { routeNow } from '../qt/lib/router';
 import { useUi, type PublishType } from '../qt/lib/store';
 import { EnumTheme, themeAtom } from '../state/global/theme';
@@ -42,7 +42,7 @@ function close() {
   // Its new title, picture and text show everywhere, in place of what this device kept.
   if (studio?.kind === 'edit') void listingPublished(String(studio.video.user), String(studio.video.id));
   // New or changed videos show up without a reload.
-  void queryClient.invalidateQueries({ queryKey: ['feed'] });
+  videosChanged();
   void queryClient.invalidateQueries({ queryKey: ['video'] });
   void queryClient.invalidateQueries({ queryKey: ['playlists'] });
 }
