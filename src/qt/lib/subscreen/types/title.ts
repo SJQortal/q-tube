@@ -72,6 +72,8 @@ export interface CatalogItem {
   videoCodec?: string;
   videoReference?: VideoRef;
   episodes?: VideoRef[];
+  /** Q-Tube: a playlist with so many songs. */
+  songs?: number;
   sources?: TitleRef[];
   /** The same show from other publishers, kept whole. The first is the one in lists. */
   versions?: SeriesVersion[];
@@ -132,6 +134,8 @@ export interface PlaylistMetadataDocument {
   htmlDescription?: string;
   image?: string;
   videos?: VideoRef[];
+  /** Q-Tube: how many songs it has too (lib/playlistSongs.ts). */
+  songs?: number;
   commentsId?: string;
   category: number;
   subcategory?: number;

@@ -133,7 +133,7 @@ export const SongRow = memo(function SongRow({
       </Link>
       {!inAlbum && (
         <span className="sr-when">
-          <Ago at={song.created} />
+          {song.created ? <Ago at={song.created} /> : null}
         </span>
       )}
       <LikeSong song={song} />

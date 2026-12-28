@@ -218,7 +218,7 @@ function GridWait({ className }: { className?: string }) {
 }
 
 /** A list in its order, or mixed. */
-function PlayAll({ songs }: { songs: readonly Song[] }) {
+export function PlayAll({ songs }: { songs: readonly Song[] }) {
   if (!songs.length) return null;
   return (
     <>
@@ -894,15 +894,18 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
   );
 }
 
-/** The top of the page of one artist, album or song: its picture and what is known of it. */
-function Hero({
+/** The top of the page of one artist, album, song or playlist: its picture and what is known of it. */
+export function Hero({
   cover,
+  picture,
   round,
   title,
   children,
   actions,
 }: {
   cover: MusicFile | null | undefined;
+  /** A playlist's own picture (a data: address), instead of a cover: drawn whole, whatever its shape. */
+  picture?: string | null;
   round?: boolean;
   title: string;
   children: ReactNode;
@@ -917,10 +920,17 @@ function Hero({
       >
         <ArrowLeft />
       </IconButton>
-      <SongCover
-        cover={cover}
-        className={round ? 'mu-hero-cover round' : 'mu-hero-cover'}
-      />
+      {picture ? (
+        <span className="mu-hero-cover mu-hero-picture" aria-hidden="true">
+          <img src={picture} alt="" draggable={false} />
+          <img src={picture} alt="" draggable={false} />
+        </span>
+      ) : (
+        <SongCover
+          cover={cover}
+          className={round ? 'mu-hero-cover round' : 'mu-hero-cover'}
+        />
+      )}
       <div className="mu-hero-text">
         <h1 className="clamp-2">{title}</h1>
         {children}
@@ -1206,7 +1216,7 @@ function AlbumPage({
 }
 
 /** What the publisher wrote about an album: its first lines, the rest on a press. */
-function About({ text }: { text: string }) {
+export function About({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const long = text.length > 220 || text.split('\n').length > 3;
   return (

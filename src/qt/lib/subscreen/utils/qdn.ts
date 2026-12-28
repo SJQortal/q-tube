@@ -950,6 +950,7 @@ function fromPlaylistDocument(
       data.videos?.find((video) => normalizeDuration(video.duration))?.duration
     ),
     episodes: data.videos || [],
+    ...(data.songs ? { songs: data.songs } : {}),
     commentsId: data.commentsId || deriveCommentsId(meta.identifier, 'playlist'),
     commentsName: meta.name,
   };

@@ -53,6 +53,7 @@ import '../styles/upnext.css';
 const WatchNextDialog = lazy(() => import('../components/WatchNextDialog'));
 const GenresDialog = lazy(() => import('../components/GenresDialog'));
 const PlaylistWatch = lazy(() => import('../components/PlaylistQueue'));
+const SongPlaylistPage = lazy(() => import('./SongPlaylist'));
 const WatchScreenExtras = lazy(() => import('../components/WatchScreenExtras'));
 // The transcript (from the video's subtitles), the first time it is opened.
 const Transcript = lazy(() => import('../components/Transcript'));
@@ -86,10 +87,29 @@ export function PlaylistPage({ name, id }: { name: string; id: string }) {
   if (isLoading) return <WatchSkeleton />;
   if (error || !pl || !listed) return <Banner tone="danger">{error ? errorText(error) : t('This playlist could not be loaded.')}</Banner>;
   if (pl.removed) return <Banner tone="info">{t('This playlist was removed by its publisher.')}</Banner>;
+  // `?i=` is the entry's place in the playlist as listed (on every device the same video).
+  let named = query.get('i') ? Math.max(0, Math.floor(Number(query.get('i')) || 0)) : null;
+  // A classic Q-Tube link names the entry instead: /playlist/<channel>/<id>/DOCUMENT/<name>/<metadataId>.
+  if (named === null) {
+    const tail = path.split('/').filter(Boolean).slice(3).map(decodeURIComponent);
+    if (tail.length >= 3 && tail[0] === 'DOCUMENT') {
+      const found = listed.videos.findIndex((v) => v.name.toLowerCase() === tail[1].toLowerCase() && v.metadataId === (tail[2].endsWith('_metadata') ? tail[2] : `${tail[2]}_metadata`));
+      if (found >= 0) named = found;
+    }
+  }
+  const playable = pl.videos.findIndex((v) => keep(v.name, v.metadataId));
+  // With songs it plays in the music player. (A link of one of its videos opens that video.)
+  if (pl.songs?.length && (named === null || playable < 0))
+    return (
+      <Suspense fallback={<WatchSkeleton />}>
+        <SongPlaylistPage pl={pl} places={at} />
+      </Suspense>
+    );
   if (!pl.videos.length) {
-    if (!listed.videos.length) return <Banner tone="info">{t('This playlist is empty.')}</Banner>;
+    const all = [...listed.videos, ...(listed.songs ?? []).map((s) => s.song)];
+    if (!all.length) return <Banner tone="info">{t('This playlist is empty.')}</Banner>;
     // Every video is from a channel you hid: they can be shown again from here.
-    const names = [...new Map(listed.videos.filter((v) => isHiddenName(hide, v.name)).map((v) => [v.name.toLowerCase(), v.name])).values()];
+    const names = [...new Map(all.filter((v) => isHiddenName(hide, v.name)).map((v) => [v.name.toLowerCase(), v.name])).values()];
     return (
       <Banner
         tone="info"
@@ -100,23 +120,19 @@ export function PlaylistPage({ name, id }: { name: string; id: string }) {
           </Button>
         }
       >
-        {names.length === 1 ? t('Every video in this playlist is from {name}, a channel you hid.', { name: names[0] }) : t('Every video in this playlist is from channels you hid.')}
+        {listed.songs?.length
+          ? names.length === 1
+            ? t('Everything in this playlist is from {name}, a channel you hid.', { name: names[0] })
+            : t('Everything in this playlist is from channels you hid.')
+          : names.length === 1
+            ? t('Every video in this playlist is from {name}, a channel you hid.', { name: names[0] })
+            : t('Every video in this playlist is from channels you hid.')}
       </Banner>
     );
   }
-  const playable = pl.videos.findIndex((v) => keep(v.name, v.metadataId));
   if (playable < 0) return <Banner tone="info">{t('Every video in this playlist was deleted by its publisher.')}</Banner>;
-  // `?i=` is the entry's place in the playlist as listed (on every device the same video). Opened
-  // without an entry: at the first one its publisher did not delete.
-  let place = query.get('i') ? Math.max(0, Math.floor(Number(query.get('i')) || 0)) : listedPlace(at, playable);
-  // A classic Q-Tube link names the entry instead: /playlist/<channel>/<id>/DOCUMENT/<name>/<metadataId>.
-  if (!query.get('i')) {
-    const tail = path.split('/').filter(Boolean).slice(3).map(decodeURIComponent);
-    if (tail.length >= 3 && tail[0] === 'DOCUMENT') {
-      const found = listed.videos.findIndex((v) => v.name.toLowerCase() === tail[1].toLowerCase() && v.metadataId === (tail[2].endsWith('_metadata') ? tail[2] : `${tail[2]}_metadata`));
-      if (found >= 0) place = found;
-    }
-  }
+  // Opened without an entry: at the first one its publisher did not delete.
+  const place = named ?? listedPlace(at, playable);
   return (
     <Suspense fallback={<WatchSkeleton />}>
       <PlaylistWatch pl={pl} index={shownPlace(at, place, pl.videos.length)} at={at} listed={listed.videos.length} />

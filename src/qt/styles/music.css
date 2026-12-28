@@ -600,8 +600,79 @@
   }
 }
 
+/* A playlist's own picture: whole, over a blurred copy that fills the square. */
+.mu-hero-picture {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.mu-hero-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mu-hero-picture img:first-child {
+  object-fit: cover;
+  filter: blur(14px) brightness(0.7);
+  transform: scale(1.15);
+}
+
+/* ---------------------------------------------------------------- a playlist with songs */
+/* (Its address is one of the watch pages, which have no room around them.) */
+.song-playlist {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 28px 32px 56px;
+}
+.spl-channel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.song-playlist > .song-list {
+  margin-bottom: 32px;
+}
+/* Pictures of videos are wide: those of the songs stand in the middle of the same room. */
+.spl-mixed .sr-lead {
+  width: 78px;
+}
+.spl-mixed .sr-lead .vthumb {
+  width: 78px;
+  border-radius: var(--r-xs);
+}
+.spl-mixed .sr-lead > .song-cover + .sr-state {
+  inset: 0 17px;
+}
+.spl-film {
+  width: 13px;
+  height: 13px;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
 /* ---------------------------------------------------------------- phones */
+@media (max-width: 1100px) {
+  .song-playlist {
+    padding: 22px 22px 48px;
+  }
+}
 @media (max-width: 760px) {
+  .song-playlist {
+    padding: 18px 16px 40px;
+  }
+  .spl-mixed .sr-lead,
+  .spl-mixed .sr-lead .vthumb {
+    width: 64px;
+  }
+  .spl-mixed .sr-lead > .song-cover + .sr-state {
+    inset: 0 10px;
+  }
   .section-page-head:has(.mu-search) .actions,
   .mu-search {
     width: 100%;

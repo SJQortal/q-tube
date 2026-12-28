@@ -1,5 +1,6 @@
 // Ported from Subscreen src/utils/qdnParse.ts @ ee4455e; keep in step with it.
 import { cleanGenres, kindOf } from '../../genres';
+import { readPlaces } from '../../playlistSongs.ts';
 import { validYear } from './releaseYear';
 import type {
   PersonDocument,
@@ -157,6 +158,8 @@ export function parsePlaylistDocument(value: unknown): PlaylistMetadataDocument 
   doc.htmlDescription = text(value.htmlDescription);
   doc.image = typeof value.image === 'string' ? value.image : undefined;
   doc.videos = videos;
+  const { songs } = readPlaces({ songs: value.songs }, () => null);
+  if (songs.length) doc.songs = songs.length;
   doc.commentsId = text(value.commentsId, 200);
   doc.subcategory = finite(value.subcategory);
   const genres = cleanGenres(value.genres, kindOf(doc.category));
