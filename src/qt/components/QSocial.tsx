@@ -615,7 +615,7 @@ function SuperLikeCard({ s, tips, lit, at, children }: { s: SupportItem; tips: b
     <div
       ref={at ?? here}
       className={clsx('superlike', s.muted && 'muted', fresh && 'fresh', lit && 'focused', own && ownLook(own))}
-      data-own={own?.identifier}
+      data-id={s.row?.identifier}
       {...(mine && { tabIndex: -1, role: 'group', 'aria-label': t('Super Like'), 'aria-describedby': statusId })}
     >
       {s.muted ? (

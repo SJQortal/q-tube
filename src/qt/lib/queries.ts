@@ -896,8 +896,8 @@ export function useSuperlikes(v: VideoRefInput | null, load = true) {
   });
 }
 
-/** A Super Like's card on the page, while it is not published. */
-const cardOf = (s: OwnSuperlike) => [...document.querySelectorAll<HTMLElement>('.superlike[data-own]')].find((el) => el.dataset.own === s.identifier && el.getClientRects().length > 0);
+/** A Super Like's card on the page, also once the node lists it. */
+const cardOf = (s: OwnSuperlike) => [...document.querySelectorAll<HTMLElement>('.superlike[data-id]')].find((el) => el.dataset.id === s.identifier && el.getClientRects().length > 0);
 /** Whether its card is before the user's eyes, and so says itself what became of it. */
 function isSeen(s: OwnSuperlike): boolean {
   const card = cardOf(s);
