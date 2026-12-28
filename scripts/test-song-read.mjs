@@ -252,7 +252,7 @@ test('songs that would not play say why', async () => {
   await refused(m4a({ entry: mp4aEntry('mp4a', 0xa5) }).blob, /AC-3/);
   await refused(file('FORM', be(100, 4), 'AIFFCOMM', noise(100)), /AIFF/);
   await refused(file([0x30, 0x26, 0xb2, 0x75], noise(200)), /WMA/);
-  await refused(file('wvPk', noise(200)), /WavPack/);
+  await refused(file('wvpk', noise(200)), /WavPack/);
   await refused(file(wav(noise(100), { kind: 7, bits: 8 })), /WAV \(µ-law\)/);
   await refused(file(noise(5000)), /not a song that Q-Tube can read/);
   await refused(file('just some words'), /not a song/);

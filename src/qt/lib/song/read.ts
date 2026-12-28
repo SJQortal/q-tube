@@ -45,7 +45,7 @@ function nameOf(b: Uint8Array): string | null {
   if (word === 'FORM') return 'AIFF';
   if (word === 'caff') return 'CAF';
   if (word === 'MAC ') return 'Monkey’s Audio (APE)';
-  if (word === 'wvPk') return 'WavPack';
+  if (word === 'wvpk') return 'WavPack';
   if (word === 'MThd') return 'MIDI';
   if (word === '#!AM') return 'AMR';
   if (word === 'DSD ' || word === 'FRM8') return 'DSD';
