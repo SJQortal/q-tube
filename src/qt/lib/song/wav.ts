@@ -39,6 +39,8 @@ export async function readWav(
   let big = 0;
   for (let at = 12; at + 8 <= src.size;) {
     const b = await src.at(at, 8);
+    // Room that a recorder had set aside and did not need.
+    if (data && !b[0]) break;
     const name = letters(b, 0, 4);
     let size = le(b, 4, 4);
     at += 8;

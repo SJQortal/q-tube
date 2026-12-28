@@ -290,6 +290,14 @@ test('a WAV: whole numbers and floating ones, and a size that was never written'
   assert.deepEqual([read.title, read.artist], ['Shed', 'Oars']);
 });
 
+test('a WAV with a lot of nothing behind it is not looked through to its end', async () => {
+  const all = file(wav(noise(4000)), new Uint8Array(12 << 20));
+  let reads = 0;
+  const s = await readSongFile({ size: all.size, slice: (from, to) => (reads++, all.slice(from, to)) });
+  assert.equal(s.sound.length, 1000);
+  assert.equal(reads, 1);
+});
+
 test('no file, however damaged, hangs the reader or gets another error than ours', async () => {
   const frames = range(30, (i) => flacFrame(i, 0, 50));
   const songs = [
