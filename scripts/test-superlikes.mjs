@@ -337,10 +337,16 @@ test('it is there once, whether the node lists it or not', async () => {
   // Read again before the node lists it: still there, on top.
   assert.deepEqual(q.here.withSent({ ...VIDEO, name: 'HARBOR LANE' }, list).map((l) => l.name), ['Ann', 'Cid']);
   assert.equal(q.here.withSent(OTHER, list), list);
-  // Listed: the node's own from then on.
+  // Listed: the node's own from then on. The page is told once it has that list, not before.
   const listed = [{ ...asListed(q.only()), created: Date.now() + 500 }, older];
+  let told = 0;
+  q.here.onChange(() => told++);
   assert.equal(q.here.withSent(VIDEO, listed), listed);
   assert.deepEqual(q.states(), []);
+  await settle();
+  assert.equal(told, 0);
+  mock.timers.tick(1);
+  assert.equal(told, 1);
   assert.equal(q.here.withSent(VIDEO, list), list);
 });
 

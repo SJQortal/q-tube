@@ -270,7 +270,11 @@ export function ownSuperlikes(host: SuperlikeHost) {
     const here = [...all.values()].filter((s) => keyOf(s.video) === keyOf(video));
     const there = here.filter((s) => listed.some((l) => isSameSuperlike(l, s)));
     there.forEach(remove);
-    if (there.length) changed();
+    if (there.length) {
+      views.clear();
+      // Told once the list with them is in place: a page drawn between the two would have them nowhere.
+      setTimeout(() => subs.forEach((f) => f()), 0);
+    }
     const sent = here.filter((s) => s.state === 'sent' && !there.includes(s) && !isOver(s));
     return sent.length ? [...sent.map(asListed), ...listed].sort((a, b) => b.created - a.created) : listed;
   }
