@@ -285,20 +285,26 @@ export function toSave(
   songs: readonly Song[],
   at: number
 ): { songs: Song[]; left: number } {
-  const once = [...new Map(songs.map((s) => [s.key, s])).values()];
+  const once = (some: readonly Song[]) => [
+    ...new Map(some.map((s) => [s.key, s])).values(),
+  ];
   const encoder = new TextEncoder();
+  const taken = new Set<string>();
   let bytes = 0;
   const fits = (s: Song): boolean => {
+    if (taken.has(s.key)) return true;
+    if (taken.size === SAVED_MAX) return false;
     bytes += encoder.encode(JSON.stringify(entryOfSong(s))).length + 12;
-    return bytes <= SAVED_BYTES;
+    if (bytes > SAVED_BYTES) return false;
+    taken.add(s.key);
+    return true;
   };
-  let from = Math.max(
-    0,
-    once.findIndex((s) => s.key === songs[at]?.key)
-  );
+  let from = Math.max(0, at);
   let to = from;
-  while (to < once.length && to - from < SAVED_MAX && fits(once[to])) to++;
-  if (to === once.length)
-    while (from > 0 && to - from < SAVED_MAX && fits(once[from - 1])) from--;
-  return { songs: once.slice(from, to), left: once.length - (to - from) };
+  while (to < songs.length && fits(songs[to])) to++;
+  if (to === songs.length) while (from > 0 && fits(songs[from - 1])) from--;
+  return {
+    songs: once(songs.slice(from, to)),
+    left: once(songs).length - taken.size,
+  };
 }

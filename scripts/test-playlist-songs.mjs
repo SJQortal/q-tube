@@ -467,6 +467,17 @@ test('of a long queue, what plays and what comes goes first', () => {
   assert.deepEqual(titles(P.toSave(queue, 1900)), ['Tune 1500', 'Tune 1999', 500, 1500]);
 });
 
+test('what comes is saved also when what plays was at the start already', () => {
+  const queue = [0, ...Array.from({ length: 700 }, (_, i) => i + 1), 0, 900, 1, 901].map((n) => P.songOfEntry(ear(n)));
+  const r = P.toSave(queue, 701);
+  const titles = r.songs.map((s) => s.title);
+  assert.deepEqual(titles.slice(-4), ['Tune 0', 'Tune 900', 'Tune 1', 'Tune 901']);
+  // Before them what played last, and nothing twice.
+  assert.equal(titles[0], 'Tune 205');
+  assert.equal(new Set(titles).size, 500);
+  assert.equal(r.left, 203);
+});
+
 test('the longest songs that can be saved still fit what a public node takes', async () => {
   const wide = (n) => '\u6b4c'.repeat(n);
   const queue = Array.from({ length: 1000 }, (_, i) =>
