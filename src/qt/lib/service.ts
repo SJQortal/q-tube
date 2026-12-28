@@ -27,6 +27,7 @@ import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
 import type { PeerAnswer } from './peers.ts';
+import { NoAnswer, PUBLISH_WITHIN_MS, saysNoAnswer, type NewSuperlike, type Payment } from './superlikes.ts';
 import { noteStreams } from './nodeStreams';
 import { askAnew } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
@@ -47,6 +48,7 @@ import {
   Lru,
   qr,
   qtubeHash,
+  qtubeHashNow,
   randomSuffix,
   request,
   resourceUrl,
@@ -347,9 +349,11 @@ export function isMine(name: string): boolean {
   return Boolean(session?.names.some((n) => n.toLowerCase() === name.toLowerCase()));
 }
 
-export async function publish(spec: Record<string, unknown>): Promise<void> {
-  await qr({ action: 'PUBLISH_QDN_RESOURCE', ...spec });
+/** Gives back what the host says of it: the transaction, from Hub. */
+export async function publish(spec: Record<string, unknown>): Promise<unknown> {
+  const done = await qr({ action: 'PUBLISH_QDN_RESOURCE', ...spec });
   forgetMissing({ service: String(spec.service), name: String(spec.name), identifier: String(spec.identifier) });
+  return done;
 }
 
 // ================================================================ feeds
@@ -1751,7 +1755,7 @@ function sigOf(description: string | undefined | null): string | null {
 }
 
 const paidFor = (p: { amount: number; recipient?: string; timestamp: number }, creator: string | null, postedAt: number): boolean =>
-  Boolean(creator) && p.amount >= SUPERLIKE_MIN && p.recipient === creator && Math.abs(p.timestamp - postedAt) <= 180_000;
+  Boolean(creator) && p.amount >= SUPERLIKE_MIN && p.recipient === creator && Math.abs(p.timestamp - postedAt) <= PUBLISH_WITHIN_MS;
 
 async function readSuperlike(r: SearchRow, creator: string | null): Promise<SuperLike | null> {
   return (await readSuperlikeFull(r, creator))?.s ?? null;
@@ -1874,11 +1878,12 @@ export async function superlikeListings(v: VideoRefInput, strict = false): Promi
 /**
  * A video's Super Likes (all of them, up to SUPERLIKES_MOST), each checked against its payment, newest
  * first. With more than a page of them, the newest page is checked first and handed to `first`, so
- * they can show while the older ones are checked (each is a payment and a message to read).
+ * they can show while the older ones are checked (each is a payment and a message to read). With
+ * `strict` a search that fails throws: it does not mean that there are none.
  */
-export async function superlikes(v: VideoRefInput, first?: (newest: SuperLike[]) => void): Promise<SuperLike[]> {
+export async function superlikes(v: VideoRefInput, first?: (newest: SuperLike[]) => void, strict = false): Promise<SuperLike[]> {
   const creator = await ownerForCheck(v.name);
-  const rows = await superlikeListings(v);
+  const rows = await superlikeListings(v, strict);
   const check = async ({ r, legacy }: { r: SearchRow; legacy: boolean }): Promise<SuperLike | null> => {
     const x = await readSuperlikeFull(r, creator);
     // 39 characters can be shared by two videos of one slug: an old-key Super Like counts only
@@ -1914,47 +1919,67 @@ export async function resolveSuperlike(r: SearchRow): Promise<SuperLike | null> 
   return s && s.video ? s : null;
 }
 
-export async function sendSuperlike(v: VideoRefInput & { amount: number; comment: string; paid?: string | null; as?: string | null }): Promise<SuperLike> {
-  const m = asName(v.as);
+/** A Super Like for `v` from `as` (else the active name), ready to be sent. Throws when it cannot be sent at all. */
+export function newSuperlike(v: VideoRefInput, x: { amount: number; comment: string; as?: string | null }): NewSuperlike {
+  const { name, address } = asName(x.as);
   // Any of your names: the QORT would go back to your own account.
   if (isMine(v.name)) throw new Error(t('You cannot Super Like your own video.'));
-  const amount = Math.round(Number(v.amount) * 1e8) / 1e8;
+  const amount = Math.round(Number(x.amount) * 1e8) / 1e8;
   if (!(amount >= SUPERLIKE_MIN)) throw new Error(t('A Super Like is at least {n} QORT.', { n: SUPERLIKE_MIN }));
-  const comment = String(v.comment || '').trim().slice(0, SUPERLIKE_MESSAGE_MAX);
-  const creator = (await nameData(v.name))?.owner;
-  if (!creator) throw new Error(t('“{name}” is not a registered name.', { name: v.name }));
-  let signature = v.paid || '';
-  if (!signature) {
-    const tx = await qr<{ signature?: string }>({ action: 'SEND_COIN', coin: 'QORT', recipient: creator, amount });
-    signature = String(tx?.signature || '');
-    if (!signature) throw new Error(t('The payment did not go through.'));
+  return {
+    identifier: `${SUPERLIKE_PREFIX}${qtubeHashNow(v.metadataId)}_${randomSuffix()}`,
+    address,
+    name,
+    video: { name: v.name, metadataId: v.metadataId },
+    amount,
+    comment: String(x.comment || '').trim().slice(0, SUPERLIKE_MESSAGE_MAX),
+  };
+}
+
+/** Pays for a Super Like: straight to the creator's account, once the user said yes in the host. */
+export async function paySuperlike({ video, amount }: NewSuperlike): Promise<Payment> {
+  let of = await nameData(video.name);
+  if (!of) {
+    // A node that did not answer is asked again, not remembered as "no such name".
+    nameDataCache.delete(video.name.toLowerCase());
+    of = await nameData(video.name);
   }
-  try {
-    const identifier = `${SUPERLIKE_PREFIX}${await qtubeHash(v.metadataId)}_${randomSuffix()}`;
-    await publish({
-      name: m.name,
-      service: 'BLOG_COMMENT',
-      identifier,
-      title: '',
-      description: `**sig:${signature};${SUPERLIKE_FOR}:${v.name}_${SUPERLIKE_SUFFIX};nm:${v.name.slice(0, 20)}**`,
-      tags: [SUPERLIKE_PREFIX],
-      filename: 'superlike_metadata.json',
-      data64: toBase64(
-        JSON.stringify({
-          comment,
-          transactionReference: signature,
-          notificationInformation: { name: v.name, identifier: v.metadataId, for: `${v.name}_${SUPERLIKE_SUFFIX}` },
-          about:
-            "Super likes are a way to support your favorite content creators. Attach a message to the Super like and have your message seen before normal comments. There is a minimum superLikeAmount for a Super like. Each Super like is verified before displaying to make there aren't any non-paid Super likes",
-        }),
-      ),
-    });
-    return { name: m.name, identifier, amount, comment, created: Date.now(), signature };
-  } catch (err) {
-    const e = new Error(t('Your {amount} QORT reached {name}, but the Super Like message was not published: {why}', { amount, name: v.name, why: errorText(err) })) as Error & { paid?: string };
-    e.paid = signature;
-    throw e;
-  }
+  if (!of?.owner) throw new PhraseError(phrase('“{name}” is not a registered name.', { name: video.name }));
+  const asked = Date.now();
+  const tx = await qr<{ signature?: string; timestamp?: number }>({ action: 'SEND_COIN', coin: 'QORT', recipient: of.owner, amount }).catch((e: unknown) => {
+    // It may have gone out all the same.
+    throw saysNoAnswer(errorText(e)) ? new NoAnswer(errorText(e)) : e;
+  });
+  const signature = String(tx?.signature || '');
+  // The host said yes, but not to what: nobody can tell from here that nothing was paid.
+  if (!signature) throw new NoAnswer('no signature');
+  // The time to publish the message runs from the payment's own time, where the host tells it.
+  const at = Number(tx?.timestamp);
+  const now = Date.now();
+  return { signature, at: at > asked - 60_000 && at <= now ? at : now };
+}
+
+/** Publishes the message of a paid Super Like. Gives back the time it has on QDN. */
+export async function publishSuperlike({ identifier, name, video, comment, paid }: NewSuperlike & { paid: Payment }): Promise<number> {
+  const done = await publish({
+    name: asName(name).name,
+    service: 'BLOG_COMMENT',
+    identifier,
+    title: '',
+    description: `**sig:${paid.signature};${SUPERLIKE_FOR}:${video.name}_${SUPERLIKE_SUFFIX};nm:${video.name.slice(0, 20)}**`,
+    tags: [SUPERLIKE_PREFIX],
+    filename: 'superlike_metadata.json',
+    data64: toBase64(
+      JSON.stringify({
+        comment,
+        transactionReference: paid.signature,
+        notificationInformation: { name: video.name, identifier: video.metadataId, for: `${video.name}_${SUPERLIKE_SUFFIX}` },
+        about:
+          "Super likes are a way to support your favorite content creators. Attach a message to the Super like and have your message seen before normal comments. There is a minimum superLikeAmount for a Super like. Each Super like is verified before displaying to make there aren't any non-paid Super likes",
+      }),
+    ),
+  });
+  return Number((done as { timestamp?: unknown } | null)?.timestamp) || Date.now();
 }
 
 export async function balance(): Promise<number | null> {

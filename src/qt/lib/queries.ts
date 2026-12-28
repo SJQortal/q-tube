@@ -3,12 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { getAhead } from './ahead';
 import * as cm from './comments';
 import { dataUrlToObjectUrl } from './core';
+import { exactAmount } from './format';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
-import { t, tc } from './i18n.ts';
+import { t, tc, tp } from './i18n.ts';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
 import { onSubscriptionsChanged, startSync } from './sync';
-import { confirmDialog, toast, useSettings } from './store';
+import { confirmDialog, errorPhrase, isHubDecline, toast, useSettings } from './store';
+import { asListed, isSameSuperlike, isUnderWay, ownSuperlikes, tooLate, type OwnSuperlike } from './superlikes.ts';
 import type { ChannelInfo, CommentThread, FeedQuery, HistoryEntry, LibraryVideo, LikeSummary, LikeType, PlaylistCard, QComment, SuperLike, VideoRefInput } from './types';
 import { useHiddenKeys, useHiddenNames } from './hidden';
 import { dropHidden, isHiddenName } from './hiddenNames.ts';
@@ -879,26 +881,98 @@ export function useSuperlikes(v: VideoRefInput | null, load = true) {
     queryKey: key,
     // A video with hundreds shows its newest hundred once they are checked, not after all of them;
     // one that shows them all already (read again) keeps showing them until the new list is here.
-    queryFn: () =>
-      svc.superlikes(v!, (newest) => {
+    // Those sent from here that the node does not list yet are among them.
+    queryFn: async () => {
+      const first = (newest: SuperLike[]) => {
         if (queryClient.getQueryData(key) !== undefined) return;
-        someSuperlikes.add(newest);
-        queryClient.setQueryData(key, newest);
-      }),
+        const some = superLikesHere.withSent(v!, newest);
+        someSuperlikes.add(some);
+        queryClient.setQueryData(key, some);
+      };
+      // Read again (as when a message was not published: the node may be away), those there stay if it fails.
+      const listed = await svc.superlikes(v!, first, queryClient.getQueryData(key) !== undefined);
+      return superLikesHere.withSent(v!, listed);
+    },
     enabled: load && Boolean(v),
     staleTime: 2 * 60_000,
   });
 }
 
-export function useSendSuperlike(v: VideoRefInput | null) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (x: { amount: number; comment: string; paid?: string | null; as?: string | null }) => svc.sendSuperlike({ ...v!, ...x }),
-    onSuccess: (s) => {
-      qc.setQueryData<SuperLike[]>(qk.superlikes(v!.name, v!.metadataId), (old) => [s, ...(old || [])]);
-      void qc.invalidateQueries({ queryKey: ['balance'] });
-    },
-  });
+/** A Super Like's card on the page, also once the node lists it. */
+const cardOf = (s: OwnSuperlike) => [...document.querySelectorAll<HTMLElement>('.superlike[data-id]')].find((el) => el.dataset.id === s.identifier && el.getClientRects().length > 0);
+/** Whether its card is before the user's eyes, and so says itself what became of it. */
+function isSeen(s: OwnSuperlike): boolean {
+  const card = cardOf(s);
+  if (!card || document.hidden || (document.fullscreenElement && !document.fullscreenElement.contains(card))) return false;
+  const { top, bottom } = card.getBoundingClientRect();
+  return bottom > 56 && top < innerHeight;
+}
+
+/** The Super Likes sent from here: they show at once, and say there themselves what became of them. */
+export const superLikesHere = ownSuperlikes({
+  pay: svc.paySuperlike,
+  publish: svc.publishSuperlike,
+  account: () => svc.currentSession()?.address ?? null,
+  isDecline: isHubDecline,
+  why: errorPhrase,
+  told(s) {
+    const { name, metadataId } = s.video;
+    const key = qk.superlikes(name, metadataId);
+    if (s.state === 'publishing' || s.state === 'sent') void queryClient.invalidateQueries({ queryKey: ['balance'] });
+    if (s.state === 'sent') {
+      // Without a list there is nothing to add it to: it is read, and has this one then.
+      const list = queryClient.getQueryState<SuperLike[]>(key);
+      if (list?.data) queryClient.setQueryData<SuperLike[]>(key, [asListed(s), ...list.data.filter((l) => !isSameSuperlike(l, s))], { updatedAt: list.dataUpdatedAt });
+      else void queryClient.invalidateQueries({ queryKey: key });
+      if (!cardOf(s)) toast.success(t('Super Like sent to {name}', { name }), `${exactAmount(s.amount)} QORT${s.comment ? ` · “${s.comment.slice(0, 60)}”` : ''}`);
+    } else if (s.state === 'unpublished') {
+      // It may have gone out all the same, or be approved too late: the node knows.
+      if (s.why || s.created) void queryClient.invalidateQueries({ queryKey: key });
+      if (isSeen(s)) return;
+      const how = cardOf(s)
+        ? t('It is above the comments. Publish the message within 3 minutes of the payment: you will not pay again.')
+        : t('Open that video again within 3 minutes of the payment and publish it: you will not pay again.');
+      toast.error(t('Your Super Like for {name} is paid but not published', { name }), tooLate(s) ? undefined : how);
+    } else if (s.state === 'unknown') {
+      if (!isSeen(s)) toast.error(t('No answer about the payment'), t('Check your wallet first: if the {amount} QORT were sent, trying again pays a second time.', { amount: exactAmount(s.amount) }));
+    } else if (s.state === 'unpaid' && s.why && !isSeen(s)) toast.error(t('Your Super Like for {name} was not sent', { name }), tp(s.why));
+  },
+});
+
+/** Your Super Likes for a video that were sent from here, the newest first, whatever became of them. */
+export function useOwnSuperlikes(v: VideoRefInput | null): OwnSuperlike[] {
+  const address = useSession()?.address;
+  return useSyncExternalStore(superLikesHere.onChange, () => superLikesHere.own(address, v));
+}
+
+/** Whether another Super Like for the video has to wait: one at a time, as the message has to be published within 3 minutes of its payment. */
+export function useSuperlikeWaits(v: VideoRefInput | null): boolean {
+  return useOwnSuperlikes(v).some(isUnderWay);
+}
+
+/**
+ * Sends a Super Like for `v`. Everything after the press belongs to that video, account and name,
+ * whatever is on screen by then. Gives back its identifier, or null when it cannot be sent.
+ */
+export function sendSuperlike(v: VideoRefInput, x: { amount: number; comment: string; as?: string | null }): string | null {
+  try {
+    const s = svc.newSuperlike(v, x);
+    return superLikesHere.send(s) ? s.identifier : null;
+  } catch (err) {
+    toast.fail(t('Your Super Like for {name} was not sent', { name: v.name }), err);
+    return null;
+  }
+}
+
+/** Sends one that was not paid once more, with what was changed. */
+export function sendSuperlikeAgain(s: OwnSuperlike, v: VideoRefInput, x: { amount: number; comment: string; as?: string | null }): boolean {
+  try {
+    const { amount, comment, name } = svc.newSuperlike(v, x);
+    return superLikesHere.again(s.identifier, { amount, comment, name });
+  } catch (err) {
+    toast.fail(t('Your Super Like for {name} was not sent', { name: v.name }), err);
+    return false;
+  }
 }
 
 export function useBalance(enabled: boolean) {
