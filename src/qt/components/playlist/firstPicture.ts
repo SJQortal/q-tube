@@ -14,8 +14,9 @@ const PATIENCE = 7000;
 const SMALL = { maxWidth: 480, maxHeight: 480, quality: 0.8 };
 
 async function pictureOf(e: DraftEntry): Promise<string | null> {
-  if (!e.song) return (await loadMeta(e.name, e.metadataId))?.poster ?? null;
-  const url = e.song.cover && (await coverCame(e.song.cover, PATIENCE));
+  const url = e.song
+    ? e.song.cover && (await coverCame(e.song.cover, PATIENCE))
+    : (await loadMeta(e.name, e.metadataId))?.poster;
   return url ? shrinkPicture(url, SMALL) : null;
 }
 
