@@ -1183,6 +1183,8 @@ export function playlistHeaderCount(description: string | null | undefined): num
 interface PlaylistQuery {
   query?: string;
   names?: string[];
+  /** Filed under this category (genres.ts), or also under it. */
+  category?: number;
   limit?: number;
   offset?: number;
 }
@@ -1195,6 +1197,7 @@ function playlistRows(q: PlaylistQuery): Promise<SearchRow[]> {
     query: q.query?.trim() || undefined,
     name: names.length ? names : undefined,
     exactmatchnames: names.length ? true : undefined,
+    description: q.category === undefined ? undefined : `category:${q.category};`,
     includemetadata: true,
     reverse: true,
     limit: q.limit ?? 24,

@@ -13,6 +13,7 @@ import type { ChannelInfo, CommentThread, FeedQuery, HistoryEntry, LibraryVideo,
 import { useHiddenKeys, useHiddenNames } from './hidden';
 import { dropHidden, isHiddenName } from './hiddenNames.ts';
 import { onePerChannel } from './onePerChannel.ts';
+import { inEveryGenre, MUSIC } from './genres';
 import { keptPlaces } from './playlistOrder.ts';
 import { placesAmong } from './playlistSongs.ts';
 import { listedBy } from './sources/subwire.ts';
@@ -258,6 +259,21 @@ onGone((marks) => {
 
 export function usePlaylists(q: { query?: string; names?: string[] }, enabled = true) {
   return useQuery({ queryKey: ['playlists', q], queryFn: () => svc.playlists({ ...q, limit: 30 }), enabled, staleTime: 2 * 60_000 });
+}
+
+const MUSIC_PLAYLISTS = 100;
+
+/** The newest playlists filed under Music, without those of channels you hid. */
+export function useMusicPlaylists(enabled: boolean) {
+  const r = useQuery({
+    queryKey: ['playlists', 'music'],
+    queryFn: async () => (await svc.playlists({ category: MUSIC, limit: MUSIC_PLAYLISTS })).filter((p) => inEveryGenre(p, [MUSIC])),
+    enabled,
+    staleTime: 2 * 60_000,
+  });
+  const hide = useHiddenKeys();
+  const data = useMemo(() => r.data?.filter((p) => !isHiddenName(hide, p.name)), [r.data, hide]);
+  return { ...r, data };
 }
 
 /** A playlist card's picture, exact count and kind (read once the card is near the screen). */

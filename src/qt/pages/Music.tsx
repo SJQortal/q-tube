@@ -9,6 +9,7 @@ import {
   History,
   LayoutGrid,
   ListEnd,
+  ListMusic,
   MicVocal,
   Music,
   Pause,
@@ -100,6 +101,7 @@ import {
   useSongState,
 } from '../lib/music/player';
 import { refreshMusic, useMusicLists } from '../lib/music/store';
+import { useMusicPlaylists, useSession } from '../lib/queries';
 import { cameBack, channelPath, goBack, Link, navigate } from '../lib/router';
 import { scrollerOf } from '../lib/scroller';
 import {
@@ -109,7 +111,9 @@ import {
 } from '../lib/sources/links';
 import { confirmDialog, useSettings } from '../lib/store';
 import { usePullRefresh } from '../lib/touchGestures';
+import type { PlaylistCard as PlaylistCardData } from '../lib/types';
 import { Sentinel } from './Feed';
+import { PlaylistCard } from './Home';
 import { MusicVideos } from './MusicVideos';
 
 export function MusicPage({ path }: { path: string }) {
@@ -482,6 +486,7 @@ function Rows({ music }: { music: MusicData }) {
               ))}
         </ShelfRow>
       )}
+      <PlaylistShelf ready={!loading} />
       {lib.genres.length > 0 && (
         <ShelfRow
           title={t('Genres')}
@@ -526,6 +531,37 @@ function Rows({ music }: { music: MusicData }) {
         />
       )}
     </>
+  );
+}
+
+const HOME_PLAYLISTS = 24;
+
+/** The newest playlists of music, yours first. They are asked for once the songs are here. */
+function PlaylistShelf({ ready }: { ready: boolean }) {
+  const { data = [] } = useMusicPlaylists(ready);
+  const session = useSession();
+  const row = useMemo(() => {
+    const mine = new Set(session?.names.map((n) => n.toLowerCase()));
+    const isMine = (p: PlaylistCardData) => mine.has(p.name.toLowerCase());
+    return [...data.filter(isMine), ...data.filter((p) => !isMine(p))].slice(
+      0,
+      HOME_PLAYLISTS
+    );
+  }, [data, session]);
+  if (!row.length) return null;
+  return (
+    <ShelfRow
+      title={t('Playlists')}
+      icon={<ListMusic />}
+      count={row.length}
+      first={`${row[0].name}/${row[0].identifier}`}
+    >
+      {row.map((p) => (
+        <div key={`${p.name}/${p.identifier}`} className="shelf-item">
+          <PlaylistCard p={p} />
+        </div>
+      ))}
+    </ShelfRow>
   );
 }
 
