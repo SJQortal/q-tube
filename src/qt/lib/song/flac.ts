@@ -143,6 +143,14 @@ export async function readFlac(
   const starts = [start];
   const places = [0];
   let last = first;
+  /** One further on than the next should be: with the frames before it damaged, or no frame at all. */
+  let maybe: { at: number; frame: Frame } | null = null;
+  const add = (at: number, frame: Frame) => {
+    starts.push(at);
+    places.push(place(frame) - zero);
+    last = frame;
+    maybe = null;
+  };
   for (let at = start + 1; at < end;) {
     const b = (await src.at(at, HEAD)).subarray(0, end - at);
     const whole = at + b.length >= end;
@@ -152,13 +160,14 @@ export async function readFlac(
       if (next + HEAD > b.length && !whole) break;
       const f = flacFrame(b, next);
       if (!f || f.varies !== first.varies) continue;
-      // The frame after the last one, or one soon after when some are damaged. Anything else only
-      // looks like a frame.
       const ahead = place(f) - zero - places[places.length - 1];
-      if (ahead < last.samples || ahead > 64 * last.samples) continue;
-      starts.push(at + next);
-      places.push(places[places.length - 1] + ahead);
-      last = f;
+      if (ahead === last.samples) add(at + next, f);
+      else if (maybe && place(f) === place(maybe.frame) + maybe.frame.samples) {
+        // Sound looks like a frame once in a hundred songs, but not twice in a row.
+        add(maybe.at, maybe.frame);
+        add(at + next, f);
+      } else if (ahead > last.samples && ahead <= 64 * last.samples)
+        maybe = { at: at + next, frame: f };
     }
     at += next < 0 ? b.length : next;
   }

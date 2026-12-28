@@ -104,6 +104,20 @@ test('a FLAC over several pieces, one that is cut off, and one that lost a frame
   assert.equal(t.sound.length, 500 * 4096, 'the time of the lost one stays');
 });
 
+test('a FLAC with sound in it that looks like a frame further on', async () => {
+  const frames = range(80, (i) => flacFrame(i, 0, 9000));
+  frames[5].set(flacFrame(40).subarray(0, 6), 4000);
+  // Also where a frame is missing, right before the next real one.
+  frames[20].set(flacFrame(60).subarray(0, 6), 4000);
+  const f = file(...flac(frames, 0));
+  const s = await readSongFile(f);
+  await holds(f, s, frames);
+  assert.ok(s.sound.ticks.every((t) => t === 4096));
+  const less = await readSongFile(file(...flac(frames.filter((_, i) => i !== 21), 0)));
+  assert.equal(less.sound.sizes.length, 79);
+  assert.equal(less.sound.length, 80 * 4096);
+});
+
 /** The packets of a song as Ogg, as this app writes it. */
 const oggFile = (list, length, words = []) => new Blob(writeOgg(make.opusHead, list, length, words));
 
