@@ -268,7 +268,7 @@
   "Audio": "Ääni",
   "Audio Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis": "Äänikoodekit: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis",
   "Audio only": "Pelkkä ääni",
-  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or .mp3, .flac or .opus for a song that was one.": "Pelkkä ääni on videon oma ääni (ilman uudelleenkoodausta). Koskee MP4-videoita: tuloksena on .m4a-tiedosto, tai .mp3, .flac tai .opus, jos kappale oli alun perin sellainen.",
+  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or for a song an .mp3, .flac or .opus file, depending on what it was.": "Pelkkä ääni on videon oma ääni (ilman uudelleenkoodausta). Koskee MP4-videoita: tuloksena on .m4a-tiedosto, tai .mp3, .flac tai .opus, jos kappale oli alun perin sellainen.",
   "Audiobook": "Äänikirja",
   "Author ## of the Rev": "Tekijä",
   "Auto ## automatic": "Autom.",
@@ -990,7 +990,6 @@
   "It did not go through.": "Se ei mennyt läpi.",
   "It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "Se katoaa täältä ja Torqista. Kopioita voi jäädä joksikin aikaa joihinkin Qortal-solmuihin. Tästä menee yksi pieni julkaisumaksu.",
   "It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "Se katoaa täältä ja kaikista sovelluksista, joissa tämä keskustelu näkyy. Kopioita voi jäädä joksikin aikaa joihinkin Qortal-solmuihin. Tästä menee yksi pieni julkaisumaksu.",
-  "It does not play in this browser.": "Se ei toistu tässä selaimessa.",
   "It has no songs any more. ## an album": "Albumissa ei ole enää kappaleita.",
   "It has no subtitles yet: add a subtitle file ## the video": "Videossa ei ole vielä tekstitystä: lisää tekstitystiedosto",
   "It has not been published.": "Sitä ei ole julkaistu.",
@@ -2056,6 +2055,7 @@
   "Saved {when}": "Tallennettu {when}",
   "Saved · Save to…": "Tallennettu · Tallenna listaan…",
   "Saving its subtitles first": "Tallennetaan ensin sen tekstitykset",
+  "Saving publishes the playlist under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Tallentaminen julkaisee soittolistan nimellä {name} (yksi pieni maksu). Kappaleita ja videoita ei kopioida: soittolista on vain luettelo niistä.",
   "Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Tallentaminen julkaisee koko soittolistan uudelleen nimellä {name} (yksi pieni maksu). Kappaleita ja videoita ei kopioida: soittolista on vain luettelo niistä.",
   "Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.": "Tallentaminen julkaisee koko soittolistan uudelleen nimellä {name} (yksi pieni maksu). Videoita ei kopioida: soittolista on vain luettelo niistä.",
   "Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.": "Tallentaminen julkaisee tämän videon esittelyn uudelleen samalla julisteella, samoilla esikatselukuvilla ja samoilla tiedoilla. Vain Katso seuraavaksi -lista muuttuu.",
@@ -2570,6 +2570,7 @@
   "The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends just the playlist.": "Video on Q-Tubessa, mutta soittolistassa ”{title}” sitä ei vielä ole. Lähetä pelkkä soittolista painikkeella ”{button}”.",
   "The video is on its way…": "Video on tulossa…",
   "The video is saved on this device · Press to save it again": "Video on tallennettu tälle laitteelle · Tallenna se uudelleen painamalla",
+  "The video that was made does not play in this browser.": "Luotu video ei toistu tässä selaimessa.",
   "The video was published again while it downloaded. Try again.": "Video julkaistiin uudelleen latauksen aikana. Yritä uudelleen.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends it, and the subtitles that did not go through.": "Videot ovat Q-Tubessa, mutta soittolistassa ”{title}” niitä ei vielä ole. Lähetä soittolista ja läpi menemättömät tekstitykset painikkeella ”{button}”.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends just the playlist.": "Videot ovat Q-Tubessa, mutta soittolistassa ”{title}” niitä ei vielä ole. Lähetä pelkkä soittolista painikkeella ”{button}”.",
@@ -2612,7 +2613,7 @@
   "This Rev isn’t available right now.": "Tämä Rev ei ole juuri nyt saatavilla.",
   "This album is not in Music": "Tätä albumia ei ole Musiikissa",
   "This artist is not in Music": "Tätä artistia ei ole Musiikissa",
-  "This browser cannot convert {format} songs. Choose it as MP3, M4A, FLAC or Opus.": "Tämä selain ei voi muuntaa kappaleita, joiden muoto on {format}. Valitse sama kappale MP3-, M4A-, FLAC- tai Opus-tiedostona.",
+  "This browser cannot convert {format} files. Choose the song as an MP3, M4A, FLAC or Opus file.": "Tämä selain ei voi muuntaa kappaleita, joiden muoto on {format}. Valitse sama kappale MP3-, M4A-, FLAC- tai Opus-tiedostona.",
   "This browser cannot make a video of a song.": "Tämä selain ei pysty luomaan kappaleesta videota.",
   "This browser could not read the video, so snapshots and runtime will be missing. It may not play in Hub either; MP4 with AV1 video and Opus sound works best.": "Tämä selain ei pystynyt lukemaan videota, joten ruudut ja kesto puuttuvat. Se ei ehkä toistu Hubissakaan; parhaiten toimii MP4, jossa on AV1-kuva ja Opus-ääni.",
   "This category is new. Older videos about it are in others.": "Tämä kategoria on uusi. Vanhemmat aiheen videot ovat muissa kategorioissa.",
@@ -3610,6 +3611,10 @@
   "{n} songs and videos": {
     "one": "{n} kappale tai video",
     "other": "{n} kappaletta ja videota"
+  },
+  "{n} songs and videos are in the queue": {
+    "one": "{n} kappale tai video on jonossa",
+    "other": "{n} kappaletta ja videota on jonossa"
   },
   "{n} songs are in the queue": {
     "one": "{n} kappale on jonossa",

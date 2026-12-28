@@ -251,7 +251,7 @@
   "Audio": "音频",
   "Audio Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis": "音频编码：<b>Opus</b>、MP3、FLAC、PCM（8/16/32 位、μ-law）、Vorbis",
   "Audio only": "仅音频",
-  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or .mp3, .flac or .opus for a song that was one.": "“音频”会保存视频的原始声音（不重新编码），适用于 MP4 视频：保存为 .m4a 文件；由歌曲制成的视频也可能是 .mp3、.flac 或 .opus，取决于歌曲原来的格式。",
+  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or for a song an .mp3, .flac or .opus file, depending on what it was.": "“音频”会保存视频的原始声音（不重新编码），适用于 MP4 视频：保存为 .m4a 文件；由歌曲制成的视频也可能是 .mp3、.flac 或 .opus，取决于歌曲原来的格式。",
   "Audiobook": "有声书",
   "Author ## of the Rev": "作者",
   "Auto ## automatic": "自动",
@@ -956,7 +956,6 @@
   "It did not go through.": "未发送成功。",
   "It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "它会从这里和 Torq 中消失。副本可能会在部分 Qortal 节点上保留一段时间。需支付一笔小额发布费。",
   "It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "它会从这里以及所有显示此对话的应用中消失。副本可能会在部分 Qortal 节点上保留一段时间。需支付一笔小额发布费。",
-  "It does not play in this browser.": "生成的视频无法在此浏览器中播放。",
   "It has no songs any more. ## an album": "此专辑中已经没有歌曲了。",
   "It has no subtitles yet: add a subtitle file ## the video": "还没有字幕：添加字幕文件",
   "It has not been published.": "它尚未发布。",
@@ -2001,6 +2000,7 @@
   "Saved {when}": "{when}保存",
   "Saved · Save to…": "已保存 · 保存到…",
   "Saving its subtitles first": "先保存字幕",
+  "Saving publishes the playlist under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "保存时会以 {name} 的身份发布播放列表（需支付一笔小额手续费）。歌曲和视频不会被复制，播放列表只是列出它们。",
   "Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "保存时会以 {name} 的身份重新发布整个播放列表（需支付一笔小额手续费）。歌曲和视频不会被复制，播放列表只是列出它们。",
   "Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.": "保存时会以 {name} 的身份重新发布整个播放列表（需支付一笔小额手续费）。视频不会被复制，播放列表只是列出它们。",
   "Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.": "保存时会重新发布此视频的条目，海报、预览画面和详细信息保持不变，只有“接着看”列表会改变。",
@@ -2500,6 +2500,7 @@
   "The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends just the playlist.": "视频已在 Q-Tube 上，但播放列表“{title}”还没有列出它。点击“{button}”只会发送播放列表。",
   "The video is on its way…": "视频正在传输中…",
   "The video is saved on this device · Press to save it again": "视频已保存到此设备 · 点击可再次保存",
+  "The video that was made does not play in this browser.": "生成的视频无法在此浏览器中播放。",
   "The video was published again while it downloaded. Try again.": "下载期间视频被重新发布了。请重试。",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends it, and the subtitles that did not go through.": "视频已在 Q-Tube 上，但播放列表“{title}”还没有列出它们。点击“{button}”会发送播放列表，以及未发送成功的字幕。",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends just the playlist.": "视频已在 Q-Tube 上，但播放列表“{title}”还没有列出它们。点击“{button}”只会发送播放列表。",
@@ -2541,7 +2542,7 @@
   "This Rev isn’t available right now.": "这条 Rev 目前不可用。",
   "This album is not in Music": "“音乐”中没有此专辑",
   "This artist is not in Music": "“音乐”中没有此艺人",
-  "This browser cannot convert {format} songs. Choose it as MP3, M4A, FLAC or Opus.": "此浏览器无法转换 {format} 格式的歌曲。请选择这首歌的 MP3、M4A、FLAC 或 Opus 文件。",
+  "This browser cannot convert {format} files. Choose the song as an MP3, M4A, FLAC or Opus file.": "此浏览器无法转换 {format} 格式的歌曲。请选择这首歌的 MP3、M4A、FLAC 或 Opus 文件。",
   "This browser cannot make a video of a song.": "此浏览器无法将歌曲制成视频。",
   "This browser could not read the video, so snapshots and runtime will be missing. It may not play in Hub either; MP4 with AV1 video and Opus sound works best.": "此浏览器无法读取该视频，因此会缺少截图和时长。它在 Hub 中可能也无法播放；使用 AV1 视频和 Opus 音频的 MP4 效果最好。",
   "This category is new. Older videos about it are in others.": "这是新增的分类，相关的旧视频在其他分类中。",
@@ -3451,6 +3452,9 @@
   },
   "{n} songs and videos": {
     "other": "{n} 个歌曲和视频"
+  },
+  "{n} songs and videos are in the queue": {
+    "other": "已将 {n} 个歌曲和视频添加到播放队列"
   },
   "{n} songs are in the queue": {
     "other": "已将 {n} 首歌曲添加到播放队列"

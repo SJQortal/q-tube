@@ -378,7 +378,7 @@ export function SettingsPage() {
         <h3>
           <Download /> {t('Downloads')}
         </h3>
-        <Row title={t('The Download button saves')} hint={t("Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or .mp3, .flac or .opus for a song that was one.")}>
+        <Row title={t('The Download button saves')} hint={t("Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or for a song an .mp3, .flac or .opus file, depending on what it was.")}>
           <Segmented<DownloadKind>
             value={s.download}
             onChange={(download) => s.update({ download })}

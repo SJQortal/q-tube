@@ -268,7 +268,7 @@
   "Audio": "Heli",
   "Audio Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis": "Helikoodekid: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis",
   "Audio only": "Ainult heli",
-  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or .mp3, .flac or .opus for a song that was one.": "Ainult heli on video enda heli (ilma uuesti kodeerimata), MP4-videote puhul: .m4a-failina või, kui lugu oli algselt .mp3, .flac või .opus, siis samas vormingus.",
+  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or for a song an .mp3, .flac or .opus file, depending on what it was.": "Ainult heli on video enda heli (ilma uuesti kodeerimata), MP4-videote puhul: .m4a-failina või, kui lugu oli algselt .mp3, .flac või .opus, siis samas vormingus.",
   "Audiobook": "Audioraamat",
   "Author ## of the Rev": "Autor",
   "Auto ## automatic": "Autom.",
@@ -990,7 +990,6 @@
   "It did not go through.": "See ei läinud läbi.",
   "It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "See kaob siit ja Torqist. Koopiad võivad mõnes Qortali sõlmes veel mõnda aega alles olla. See maksab ühe väikese avaldamistasu.",
   "It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "See kaob siit ja kõigist rakendustest, kus seda vestlust näidatakse. Koopiad võivad mõnes Qortali sõlmes veel mõnda aega alles olla. See maksab ühe väikese avaldamistasu.",
-  "It does not play in this browser.": "See ei mängi selles brauseris.",
   "It has no songs any more. ## an album": "Selles albumis pole enam lugusid.",
   "It has no subtitles yet: add a subtitle file ## the video": "Videol pole veel subtiitreid: lisa subtiitrifail",
   "It has not been published.": "Seda pole avaldatud.",
@@ -2056,6 +2055,7 @@
   "Saved {when}": "Salvestatud {when}",
   "Saved · Save to…": "Salvestatud · Salvesta loendisse…",
   "Saving its subtitles first": "Enne salvestatakse subtiitrid",
+  "Saving publishes the playlist under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Salvestamisel avaldatakse esitusloend nime {name} all (üks väike tasu). Lugusid ja videoid ei kopeerita: esitusloend ainult loetleb neid.",
   "Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Salvestamisel avaldatakse kogu esitusloend uuesti nime {name} all (üks väike tasu). Lugusid ja videoid ei kopeerita: esitusloend ainult loetleb neid.",
   "Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.": "Salvestamisel avaldatakse kogu esitusloend uuesti nime {name} all (üks väike tasu). Videoid ei kopeerita: esitusloend ainult loetleb neid.",
   "Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.": "Salvestamisel avaldatakse selle video tutvustus uuesti sama plakati, eelvaatepiltide ja andmetega. Muutub ainult loend „Vaata järgmisena“.",
@@ -2570,6 +2570,7 @@
   "The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends just the playlist.": "Video on Q-Tube'is, aga esitusloendis „{title}“ seda veel pole. Nupp „{button}“ saadab ainult esitusloendi.",
   "The video is on its way…": "Video on teel…",
   "The video is saved on this device · Press to save it again": "Video on sellesse seadmesse salvestatud · Uuesti salvestamiseks vajuta",
+  "The video that was made does not play in this browser.": "Loodud video ei mängi selles brauseris.",
   "The video was published again while it downloaded. Try again.": "Video avaldati allalaadimise ajal uuesti. Proovi veel kord.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends it, and the subtitles that did not go through.": "Videod on Q-Tube'is, aga esitusloendis „{title}“ neid veel pole. Nupp „{button}“ saadab esitusloendi ja subtiitrid, mis läbi ei läinud.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends just the playlist.": "Videod on Q-Tube'is, aga esitusloendis „{title}“ neid veel pole. Nupp „{button}“ saadab ainult esitusloendi.",
@@ -2612,7 +2613,7 @@
   "This Rev isn’t available right now.": "See Rev pole praegu saadaval.",
   "This album is not in Music": "Seda albumit pole Muusikas",
   "This artist is not in Music": "Seda esitajat pole Muusikas",
-  "This browser cannot convert {format} songs. Choose it as MP3, M4A, FLAC or Opus.": "See brauser ei saa teisendada lugusid, mille vorming on {format}. Vali sama lugu MP3-, M4A-, FLAC- või Opus-failina.",
+  "This browser cannot convert {format} files. Choose the song as an MP3, M4A, FLAC or Opus file.": "See brauser ei saa teisendada lugusid, mille vorming on {format}. Vali sama lugu MP3-, M4A-, FLAC- või Opus-failina.",
   "This browser cannot make a video of a song.": "See brauser ei saa loost videot luua.",
   "This browser could not read the video, so snapshots and runtime will be missing. It may not play in Hub either; MP4 with AV1 video and Opus sound works best.": "See brauser ei suutnud videot lugeda, seega jäävad kaadrid ja kestus puudu. Võimalik, et see ei mängi ka Hubis; kõige paremini töötab MP4, milles on AV1-video ja Opus-heli.",
   "This category is new. Older videos about it are in others.": "See kategooria on uus. Vanemad sama teema videod on teistes kategooriates.",
@@ -3610,6 +3611,10 @@
   "{n} songs and videos": {
     "one": "{n} lugu või video",
     "other": "{n} lugu ja videot"
+  },
+  "{n} songs and videos are in the queue": {
+    "one": "{n} lugu või video on järjekorras",
+    "other": "{n} lugu ja videot on järjekorras"
   },
   "{n} songs are in the queue": {
     "one": "{n} lugu on järjekorras",

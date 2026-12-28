@@ -91,7 +91,7 @@ export async function songVideo(
     );
   // Its own length, and a look at whether it plays before anybody pays for it.
   const { duration, close } = await openVideo(file, o.signal).catch((e) => {
-    throw o.signal.aborted ? e : new Error(t('It does not play in this browser.'));
+    throw o.signal.aborted ? e : new Error(t('The video that was made does not play in this browser.'));
   });
   close();
   const { cover, extract } = stillPictures(picture);

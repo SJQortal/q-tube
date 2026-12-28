@@ -268,7 +268,7 @@
   "Audio": "Audio",
   "Audio Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis": "Audio-Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32 Bit, μ-law), Vorbis",
   "Audio only": "Nur Ton",
-  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or .mp3, .flac or .opus for a song that was one.": "„Audio“ ist der Originalton des Videos (nicht neu kodiert), bei Videos in MP4: eine .m4a-Datei, oder .mp3, .flac oder .opus, wenn ein Song ursprünglich so eine Datei war.",
+  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or for a song an .mp3, .flac or .opus file, depending on what it was.": "„Audio“ ist der Originalton des Videos (nicht neu kodiert), bei Videos in MP4: eine .m4a-Datei, oder .mp3, .flac oder .opus, wenn ein Song ursprünglich so eine Datei war.",
   "Audiobook": "Hörbuch",
   "Author ## of the Rev": "Creator",
   "Auto ## automatic": "Auto",
@@ -990,7 +990,6 @@
   "It did not go through.": "Das hat nicht geklappt.",
   "It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "Sie verschwindet hier und in Torq. Auf manchen Qortal-Nodes können Kopien noch eine Weile bleiben. Das kostet eine kleine Gebühr.",
   "It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "Er verschwindet hier und in jeder App, die diese Unterhaltung zeigt. Auf manchen Qortal-Nodes können Kopien noch eine Weile bleiben. Das kostet eine kleine Gebühr.",
-  "It does not play in this browser.": "Es läuft nicht in diesem Browser.",
   "It has no songs any more. ## an album": "Das Album hat keine Songs mehr.",
   "It has no subtitles yet: add a subtitle file ## the video": "Noch keine Untertitel: Untertiteldatei hinzufügen",
   "It has not been published.": "Sie ist noch nicht veröffentlicht.",
@@ -2056,6 +2055,7 @@
   "Saved {when}": "Gespeichert {when}",
   "Saved · Save to…": "Gespeichert · Speichern in…",
   "Saving its subtitles first": "Zuerst werden die Untertitel gespeichert",
+  "Saving publishes the playlist under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Beim Speichern wird die Playlist unter {name} veröffentlicht (eine kleine Gebühr). Songs und Videos werden nicht kopiert, die Playlist verweist nur auf sie.",
   "Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Beim Speichern wird die ganze Playlist unter {name} neu veröffentlicht (eine kleine Gebühr). Songs und Videos werden nicht kopiert, die Playlist verweist nur auf sie.",
   "Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.": "Beim Speichern wird die ganze Playlist unter {name} neu veröffentlicht (eine kleine Gebühr). Videos werden nicht kopiert, die Playlist verweist nur auf sie.",
   "Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.": "Beim Speichern wird der Eintrag dieses Videos neu veröffentlicht, mit demselben Poster, denselben Vorschaubildern und Angaben. Nur die Liste „Danach ansehen“ ändert sich.",
@@ -2570,6 +2570,7 @@
   "The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends just the playlist.": "Das Video ist auf Q-Tube, steht aber noch nicht in der Playlist „{title}“. „{button}“ sendet nur die Playlist.",
   "The video is on its way…": "Das Video ist unterwegs…",
   "The video is saved on this device · Press to save it again": "Das Video ist auf diesem Gerät gespeichert · Drücken, um es noch einmal zu speichern",
+  "The video that was made does not play in this browser.": "Das erstellte Video läuft nicht in diesem Browser.",
   "The video was published again while it downloaded. Try again.": "Das Video wurde während des Downloads neu veröffentlicht. Versuch es noch einmal.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends it, and the subtitles that did not go through.": "Die Videos sind auf Q-Tube, stehen aber noch nicht in der Playlist „{title}“. „{button}“ sendet sie und die Untertitel, die nicht übertragen wurden.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends just the playlist.": "Die Videos sind auf Q-Tube, stehen aber noch nicht in der Playlist „{title}“. „{button}“ sendet nur die Playlist.",
@@ -2612,7 +2613,7 @@
   "This Rev isn’t available right now.": "Dieses Rev ist gerade nicht verfügbar.",
   "This album is not in Music": "Dieses Album gibt es in „Musik“ nicht",
   "This artist is not in Music": "Diesen Künstler gibt es in „Musik“ nicht",
-  "This browser cannot convert {format} songs. Choose it as MP3, M4A, FLAC or Opus.": "Dieser Browser kann Songs im Format {format} nicht umwandeln. Wähle eine Version in MP3, M4A, FLAC oder Opus.",
+  "This browser cannot convert {format} files. Choose the song as an MP3, M4A, FLAC or Opus file.": "Dieser Browser kann Songs im Format {format} nicht umwandeln. Wähle eine Version in MP3, M4A, FLAC oder Opus.",
   "This browser cannot make a video of a song.": "Dieser Browser kann aus einem Song kein Video erstellen.",
   "This browser could not read the video, so snapshots and runtime will be missing. It may not play in Hub either; MP4 with AV1 video and Opus sound works best.": "Dieser Browser konnte das Video nicht lesen. Vorschaubilder und Laufzeit fehlen deshalb. Im Hub läuft es vielleicht auch nicht; am besten geht MP4 mit Video in AV1 und Ton in Opus.",
   "This category is new. Older videos about it are in others.": "Diese Kategorie ist neu. Ältere Videos dazu stehen in anderen.",
@@ -3610,6 +3611,10 @@
   "{n} songs and videos": {
     "one": "{n} Song oder Video",
     "other": "{n} Songs und Videos"
+  },
+  "{n} songs and videos are in the queue": {
+    "one": "{n} Song oder Video ist in der Warteschlange",
+    "other": "{n} Songs und Videos sind in der Warteschlange"
   },
   "{n} songs are in the queue": {
     "one": "{n} Song ist in der Warteschlange",

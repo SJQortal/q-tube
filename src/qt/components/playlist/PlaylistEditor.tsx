@@ -427,7 +427,9 @@ function EditorForm({ source, owner: initialOwner, addVideo, start, onClose }: {
           </div>
         )}
         <p className="faint ple-note">
-          {songs
+          {!editing
+            ? t('Saving publishes the playlist under {name} (one small fee). Songs and videos are not copied: the playlist lists them.', { name: owner })
+            : songs
             ? t('Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.', { name: owner })
             : t('Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.', { name: owner })}
         </p>

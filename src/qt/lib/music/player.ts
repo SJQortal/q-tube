@@ -1025,15 +1025,18 @@ export function playNext(songs: Song | readonly Song[]): void {
 }
 /** To the end of the queue: it plays last. With nothing in the player, as with playNext. */
 export function addToQueue(songs: Song | readonly Song[]): void {
-  put(list(songs), withLast, ([{ title }, ...more]) =>
-    more.length
+  put(list(songs), withLast, (put) => {
+    const { length } = put;
+    if (length === 1)
+      return t('“{title}” is in the queue', { title: put[0].title });
+    return put.some(isVideoSong)
       ? tn(
-          more.length + 1,
-          '{n} song is in the queue',
-          '{n} songs are in the queue'
+          length,
+          '{n} song or video is in the queue',
+          '{n} songs and videos are in the queue'
         )
-      : t('“{title}” is in the queue', { title })
-  );
+      : tn(length, '{n} song is in the queue', '{n} songs are in the queue');
+  });
 }
 function put(
   songs: readonly Song[],

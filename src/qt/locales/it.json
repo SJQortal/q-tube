@@ -285,7 +285,7 @@
   "Audio": "Audio",
   "Audio Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis": "Codec audio: <b>Opus</b>, MP3, FLAC, PCM (8/16/32 bit, μ-law), Vorbis",
   "Audio only": "Solo audio",
-  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or .mp3, .flac or .opus for a song that was one.": "“Audio” salva l’audio originale del video (senza ricodifica), per i video in MP4: un file .m4a, oppure .mp3, .flac o .opus se il brano era in origine un file di quel tipo.",
+  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or for a song an .mp3, .flac or .opus file, depending on what it was.": "“Audio” salva l’audio originale del video (senza ricodifica), per i video in MP4: un file .m4a, oppure .mp3, .flac o .opus se il brano era in origine un file di quel tipo.",
   "Audiobook": "Audiolibro",
   "Author ## of the Rev": "Autore",
   "Auto ## automatic": "Auto",
@@ -1024,7 +1024,6 @@
   "It did not go through.": "Non è andato a buon fine.",
   "It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "Sparisce qui e in Torq. Su alcuni nodi Qortal possono restarne delle copie per un po’. Costa una piccola commissione di pubblicazione.",
   "It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "Sparisce qui e in ogni app che mostra questa conversazione. Su alcuni nodi Qortal possono restarne delle copie per un po’. Costa una piccola commissione di pubblicazione.",
-  "It does not play in this browser.": "Non si riproduce in questo browser.",
   "It has no songs any more. ## an album": "Non ha più brani.",
   "It has no subtitles yet: add a subtitle file ## the video": "Non ha ancora sottotitoli: aggiungi un file di sottotitoli",
   "It has not been published.": "Non è stata pubblicata.",
@@ -2111,6 +2110,7 @@
   "Saved {when}": "Salvato {when}",
   "Saved · Save to…": "Salvato · Salva in…",
   "Saving its subtitles first": "Prima vengono salvati i sottotitoli",
+  "Saving publishes the playlist under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Salvando, la playlist viene pubblicata come {name} (una piccola commissione). I brani e i video non vengono copiati: la playlist li elenca.",
   "Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "Salvando, l’intera playlist viene pubblicata di nuovo come {name} (una piccola commissione). I brani e i video non vengono copiati: la playlist li elenca.",
   "Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.": "Salvando, l’intera playlist viene pubblicata di nuovo come {name} (una piccola commissione). I video non vengono copiati: la playlist li elenca.",
   "Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.": "Salvando, la scheda di questo video viene pubblicata di nuovo con la stessa locandina, gli stessi fotogrammi di anteprima e gli stessi dati. Cambia solo l’elenco dei video successivi.",
@@ -2640,6 +2640,7 @@
   "The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends just the playlist.": "Il video è su Q-Tube, ma la playlist “{title}” non lo elenca ancora. Con “{button}” invii solo la playlist.",
   "The video is on its way…": "Il video sta arrivando…",
   "The video is saved on this device · Press to save it again": "Il video è salvato su questo dispositivo · Premi per salvarlo di nuovo",
+  "The video that was made does not play in this browser.": "Il video creato non si riproduce in questo browser.",
   "The video was published again while it downloaded. Try again.": "Il video è stato pubblicato di nuovo durante il download. Riprova.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends it, and the subtitles that did not go through.": "I video sono su Q-Tube, ma la playlist “{title}” non li elenca ancora. Con “{button}” la invii, insieme ai sottotitoli mancanti.",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends just the playlist.": "I video sono su Q-Tube, ma la playlist “{title}” non li elenca ancora. Con “{button}” invii solo la playlist.",
@@ -2683,7 +2684,7 @@
   "This Rev isn’t available right now.": "Questo Rev non è disponibile in questo momento.",
   "This album is not in Music": "Questo album non è in Musica",
   "This artist is not in Music": "Questo artista non è in Musica",
-  "This browser cannot convert {format} songs. Choose it as MP3, M4A, FLAC or Opus.": "Questo browser non può convertire i file {format}. Scegli una versione in MP3, M4A, FLAC o Opus.",
+  "This browser cannot convert {format} files. Choose the song as an MP3, M4A, FLAC or Opus file.": "Questo browser non può convertire i file {format}. Scegli una versione in MP3, M4A, FLAC o Opus.",
   "This browser cannot make a video of a song.": "Questo browser non può creare un video da un brano.",
   "This browser could not read the video, so snapshots and runtime will be missing. It may not play in Hub either; MP4 with AV1 video and Opus sound works best.": "Questo browser non è riuscito a leggere il video, quindi mancheranno i fotogrammi e la durata. Potrebbe non riprodursi nemmeno in Hub; MP4 con video AV1 e audio Opus è la scelta migliore.",
   "This category is new. Older videos about it are in others.": "Questa categoria è nuova. I video meno recenti su questo tema sono in altre categorie.",
@@ -3769,6 +3770,11 @@
     "one": "{n} brano o video",
     "many": "{n} brani e video",
     "other": "{n} brani e video"
+  },
+  "{n} songs and videos are in the queue": {
+    "one": "{n} brano o video in coda",
+    "many": "{n} brani e video in coda",
+    "other": "{n} brani e video in coda"
   },
   "{n} songs are in the queue": {
     "many": "{n} brani in coda",

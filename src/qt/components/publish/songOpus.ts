@@ -61,7 +61,7 @@ export async function checkOpus(s: Pcm | Vorbis): Promise<void> {
   if (!can)
     throw new SongError(
       phrase(
-        'This browser cannot convert {format} songs. Choose it as MP3, M4A, FLAC or Opus.',
+        'This browser cannot convert {format} files. Choose the song as an MP3, M4A, FLAC or Opus file.',
         {
           format: s.kind === 'pcm' ? 'WAV' : 'OGG (Vorbis)',
         }

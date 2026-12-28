@@ -251,7 +251,7 @@
   "Audio": "音声",
   "Audio Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis": "音声コーデック：<b>Opus</b>、MP3、FLAC、PCM（8/16/32ビット、μ-law）、Vorbis",
   "Audio only": "音声のみ",
-  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or .mp3, .flac or .opus for a song that was one.": "音声のみを選ぶと、動画の音声を再エンコードせずに保存します。MP4の動画が対象です。ファイル形式は.m4aですが、曲から作られた動画では、元の形式に応じて.mp3、.flac、.opusにもなります。",
+  "Audio only is the video's own sound (no re-encoding), for videos in MP4: an .m4a file, or for a song an .mp3, .flac or .opus file, depending on what it was.": "音声のみを選ぶと、動画の音声を再エンコードせずに保存します。MP4の動画が対象です。ファイル形式は.m4aですが、曲から作られた動画では、元の形式に応じて.mp3、.flac、.opusにもなります。",
   "Audiobook": "オーディオブック",
   "Author ## of the Rev": "投稿者",
   "Auto ## automatic": "自動",
@@ -956,7 +956,6 @@
   "It did not go through.": "完了できませんでした。",
   "It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "ここでもTorqでも表示されなくなります。一部のQortalノードには、しばらくコピーが残ることがあります。少額の公開手数料が1回かかります。",
   "It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.": "ここだけでなく、このやり取りを表示するすべてのアプリから消えます。一部のQortalノードには、しばらくコピーが残ることがあります。少額の公開手数料が1回かかります。",
-  "It does not play in this browser.": "作成した動画をこのブラウザーで再生できません。",
   "It has no songs any more. ## an album": "このアルバムにはもう曲がありません。",
   "It has no subtitles yet: add a subtitle file ## the video": "字幕はまだありません。字幕ファイルを追加できます",
   "It has not been published.": "まだ公開されていません。",
@@ -2001,6 +2000,7 @@
   "Saved {when}": "保存：{when}",
   "Saved · Save to…": "保存済み · 保存先…",
   "Saving its subtitles first": "先に字幕を保存しています",
+  "Saving publishes the playlist under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "保存すると、プレイリストが{name}の名前で公開されます（少額の手数料が1回かかります）。曲や動画自体はコピーされず、一覧に載るだけです。",
   "Saving publishes the whole playlist again under {name} (one small fee). Songs and videos are not copied: the playlist lists them.": "保存すると、プレイリスト全体が{name}の名前で公開し直されます（少額の手数料が1回かかります）。曲や動画自体はコピーされず、一覧に載るだけです。",
   "Saving publishes the whole playlist again under {name} (one small fee). Videos are not copied: the playlist lists them.": "保存すると、プレイリスト全体が{name}の名前で公開し直されます（少額の手数料が1回かかります）。動画自体はコピーされず、一覧に載るだけです。",
   "Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.": "保存すると、この動画の掲載情報を同じポスター、プレビュー画像、詳細のまま公開し直します。変わるのは「次に見る動画」のリストだけです。",
@@ -2500,6 +2500,7 @@
   "The video is on Q-Tube, but the playlist “{title}” does not list it yet. {button} sends just the playlist.": "動画はQ-Tubeで公開されましたが、プレイリスト「{title}」にはまだ追加されていません。「{button}」を押すと、プレイリストだけを送信します。",
   "The video is on its way…": "動画を受信しています…",
   "The video is saved on this device · Press to save it again": "動画はこのデバイスに保存済み · 押すともう一度保存します",
+  "The video that was made does not play in this browser.": "作成した動画をこのブラウザーで再生できません。",
   "The video was published again while it downloaded. Try again.": "ダウンロード中に動画が公開し直されました。もう一度お試しください。",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends it, and the subtitles that did not go through.": "動画はQ-Tubeで公開されましたが、プレイリスト「{title}」にはまだ追加されていません。「{button}」を押すと、プレイリストと、送信できなかった字幕を送信します。",
   "The videos are on Q-Tube, but the playlist “{title}” does not list them yet. {button} sends just the playlist.": "動画はQ-Tubeで公開されましたが、プレイリスト「{title}」にはまだ追加されていません。「{button}」を押すと、プレイリストだけを送信します。",
@@ -2541,7 +2542,7 @@
   "This Rev isn’t available right now.": "このRevは現在表示できません。",
   "This album is not in Music": "このアルバムは「音楽」にありません",
   "This artist is not in Music": "このアーティストは「音楽」にありません",
-  "This browser cannot convert {format} songs. Choose it as MP3, M4A, FLAC or Opus.": "このブラウザーでは{format}の曲を変換できません。この曲のMP3、M4A、FLAC、Opusのいずれかのファイルを選んでください。",
+  "This browser cannot convert {format} files. Choose the song as an MP3, M4A, FLAC or Opus file.": "このブラウザーでは{format}の曲を変換できません。この曲のMP3、M4A、FLAC、Opusのいずれかのファイルを選んでください。",
   "This browser cannot make a video of a song.": "このブラウザーでは曲から動画を作成できません。",
   "This browser could not read the video, so snapshots and runtime will be missing. It may not play in Hub either; MP4 with AV1 video and Opus sound works best.": "このブラウザーでは動画を読み取れなかったため、スナップショットと再生時間は含まれません。Hubでも再生できない可能性があります。映像がAV1、音声がOpusのMP4が最適です。",
   "This category is new. Older videos about it are in others.": "このカテゴリは新しくできたものです。関連する以前の動画は、ほかのカテゴリにあります。",
@@ -3451,6 +3452,9 @@
   },
   "{n} songs and videos": {
     "other": "曲と動画{n}件"
+  },
+  "{n} songs and videos are in the queue": {
+    "other": "曲と動画{n}件をキューに追加しました"
   },
   "{n} songs are in the queue": {
     "other": "{n}曲をキューに追加しました"
