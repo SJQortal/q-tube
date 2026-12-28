@@ -11,7 +11,9 @@ import { Ago } from '../components/Ago';
 import { useChecked } from '../lib/gone';
 import { useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames.ts';
-import { locale, t, tc, tn } from '../lib/i18n.ts';
+import { locale, t, tc } from '../lib/i18n.ts';
+import { useCover } from '../lib/music/covers';
+import { playlistCount } from '../lib/playlistSongs.ts';
 import { qk, useHistory, usePlaylistSummary, useSavedLists, useSavedPlaylists } from '../lib/queries';
 import { Link, navigate, playlistPath, setQuery, useRoute } from '../lib/router';
 import { createList, deleteList, listTitle, playlistCardTitle, removeHistory, takeFromHistory, takeFromList, WATCH_LATER, type SavedList } from '../lib/service';
@@ -64,20 +66,22 @@ function SavedPlaylistTile({ p }: { p: SavedPlaylist }) {
   const sum = usePlaylistSummary(card, visible);
   const title = playlistCardTitle(card, sum.data);
   const s = sum.data;
+  const cover = useCover(s?.songCover, visible);
+  const image = s?.image ?? cover;
   return (
     <div ref={ref} className="shelf-item removable svp-tile">
       <Link to={playlistPath(p.name, p.identifier)} className="vcard svp-card">
         <div className="vthumb svp-thumb">
-          {s?.image ? (
+          {image ? (
             <>
-              <img src={s.image} alt="" className="svp-fill" aria-hidden="true" draggable={false} />
-              <img src={s.image} alt="" className="svp-img" draggable={false} />
+              <img src={image} alt="" className="svp-fill" aria-hidden="true" draggable={false} />
+              <img src={image} alt="" className="svp-img" draggable={false} />
             </>
           ) : (
             <div className="fallback">{sum.isLoading ? <Skeleton h="100%" r={0} style={{ position: 'absolute', inset: 0 }} /> : <ListVideo />}</div>
           )}
           <span className="svp-count">
-            <ListVideo /> {s?.removed ? t('Removed') : s ? tn(s.count, '{n} video', '{n} videos') : t('Playlist')}
+            <ListVideo /> {s?.removed ? t('Removed') : s ? playlistCount(s.count, s.songs) : t('Playlist')}
           </span>
         </div>
         <div className="vmeta">

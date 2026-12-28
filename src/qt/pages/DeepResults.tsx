@@ -13,6 +13,7 @@ import { Avatar, Banner, Button, EmptyState, Spinner, useDebounced } from '../co
 import { Thumb, useVisible, VideoGridSkeleton } from '../components/VideoCard';
 import { genreName, genresFor, genreTags, MOVIES, SERIES, VIDEO_GENRES, type Filed } from '../lib/genres';
 import { t, tc, tn } from '../lib/i18n.ts';
+import { playlistCount } from '../lib/playlistSongs.ts';
 import { DEFAULT_DEEP_FILTERS, deepFilterQuery, matchRanges, parseDeepFilters, useDeepSearch, type DeepFilters, type DeepLength, type DeepPersonHit, type DeepPlaylistHit, type DeepReason, type DeepResult, type DeepType, type DeepVideoHit } from '../lib/deepSearch';
 import { timeAgo } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
@@ -269,14 +270,14 @@ function personLine(p: DeepPersonHit): string {
   return [roles, titles].filter(Boolean).join(' · ') || t('Person');
 }
 
-function countOf({ grouped, atLeast }: DeepPlaylistHit, n: number): string {
+function countOf({ grouped, atLeast, songs }: DeepPlaylistHit, n: number): string {
   if (grouped) return atLeast ? tn(n, '{n}+ episode', '{n}+ episodes') : tn(n, '{n} episode', '{n} episodes');
-  return atLeast ? tn(n, '{n}+ video', '{n}+ videos') : tn(n, '{n} video', '{n} videos');
+  return playlistCount(n, songs, atLeast);
 }
 
 function playlistLine(p: DeepPlaylistHit): string {
   // A grouped series has no channel of its own.
-  return [p.grouped ? '' : p.name, p.count ? countOf(p, p.count) : '', topicOf(p)].filter(Boolean).join(' · ');
+  return [p.grouped ? '' : p.name, p.count || p.songs ? countOf(p, p.count ?? 0) : '', topicOf(p)].filter(Boolean).join(' · ');
 }
 
 function Sections({ result }: { result: DeepResult }) {
