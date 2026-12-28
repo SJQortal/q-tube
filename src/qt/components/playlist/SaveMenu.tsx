@@ -317,7 +317,7 @@ export default function SaveMenu({ save, anchor, onClose }: SaveMenuProps) {
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}
     >
       <div className="svm-title">{t('Save to…')}</div>
-      <Content save={save} onClose={onClose} />
+      <Content save={save} onClose={close} />
     </div>,
     root,
   );
