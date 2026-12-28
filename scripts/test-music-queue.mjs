@@ -12,7 +12,7 @@ import {
   stepBack,
   stepOn,
   toKeep,
-  withAdded,
+  withLast,
   withMoved,
   withNext,
   without,
@@ -109,19 +109,15 @@ test('shuffle with Repeat all goes round again without the same song twice in a 
   }
 });
 
-test('Play next and Add to queue', () => {
+test('Play next', () => {
   let q = queueOf(songs('abcd'), 1, mode());
-  q = withAdded(q, songs('x'));
-  assert.equal(names(q), 'abxcd');
-  q = withAdded(q, songs('yz'));
-  assert.equal(names(q), 'abxyzcd');
-  q = withNext(q, songs('n'));
-  assert.equal(names(q), 'abnxyzcd');
+  q = withNext(withNext(q, songs('yz')), songs('n'));
+  assert.equal(names(q), 'abnyzcd');
   assert.equal(now(q), 'b');
   // Shuffle keeps them next.
   const on = withShuffle(q, true, dice());
-  assert.equal(names(on).slice(0, 5), 'bnxyz');
-  assert.equal(names(withShuffle(on, false)), 'abnxyzcd');
+  assert.equal(names(on).slice(0, 4), 'bnyz');
+  assert.equal(names(withShuffle(on, false)), 'abnyzcd');
   // Shuffle turned on and off while an added one plays: what played before it stays before it.
   const added = withNext(queueOf(songs('abcd'), 0, mode()), songs('x'));
   const back = withShuffle(
@@ -130,13 +126,32 @@ test('Play next and Add to queue', () => {
   );
   assert.equal(names(back), 'axbcd');
   assert.equal(now(back), 'x');
-  // Once played they are part of the list.
-  let on2 = q;
-  for (let i = 0; i < 6; i++) on2 = stepOn(on2, true);
-  assert.equal(now(on2), 'd');
-  assert.equal(names(withAdded(on2, songs('w'))), 'abnxyzcdw');
   // With nothing in the player.
   assert.equal(now(withNext(emptyQueue(), songs('ab'))), 'a');
+});
+
+test('Add to queue: last of all', () => {
+  let q = queueOf(songs('abcd'), 1, mode());
+  q = withLast(q, songs('x'));
+  assert.equal(names(q), 'abcdx');
+  q = withLast(q, songs('yz'));
+  assert.equal(names(q), 'abcdxyz');
+  assert.equal(now(q), 'b');
+  // Play next still goes before them.
+  assert.equal(names(withNext(q, songs('n'))), 'abncdxyz');
+  // Also while the list is shuffled, and once shuffle is turned off.
+  const on = withLast(withShuffle(queueOf(songs('abcd'), 0, mode()), true, dice()), songs('xy'));
+  assert.equal(names(on).slice(-2), 'xy');
+  assert.equal(names(withShuffle(on, false)), 'abcdxy');
+  // After a song that Play next put last.
+  assert.equal(names(withLast(withNext(queueOf(songs('a'), 0, mode()), songs('n')), songs('x'))), 'anx');
+  // The last one plays: it is the next, not one of the round before.
+  let end = queueOf(songs('ab'), 1, mode(false, 'all'));
+  end = withLast(end, songs('x'));
+  assert.equal(now(stepOn(end, true)), 'x');
+  // With nothing in the player.
+  assert.equal(now(withLast(emptyQueue(), songs('ab'))), 'a');
+  assert.equal(withLast(q, []), q);
 });
 
 test('the same song twice in the queue', () => {
@@ -159,11 +174,11 @@ test('moving songs keeps the one that plays', () => {
   assert.equal(names(withMoved(m, id('b'), 99)), 'ecdab');
   assert.equal(now(withMoved(m, id('b'), 99)), 'b');
   assert.equal(withMoved(q, -1, 2), q);
-  // Moved in among the added ones, it does not cut them off from Add to queue.
-  let x = withAdded(queueOf(songs('abcd'), 0, mode()), songs('xy'));
+  // Moved in among those of Play next, it is one of them: shuffle keeps them all next.
+  let x = withNext(queueOf(songs('abcd'), 0, mode()), songs('xy'));
   x = withMoved(x, x.items[5].id, 2);
   assert.equal(names(x), 'axdybc');
-  assert.equal(names(withAdded(x, songs('z'))), 'axdyzbc');
+  assert.equal(names(withShuffle(x, true, dice())).slice(0, 4), 'axdy');
 });
 
 test('songs that go: those of a hidden publisher', () => {
@@ -214,12 +229,12 @@ test('shuffle with Repeat all: the next round is known when the last song plays'
 });
 
 test('kept on the device and read again', () => {
-  let q = withAdded(queueOf(songs('abcde'), 2, mode(false, 'all')), songs('x'));
+  let q = withNext(queueOf(songs('abcde'), 2, mode(false, 'all')), songs('x'));
   const back = fromKept(structuredClone(toKeep(q)));
   assert.equal(names(back), 'abcxde');
   assert.equal(now(back), 'c');
   assert.equal(back.repeat, 'all');
-  assert.equal(names(withAdded(back, songs('y'))), 'abcxyde');
+  assert.equal(names(withLast(back, songs('y'))), 'abcxdey');
   // Of a long queue only what is around the song.
   q = queueOf(
     Array.from({ length: 4000 }, (_, i) => song(`s${i}`)),

@@ -42,7 +42,7 @@ import {
   stepBack,
   stepOn,
   toKeep,
-  withAdded,
+  withLast,
   withMoved,
   withNext,
   without,
@@ -894,9 +894,9 @@ export function playNext(songs: Song | readonly Song[]): void {
       : t('“{title}” plays next', { title })
   );
 }
-/** Into the queue after what was added before, and before the rest of the list. With nothing in the player, it plays. */
+/** To the end of the queue: it plays last. With nothing in the player, it plays. */
 export function addToQueue(songs: Song | readonly Song[]): void {
-  put(list(songs), withAdded, ([{ title }, ...more]) =>
+  put(list(songs), withLast, ([{ title }, ...more]) =>
     more.length
       ? tn(
           more.length + 1,

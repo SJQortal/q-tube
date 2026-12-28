@@ -11,7 +11,7 @@ export interface QueueItem {
   song: Song;
   /** Where the list it came from has it: the order that comes back when shuffle is turned off. */
   place: number;
-  /** Put here with Play next or Add to queue: it comes before the rest of the list. */
+  /** Put here with Play next: it comes before the rest of the list. */
   added?: boolean;
 }
 
@@ -97,14 +97,15 @@ function addedEnd(q: Queue): number {
   return i;
 }
 
-function put(q: Queue, songs: readonly Song[], at: number): Queue {
+/** Right after the song that plays. */
+export function withNext(q: Queue, songs: readonly Song[]): Queue {
   if (!songs.length) return q;
   if (!q.items.length) return queueOf(songs, 0, q);
   // Shuffle turned off later, they stay behind the song they were put behind.
   const place = q.items[q.at]?.place ?? 0;
   const items = [...q.items];
   items.splice(
-    at,
+    q.at + 1,
     0,
     ...songs
       .slice(0, QUEUE_MAX)
@@ -112,12 +113,21 @@ function put(q: Queue, songs: readonly Song[], at: number): Queue {
   );
   return { ...q, items };
 }
-/** Right after the song that plays. */
-export const withNext = (q: Queue, songs: readonly Song[]): Queue =>
-  put(q, songs, q.at + 1);
-/** After the ones added before it, and before the rest of the list. */
-export const withAdded = (q: Queue, songs: readonly Song[]): Queue =>
-  put(q, songs, addedEnd(q));
+/** After all the others: they play last, also once shuffle is turned off. */
+export function withLast(q: Queue, songs: readonly Song[]): Queue {
+  if (!songs.length) return q;
+  if (!q.items.length) return queueOf(songs, 0, q);
+  const end = q.items.reduce((most, x) => Math.max(most, x.place), 0) + 1;
+  return {
+    ...q,
+    items: [
+      ...q.items,
+      ...songs
+        .slice(0, QUEUE_MAX)
+        .map((song, i): QueueItem => ({ id: ++ids, song, place: end + i })),
+    ],
+  };
+}
 
 export function withShuffle(
   q: Queue,
@@ -162,7 +172,7 @@ export function withMoved(q: Queue, id: number, to: number): Queue {
   const items = [...q.items];
   const [x] = items.splice(from, 1);
   const i = Math.min(Math.max(0, to), items.length);
-  // Among those added by hand it is one of them, so that Add to queue still goes after them all.
+  // Among those put in with Play next it is one of them.
   const added = Boolean(items[i]?.added) || (x.added && i < addedEnd(q));
   items.splice(i, 0, added === Boolean(x.added) ? x : { ...x, added });
   return { ...q, items, at: items.findIndex((y) => y.id === now?.id) };
