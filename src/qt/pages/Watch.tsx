@@ -1191,7 +1191,7 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
           className={clsx(saved && 'on')}
           disabled={!ready}
           aria-disabled={busy || undefined}
-          data-tip={tip ?? (what === 'audio' ? t('Save the sound as .m4a') : video.fileSize ? t('Save the video file ({size})', { size: bytes(video.fileSize) }) : t('Save the video file'))}
+          data-tip={tip ?? (what === 'audio' ? t('Save only the sound') : video.fileSize ? t('Save the video file ({size})', { size: bytes(video.fileSize) }) : t('Save the video file'))}
           onClick={() => {
             if (!busy) void run(what);
           }}
@@ -1239,7 +1239,7 @@ function DownloadButton({ video, ready }: { video: VideoDetail; ready: boolean }
                 void run('audio');
               }}
             >
-              {t('Audio only · .m4a')}
+              {t('Audio only')}
             </MenuItem>
           </>
         )}
