@@ -28,7 +28,7 @@ import { genreTags, isMusicFiled, mainGenre } from '../lib/genres';
 import { check as checkGone, isGoneError, needsCheck, useIsGone, useKeep } from '../lib/gone';
 import { t, tc } from '../lib/i18n.ts';
 import { categoryPath } from '../lib/music/videoGenres';
-import { backTarget, cameBack, channelPath, goBack, Link, madeAnew, navigate, onStartAsked, useRoute, watchPath } from '../lib/router';
+import { backTarget, cameBack, channelPath, goBack, Link, madeAnew, navigate, onStartAsked, playlistPath, useRoute, watchPath } from '../lib/router';
 import { parseStart, videoLink } from '../lib/startAt';
 import { startSave } from '../lib/saves';
 import { sourceTarget } from '../lib/sources/links';
@@ -83,7 +83,7 @@ export function PlaylistPage({ name, id }: { name: string; id: string }) {
   const { path, query } = useRoute();
   const { listed, pl, at, isLoading, error } = useShownPlaylist(name, id);
   const songs = Boolean(pl?.songs?.length);
-  useEffect(() => noteSongs(path, songs), [songs, path]);
+  useEffect(() => noteSongs(playlistPath(name, id), songs), [songs, name, id]);
   const hide = useHiddenKeys();
   const keep = useKeep();
   if (isLoading) return <WatchSkeleton />;
