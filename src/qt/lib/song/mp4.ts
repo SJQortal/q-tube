@@ -147,9 +147,27 @@ function trak(
   );
 }
 
+/** Seconds that an encoder's silence at the start takes at most. What is longer was cut away. */
+const SILENCE = 0.2;
+
+/**
+ * Ticks at the start that players are told to leave out. An encoder's silence stays: Chrome leaves
+ * out too much with it (twice as much, or the packet behind it as well), and a song that begins with
+ * a beat loses it.
+ */
+function leftOut({ ticks, timescale, skip }: Packed): number {
+  let out = 0;
+  if (skip > SILENCE * timescale)
+    for (let i = 0; i < ticks.length && out + ticks[i] <= skip; i++)
+      out += ticks[i];
+  return out;
+}
+
 /** The whole file, piece by piece, for this song and picture. */
 export function songMp4(song: Packed, still: Still, tags: SoundTags): Piece[] {
-  const { timescale, length } = song;
+  const { timescale } = song;
+  const skip = leftOut(song);
+  const length = song.length + song.skip - skip;
   const seconds = Math.ceil(length / timescale);
   const video: Track = {
     id: 1,
@@ -170,7 +188,7 @@ export function songMp4(song: Packed, still: Still, tags: SoundTags): Piece[] {
     sizes: song.sizes,
     ticks: song.ticks,
     groups: [],
-    skip: song.skip,
+    skip,
     sound: true,
   };
 
@@ -183,7 +201,7 @@ export function songMp4(song: Packed, still: Still, tags: SoundTags): Piece[] {
   );
 
   let packet = 0;
-  let time = -song.skip;
+  let time = -skip;
   /** Where the next packet is in the song's file. */
   let stretch = 0;
   let from = 0;

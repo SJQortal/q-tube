@@ -53,7 +53,9 @@ for (const [ext, song] of Object.entries(SONGS))
       const got = await saved(await video(from, last));
       assert.deepEqual([got.ext, got.type], [ext, type]);
       assert.deepEqual(await packets(got.blob, got.song.sound), b64(list));
-      assert.deepEqual([got.song.sound.skip, got.song.sound.length], [before.sound.skip, before.sound.length], 'the same silence is left out');
+      // The silence that an MP3's encoder put before the song is part of the video's sound.
+      const more = ext === 'mp3' ? before.sound.skip : 0;
+      assert.deepEqual([got.song.sound.skip, got.song.sound.length], [before.sound.skip - more, ext === 'mp3' ? 200 * 1152 : before.sound.length]);
       assert.deepEqual([got.song.tags.title, got.song.tags.artist], ['Low tide', 'Three Boats']);
       if (ext === 'flac') assert.deepEqual([...got.bytes.subarray(8, 42)], [...streamInfo(120 * 4096)]);
     }

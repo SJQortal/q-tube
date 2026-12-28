@@ -8,7 +8,7 @@
 import { createFile, DataStream, Endianness, MP4BoxBuffer, type ISOFile, type Sample } from 'mp4box';
 import { phrase, PhraseError } from './i18n.ts';
 import { box, boxAt, full, tagBox, tagText, UNITY, W, type SoundTags } from './mp4Boxes.ts';
-import { joined } from './song/bytes.ts';
+import { joined, le } from './song/bytes.ts';
 import { flacStart } from './song/flac.ts';
 import { newLengthFrame } from './song/mp3.ts';
 import { opusHead, writeOgg } from './song/ogg.ts';
@@ -195,7 +195,11 @@ function writeOwn(ext: 'mp3' | 'flac' | 'opus', entry: Uint8Array, samples: Audi
   // What its decoder needs is in a box behind the entry's own 36 bytes.
   const about = boxAt(entry.subarray(36), ext === 'flac' ? 'dfLa' : 'dOps');
   if (!about) return null;
-  if (ext === 'opus') return joined(writeOgg(opusHead(about), packets, length, comments));
+  if (ext === 'opus') {
+    const head = opusHead(about);
+    // An Ogg file always leaves out what its head says: the video may, or may not.
+    return joined(writeOgg(head, packets, skip + length - le(head, 10, 2), comments));
+  }
   return about.length < 42 ? null : joined([flacStart(about.subarray(8, 42), comments), ...packets]);
 }
 

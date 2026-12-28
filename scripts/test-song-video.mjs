@@ -58,21 +58,22 @@ test('the index points at every frame and packet, two seconds of each by turns',
 
   assert.equal(audio.packets.length, frames.length);
   audio.packets.forEach((p, i) => assert.ok(Buffer.from(bytes.subarray(p.at, p.at + p.size)).equals(Buffer.from(frames[i])), `packet ${i}`));
-  const seconds = Math.ceil(sound.length / 44100);
+  const seconds = Math.ceil((sound.skip + sound.length) / 44100);
   assert.equal(video.packets.length, seconds);
   assert.deepEqual(video.keys, range(Math.ceil(seconds / KEY_EVERY), (i) => i * KEY_EVERY + 1));
   // Every stretch between two whole pictures is the same.
   video.packets.forEach((p, i) => assert.ok(Buffer.from(bytes.subarray(p.at, p.at + p.size)).equals(Buffer.from(bytes.subarray(video.packets[i % KEY_EVERY].at).subarray(0, p.size))), `frame ${i}`));
 
-  // The picture lasts as long as the sound, to the tick.
-  assert.equal(sum(video.ticks), sound.length);
-  assert.equal(num(boxAt(moov, 'mvhd'), 16), sound.length);
+  // The picture lasts as long as the sound, to the tick: with the encoder's silence, not without.
+  const length = 576 + 529 + sound.length;
+  assert.equal(sum(video.ticks), length);
+  assert.equal(num(boxAt(moov, 'mvhd'), 16), length);
   const elst = boxAt(audio.trak, 'edts', 'elst');
-  assert.deepEqual([num(elst, 4), num(elst, 8), num(elst, 12)], [1, sound.length, 576 + 529]);
+  assert.deepEqual([num(elst, 4), num(elst, 8), num(elst, 12)], [1, length, 0]);
   assert.equal(boxAt(video.trak, 'edts'), null);
 
   // By turns: the sound of two seconds right behind their picture.
-  let time = -sound.skip;
+  let time = 0;
   let k = 0;
   audio.places.forEach((at, g) => {
     const last = video.packets[Math.min(TURN * (g + 1), seconds) - 1];
@@ -81,6 +82,18 @@ test('the index points at every frame and packet, two seconds of each by turns',
     while (audio.packets[k] && (g + 1 === audio.places.length || audio.packets[k].at < audio.places[g + 1])) time += audio.ticks[k++];
     assert.ok(g === audio.places.length - 1 || (time >= (g + 1) * TURN * 44100 && time < (g + 1) * TURN * 44100 + 1152), `turn ${g} ends at ${time}`);
   });
+});
+
+test('only a beginning that was cut away is left out, not the silence of an encoder', async () => {
+  const frames = file(...range(300, (i) => mp3Frame(128, i)));
+  const { sound } = await readSongFile(frames);
+  const still = stillOf(PICTURE.setup, PICTURE.key);
+  for (const [skip, from] of [[0, null], [312, 0], [1024, 0], [2112, 0], [8000, 0], [44100, 38 * 1152]]) {
+    const moov = boxAt(songMp4({ ...sound, skip, length: sound.length - skip - 100 }, still, {})[1], 'moov');
+    const elst = boxAt(track(moov, 1).trak, 'edts', 'elst');
+    assert.deepEqual([num(elst, 8), num(elst, 12)], [sound.length - 100 - (from ?? 0), from ?? 0], String(skip));
+    assert.equal(sum(track(moov, 0).ticks), num(elst, 8));
+  }
 });
 
 test('a song of hours stays in its file, and one in crumbs is copied', async () => {
@@ -227,9 +240,10 @@ for (const [name, ...how] of [
     writeFileSync(v, bytes);
     assert.equal(ffmpeg('-i', v, '-f', 'null', '-').said, '', 'no warning');
     const [a, b] = [heard(f), heard(v)];
-    // All of it is there; the last packet may be longer than the song.
-    assert.ok(b.length >= a.length && b.length - a.length < 2 * 2880, `${a.length} ${b.length}`);
-    assert.ok(a.every((x, i) => x === b[i]));
+    // All of it is there, behind an encoder's silence, and the last packet may be longer than the song.
+    const before = range(1200, (i) => 2 * i).find((i) => a.every((x, k) => x === b[i + k]));
+    assert.notEqual(before, undefined, `${a.length} ${b.length}`);
+    assert.ok(b.length - a.length < 4 * 2880, `${a.length} ${b.length}`);
     const frames = String(ffmpeg('-i', v, '-map', '0:v', '-fps_mode', 'passthrough', '-f', 'framemd5', '-').out).split('\n').filter((l) => /^0,/.test(l));
     assert.equal(frames.length, 35);
     assert.equal(new Set(frames.map((l) => l.split(',').at(-1))).size, 1);
