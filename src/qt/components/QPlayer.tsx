@@ -1857,6 +1857,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             measureFps(e.currentTarget);
           }}
           onCanPlay={(e) => {
+            // Said of the beginning, heard after the jump to the saved place: that one is still to come.
+            if (e.currentTarget.readyState < 3) return;
             setWaiting(false);
             setAble(p.src);
             startEarly(e.currentTarget);
