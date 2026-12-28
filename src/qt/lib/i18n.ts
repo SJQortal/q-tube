@@ -115,10 +115,12 @@ export function tc<const S extends string>(what: string, text: S, ...[vars]: Arg
   return fill(find(text + CONTEXT + what) ?? find(text) ?? text, vars as Record<string, Given> | undefined);
 }
 
-/** A text with a number, `{n}` in it: `one` and `many` are the English forms, and `many` is the key. */
+/** A text with a number, `{n}` in it: `one` and `many` are the English forms, and `many` is the key (with a meaning: '{n} episodes ## podcasts'). */
 export function tn<const S extends string>(n: number, one: string, many: S, ...[vars]: More<S>): string {
-  const v = has(many) ? texts[many] : undefined;
-  const form = !v ? (n === 1 ? one : many) : typeof v === 'string' ? v : (v[rules.select(n)] ?? v.other ?? many);
+  const at = many.indexOf(CONTEXT);
+  const plain = at < 0 ? many : many.slice(0, at);
+  const v = has(many) ? texts[many] : has(plain) ? texts[plain] : undefined;
+  const form = !v ? (n === 1 ? one : plain) : typeof v === 'string' ? v : (v[rules.select(n)] ?? v.other ?? plain);
   return fill(form, { ...(vars as Record<string, Given> | undefined), n: numbers.format(n) });
 }
 

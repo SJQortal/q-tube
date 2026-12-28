@@ -6,7 +6,7 @@
     "other": "+ {n} más"
   },
   "1 episode without a playlist": "1 episodio sin lista",
-  "1+ episodes": "1+ episodios",
+  "1+ episodes ## podcasts": "1+ episodios",
   "17 episodes or more": "17 episodios o más",
   "17+ episodes": "17+ episodios",
   "1–6 episodes": "1–6 episodios",
@@ -754,6 +754,7 @@
   "Episode {n} season": "Temporada del episodio {n}",
   "Episode {n} title": "Título del episodio {n}",
   "Episodes": "Episodios",
+  "Episodes ## podcasts": "Episodios",
   "Episodes ({count})": "Episodios ({count})",
   "Episodes for “{title}”": "Episodios para “{title}”",
   "Esc ## key": "Esc",
@@ -1035,9 +1036,9 @@
     "one": "Antes necesita todos los fragmentos · {have} de {n}",
     "other": "Antes necesita todos los fragmentos · {have} de {n}"
   },
-  "It opens the episode at this moment.": "Abre el episodio en este momento.",
+  "It opens the episode at this moment.": "El enlace abre el episodio en ese momento.",
   "It opens the playlist at this video.": "Abre la lista en este video.",
-  "It opens the video at this moment.": "Abre el video en este momento.",
+  "It opens the video at this moment.": "El enlace abre el video en ese momento.",
   "It opens this Rev in Torq.": "Abre este Rev en Torq.",
   "It shows in Torq and on Q-Tube for a week.": "Se verá en Torq y en Q-Tube durante una semana.",
   "It shows under these once the node has the update.": "Aparecerá en estos cuando el nodo tenga el cambio.",
@@ -1217,7 +1218,7 @@
   "Loop is on · press to turn it off": "El bucle está activado · pulsa para quitarlo",
   "Loop off": "Bucle desactivado",
   "Loop on": "Bucle activado",
-  "Loop, copy its link (also at this moment), picture in picture, this list": "Bucle, copiar su enlace (también en este momento), imagen en imagen, esta lista",
+  "Loop, copy its link (also at this moment), picture in picture, this list": "Bucle, copiar su enlace (también desde el punto actual), imagen en imagen, esta lista",
   "Lowest rated": "Peor valorados",
   "MKV files do not play in browsers. Convert it to MP4 or WebM first.": "Los archivos MKV no se reproducen en los navegadores. Convierte antes el archivo a MP4 o WebM.",
   "MP4 or WebM, up to 2 GB each. You can pick several at once, and their subtitle files (SRT, VTT, ASS) with them.": "MP4 o WebM, hasta 2 GB cada uno. Puedes elegir varios a la vez, junto con sus archivos de subtítulos (SRT, VTT, ASS).",
@@ -1457,8 +1458,8 @@
   "No videos yet": "Aún no hay videos",
   "No videos yet. Press Add videos.": "Aún no hay videos. Pulsa “Añadir videos”.",
   "No “{q}” videos in {categories}": "No hay videos de “{q}” en {categories}",
-  "Nobody has sent its first piece yet ## of the episode": "Aún nadie envió su primer fragmento",
-  "Nobody has sent its first piece yet ## of the video": "Aún nadie envió su primer fragmento",
+  "Nobody has sent its first piece yet ## of the episode": "Aún nadie envió el primer fragmento",
+  "Nobody has sent its first piece yet ## of the video": "Aún nadie envió el primer fragmento",
   "Nobody who has it answered yet ## the episode": "Aún sin respuesta de quien lo tiene",
   "Nobody who has it answered yet ## the video": "Aún sin respuesta de quien lo tiene",
   "None of these channels are on Qortal": "Ninguno de estos canales está en Qortal",
@@ -3466,6 +3467,11 @@
     "one": "{n} episodio",
     "other": "{n} episodios"
   },
+  "{n} episodes ## podcasts": {
+    "many": "{n} episodios",
+    "one": "{n} episodio",
+    "other": "{n} episodios"
+  },
   "{n} episodes will be silent in Hub": {
     "many": "{n} episodios no tendrán sonido en Hub",
     "one": "{n} episodio no tendrá sonido en Hub",
@@ -3817,6 +3823,11 @@
   },
   "{n}% downloaded": "{n} % descargado",
   "{n}+ episodes": {
+    "many": "{n}+ episodios",
+    "one": "{n}+ episodio",
+    "other": "{n}+ episodios"
+  },
+  "{n}+ episodes ## podcasts": {
     "many": "{n}+ episodios",
     "one": "{n}+ episodio",
     "other": "{n}+ episodios"

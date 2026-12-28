@@ -4,7 +4,7 @@
     "other": "还有 {n} 个"
   },
   "1 episode without a playlist": "1 集不在播放列表中",
-  "1+ episodes": "1+ 集",
+  "1+ episodes ## podcasts": "1+ 集",
   "17 episodes or more": "17 集以上",
   "17+ episodes": "17+ 集",
   "1–6 episodes": "1–6 集",
@@ -708,6 +708,7 @@
   "Episode {n} season": "第 {n} 集所属的季",
   "Episode {n} title": "第 {n} 集标题",
   "Episodes": "分集",
+  "Episodes ## podcasts": "分集",
   "Episodes ({count})": "分集（{count}）",
   "Episodes for “{title}”": "“{title}”的分集",
   "Esc ## key": "Esc",
@@ -3246,6 +3247,9 @@
   "{n} episodes": {
     "other": "{n} 集"
   },
+  "{n} episodes ## podcasts": {
+    "other": "{n} 集"
+  },
   "{n} episodes will be silent in Hub": {
     "other": "{n} 集在 Hub 中没有声音"
   },
@@ -3459,6 +3463,9 @@
   },
   "{n}% downloaded": "已下载 {n}%",
   "{n}+ episodes": {
+    "other": "{n}+ 集"
+  },
+  "{n}+ episodes ## podcasts": {
     "other": "{n}+ 集"
   },
   "{n}+ shows, the ones with new episodes first": {

@@ -5,7 +5,7 @@
     "other": "+ veel {n}"
   },
   "1 episode without a playlist": "1 episood ilma esitusloendita",
-  "1+ episodes": "1+ episoodi",
+  "1+ episodes ## podcasts": "1+ episoodi",
   "17 episodes or more": "Vähemalt 17 episoodi",
   "17+ episodes": "17+ episoodi",
   "1–6 episodes": "1–6 episoodi",
@@ -731,6 +731,7 @@
   "Episode {n} season": "{n}. episoodi hooaeg",
   "Episode {n} title": "{n}. episoodi pealkiri",
   "Episodes": "Episoodid",
+  "Episodes ## podcasts": "Episoodid",
   "Episodes ({count})": "Episoodid ({count})",
   "Episodes for “{title}”": "Episoodid sarjale „{title}“",
   "Esc ## key": "Esc",
@@ -3356,6 +3357,10 @@
     "one": "{n} episood",
     "other": "{n} episoodi"
   },
+  "{n} episodes ## podcasts": {
+    "one": "{n} episood",
+    "other": "{n} episoodi"
+  },
   "{n} episodes will be silent in Hub": {
     "one": "{n} episood mängib Hubis ilma helita",
     "other": "{n} episoodi mängib Hubis ilma helita"
@@ -3638,6 +3643,10 @@
   },
   "{n}% downloaded": "{n}% alla laaditud",
   "{n}+ episodes": {
+    "one": "{n}+ episood",
+    "other": "{n}+ episoodi"
+  },
+  "{n}+ episodes ## podcasts": {
     "one": "{n}+ episood",
     "other": "{n}+ episoodi"
   },

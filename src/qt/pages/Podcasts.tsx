@@ -615,7 +615,7 @@ function FoundList({
 const ListHead = ({ n }: { n: string }) => (
   <div className="shelf-head pod-list-head">
     <Mic />
-    <h2>{t('Episodes')}</h2>
+    <h2>{tc('podcasts', 'Episodes')}</h2>
     <span className="faint">{n}</span>
   </div>
 );
@@ -657,7 +657,7 @@ function AllEpisodes({
     <>
       <SectionHead
         icon={topic ? <TopicIcon topic={topic} /> : <Mic />}
-        title={name ?? t('Episodes')}
+        title={name ?? tc('podcasts', 'Episodes')}
         sub={
           loading
             ? t('Podcasts and interviews')
@@ -742,7 +742,7 @@ function AllEpisodes({
           key={topic}
           episodes={found}
           lib={lib}
-          title={topic === null ? phrase('Episodes') : topicPhrase(topic)}
+          title={topic === null ? phrase('Episodes ## podcasts') : topicPhrase(topic)}
           to={podcastsPath(topic)}
           fresh={fresh}
           end={<LookBack whole={all} n={found.length} />}

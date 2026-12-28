@@ -7,13 +7,13 @@
     "other": "+ ещё {n}"
   },
   "1 episode without a playlist": "1 серия без плейлиста",
-  "1+ episodes": "1+ эпизодов",
-  "17 episodes or more": "17 эпизодов и больше",
-  "17+ episodes": "17+ эпизодов",
-  "1–6 episodes": "1–6 эпизодов",
+  "1+ episodes ## podcasts": "1+ выпусков",
+  "17 episodes or more": "17 серий и больше",
+  "17+ episodes": "17+ серий",
+  "1–6 episodes": "1–6 серий",
   "2× speed until you let go": "Скорость 2×, пока не отпустите",
   "4–20 min": "4–20 мин",
-  "7–16 episodes": "7–16 эпизодов",
+  "7–16 episodes": "7–16 серий",
   "90–150 min": "90–150 мин",
   "<a>{name}</a>’s Revs": "Revs канала <a>{name}</a>",
   "<b>History is paused.</b> Videos you watch are not added, and Q-Tube does not remember where you stopped.": "<b>История на паузе.</b> Просмотренные видео в неё не попадают, и Q-Tube не запоминает, где вы остановились.",
@@ -776,8 +776,9 @@
   "Episode {n} quality": "Серия {n}: качество",
   "Episode {n} season": "Серия {n}: сезон",
   "Episode {n} title": "Серия {n}: название",
-  "Episodes": "Эпизоды",
-  "Episodes ({count})": "Эпизоды ({count})",
+  "Episodes": "Серии",
+  "Episodes ## podcasts": "Выпуски",
+  "Episodes ({count})": "Серии ({count})",
   "Episodes for “{title}”": "Серии для «{title}»",
   "Esc ## key": "Esc",
   "Every Qortal name on your account is a Q-Tube channel. The active one is the name you publish, comment and like as.": "Каждое имя Qortal вашего аккаунта — это канал в Q-Tube. От текущего имени вы публикуете, комментируете и ставите лайки.",
@@ -812,7 +813,7 @@
   "Fetching the video…": "Загрузка видео…",
   "Fetching your saved list…": "Загрузка сохранённого списка…",
   "Fewer ## channels": "Свернуть",
-  "Fewest episodes": "Меньше эпизодов",
+  "Fewest episodes": "Меньше серий",
   "File must be under {size}MB": "Файл должен быть меньше {size} МБ",
   "File sent": "Файл отправлен",
   "File sent · its listing is not published yet": "Файл отправлен · карточка ещё не опубликована",
@@ -1311,7 +1312,7 @@
   "More {genre}": "Ещё в стиле «{genre}»",
   "Most QORT": "Больше QORT",
   "Most Super Likes": "Больше Super Likes",
-  "Most episodes": "Больше эпизодов",
+  "Most episodes": "Больше серий",
   "Most letters here are Arabic. Check the language.": "Здесь в основном арабские буквы. Проверьте язык.",
   "Most letters here are Chinese or Japanese. Check the language.": "Здесь в основном китайские или японские знаки. Проверьте язык.",
   "Most letters here are Cyrillic. Check the language.": "Здесь в основном кириллица. Проверьте язык.",
@@ -2873,7 +2874,7 @@
   "Up next": "Далее",
   "Up next in this playlist": "Далее в этом плейлисте",
   "Up next in {n} ## seconds until it starts": "Далее через {n} с",
-  "Up to 6 episodes": "До 6 эпизодов",
+  "Up to 6 episodes": "До 6 серий",
   "Up to two videos that play after this one. Any channel’s videos.": "До двух видео, которые включатся после этого. Можно с любого канала.",
   "Up to {n} videos. Remove one to add another.": {
     "few": "До {n} видео. Уберите одно, чтобы добавить другое.",
@@ -3571,10 +3572,16 @@
     "other": "идёт {n} загрузки"
   },
   "{n} episodes": {
-    "one": "{n} эпизод",
-    "few": "{n} эпизода",
-    "many": "{n} эпизодов",
-    "other": "{n} эпизода"
+    "one": "{n} серия",
+    "few": "{n} серии",
+    "many": "{n} серий",
+    "other": "{n} серии"
+  },
+  "{n} episodes ## podcasts": {
+    "one": "{n} выпуск",
+    "few": "{n} выпуска",
+    "many": "{n} выпусков",
+    "other": "{n} выпуска"
   },
   "{n} episodes will be silent in Hub": {
     "few": "У {n} серий в Hub не будет звука",
@@ -3996,10 +4003,16 @@
   },
   "{n}% downloaded": "Скачано {n}%",
   "{n}+ episodes": {
-    "few": "{n}+ эпизодов",
-    "many": "{n}+ эпизодов",
-    "one": "{n}+ эпизодов",
-    "other": "{n}+ эпизодов"
+    "one": "{n}+ серий",
+    "few": "{n}+ серий",
+    "many": "{n}+ серий",
+    "other": "{n}+ серий"
+  },
+  "{n}+ episodes ## podcasts": {
+    "one": "{n}+ выпусков",
+    "few": "{n}+ выпусков",
+    "many": "{n}+ выпусков",
+    "other": "{n}+ выпусков"
   },
   "{n}+ shows, the ones with new episodes first": {
     "few": "{n}+ шоу, сначала с новыми выпусками",

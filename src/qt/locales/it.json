@@ -6,7 +6,7 @@
     "other": "+ altri {n}"
   },
   "1 episode without a playlist": "1 episodio senza playlist",
-  "1+ episodes": "1+ episodi",
+  "1+ episodes ## podcasts": "1+ episodi",
   "17 episodes or more": "17 episodi o più",
   "17+ episodes": "17+ episodi",
   "1–6 episodes": "1–6 episodi",
@@ -754,6 +754,7 @@
   "Episode {n} season": "Stagione dell’episodio {n}",
   "Episode {n} title": "Titolo dell’episodio {n}",
   "Episodes": "Episodi",
+  "Episodes ## podcasts": "Episodi",
   "Episodes ({count})": "Episodi ({count})",
   "Episodes for “{title}”": "Episodi per “{title}”",
   "Esc ## key": "Esc",
@@ -1035,9 +1036,9 @@
     "one": "Prima servono tutti i pezzi · {have} di {n}",
     "other": "Prima servono tutti i pezzi · {have} di {n}"
   },
-  "It opens the episode at this moment.": "Apre l’episodio in questo momento.",
+  "It opens the episode at this moment.": "Il link apre l’episodio in quel momento.",
   "It opens the playlist at this video.": "Apre la playlist da questo video.",
-  "It opens the video at this moment.": "Apre il video in questo momento.",
+  "It opens the video at this moment.": "Il link apre il video in quel momento.",
   "It opens this Rev in Torq.": "Apre questo Rev in Torq.",
   "It shows in Torq and on Q-Tube for a week.": "Resta in Torq e su Q-Tube per una settimana.",
   "It shows under these once the node has the update.": "Comparirà qui appena il nodo avrà l’aggiornamento.",
@@ -1217,7 +1218,7 @@
   "Loop is on · press to turn it off": "Ripetizione attiva · premi per disattivarla",
   "Loop off": "Ripetizione disattivata",
   "Loop on": "Ripetizione attivata",
-  "Loop, copy its link (also at this moment), picture in picture, this list": "Ripeti, copia il link (anche a questo momento), picture in picture, questo elenco",
+  "Loop, copy its link (also at this moment), picture in picture, this list": "Ripeti, copia il link (anche dal punto attuale), picture in picture, questo elenco",
   "Lowest rated": "Voto più basso",
   "MKV files do not play in browsers. Convert it to MP4 or WebM first.": "I file MKV non si riproducono nei browser. Convertilo prima in MP4 o WebM.",
   "MP4 or WebM, up to 2 GB each. You can pick several at once, and their subtitle files (SRT, VTT, ASS) with them.": "MP4 o WebM, fino a 2 GB l’uno. Puoi sceglierne diversi insieme, con i loro file di sottotitoli (SRT, VTT, ASS).",
@@ -3466,6 +3467,11 @@
     "one": "{n} episodio",
     "other": "{n} episodi"
   },
+  "{n} episodes ## podcasts": {
+    "many": "{n} episodi",
+    "one": "{n} episodio",
+    "other": "{n} episodi"
+  },
   "{n} episodes will be silent in Hub": {
     "many": "{n} episodi saranno senza audio in Hub",
     "one": "{n} episodio sarà senza audio in Hub",
@@ -3817,6 +3823,11 @@
   },
   "{n}% downloaded": "{n}% scaricato",
   "{n}+ episodes": {
+    "many": "{n}+ episodi",
+    "one": "{n}+ episodi",
+    "other": "{n}+ episodi"
+  },
+  "{n}+ episodes ## podcasts": {
     "many": "{n}+ episodi",
     "one": "{n}+ episodi",
     "other": "{n}+ episodi"

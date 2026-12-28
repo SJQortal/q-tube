@@ -6,7 +6,7 @@
     "other": "+ {n} autres"
   },
   "1 episode without a playlist": "1 épisode hors playlist",
-  "1+ episodes": "1+ épisodes",
+  "1+ episodes ## podcasts": "1+ épisodes",
   "17 episodes or more": "17 épisodes ou plus",
   "17+ episodes": "17+ épisodes",
   "1–6 episodes": "1–6 épisodes",
@@ -754,6 +754,7 @@
   "Episode {n} season": "Saison de l’épisode {n}",
   "Episode {n} title": "Titre de l’épisode {n}",
   "Episodes": "Épisodes",
+  "Episodes ## podcasts": "Épisodes",
   "Episodes ({count})": "Épisodes ({count})",
   "Episodes for “{title}”": "Épisodes pour « {title} »",
   "Esc ## key": "Échap",
@@ -2516,10 +2517,10 @@
   "The likes did not load": "Les likes ne se sont pas chargés",
   "The list beside or under the video.": "La liste à côté ou en dessous de la vidéo.",
   "The list did not load": "La liste ne s’est pas chargée",
-  "The listing of “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay to try again, which sends only the file, or to remove the listing. Later, Edit on the video can add the file too.": "La fiche de « {title} » est publiée, mais son fichier vidéo n’est pas passé : elle s’affiche sur Q-Tube sans pouvoir être lue. Restez pour réessayer, ce qui n’envoie que le fichier, ou pour supprimer la fiche. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier.",
-  "The listing of “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Try again sends only the file, under the same identifier.": "La fiche de « {title} » est publiée, mais son fichier vidéo n’est pas passé : elle s’affiche sur Q-Tube sans pouvoir être lue. « Réessayer » n’envoie que le fichier, sous le même identifiant.",
+  "The listing of “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay to try again, which sends only the file, or to remove the listing. Later, Edit on the video can add the file too.": "La fiche de « {title} » est publiée, mais son fichier vidéo n’est pas passé : la vidéo s’affiche sur Q-Tube, mais ne peut pas être lue. Restez pour réessayer, ce qui n’envoie que le fichier, ou pour supprimer la fiche. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier.",
+  "The listing of “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Try again sends only the file, under the same identifier.": "La fiche de « {title} » est publiée, mais son fichier vidéo n’est pas passé : la vidéo s’affiche sur Q-Tube, mais ne peut pas être lue. « Réessayer » n’envoie que le fichier, sous le même identifiant.",
   "The listing was not removed.": "La fiche n’a pas été supprimée.",
-  "The listing “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay and press Try again, which sends only what is missing. Once you leave, this window cannot finish it under the same identifiers.": "La fiche « {title} » est publiée, mais son fichier vidéo n’est pas passé : elle s’affiche sur Q-Tube sans pouvoir être lue. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants.",
+  "The listing “{title}” is published, but its video file did not go through: it shows on Q-Tube and does not play. Stay and press Try again, which sends only what is missing. Once you leave, this window cannot finish it under the same identifiers.": "La fiche « {title} » est publiée, mais son fichier vidéo n’est pas passé : la vidéo s’affiche sur Q-Tube, mais ne peut pas être lue. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants.",
   "The listings were not published, so the sent videos do not show on Q-Tube yet.": "Les fiches n’ont pas été publiées : les vidéos envoyées ne s’affichent donc pas encore sur Q-Tube.",
   "The look’s own colour": "Couleur du style",
   "The movies under Continue watching leave your watch history, with their resume points. Other videos stay. This cannot be undone.": "Les films de « Continuer à regarder » quittent votre historique de visionnage, avec leurs points de reprise. Les autres vidéos restent. Cette action est définitive.",
@@ -3466,6 +3467,11 @@
     "one": "{n} épisode",
     "other": "{n} épisodes"
   },
+  "{n} episodes ## podcasts": {
+    "many": "{n} épisodes",
+    "one": "{n} épisode",
+    "other": "{n} épisodes"
+  },
   "{n} episodes will be silent in Hub": {
     "many": "{n} épisodes seront muets dans Hub",
     "one": "{n} épisode sera muet dans Hub",
@@ -3533,24 +3539,24 @@
     "other": "{n} lignes"
   },
   "{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Stay and press Try again, which sends only what is missing. Once you leave, this window cannot finish it under the same identifiers.": {
-    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants.",
-    "one": "{n} fiche est publiée, mais son fichier vidéo n’est pas passé : elle s’affiche sur Q-Tube sans pouvoir être lue. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants.",
-    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants."
+    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants.",
+    "one": "{n} fiche est publiée, mais son fichier vidéo n’est pas passé : la vidéo s’affiche sur Q-Tube, mais ne peut pas être lue. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants.",
+    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. Restez et appuyez sur « Réessayer », qui n’envoie que ce qui manque. Une fois cette fenêtre quittée, elle ne pourra plus terminer sous les mêmes identifiants."
   },
   "{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Stay to try again, which sends only the files, or to remove them. Later, Edit on the video can add the file too.": {
-    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. Restez pour réessayer, ce qui n’envoie que les fichiers, ou pour les supprimer. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier.",
-    "one": "{n} fiche est publiée, mais son fichier vidéo n’est pas passé : elle s’affiche sur Q-Tube sans pouvoir être lue. Restez pour réessayer, ce qui n’envoie que le fichier, ou pour la supprimer. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier.",
-    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. Restez pour réessayer, ce qui n’envoie que les fichiers, ou pour les supprimer. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier."
+    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. Restez pour réessayer, ce qui n’envoie que les fichiers, ou pour les supprimer. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier.",
+    "one": "{n} fiche est publiée, mais son fichier vidéo n’est pas passé : la vidéo s’affiche sur Q-Tube, mais ne peut pas être lue. Restez pour réessayer, ce qui n’envoie que le fichier, ou pour la supprimer. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier.",
+    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. Restez pour réessayer, ce qui n’envoie que les fichiers, ou pour les supprimer. Plus tard, « Modifier » sur la vidéo permet aussi d’ajouter le fichier."
   },
   "{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Try again sends only the files, under the same identifiers.": {
-    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. « Réessayer » n’envoie que les fichiers, sous les mêmes identifiants.",
-    "one": "{n} fiche est publiée, mais son fichier vidéo n’est pas passé : elle s’affiche sur Q-Tube sans pouvoir être lue. « Réessayer » n’envoie que le fichier, sous le même identifiant.",
-    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. « Réessayer » n’envoie que les fichiers, sous les mêmes identifiants."
+    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. « Réessayer » n’envoie que les fichiers, sous les mêmes identifiants.",
+    "one": "{n} fiche est publiée, mais son fichier vidéo n’est pas passé : la vidéo s’affiche sur Q-Tube, mais ne peut pas être lue. « Réessayer » n’envoie que le fichier, sous le même identifiant.",
+    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. « Réessayer » n’envoie que les fichiers, sous les mêmes identifiants."
   },
   "{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Try again sends only what has not gone through, under the same identifiers, so nothing is published twice.": {
-    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. « Réessayer » n’envoie que ce qui n’est pas passé, sous les mêmes identifiants : rien n’est publié deux fois.",
-    "one": "Une fiche est publiée, mais son fichier vidéo n’est pas passé : elle s’affiche sur Q-Tube sans pouvoir être lue. « Réessayer » n’envoie que ce qui n’est pas passé, sous les mêmes identifiants : rien n’est publié deux fois.",
-    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : elles s’affichent sur Q-Tube sans pouvoir être lues. « Réessayer » n’envoie que ce qui n’est pas passé, sous les mêmes identifiants : rien n’est publié deux fois."
+    "many": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. « Réessayer » n’envoie que ce qui n’est pas passé, sous les mêmes identifiants : rien n’est publié deux fois.",
+    "one": "Une fiche est publiée, mais son fichier vidéo n’est pas passé : la vidéo s’affiche sur Q-Tube, mais ne peut pas être lue. « Réessayer » n’envoie que ce qui n’est pas passé, sous les mêmes identifiants : rien n’est publié deux fois.",
+    "other": "{n} fiches sont publiées, mais leurs fichiers vidéo ne sont pas passés : les vidéos s’affichent sur Q-Tube, mais ne peuvent pas être lues. « Réessayer » n’envoie que ce qui n’est pas passé, sous les mêmes identifiants : rien n’est publié deux fois."
   },
   "{n} min": "{n} min",
   "{n} more downloads": {
@@ -3817,6 +3823,11 @@
   },
   "{n}% downloaded": "{n} % téléchargés",
   "{n}+ episodes": {
+    "many": "{n}+ épisodes",
+    "one": "{n}+ épisode",
+    "other": "{n}+ épisodes"
+  },
+  "{n}+ episodes ## podcasts": {
     "many": "{n}+ épisodes",
     "one": "{n}+ épisode",
     "other": "{n}+ épisodes"

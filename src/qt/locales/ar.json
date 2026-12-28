@@ -9,7 +9,7 @@
     "other": "+ {n} أخرى"
   },
   "1 episode without a playlist": "حلقة واحدة بلا قائمة تشغيل",
-  "1+ episodes": "حلقة واحدة أو أكثر",
+  "1+ episodes ## podcasts": "حلقة واحدة أو أكثر",
   "17 episodes or more": "17 حلقة أو أكثر",
   "17+ episodes": "17 حلقة أو أكثر",
   "1–6 episodes": "1–6 حلقات",
@@ -823,6 +823,7 @@
   "Episode {n} season": "موسم الحلقة {n}",
   "Episode {n} title": "عنوان الحلقة {n}",
   "Episodes": "الحلقات",
+  "Episodes ## podcasts": "الحلقات",
   "Episodes ({count})": "الحلقات ({count})",
   "Episodes for “{title}”": "حلقات لـ «{title}»",
   "Esc ## key": "Esc",
@@ -3796,6 +3797,14 @@
     "zero": "لا حلقات",
     "other": "{n} حلقة"
   },
+  "{n} episodes ## podcasts": {
+    "few": "{n} حلقات",
+    "many": "{n} حلقة",
+    "one": "حلقة واحدة",
+    "two": "حلقتان",
+    "zero": "لا حلقات",
+    "other": "{n} حلقة"
+  },
   "{n} episodes will be silent in Hub": {
     "few": "ستكون {n} حلقات بلا صوت في Hub",
     "many": "ستكون {n} حلقة بلا صوت في Hub",
@@ -4354,6 +4363,14 @@
   },
   "{n}% downloaded": "تم تنزيل {n}%",
   "{n}+ episodes": {
+    "few": "{n} حلقات أو أكثر",
+    "many": "{n} حلقة أو أكثر",
+    "one": "حلقة واحدة أو أكثر",
+    "two": "حلقتان أو أكثر",
+    "zero": "{n} حلقة أو أكثر",
+    "other": "{n} حلقة أو أكثر"
+  },
+  "{n}+ episodes ## podcasts": {
     "few": "{n} حلقات أو أكثر",
     "many": "{n} حلقة أو أكثر",
     "one": "حلقة واحدة أو أكثر",

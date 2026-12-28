@@ -14,7 +14,7 @@ Everything a person sees, hears from a screen reader or gets in a message goes t
 | `t('Save')` | a text |
 | `t('Hide {name}?', { name })` | with something filled in; the compiler checks the names |
 | `tn(n, '{n} video', '{n} videos')` | with a number: each language has its own plurals. `{n}` gets its separators by itself |
-| `tc('verb', 'Like')` | an English word with two meanings: says which one |
+| `tc('verb', 'Like')` | an English word with two meanings: says which one (with a number: `tn(n, '{n} episode', '{n} episodes ## podcasts')`) |
 | `msg('Save')` … `tr(label)` | a text kept in a constant is only marked there, and translated when it is shown |
 | `phrase('More from {name}', { name })` … `tp(title)` | the same with something filled in: a text kept in a store or on the device, shown later in the language of then |
 | `<T text="By <a>{name}</a>" tags={{ a: (x) => <Link to={to}>{x}</Link> }} vars={{ name }} />` | a sentence with a link or bold words in it (`components/T.tsx`; with `n` and `one` for plurals) |
@@ -35,8 +35,8 @@ Everything a person sees, hears from a screen reader or gets in a message goes t
 ## The files
 
     node scripts/texts.mjs check           what each language lacks or has too much (also in the tests)
-    node scripts/texts.mjs missing de      the texts German lacks, to be filled in
-    node scripts/texts.mjs add de new.json puts them in
+    node scripts/texts.mjs missing de      the texts German lacks, to be filled in (where there is a "one", it still is English)
+    node scripts/texts.mjs add de new.json puts them in, and takes out what this branch does not use
     node scripts/texts.mjs loose <file>    texts that look visible and have no translation around them
 
 `{names}` and `<tags>` stay as they are in a translation; their place in the sentence may change. A

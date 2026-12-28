@@ -8,7 +8,7 @@ import {
   PODCAST_TOPICS,
   type Filed,
 } from '../genres.ts';
-import { phrase, t, tn, tp, type Phrase } from '../i18n.ts';
+import { phrase, t, tc, tn, tp, type Phrase } from '../i18n.ts';
 import { foundIn } from '../music/library.ts';
 import { afterThis, videoKeyOf } from '../music/videoQueue.ts';
 import {
@@ -65,14 +65,14 @@ export const howMany = (
   comes: boolean
 ): string =>
   whole
-    ? tn(n, '{n} episode', '{n} episodes')
+    ? tn(n, '{n} episode', '{n} episodes ## podcasts')
     : !n
       ? t('No episodes yet')
       : !comes
         ? tn(n, 'The newest {n} episode', 'The newest {n} episodes')
         : n === 1
-          ? t('1+ episodes')
-          : tn(n, '{n}+ episode', '{n}+ episodes');
+          ? tc('podcasts', '1+ episodes')
+          : tn(n, '{n}+ episode', '{n}+ episodes ## podcasts');
 
 export interface TopicCount {
   topic: number;

@@ -43,6 +43,11 @@ test('in another language: its text, its plurals, its numbers, and English for w
   assert.equal(t('Not there {n}', { n: 3 }), 'Not there 3');
   assert.equal(t('Empty'), 'Empty');
   assert.equal(tn(3, '{n} show', '{n} shows'), '3 shows');
+  // One with a meaning: its own text, else the one without it, else English without what it means.
+  assert.equal(tn(3, '{n} video', '{n} videos ## films'), '3 видео-два');
+  assert.equal(tn(3, '{n} show', '{n} shows ## podcasts'), '3 shows');
+  setTexts('ru', { '{n} videos': { other: '{n} a' }, '{n} videos ## films': { other: '{n} b' } });
+  assert.deepEqual([tn(5, '{n} video', '{n} videos'), tn(5, '{n} video', '{n} videos ## films')], ['5 a', '5 b']);
   assert.equal(num(1234567).replace(/\s/g, ' '), '1 234 567');
 });
 

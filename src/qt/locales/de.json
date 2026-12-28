@@ -5,7 +5,7 @@
     "other": "+ {n} weitere"
   },
   "1 episode without a playlist": "1 Folge ohne Playlist",
-  "1+ episodes": "1+ Folgen",
+  "1+ episodes ## podcasts": "1+ Folgen",
   "17 episodes or more": "17 Folgen oder mehr",
   "17+ episodes": "17+ Folgen",
   "1–6 episodes": "1–6 Folgen",
@@ -731,6 +731,7 @@
   "Episode {n} season": "Folge {n}: Staffel",
   "Episode {n} title": "Folge {n}: Titel",
   "Episodes": "Folgen",
+  "Episodes ## podcasts": "Folgen",
   "Episodes ({count})": "Folgen ({count})",
   "Episodes for “{title}”": "Folgen für „{title}“",
   "Esc ## key": "Esc",
@@ -3356,6 +3357,10 @@
     "one": "{n} Folge",
     "other": "{n} Folgen"
   },
+  "{n} episodes ## podcasts": {
+    "one": "{n} Folge",
+    "other": "{n} Folgen"
+  },
   "{n} episodes will be silent in Hub": {
     "one": "{n} Folge läuft im Hub ohne Ton",
     "other": "{n} Folgen laufen im Hub ohne Ton"
@@ -3638,6 +3643,10 @@
   },
   "{n}% downloaded": "{n} % heruntergeladen",
   "{n}+ episodes": {
+    "one": "{n}+ Folge",
+    "other": "{n}+ Folgen"
+  },
+  "{n}+ episodes ## podcasts": {
     "one": "{n}+ Folge",
     "other": "{n}+ Folgen"
   },

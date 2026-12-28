@@ -4,7 +4,7 @@
     "other": "他{n}件"
   },
   "1 episode without a playlist": "プレイリストのないエピソード1話",
-  "1+ episodes": "1話以上",
+  "1+ episodes ## podcasts": "1話以上",
   "17 episodes or more": "17話以上",
   "17+ episodes": "17話以上",
   "1–6 episodes": "1〜6話",
@@ -708,6 +708,7 @@
   "Episode {n} season": "エピソード{n}のシーズン",
   "Episode {n} title": "エピソード{n}のタイトル",
   "Episodes": "エピソード",
+  "Episodes ## podcasts": "エピソード",
   "Episodes ({count})": "エピソード（{count}）",
   "Episodes for “{title}”": "「{title}」のエピソード",
   "Esc ## key": "Esc",
@@ -3246,6 +3247,9 @@
   "{n} episodes": {
     "other": "{n}話"
   },
+  "{n} episodes ## podcasts": {
+    "other": "{n}話"
+  },
   "{n} episodes will be silent in Hub": {
     "other": "{n}話がHubで音が出ません"
   },
@@ -3459,6 +3463,9 @@
   },
   "{n}% downloaded": "{n}%ダウンロード済み",
   "{n}+ episodes": {
+    "other": "{n}話以上"
+  },
+  "{n}+ episodes ## podcasts": {
     "other": "{n}話以上"
   },
   "{n}+ shows, the ones with new episodes first": {
