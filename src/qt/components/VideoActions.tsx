@@ -165,7 +165,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
   const me = useActiveName();
   const likes = useRevLikes(rev, true);
   const like = useRevLike(rev);
-  // A card of Continue watching (a row or its page): its X is offered here too, and does the same.
+  // A card of Continue watching or listening (a row or its page): its X is offered here too, and does the same.
   const [removeBtn] = useState(() => (req.el.closest('[data-continue]') ? (req.el.closest('.removable')?.querySelector<HTMLButtonElement>(':scope > .remove-btn') ?? null) : null));
 
   // Escape closes it (the top layer first), and so does a page change.
@@ -264,7 +264,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
     entries.push({
       key: 'continue',
       icon: <X />,
-      label: t('Remove from Continue watching'),
+      label: removeBtn.getAttribute('aria-label') || t('Remove from Continue watching'),
       run: () => {
         onClose();
         if (removeBtn.isConnected) removeBtn.click();

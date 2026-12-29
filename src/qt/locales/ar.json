@@ -1892,6 +1892,8 @@
   "Podcasts and interviews": "بودكاست ومقابلات",
   "Podcasts and interviews. An audio file becomes a video with its cover as the picture. You pick what they are about.": "بودكاست ومقابلات. يصبح الملف الصوتي فيديو يعرض غلافه. تختار أنت موضوع البودكاست أو المقابلة.",
   "Podcasts with several episodes": "بودكاست من عدة حلقات",
+  "Podcasts you did not finish and the songs you played last. Kept on this device only.": "حلقات البودكاست التي لم تكملها والأغاني التي شغّلتها مؤخرًا. محفوظة على هذا الجهاز فقط.",
+  "Podcasts you stop partway through and songs you play show here.": "تظهر هنا حلقات البودكاست التي تتوقف في منتصفها والأغاني التي تشغّلها.",
   "Politics": "سياسة",
   "Pop": "بوب",
   "Post Rev": "نشر Rev",
@@ -2144,6 +2146,7 @@
   "Remove": "إزالة",
   "Remove description": "إزالة الوصف",
   "Remove filter {filter}": "إزالة الفلتر {filter}",
+  "Remove from Continue listening": "إزالة من «متابعة الاستماع»",
   "Remove from Continue watching": "إزالة من «متابعة المشاهدة»",
   "Remove from Liked songs": "إزالة من الأغاني المفضلة",
   "Remove from Saved": "إزالة من المحفوظات",
@@ -2197,6 +2200,7 @@
   },
   "Remove “{words}” from recent searches": "إزالة «{words}» من عمليات البحث الأخيرة",
   "Removed": "تمت الإزالة",
+  "Removed from Continue listening": "تمت الإزالة من «متابعة الاستماع»",
   "Removed from Continue watching": "تمت الإزالة من «متابعة المشاهدة»",
   "Removed from Watch later": "تمت الإزالة من «المشاهدة لاحقًا»",
   "Removed from history": "تمت الإزالة من السجل",
@@ -4594,5 +4598,6 @@
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.": "تحل نسخة فارغة محل «{title}» لدى {name}، وهذه طريقة Q-Tube في حذف الفيديوهات. قد تبقى نسخ من الملف القديم على بعض عقد Qortal لفترة. يكلّف ذلك رسوم نشر صغيرة مرتين.",
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.": "تحل نسخة فارغة محل «{title}» لدى {name}، وهذه طريقة Q-Tube في الحذف. تبقى الفيديوهات على Q-Tube، وتُزال القائمة فقط. يكلّف ذلك رسوم نشر صغيرة.",
   "“{title}” plays next": "التالي: «{title}»",
-  "“{title}” stays in History.": "يبقى «{title}» في السجل."
+  "“{title}” stays in History.": "يبقى «{title}» في السجل.",
+  "“{title}” stays in Recently played.": "يبقى «{title}» في «تم تشغيلها مؤخرًا»."
 }

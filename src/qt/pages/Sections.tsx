@@ -1,12 +1,13 @@
 // The full pages of Home's rows; each row's title opens its page. Revs (all of the week's Revs
 // that are ready to watch), Trending, the main feed (For you, Latest or a category), Continue
-// watching and Super Likes. Subscriptions (also the main feed's Subs) and Watch later open their
+// watching, Continue listening and Super Likes. Subscriptions (also the main feed's Subs) and Watch later open their
 // own pages (Home.tsx, Library.tsx).
 import {
   Clapperboard,
   EyeOff,
   Clock,
   Flame,
+  Headphones,
   Heart,
   History,
   Info,
@@ -24,6 +25,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { ListeningCards } from '../components/ContinueListening';
+import { useListening } from '../components/useListening';
 import { SectionHead } from '../components/SectionHead';
 import { RevGrid, RevGridWait } from '../components/rev/RevGrid';
 import {
@@ -41,6 +44,7 @@ import {
 import { VideoCard, VideoGridSkeleton } from '../components/VideoCard';
 import { superlikeSummary } from '../lib/format';
 import { removeFromContinue, useDismissed } from '../lib/continueDismissed';
+import { isListened } from '../lib/continueListening.ts';
 import { useChecked } from '../lib/gone';
 import { useHiddenKeys } from '../lib/hidden';
 import { dropHidden } from '../lib/hiddenNames.ts';
@@ -446,13 +450,17 @@ export function FeedPage({
 
 /**
  * Every video you started and did not finish, with how far you got (not from channels you hid,
- * nor those you took off it).
+ * nor those you took off it). Podcasts have a page of their own (ListeningPage).
  */
 export function ContinuePage() {
   const { data, isLoading: reading } = useHistory();
   const hide = useHiddenKeys();
   const dismissed = useDismissed();
-  const items = dropHidden(continueItems(data, dismissed), hide, (v) => v.name);
+  const items = dropHidden(
+    continueItems(data, dismissed),
+    hide,
+    (v) => v.name
+  ).filter((v) => !isListened(v));
   const checked = useChecked(data ? items : undefined, FIRST_SCREEN);
   const isLoading = reading || (items.length > 0 && !checked);
   usePullRefresh(() => refetchShown('history'));
@@ -499,6 +507,34 @@ export function ContinuePage() {
               </IconButton>
             </div>
           ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Every podcast you did not finish, and the songs you played last. */
+export function ListeningPage() {
+  const { items, ready, loading } = useListening(FIRST_SCREEN);
+  usePullRefresh(() => refetchShown('history'));
+  return (
+    <>
+      <SectionHead
+        icon={<Headphones />}
+        title={t('Continue listening')}
+        sub={t(
+          'Podcasts you did not finish and the songs you played last. Kept on this device only.'
+        )}
+      />
+      {!ready || loading ? (
+        <VideoGridSkeleton />
+      ) : !items.length ? (
+        <EmptyState icon={<Headphones />} title={t('Nothing to continue')}>
+          {t('Podcasts you stop partway through and songs you play show here.')}
+        </EmptyState>
+      ) : (
+        <div className="video-grid" data-continue>
+          <ListeningCards items={items} className="removable" />
         </div>
       )}
     </>

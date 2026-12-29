@@ -1766,6 +1766,8 @@
   "Podcasts and interviews": "Podcasts et interviews",
   "Podcasts and interviews. An audio file becomes a video with its cover as the picture. You pick what they are about.": "Podcasts et interviews. Un fichier audio devient une vidéo, avec sa pochette pour image. Vous choisissez les sujets.",
   "Podcasts with several episodes": "Podcasts avec plusieurs épisodes",
+  "Podcasts you did not finish and the songs you played last. Kept on this device only.": "Les podcasts que vous n’avez pas terminés et les dernières chansons écoutées. Tout reste sur cet appareil.",
+  "Podcasts you stop partway through and songs you play show here.": "Les podcasts arrêtés en cours de route et les chansons que vous écoutez s’affichent ici.",
   "Politics": "Politique",
   "Pop": "Pop",
   "Post Rev": "Publier le Rev",
@@ -1991,6 +1993,7 @@
   "Remove": "Retirer",
   "Remove description": "Supprimer la description",
   "Remove filter {filter}": "Retirer le filtre {filter}",
+  "Remove from Continue listening": "Retirer de « Continuer à écouter »",
   "Remove from Continue watching": "Retirer de « Continuer à regarder »",
   "Remove from Liked songs": "Retirer de « Chansons aimées »",
   "Remove from Saved": "Retirer de « Enregistrées »",
@@ -2032,6 +2035,7 @@
   },
   "Remove “{words}” from recent searches": "Retirer « {words} » des recherches récentes",
   "Removed": "Supprimée",
+  "Removed from Continue listening": "Retiré de « Continuer à écouter »",
   "Removed from Continue watching": "Retirée de « Continuer à regarder »",
   "Removed from Watch later": "Retirée de « À voir plus tard »",
   "Removed from history": "Retirée de l’historique",
@@ -4003,5 +4007,6 @@
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.": "« {title} », publiée par {name}, est remplacée par un contenu vide : c’est ainsi que Q-Tube supprime les vidéos. Des copies de l’ancien fichier peuvent rester un certain temps sur des nœuds Qortal. Les petits frais de publication s’appliquent deux fois.",
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.": "« {title} », publiée par {name}, est remplacée par un contenu vide : c’est ainsi que Q-Tube supprime les playlists. Les vidéos restent sur Q-Tube : seule la liste disparaît. Les petits frais de publication s’appliquent une fois.",
   "“{title}” plays next": "À suivre : « {title} »",
-  "“{title}” stays in History.": "« {title} » reste dans l’historique."
+  "“{title}” stays in History.": "« {title} » reste dans l’historique.",
+  "“{title}” stays in Recently played.": "« {title} » reste dans « Écoutées récemment »."
 }

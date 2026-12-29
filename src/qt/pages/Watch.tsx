@@ -641,7 +641,7 @@ export function WatchPage({ name, identifier, playlist, display }: { name: strin
 
   // The account's saved place is still to be read: it is not written over.
   const save = (position: number, duration: number | null, force = false) => {
-    if (!(unread && (session || !accountKnown))) saveProgress({ name, identifier: vid, metadataId, title, position, duration, created: video?.created, category: video?.category }, force);
+    if (!(unread && (session || !accountKnown))) saveProgress({ name, identifier: vid, metadataId, title, position, duration, created: video?.created, category: video?.category, podcast: display?.podcast }, force);
   };
 
   // Timestamps in the description and comments jump this player.

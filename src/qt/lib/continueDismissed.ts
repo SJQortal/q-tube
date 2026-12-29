@@ -1,6 +1,6 @@
-// Continue watching: what you took off it (its X, or "Remove from Continue watching" in a video's
-// actions), per account and on this device only. It stays in History, and comes back once it is
-// watched again (lib/watched.ts).
+// Continue watching and Continue listening: what you took off them (its X, or "Remove from Continue
+// watching" in a video's actions), per account and on this device only. It stays in History (a song
+// in Recently played), and comes back once it is watched or played again (lib/watched.ts).
 import { useSyncExternalStore } from 'react';
 import { t } from './i18n.ts';
 import { currentSession, onSessionChange } from './service';
@@ -67,13 +67,15 @@ export const useDismissed = (): Dismissed => useSyncExternalStore(subscribe, () 
 
 /**
  * Takes these off Continue watching (keys from watchKey), with a message whose Undo puts them
- * back. `title`: what the message names.
+ * back. `title`: what the message names. `from`: an episode or a song is on Continue listening (a
+ * song by its own key).
  */
-export function removeFromContinue(keys: readonly string[], title: string): void {
+export function removeFromContinue(keys: readonly string[], title: string, from: 'watching' | 'episode' | 'song' = 'watching'): void {
   const key = keyOf();
   const before = read(key);
   write(key, withDismissed(before, keys, Date.now()));
-  toast.info(t('Removed from Continue watching'), title ? t('“{title}” stays in History.', { title }) : t('It stays in History.'), {
+  const stays = from === 'song' ? t('“{title}” stays in Recently played.', { title }) : title ? t('“{title}” stays in History.', { title }) : t('It stays in History.');
+  toast.info(from === 'watching' ? t('Removed from Continue watching') : t('Removed from Continue listening'), stays, {
     label: t('Undo'),
     onClick: () => write(key, restoredDismissed(read(key), before, keys)),
   });

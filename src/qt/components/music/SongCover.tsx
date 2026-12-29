@@ -9,22 +9,33 @@ import { usePoster } from '../../lib/queries';
 /**
  * The picture of a song or an album: a quiet square with a note until it has come, and for good
  * when there is none. As big as `className` makes it (styles/music-player.css). `visible`: it is
- * asked for only while it is on screen.
+ * asked for only while it is on screen. `whole`: in a box of another shape it is not cut, but shown
+ * over itself out of focus.
  */
 export function SongCover({
   cover,
   visible = true,
   className,
+  whole,
 }: {
   cover: MusicFile | null | undefined;
   visible?: boolean;
   className?: string;
+  whole?: boolean;
 }) {
   const src = useCover(cover, visible);
   return (
-    <span className={clsx('song-cover', className)} aria-hidden="true">
+    <span
+      className={clsx('song-cover', whole && 'whole', className)}
+      aria-hidden="true"
+    >
       {src ? (
-        <img src={src} alt="" decoding="async" draggable={false} />
+        <>
+          {whole && (
+            <img src={src} alt="" className="sc-fill" draggable={false} />
+          )}
+          <img src={src} alt="" decoding="async" draggable={false} />
+        </>
       ) : (
         <Music2 />
       )}
@@ -32,7 +43,7 @@ export function SongCover({
   );
 }
 
-/** The picture of a song; of a music video the one its card shows. `whole`: that one is not cut to the square. */
+/** The picture of a song; of a music video the one its card shows. */
 export function CoverOfSong({
   song,
   whole,
@@ -46,7 +57,7 @@ export function CoverOfSong({
   return isVideoSong(song) ? (
     <VideoCover song={song} whole={whole} {...as} />
   ) : (
-    <SongCover cover={song.cover} {...as} />
+    <SongCover cover={song.cover} whole={whole} {...as} />
   );
 }
 

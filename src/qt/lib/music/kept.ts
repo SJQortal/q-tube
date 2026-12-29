@@ -1,21 +1,34 @@
-// Liked songs and the ones played last, on this device only. Each is kept whole, so that it shows
-// and plays before the list of all songs is there. Small: the player uses it from the start.
+// Liked songs, the ones played last and where long ones were left, on this device only. Each song is
+// kept whole, so that it shows and plays before the list of all songs is there. Small: the player
+// uses it from the start.
 import { create } from 'zustand';
 import { idb } from '../core';
-import { useSettings } from '../store';
+import { LS, useSettings } from '../store';
 import { keptSongs } from './keys.ts';
+import {
+  cleanPlaces,
+  withPlace,
+  type SongPlace,
+  type SongPlaces,
+} from './places.ts';
 import type { Song } from './types.ts';
 
 const LIKED = 'music-liked-v1';
 const RECENT = 'music-recent-v1';
+const PLACES = 'qt.music.places';
 const LIKED_MAX = 5000;
 const RECENT_MAX = 100;
+
+/** A song of Recently played, with when that was (not known of those kept before 3.0's Continue listening). */
+export interface PlayedSong extends Song {
+  played?: number;
+}
 
 interface Kept {
   /** The last liked first. */
   liked: readonly Song[];
   /** The last played first. */
-  recent: readonly Song[];
+  recent: readonly PlayedSong[];
   /** Both were read from this device. */
   ready: boolean;
 }
@@ -63,9 +76,7 @@ function change(what: 'liked' | 'recent', by: Change): void {
 const put =
   (song: Song, max: number): Change =>
   (songs) =>
-    songs[0]?.key === song.key
-      ? songs
-      : [song, ...songs.filter((s) => s.key !== song.key)].slice(0, max);
+    [song, ...songs.filter((s) => s.key !== song.key)].slice(0, max);
 const drop =
   (key: string): Change =>
   (songs) =>
@@ -96,8 +107,37 @@ export function toggleLiked(song: Song): boolean {
 
 /** It plays now: the first of Recently played, unless the watch history is off in Settings. */
 export function notePlayed(song: Song): void {
-  if (useSettings.getState().keepHistory)
-    change('recent', put(song, RECENT_MAX));
+  if (!useSettings.getState().keepHistory) return;
+  const played: PlayedSong = { ...song, played: Date.now() };
+  change('recent', put(played, RECENT_MAX));
 }
 export const forgetPlayed = (key: string): void => change('recent', drop(key));
-export const clearPlayed = (): void => change('recent', () => []);
+export function clearPlayed(): void {
+  change('recent', () => []);
+  setPlaces({});
+}
+
+// ---------------------------------------------------------------- where long songs were left
+function readPlaces(): SongPlaces {
+  try {
+    return cleanPlaces(JSON.parse(LS.get(PLACES) || 'null'));
+  } catch {
+    return {}; // not ours
+  }
+}
+/** By their keys. */
+export const useSongPlaces = create<{ places: SongPlaces }>(() => ({
+  places: readPlaces(),
+}));
+function setPlaces(places: SongPlaces): void {
+  if (places === useSongPlaces.getState().places) return;
+  useSongPlaces.setState({ places });
+  LS.set(PLACES, JSON.stringify(places));
+}
+/** The song is at `time` now: a long one keeps that for Continue listening, unless the watch history is off. */
+export function noteSongPlace(key: string, time: number, duration: number) {
+  if (useSettings.getState().keepHistory)
+    setPlaces(withPlace(useSongPlaces.getState().places, key, time, duration));
+}
+export const songPlace = (key: string): SongPlace | null =>
+  useSongPlaces.getState().places[key] ?? null;
