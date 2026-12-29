@@ -431,7 +431,7 @@ export function SettingsPage() {
         </Row>
         <Row
           title={t('Recommendations from my history')}
-          hint={t('For you and Up next learn from what you watch. Worked out on this device only: nothing about it is published or sent to the node. Off: only your subscriptions and what other viewers liked count.')}
+          hint={t('For you, Up next and the picks in Music, Podcasts, Movies and TV Series learn from what you watch and play. Worked out on this device only: nothing about it is published or sent to the node. Off: only your subscriptions and what other viewers liked count.')}
         >
           <Switch checked={s.personalRecs && s.keepHistory} disabled={!s.keepHistory} onChange={(personalRecs) => s.update({ personalRecs })} label={t('Recommendations from my history')} />
         </Row>

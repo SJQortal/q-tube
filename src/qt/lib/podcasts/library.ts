@@ -140,6 +140,25 @@ export function variedOf<R extends PodcastRow>(
   return out;
 }
 
+/** So many of a show among those of your shows. */
+const OF_YOURS = 3;
+/** The newest episodes of these shows (their keys) that you did not hear (videoKeyOf), at most `most`. */
+export const unheardOf = <R extends PodcastRow>(
+  episodes: readonly Episode<R>[],
+  shows: ReadonlySet<string>,
+  heard: ReadonlySet<string>,
+  most: number
+): Episode<R>[] =>
+  shows.size
+    ? variedOf(
+        episodes.filter(
+          (e) => shows.has(e.show) && !heard.has(videoKeyOf(e.row.v))
+        ),
+        most,
+        OF_YOURS
+      )
+    : [];
+
 /**
  * The part of a long list around the one that is opened: a queue is kept for Back, and thousands are
  * too many for that. (The same episode can be another object, made for its show.)

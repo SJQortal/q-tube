@@ -35,7 +35,6 @@ import {
   ArtistCard,
   CardsWait,
   GenreTile,
-  SongCard,
 } from '../components/music/MusicCards';
 import { LikeSong } from '../components/music/MusicControls';
 import { SongCover } from '../components/music/SongCover';
@@ -44,6 +43,7 @@ import { SongMenu } from '../components/music/SongMenu';
 import { SONG_ROW } from '../components/music/songRow';
 import { MusicSearch } from '../components/music/MusicSearch';
 import { MusicVideoRow } from '../components/music/MusicVideoRow';
+import { YourArtistsRow, YourMusic } from '../components/music/YourMusic';
 import { SectionHead } from '../components/SectionHead';
 import { ShelfRow } from '../components/ShelfRow';
 import { OpenInSource, SourceLink } from '../components/SourceLink';
@@ -413,8 +413,6 @@ function MusicHome({ path, query }: { path: string; query: string }) {
 function Rows({ music }: { music: MusicData }) {
   const { lib, loading } = music;
   const liked = useLikedSongs(music);
-  const recent = useRecentSongs(music);
-  const played = useMemo(() => recent.songs.slice(0, 16), [recent.songs]);
   const fresh = useMemo(() => newestMixed(lib.songs), [lib.songs]);
   const videos = useMusicVideos();
   return (
@@ -441,27 +439,14 @@ function Rows({ music }: { music: MusicData }) {
           {tc('songs', 'Recently played')}
         </Link>
       </div>
+      <Missing />
+      <YourMusic music={music} />
       <MusicVideoRow
         title={phrase('Music videos')}
         to={musicPath('videos')}
         videos={videos.videos}
         loading={videos.loading}
       />
-      <Missing />
-      {played.length > 0 && (
-        <ShelfRow
-          title={tc('songs', 'Recently played')}
-          to={musicPath('recent')}
-          icon={<History />}
-          count={played.length}
-          first={played[0].key}
-          trackClass="mu-track"
-        >
-          {played.map((s, i) => (
-            <SongCard key={s.key} songs={played} index={i} />
-          ))}
-        </ShelfRow>
-      )}
       {(loading || fresh.length > 0) && (
         <ShelfRow
           title={t('New songs')}
@@ -486,6 +471,7 @@ function Rows({ music }: { music: MusicData }) {
               ))}
         </ShelfRow>
       )}
+      <YourArtistsRow music={music} />
       <PlaylistShelf ready={!loading} />
       {lib.genres.length > 0 && (
         <ShelfRow

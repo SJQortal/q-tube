@@ -201,7 +201,7 @@ export const EpisodeRow = memo(function EpisodeRow({
 /** What opens an episode of a list. It stays the same when the list grows, so that its cards are not drawn again. */
 function useOpens(
   title: Phrase,
-  to: string,
+  to: string | null,
   list: readonly PodcastEpisode[]
 ): (e: PodcastEpisode) => void {
   const now = useRef({ title, to, list });
@@ -262,11 +262,11 @@ export function EpisodeList({
   );
 }
 
-/** Episodes in a sideways row. The one that is opened goes on with the others of `queue`. */
+/** Episodes in a sideways row. The one that is opened goes on with the others of `queue`. `to`: the row's own page. */
 export function EpisodeShelf({
   title,
   icon,
-  to,
+  to = null,
   episodes,
   queue = episodes,
   lib,
@@ -274,7 +274,7 @@ export function EpisodeShelf({
 }: {
   title: Phrase;
   icon: ReactNode;
-  to: string;
+  to?: string | null;
   episodes: readonly PodcastEpisode[];
   queue?: readonly PodcastEpisode[];
   lib: Pick<PodcastLibrary, 'showOf'>;
@@ -285,7 +285,7 @@ export function EpisodeShelf({
   return (
     <ShelfRow
       title={tp(title)}
-      to={to}
+      to={to ?? undefined}
       icon={icon}
       count={episodes.length}
       first={episodes[0] && videoKeyOf(episodes[0].row.v)}

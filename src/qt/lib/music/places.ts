@@ -1,6 +1,7 @@
 // Where long songs (a mix, an album in one piece, an audiobook) were left. Songs begin at their
-// start wherever they are played; only Home's Continue listening goes on from here. Pure, so it can
-// be tested on its own (scripts/test-continue-listening.mjs); kept.ts keeps them on the device.
+// start wherever they are played; only Home's Continue listening and Music's Recently played go on
+// from here. Pure, so it can be tested on its own (scripts/test-continue-listening.mjs); kept.ts
+// keeps them on the device.
 import { isWatchComplete } from '../watched.ts';
 
 /** From this length on (s) a song keeps its place. */

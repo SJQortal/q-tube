@@ -484,9 +484,12 @@ export function useRecentVideos(enabled = true) {
   return useQuery({ queryKey: ['recent-videos'], queryFn: () => svc.recentVideos(), enabled, staleTime: 5 * 60_000, gcTime: 60 * 60_000, retry: 1, retryDelay: 3000 });
 }
 
+/** Whether what you watch and play may choose what is shown to you (Settings). */
+export const usePersonal = (): boolean => useSettings((s) => s.personalRecs && s.keepHistory);
+
 /** What the recommendations need: your taste (from this device) and the public signals. */
 export function useRecoContext(): { ready: boolean; ctx: RecoContext } {
-  const personal = useSettings((s) => s.personalRecs && s.keepHistory);
+  const personal = usePersonal();
   const history = useHistory();
   const { names } = useFeedNames();
   const engagement = useEngagement();

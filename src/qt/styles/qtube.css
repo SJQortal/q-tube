@@ -139,6 +139,12 @@
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+/* A title without a link on one line, also when it names a movie: the rest is "…". */
+.shelf-head .shelf-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* A row's title that opens its full page (components/ShelfLink.tsx): the heading's own text with
    a chevron; the padding stands out into the margin, so the text stays in line with the row. */
 .shelf-link {

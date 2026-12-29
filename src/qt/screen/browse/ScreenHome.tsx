@@ -1,6 +1,6 @@
 // Movies (/?cat=1) and TV Series (/?cat=2) as a poster catalogue: Subscreen's browse (the same
-// lists, filters and sorts) in Q-Tube's looks. Unfiltered: rows (Continue watching, Newest, Top
-// rated, the biggest genres) above the whole list; filtered or sorted: the whole list of what
+// lists, filters and sorts) in Q-Tube's looks. Unfiltered: rows (Continue watching, Recently watched,
+// titles like the last one, Newest, Top rated, the biggest genres) above the whole list; filtered or sorted: the whole list of what
 // matches only, read on as you scroll.
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Film, Tv } from 'lucide-react';
@@ -9,7 +9,7 @@ import { Banner, Button, EmptyState, IconButton, Spinner } from '../../component
 import { removeFromContinue, useDismissed } from '../../lib/continueDismissed';
 import { shownTitle } from '../../lib/episodeCode';
 import { t, tc, tr } from '../../lib/i18n.ts';
-import { qk, useHistory } from '../../lib/queries';
+import { qk, useHistory, usePersonal } from '../../lib/queries';
 import { cameBack, pageScroll, useIsShown } from '../../lib/router';
 import { removeHistory } from '../../lib/service';
 import { confirmDialog, toast } from '../../lib/store';
@@ -23,7 +23,7 @@ import { PosterGrid, PosterRow, useFitFilter } from '../shared';
 import { CatalogToolbar } from './CatalogToolbar';
 import { useWarmPeople } from '../person/personLink';
 import { PeopleRow } from './PeopleRow';
-import { clearedSeriesHistory, continueHistory, noteClearedEpisodes, ROW_MAX, useContinueRow, useGenreRows, useTextSearchExtras, useTopRated } from './rows';
+import { clearedSeriesHistory, continueHistory, noteClearedEpisodes, ROW_MAX, useBecauseRow, useContinueRow, useGenreRows, useSeenRow, useTextSearchExtras, useTopRated } from './rows';
 import { useAfterFirstPaint, useCatalogData, useHiddenFilter } from './useCatalogData';
 import { useBrowse } from './useBrowse';
 import '../../styles/screen.css';
@@ -59,13 +59,17 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
   const settled = useAfterFirstPaint(true, 3000);
   useWarmPeople();
   const { data: history } = useHistory();
-  // These two rows also show titles the list has not loaded: hidden channels stay out of them too.
+  // These rows also show titles the list has not loaded: hidden channels stay out of them too.
   const shown = useHiddenFilter();
   const fit = useFitFilter();
   const dismissed = useDismissed();
   const started = useContinueRow(kind, d.pool, history, d.history, dismissed);
   const continueAll = useMemo(() => fit(shown(started)), [fit, shown, started]);
   const continueRow = useMemo(() => continueAll.slice(0, ROW_MAX), [continueAll]);
+  const seen = useSeenRow(kind, d.pool, history, d.history, dismissed);
+  const seenRow = useMemo(() => fit(shown(seen)).slice(0, ROW_MAX), [fit, shown, seen]);
+  const personal = usePersonal();
+  const because = useBecauseRow(kind, d.pool, d.allTitles, d.history, plain && personal && d.genresKnown);
   const best = useTopRated(kind, d.pool, d.ratingIndex, plain && settled);
   const topRated = useMemo(() => shown(best), [best, shown]);
   const genreRows = useGenreRows(kind, d.pool, d.allTitles, plain && d.genresKnown);
@@ -269,6 +273,7 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
             more={() => showAll({ progress: 'continue' })}
             onRemove={(item) => removeFromContinue([watchKey(item.ref.name, item.ref.identifier)], shownTitle(item.title))}
             removeLabel={t('Remove from Continue watching')}
+            continued
             action={
               // "Clear" on phones, so "Continue watching" keeps its whole title next to See all.
               <Button size="sm" variant="ghost" onClick={() => void clearContinue()} aria-label={t('Clear history')}>
@@ -277,6 +282,15 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
               </Button>
             }
           />
+          <PosterRow
+            title={t('Recently watched')}
+            items={seenRow}
+            ratings={d.ratingIndex}
+            more={() => showAll({ progress: 'watched' })}
+            onRemove={(item) => removeFromContinue([watchKey(item.ref.name, item.ref.identifier)], shownTitle(item.title), 'recent')}
+            removeLabel={t('Remove from this list')}
+          />
+          {because && <PosterRow title={t('Because you watched “{title}”', { title: shownTitle(because.title) })} items={because.items} ratings={d.ratingIndex} />}
           <PosterRow
             title={tc('titles', 'Newest')}
             items={newest}

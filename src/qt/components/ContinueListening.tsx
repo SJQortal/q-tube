@@ -3,17 +3,17 @@ import { Headphones, Loader2, Music2, Pause, Play, X } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { removeFromContinue } from '../lib/continueDismissed';
 import { t } from '../lib/i18n.ts';
-import { useSongPlaces } from '../lib/music/kept';
 import { artistLabel } from '../lib/music/keys';
-import { playOrPause, useMusicTime, useSongState } from '../lib/music/player';
+import { playOrPause, useSongState } from '../lib/music/player';
 import type { Song } from '../lib/music/types';
 import { forgetList } from '../lib/music/videoList';
 import { videoKeyOf } from '../lib/music/videoQueue';
 import { podcastVideoPath } from '../lib/podcasts/paths';
 import { navigate } from '../lib/router';
-import { watchedShare, watchKey } from '../lib/watched.ts';
+import { watchKey } from '../lib/watched.ts';
 import { CoverOfSong } from './music/SongCover';
 import { useOnScreen } from './music/useOnScreen';
+import { useSongShare } from './music/useSongShare';
 import { ShelfRow } from './ShelfRow';
 import { Avatar, Button, IconButton } from './ui';
 import { useListening, type Heard } from './useListening';
@@ -24,18 +24,6 @@ export const LISTENING_PATH = '/continue/listening';
 /** On Home. */
 const IN_ROW = 16;
 const CHECK_FIRST = 8;
-
-/** How far a song is: the one in the player as it plays, a long one where it was left. */
-function useSongShare(key: string, inPlayer: boolean): number | null {
-  const now = useMusicTime((s) =>
-    inPlayer ? watchedShare(s.time, s.duration) : null
-  );
-  const left = useSongPlaces((s) => {
-    const p = inPlayer ? null : s.places[key];
-    return p ? watchedShare(p.time, p.duration) : null;
-  });
-  return now ?? left;
-}
 
 /** A song as a card as wide as a video's. A press plays it, and the others of `songs` after it. */
 const SongCard = memo(function SongCard({

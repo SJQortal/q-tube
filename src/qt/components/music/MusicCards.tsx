@@ -14,6 +14,7 @@ import { GenreIcon } from './GenreIcon';
 import { CoverOfSong, SongCover } from './SongCover';
 import { SongStateIcon } from './SongStateIcon';
 import { useOnScreen } from './useOnScreen';
+import { useSongShare } from './useSongShare';
 
 const songCount = (n: number): string => tn(n, '{n} song', '{n} songs');
 const albumCount = (n: number): string => tn(n, '{n} album', '{n} albums');
@@ -83,17 +84,23 @@ export const ArtistCard = memo(function ArtistCard({
   );
 });
 
-/** A song as a card, in a sideways row: a press plays the row from it. */
+/**
+ * A song as a card, in a sideways row: a press plays the row from it. `resume`: a long one goes on
+ * where it was left, and the card shows how far that is.
+ */
 export const SongCard = memo(function SongCard({
   songs,
   index,
+  resume = false,
 }: {
   songs: readonly Song[];
   index: number;
+  resume?: boolean;
 }) {
   const [ref, visible] = useOnScreen<HTMLButtonElement>();
   const song = songs[index];
   const state = useSongState(song.key);
+  const share = useSongShare(song.key, state !== null, resume);
   const plays = state === 'playing' || state === 'getting';
   const said = {
     title: song.title,
@@ -111,13 +118,18 @@ export const SongCard = memo(function SongCard({
           ? t('Pause {title} by {artist}, published by {name}', said)
           : t('Play {title} by {artist}, published by {name}', said)
       }
-      onClick={() => playOrPause(songs, index)}
+      onClick={() => playOrPause(songs, index, resume)}
     >
       <span className="mu-song-cover">
         <CoverOfSong song={song} visible={visible} className="mu-cover" />
         <span className="mu-song-state">
           {state && <SongStateIcon state={state} />}
         </span>
+        {share !== null && (
+          <span className="mu-heard">
+            <i style={{ width: `${share * 100}%` }} />
+          </span>
+        )}
       </span>
       <b className="truncate">{song.title}</b>
       <span className="truncate">{artistLabel(song)}</span>
