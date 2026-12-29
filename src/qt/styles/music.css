@@ -11,6 +11,24 @@
 .mu-search .input::-webkit-search-cancel-button {
   appearance: none;
 }
+/* The field of one list (FindIn.tsx): beside its Play in the heading, or above the list itself. */
+.mu-find {
+  width: min(220px, 26vw);
+}
+.mu-find .input {
+  height: 34px;
+  padding-left: 34px;
+  font-size: 13.5px;
+}
+.mu-find > svg {
+  left: 11px;
+  width: 15px;
+  height: 15px;
+}
+.mu-hero ~ .mu-find {
+  width: min(280px, 100%);
+  margin-bottom: 16px;
+}
 .mu-quick {
   display: flex;
   flex-wrap: wrap;
@@ -694,8 +712,13 @@
     inset: 0 10px;
   }
   .section-page-head:has(.mu-search) .actions,
-  .mu-search {
+  .mu-search,
+  .mu-hero ~ .mu-find {
     width: 100%;
+  }
+  /* A finger's height. */
+  .mu-find .input {
+    height: 40px;
   }
   .mu-quick {
     margin-bottom: 18px;
