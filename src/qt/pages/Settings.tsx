@@ -15,8 +15,10 @@ import { HOST } from '../lib/core';
 import { msg, t, tc, tn, tr } from '../lib/i18n.ts';
 import { chooseLanguage } from '../lib/language';
 import { LANGUAGES } from '../lib/languages.ts';
+import { useNodeLoadsWhole } from '../lib/nodeStreams';
 import { anyKindOn } from '../lib/notify';
 import { confirmDialog, isHubDecline, shownMode, toast, useHostTheme, useSettings, type Accent, type DownloadKind, type ListMode, type Settings, type ThemePref, type UiTheme } from '../lib/store';
+import { hasWaitGame } from '../lib/waitGame.ts';
 
 // The subtitle settings load with the page's other on-demand parts, not with the app.
 const SubsSettings = lazy(() => import('../components/subtitles/SubsSettings'));
@@ -229,6 +231,7 @@ function NotifySettings() {
 
 export function SettingsPage() {
   const s = useSettings();
+  const loadsWhole = useNodeLoadsWhole();
   const session = useSession();
   const active = useActiveName();
   const qc = useQueryClient();
@@ -365,7 +368,7 @@ export function SettingsPage() {
           <Switch checked={s.theater} onChange={(theater) => s.update({ theater })} label={t('Theater mode')} />
         </Row>
         <Row title={t('A game while a video loads')} hint={t('Falling blocks until it starts: arrow keys, or tap and swipe. In the Q-Tube Lite look.')}>
-          <Switch checked={s.waitGame} onChange={(waitGame) => s.update({ waitGame })} label={t('A game while a video loads')} />
+          <Switch checked={hasWaitGame(s.waitGame, loadsWhole)} onChange={(waitGame) => s.update({ waitGame })} label={t('A game while a video loads')} />
         </Row>
         <PlayerKeysRow step={s.seekStep} />
       </section>

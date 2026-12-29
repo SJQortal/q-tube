@@ -9,6 +9,7 @@ import {
   fileState,
   greyParts,
   loadedParts,
+  streamsFrom,
 } from '../src/qt/lib/streaming.ts';
 
 const DOWNLOADING = {
@@ -26,6 +27,19 @@ const said = (s) => ({
 /** The file after these answers, one after the other. */
 const after = (answers, cut = false, was = NOTHING) =>
   answers.reduce((w, s) => fileState(w, said(s), cut), was);
+
+test('a node says whether it streams, or does not tell', () => {
+  assert.equal(streamsFrom(200, 'true\n'), true);
+  assert.equal(streamsFrom(200, 'false'), false);
+  // An older Core does not know the setting.
+  assert.equal(streamsFrom(500, '<h2>HTTP ERROR 500</h2>'), false);
+  assert.equal(streamsFrom(404, ''), false);
+  // A public node lets nobody ask, or something before the node answers.
+  for (const status of [401, 403, 429, 502, 503])
+    assert.equal(streamsFrom(status, 'false'), null, String(status));
+  assert.equal(streamsFrom(200, '<html>Welcome</html>'), null);
+  assert.equal(streamsFrom(200, ''), null);
+});
 
 test('starts at READY, or once the node has enough of it', () => {
   assert.equal(canStart({ status: 'READY' }), true);
