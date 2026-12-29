@@ -29,7 +29,7 @@ import { steadyBody } from './steadyRead.ts';
 import type { PeerAnswer } from './peers.ts';
 import { headerSongs, readPlaces } from './playlistSongs.ts';
 import { NoAnswer, PUBLISH_WITHIN_MS, saysNoAnswer, type NewSuperlike, type Payment } from './superlikes.ts';
-import { noteStreams } from './nodeStreams';
+import { noteStreams, noteUnstreamed } from './nodeStreams';
 import { askAnew } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
 import {
@@ -902,7 +902,7 @@ export async function status(service: string, name: string, identifier: string, 
   if (s.streamable !== undefined) {
     streams = true;
     noteStreams();
-  }
+  } else if (s.status === 'DOWNLOADING' && (service === 'VIDEO' || service === 'AUDIO')) noteUnstreamed(`${name}/${identifier}`);
   return s;
 }
 

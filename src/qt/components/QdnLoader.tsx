@@ -2,12 +2,13 @@ import clsx from 'clsx';
 import { Film, RadioTower } from 'lucide-react';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { tc } from '../lib/i18n.ts';
-import { useNodeStreams } from '../lib/nodeStreams';
+import { useNodeLoadsWhole, useNodeStreams } from '../lib/nodeStreams';
 import { peersLine } from '../lib/peers.ts';
 import { waitWords } from '../lib/startWait.ts';
 import { useSettings, type UiTheme } from '../lib/store';
 import { useStartWait } from '../lib/useStartWait.ts';
 import { usePeerList } from '../lib/usePeerList';
+import { hasWaitGame } from '../lib/waitGame.ts';
 import { BlocksGame } from './BlocksGame';
 import { PeerPanel } from './PeerPanel';
 
@@ -16,7 +17,8 @@ import { PeerPanel } from './PeerPanel';
  * (styles/loading.css): how many seconds are left (or how many pieces, when it is later than that),
  * and cells that fill in until then. A video that
  * needs all of its pieces first counts these (lib/startWait.ts), and a node that does not stream
- * shows how much of the file is here. Lite can have a small game instead of the cells.
+ * shows how much of the file is here. Lite has a small game instead of the cells on such a node, or
+ * where it was chosen (lib/waitGame.ts).
  */
 export interface QdnLoaderProps {
   /** The address of the video; null while its page still looks for it. */
@@ -75,8 +77,9 @@ export function QdnLoader({ src, whole, from, unread, auto = true, fetching, sou
   const ui = useSettings((s) => s.ui);
   const look: UiTheme = ui in LAYOUT ? ui : 'lite';
   const lay = LAYOUT[look];
-  // The game (Settings) over a red line takes the place of the squares.
-  const hasGame = useSettings((s) => s.waitGame) && look === 'lite';
+  // The game over a red line takes the place of the squares.
+  const loadsWhole = useNodeLoadsWhole();
+  const hasGame = useSettings((s) => hasWaitGame(s.waitGame, loadsWhole)) && look === 'lite';
   const streams = useNodeStreams();
   let w = useStartWait(src, { whole, from, unread });
   if (!streams && fetching && w.phase !== 'connect') {

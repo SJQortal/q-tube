@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { phrase, PhraseError, tp, type Phrase } from './i18n.ts';
 import type { Song } from './music/types.ts';
+import { gameChoice } from './waitGame.ts';
 
 export interface Toast {
   id: number;
@@ -286,8 +287,8 @@ export interface Settings {
   autoplay: boolean;
   autoplayNext: boolean;
   theater: boolean;
-  /** A small game on Lite's loading screen, until the video starts. */
-  waitGame: boolean;
+  /** A small game on Lite's loading screen, until the video starts; null: not chosen (lib/waitGame.ts). */
+  waitGame: boolean | null;
   reduceMotion: boolean;
   /** Hide videos from these names everywhere (on top of the node's block list). */
   hidden: string[];
@@ -316,7 +317,7 @@ export interface Settings {
   notifyMentions: boolean;
   /** Also let Qortal Hub or GO show comments, replies, mentions and Super Likes while Q-Tube is closed. */
   notifyHub: boolean;
-  /** Settings format: 2 = the Lite look ('lite') became the default. */
+  /** Settings format: 2 = the Lite look ('lite') became the default; 3 = the game goes by the node until it is chosen. */
   v: number;
 }
 
@@ -328,7 +329,7 @@ const DEFAULTS: Settings = {
   autoplay: true,
   autoplayNext: true,
   theater: false,
-  waitGame: false,
+  waitGame: null,
   reduceMotion: false,
   hidden: [],
   seekStep: 10,
@@ -347,7 +348,7 @@ const DEFAULTS: Settings = {
   notifyReplies: true,
   notifyMentions: true,
   notifyHub: false,
-  v: 2,
+  v: 3,
 };
 
 function loadSettings(): Settings {
@@ -355,7 +356,7 @@ function loadSettings(): Settings {
     const saved = JSON.parse(LS.get('qt.settings') || '{}') as Partial<Settings>;
     // Before version 2 the Hub look was the default, not a choice: move to the new default.
     if ((saved.v ?? 1) < 2 && (!saved.ui || saved.ui === 'hub30')) saved.ui = 'lite';
-    return { ...DEFAULTS, ...saved, v: 2 };
+    return { ...DEFAULTS, ...saved, waitGame: gameChoice(saved), v: 3 };
   } catch {
     return DEFAULTS;
   }

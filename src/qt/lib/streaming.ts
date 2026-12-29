@@ -5,6 +5,17 @@
 // it can be tested on its own.
 import type { ResourceStatus } from './types';
 
+/**
+ * Whether the node streams, from its answer about that setting; null when it did not tell. An older
+ * Core does not know the setting, and answers with an error of its own; a node that nobody may ask
+ * refuses, and what stands before a node can have errors too.
+ */
+export function streamsFrom(status: number, text: string): boolean | null {
+  const said = text.trim();
+  if (status === 200) return said === 'true' ? true : said === 'false' ? false : null;
+  return [400, 404, 500].includes(status) ? false : null;
+}
+
 /** The player can load it: the node has all of it, or enough to start. */
 export const canStart = (s: ResourceStatus | null | undefined): boolean =>
   s?.status === 'READY' || s?.streamable === true;
