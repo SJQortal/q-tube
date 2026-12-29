@@ -56,6 +56,7 @@ const RevsPage = lazyPage(() => import('./pages/Sections'), (m) => m.RevsPage);
 const TrendingPage = lazyPage(() => import('./pages/Sections'), (m) => m.TrendingPage);
 const FeedPage = lazyPage(() => import('./pages/Sections'), (m) => m.FeedPage);
 const ContinuePage = lazyPage(() => import('./pages/Sections'), (m) => m.ContinuePage);
+const ListeningPage = lazyPage(() => import('./pages/Sections'), (m) => m.ListeningPage);
 const SuperlikesPage = lazyPage(() => import('./pages/Sections'), (m) => m.SuperlikesPage);
 
 const Studio = lazy(() => import('../studio/Studio'));
@@ -184,6 +185,8 @@ function Page() {
       return <FeedPage key={path} mode={null} cat={null} />;
     case '/continue':
       return <ContinuePage />;
+    case '/continue/listening':
+      return <ListeningPage />;
     case '/superlikes':
       return <SuperlikesPage />;
     default:

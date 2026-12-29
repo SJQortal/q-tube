@@ -2076,6 +2076,8 @@ interface Progress {
   cat?: number | null;
   sub?: number | null;
   genres?: readonly number[] | null;
+  /** It was opened in Podcasts: to go on with it is to listen (lib/continueListening.ts). */
+  pod?: boolean;
 }
 interface BookmarkVideo {
   name: string;
@@ -2122,7 +2124,7 @@ export async function history(): Promise<HistoryEntry[]> {
   return (list ?? []).filter((h) => !isGone(h.name, h.identifier)).map((h) => {
     const metadataId = metaIdOf(h.identifier);
     const p = prog[`${h.name}/${metadataId}`];
-    return { name: h.name, identifier: videoIdOf(metadataId), metadataId, title: p?.title || titleHint(h.name, metadataId) || prettyTitle(metadataId), position: p?.position ?? 0, duration: p?.duration ?? null, watchedAt: Math.max(h.watchedAt, p?.at ?? 0), category: p?.cat ?? null, subcategory: p?.sub, genres: p?.genres, published: publishedOf(h.created, h.watchedAt) };
+    return { name: h.name, identifier: videoIdOf(metadataId), metadataId, title: p?.title || titleHint(h.name, metadataId) || prettyTitle(metadataId), position: p?.position ?? 0, duration: p?.duration ?? null, watchedAt: Math.max(h.watchedAt, p?.at ?? 0), category: p?.cat ?? null, subcategory: p?.sub, genres: p?.genres, podcast: p?.pod, published: publishedOf(h.created, h.watchedAt) };
   });
 }
 
@@ -2138,7 +2140,7 @@ function inHistoryOrder<T>(job: () => Promise<T>): Promise<T> {
 const begunSignedOut = new Set<string>();
 
 let progressTimer: number | null = null;
-export async function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null }): Promise<HistoryEntry> {
+export async function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null; podcast?: boolean }): Promise<HistoryEntry> {
   // Whose history it goes to is settled now: a sign-in may come in between.
   const progressKey = scoped('progress');
   const historyKey = scoped('watched-v1');
@@ -2152,7 +2154,8 @@ export async function saveProgress(v: LibraryVideo & { position: number; duratio
   if (signedOut) begunSignedOut.add(key);
   else if (!(was && was.position > v.position && isPeek(v))) begunSignedOut.delete(key);
   else if (begunSignedOut.has(key)) v = { ...v, position: was.position, duration: was.duration ?? v.duration };
-  prog[key] = { position: v.position, duration: v.duration, at: Date.now(), title: v.title, cat: v.category ?? was?.cat ?? null, sub: filed.subcategory ?? undefined, genres: filed.genres?.length ? filed.genres : undefined };
+  const now: Progress = { position: v.position, duration: v.duration, at: Date.now(), title: v.title, cat: v.category ?? was?.cat ?? null, sub: filed.subcategory ?? undefined, genres: filed.genres?.length ? filed.genres : undefined, pod: v.podcast || was?.pod || undefined };
+  prog[key] = now;
   // Keep the newest 400 resume points.
   const keys = Object.keys(prog);
   if (keys.length > 400) keys.sort((a, b) => prog[a].at - prog[b].at).slice(0, keys.length - 400).forEach((k) => delete prog[k]);
@@ -2166,7 +2169,7 @@ export async function saveProgress(v: LibraryVideo & { position: number; duratio
       await legacy.set(historyKey, [entry, ...list.filter((h) => !(h.name === v.name && metaIdOf(h.identifier) === v.metadataId))].slice(0, 200));
     }
   });
-  return { ...v, watchedAt: Date.now() };
+  return { ...v, category: now.cat, subcategory: now.sub, genres: now.genres, podcast: now.pod, watchedAt: Date.now() };
 }
 
 /** Takes videos out of the watch history (one, several at once, or all), with their resume points. */

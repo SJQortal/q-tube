@@ -1095,7 +1095,7 @@ export function useToggleSaved() {
 
 let lastSent = 0;
 /** Remember where you are in a video (at most every 5 s, and always when asked). */
-export function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null }, force = false): void {
+export function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null; podcast?: boolean }, force = false): void {
   if (!useSettings.getState().keepHistory) return;
   const now = Date.now();
   if (!force && now - lastSent < 5000) return;

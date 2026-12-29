@@ -1682,6 +1682,8 @@
   "Podcasts and interviews": "播客和访谈",
   "Podcasts and interviews. An audio file becomes a video with its cover as the picture. You pick what they are about.": "播客和访谈。音频文件会变成以其封面为画面的视频。你可以选择内容的话题。",
   "Podcasts with several episodes": "有多集的播客",
+  "Podcasts you did not finish and the songs you played last. Kept on this device only.": "你没有听完的播客和最近播放的歌曲。仅保存在此设备上。",
+  "Podcasts you stop partway through and songs you play show here.": "听到一半停下的播客和你播放的歌曲会显示在这里。",
   "Politics": "政治",
   "Pop": "流行",
   "Post Rev": "发布 Rev",
@@ -1889,6 +1891,7 @@
   "Remove": "移除",
   "Remove description": "移除描述",
   "Remove filter {filter}": "移除筛选“{filter}”",
+  "Remove from Continue listening": "从“继续收听”中移除",
   "Remove from Continue watching": "从“继续观看”中移除",
   "Remove from Liked songs": "从“赞过的歌曲”中移除",
   "Remove from Saved": "从收藏中移除",
@@ -1922,6 +1925,7 @@
   },
   "Remove “{words}” from recent searches": "从最近搜索中移除“{words}”",
   "Removed": "已移除",
+  "Removed from Continue listening": "已从“继续收听”中移除",
   "Removed from Continue watching": "已从“继续观看”中移除",
   "Removed from Watch later": "已从“稍后观看”中移除",
   "Removed from history": "已从历史记录中移除",
@@ -3609,5 +3613,6 @@
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.": "{name} 的“{title}”会被空白占位内容替换，Q-Tube 就是这样删除视频的。旧文件的副本可能会在部分 Qortal 节点上保留一段时间。需支付两笔小额发布费。",
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.": "{name} 的“{title}”会被空白占位内容替换，Q-Tube 就是这样删除内容的。视频仍保留在 Q-Tube 上，只有列表会消失。需支付一笔小额发布费。",
   "“{title}” plays next": "接下来播放“{title}”",
-  "“{title}” stays in History.": "“{title}”仍保留在历史记录中。"
+  "“{title}” stays in History.": "“{title}”仍保留在历史记录中。",
+  "“{title}” stays in Recently played.": "“{title}”仍保留在“最近播放”中。"
 }

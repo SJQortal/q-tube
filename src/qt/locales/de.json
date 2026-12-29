@@ -1724,6 +1724,8 @@
   "Podcasts and interviews": "Podcasts und Interviews",
   "Podcasts and interviews. An audio file becomes a video with its cover as the picture. You pick what they are about.": "Podcasts und Interviews. Aus einer Audiodatei wird ein Video mit ihrem Cover als Bild. Du wählst, worum es geht.",
   "Podcasts with several episodes": "Podcasts mit mehreren Folgen",
+  "Podcasts you did not finish and the songs you played last. Kept on this device only.": "Podcasts, die du nicht zu Ende gehört hast, und die Songs, die du zuletzt gehört hast. Nur auf diesem Gerät gespeichert.",
+  "Podcasts you stop partway through and songs you play show here.": "Podcasts, die du mittendrin stoppst, und Songs, die du abspielst, erscheinen hier.",
   "Politics": "Politik",
   "Pop": "Pop",
   "Post Rev": "Rev posten",
@@ -1940,6 +1942,7 @@
   "Remove": "Entfernen",
   "Remove description": "Beschreibung entfernen",
   "Remove filter {filter}": "Filter {filter} entfernen",
+  "Remove from Continue listening": "Aus „Weiterhören“ entfernen",
   "Remove from Continue watching": "Aus „Weiterschauen“ entfernen",
   "Remove from Liked songs": "Aus „Gelikte Songs“ entfernen",
   "Remove from Saved": "Aus „Gespeichert“ entfernen",
@@ -1977,6 +1980,7 @@
   },
   "Remove “{words}” from recent searches": "„{words}“ aus den letzten Suchen entfernen",
   "Removed": "Entfernt",
+  "Removed from Continue listening": "Aus „Weiterhören“ entfernt",
   "Removed from Continue watching": "Aus „Weiterschauen“ entfernt",
   "Removed from Watch later": "Aus „Später ansehen“ entfernt",
   "Removed from history": "Aus dem Verlauf entfernt",
@@ -3806,5 +3810,6 @@
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.": "„{title}“ von {name} wird durch einen leeren Platzhalter ersetzt. So löscht Q-Tube Videos. Auf manchen Qortal-Nodes können Kopien der alten Datei noch eine Weile bleiben. Das kostet zwei kleine Gebühren.",
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.": "„{title}“ von {name} wird durch einen leeren Platzhalter ersetzt. So löscht Q-Tube. Die Videos bleiben auf Q-Tube, nur die Liste verschwindet. Das kostet eine kleine Gebühr.",
   "“{title}” plays next": "„{title}“ läuft als Nächstes",
-  "“{title}” stays in History.": "„{title}“ bleibt im Verlauf."
+  "“{title}” stays in History.": "„{title}“ bleibt im Verlauf.",
+  "“{title}” stays in Recently played.": "„{title}“ bleibt in „Zuletzt gehört“."
 }

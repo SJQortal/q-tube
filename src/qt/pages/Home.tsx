@@ -9,6 +9,7 @@ import { PlaylistCardMenu } from '../components/playlist/PlaylistCardMenu';
 import { PlaylistPicture } from '../components/playlist/PlaylistPicture';
 import { Avatar, Button, EmptyState, Segmented, Skeleton } from '../components/ui';
 import { Categories } from '../components/Categories';
+import { ContinueListening } from '../components/ContinueListening';
 import { NoVideosIn } from '../components/NoVideosIn';
 import { HiddenNote } from '../components/HiddenNote';
 import { ShelfLink } from '../components/ShelfLink';
@@ -26,6 +27,7 @@ import { useVisible, type CardInput } from '../components/VideoCard';
 import { Link, navigate, pageScroll, playlistPath, useRoute } from '../lib/router';
 import { continueItems, feedPath, feedTitle, saveMode, savedMode, type FeedMode } from '../lib/homeSections';
 import { removeFromContinue, useDismissed } from '../lib/continueDismissed';
+import { isListened } from '../lib/continueListening.ts';
 import { watchKey } from '../lib/watched.ts';
 import { refreshRevs } from '../lib/rev';
 import { refetchShown, usePullRefresh } from '../lib/touchGestures';
@@ -41,12 +43,12 @@ const ScreenHome = lazy(() => import('../screen/browse/ScreenHome'));
 /** How many cards of a row made on this device are asked about (deleted since?) before it shows. */
 const CHECK_FIRST = 8;
 
-/** Videos you started and did not finish (not from channels you hid, nor those you took off it). */
+/** Videos, movies and episodes you started and did not finish (not from channels you hid, nor those you took off it); podcasts are on the row after it. */
 function ContinueWatching() {
   const { data: history, isLoading } = useHistory();
   const hide = useHiddenKeys();
   const dismissed = useDismissed();
-  const items = dropHidden(continueItems(history, dismissed), hide, (v) => v.name).slice(0, 16);
+  const items = dropHidden(continueItems(history, dismissed), hide, (v) => v.name).filter((v) => !isListened(v)).slice(0, 16);
   const checked = useChecked(history ? items : undefined, CHECK_FIRST);
   return (
     <Shelf
@@ -219,6 +221,7 @@ function QtubeHome({ cats }: { cats: readonly number[] }) {
       rest: (
         <>
           <ContinueWatching />
+          <ContinueListening />
           {!subsFeed && <FromSubscriptions />}
           <WatchLaterShelf />
           <SuperlikeStrip />

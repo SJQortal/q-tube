@@ -1724,6 +1724,8 @@
   "Podcasts and interviews": "Podcastid ja intervjuud",
   "Podcasts and interviews. An audio file becomes a video with its cover as the picture. You pick what they are about.": "Podcastid ja intervjuud. Helifailist saab video, mille pildiks on faili kaanepilt. Valid, millest neis räägitakse.",
   "Podcasts with several episodes": "Mitme episoodiga podcastid",
+  "Podcasts you did not finish and the songs you played last. Kept on this device only.": "Podcastid, mida sa lõpuni ei kuulanud, ja lood, mida viimati kuulasid. Hoitakse ainult selles seadmes.",
+  "Podcasts you stop partway through and songs you play show here.": "Siin on näha pooleli jäänud podcastid ja lood, mida kuulad.",
   "Politics": "Poliitika",
   "Pop": "Pop",
   "Post Rev": "Avalda Rev",
@@ -1940,6 +1942,7 @@
   "Remove": "Eemalda",
   "Remove description": "Eemalda kirjeldus",
   "Remove filter {filter}": "Eemalda filter {filter}",
+  "Remove from Continue listening": "Eemalda jaotisest „Jätka kuulamist“",
   "Remove from Continue watching": "Eemalda jaotisest „Jätka vaatamist“",
   "Remove from Liked songs": "Eemalda meeldivatest lugudest",
   "Remove from Saved": "Eemalda salvestatutest",
@@ -1977,6 +1980,7 @@
   },
   "Remove “{words}” from recent searches": "Eemalda „{words}“ viimaste otsingute hulgast",
   "Removed": "Eemaldatud",
+  "Removed from Continue listening": "Eemaldatud jaotisest „Jätka kuulamist“",
   "Removed from Continue watching": "Eemaldatud jaotisest „Jätka vaatamist“",
   "Removed from Watch later": "Eemaldatud loendist „Vaata hiljem“",
   "Removed from history": "Ajaloost eemaldatud",
@@ -3806,5 +3810,6 @@
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.": "Nime {name} video „{title}“ asendatakse tühja versiooniga: nii Q-Tube videoid kustutabki. Vana faili koopiad võivad mõnes Qortali sõlmes veel mõnda aega alles olla. See maksab kaks väikest avaldamistasu.",
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.": "Nime {name} esitusloend „{title}“ asendatakse tühja versiooniga: nii Q-Tube kustutabki. Videod jäävad Q-Tube'i alles, kaob ainult loend. See maksab ühe väikese avaldamistasu.",
   "“{title}” plays next": "„{title}“ esitatakse järgmisena",
-  "“{title}” stays in History.": "„{title}“ jääb ajalukku alles."
+  "“{title}” stays in History.": "„{title}“ jääb ajalukku alles.",
+  "“{title}” stays in Recently played.": "„{title}“ jääb jaotisse „Viimati kuulatud“ alles."
 }

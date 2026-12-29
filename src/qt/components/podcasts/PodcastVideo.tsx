@@ -139,6 +139,7 @@ export function PodcastVideoPage({
         );
     return {
       look: 'podcast-video',
+      podcast: true,
       pathOf: podcastVideoPath,
       onMoved,
       here,

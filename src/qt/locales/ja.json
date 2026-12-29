@@ -1682,6 +1682,8 @@
   "Podcasts and interviews": "ポッドキャストとインタビュー",
   "Podcasts and interviews. An audio file becomes a video with its cover as the picture. You pick what they are about.": "ポッドキャストとインタビュー。音声ファイルは、カバーを画像にした動画になります。トピックを選べます。",
   "Podcasts with several episodes": "エピソードが複数あるポッドキャスト",
+  "Podcasts you did not finish and the songs you played last. Kept on this device only.": "途中まで聴いたポッドキャストと、最近再生した曲です。このデバイスにのみ保存されます。",
+  "Podcasts you stop partway through and songs you play show here.": "途中で止めたポッドキャストと、再生した曲がここに表示されます。",
   "Politics": "政治",
   "Pop": "ポップ",
   "Post Rev": "Revを投稿",
@@ -1889,6 +1891,7 @@
   "Remove": "削除",
   "Remove description": "説明を削除",
   "Remove filter {filter}": "フィルター「{filter}」を解除",
+  "Remove from Continue listening": "「続きを聴く」から削除",
   "Remove from Continue watching": "「続きを見る」から削除",
   "Remove from Liked songs": "「いいねした曲」から削除",
   "Remove from Saved": "「保存済み」から削除",
@@ -1922,6 +1925,7 @@
   },
   "Remove “{words}” from recent searches": "「{words}」を最近の検索から削除",
   "Removed": "削除済み",
+  "Removed from Continue listening": "「続きを聴く」から削除しました",
   "Removed from Continue watching": "「続きを見る」から削除しました",
   "Removed from Watch later": "「後で見る」から削除しました",
   "Removed from history": "履歴から削除しました",
@@ -3609,5 +3613,6 @@
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.": "{name}の「{title}」を空のデータで上書きします。Q-Tubeではこの方法で動画を削除します。一部のQortalノードには、しばらく元のファイルのコピーが残ることがあります。少額の公開手数料が2回分かかります。",
   "“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.": "{name}の「{title}」を空のデータで上書きします。Q-Tubeではこの方法で削除します。消えるのはリストだけで、動画はQ-Tubeに残ります。少額の公開手数料が1回かかります。",
   "“{title}” plays next": "次に「{title}」を再生します",
-  "“{title}” stays in History.": "「{title}」は履歴に残ります。"
+  "“{title}” stays in History.": "「{title}」は履歴に残ります。",
+  "“{title}” stays in Recently played.": "「{title}」は「最近再生した曲」に残ります。"
 }

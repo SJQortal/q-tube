@@ -166,6 +166,8 @@ export interface HistoryEntry extends LibraryVideo {
   category?: number | null;
   subcategory?: number | null;
   genres?: readonly number[] | null;
+  /** It was opened in Podcasts. */
+  podcast?: boolean;
 }
 
 export interface Session {

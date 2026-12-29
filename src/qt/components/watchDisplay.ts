@@ -22,6 +22,8 @@ export interface HeadProps<Nav = WatchDisplay> extends PartProps<Nav> {
 export interface WatchDisplay {
   /** The class of the page. */
   look: string;
+  /** What opens in it is listened to: Home has it under Continue listening. */
+  podcast?: boolean;
   /** Where a video opens in this display. */
   pathOf: (name: string, identifier: string) => string;
   /** One of its list is another video now (their videoKey): that one plays in its place. */

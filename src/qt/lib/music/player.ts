@@ -35,7 +35,7 @@ import { noteStatus } from '../useStartWait';
 import { heardNext, heardStart, type HeardVolume } from '../volume.ts';
 import type { ResourceStatus } from '../types';
 import { coverSrc } from './covers';
-import { notePlayed } from './kept';
+import { notePlayed, noteSongPlace, songPlace } from './kept';
 import { musicVideoPath } from './paths';
 import {
   atItem,
@@ -624,6 +624,9 @@ function skip(why: string) {
 }
 
 function ended() {
+  const over = songNow(get().queue);
+  const { duration } = useMusicTime.getState();
+  if (over) noteSongPlace(over.key, duration, duration);
   const next = stepOn(get().queue, true);
   if (!next) {
     // The end of the queue: the last song stays, at its start.
@@ -848,8 +851,9 @@ function keepPlace() {
   keptAt = Date.now();
   const song = songNow(get().queue);
   const { time, duration } = useMusicTime.getState();
-  if (song && used)
-    LS.set(PLACE, JSON.stringify({ key: song.key, time, duration }));
+  if (!song || !used) return;
+  LS.set(PLACE, JSON.stringify({ key: song.key, time, duration }));
+  noteSongPlace(song.key, time, duration);
 }
 /** The queue as it was left, paused. Nothing is asked of the node before Play. */
 async function restore() {
@@ -895,11 +899,12 @@ function dropHiddenSongs() {
 // ---------------------------------------------------------------- what the app calls
 /**
  * Plays these songs, from the one at `start` (an index) or, shuffled, from any of them when it is
- * left out. `shuffle`: turns it on or off; left out, it stays as it is.
+ * left out. `shuffle`: turns it on or off; left out, it stays as it is. `resume`: a long song at
+ * `start` goes on where it was left.
  */
 export function playSongs(
   songs: readonly Song[],
-  opts: { start?: number; shuffle?: boolean } = {}
+  opts: { start?: number; shuffle?: boolean; resume?: boolean } = {}
 ): void {
   if (!songs.length) return;
   const { queue } = get();
@@ -909,18 +914,25 @@ export function playSongs(
     queueOf(songs, opts.start ?? null, { shuffle, repeat: queue.repeat })
   );
   keepPrefs();
-  start();
+  const first = opts.resume ? songNow(get().queue) : null;
+  const left = first && songPlace(first.key);
+  if (left) useMusicTime.setState(left);
+  start(left?.time);
 }
-/** A row's own play button: pauses the song when it is the one that plays, goes on when it is paused, else plays the list from it. */
-export function playOrPause(songs: readonly Song[], index: number): void {
+/** A row's own play button: pauses the song when it is the one that plays, goes on when it is paused, else plays the list from it (`resume` as for playSongs). */
+export function playOrPause(
+  songs: readonly Song[],
+  index: number,
+  resume = false
+): void {
   if (songs[index] && songNow(get().queue)?.key === songs[index].key)
     toggleMusic();
-  else playSongs(songs, { start: index });
+  else playSongs(songs, { start: index, resume });
 }
-/** The queue's song from its start. */
-function start() {
+/** The queue's song from its start, or from a place in it. */
+function start(from = 0) {
   if (!get().on) begin();
-  load();
+  load(from);
 }
 export function playMusic(): void {
   const item = itemNow(get().queue);
