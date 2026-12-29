@@ -78,6 +78,21 @@
   border-radius: 50%;
   background: currentColor;
 }
+/* Back and forward: the step inside the round arrow, as in the video players. */
+.mc-skip > * {
+  grid-area: 1 / 1;
+}
+.music-controls .mc-skip svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.6;
+}
+.mc-skip span {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
 .mc-play {
   position: relative;
   display: grid;
@@ -118,11 +133,16 @@
   animation: spin 1.1s linear infinite;
   pointer-events: none;
 }
+/* (On a narrow phone they come closer and get a little narrower, so that all seven fit.) */
 .music-controls.big {
-  gap: 14px;
+  justify-content: space-between;
+  gap: 0;
+  width: 100%;
+  max-width: 436px;
 }
 .music-controls.big .icon-btn {
-  width: 48px;
+  flex: 0 1 48px;
+  min-width: 34px;
   height: 48px;
 }
 .music-controls.big .icon-btn svg {
@@ -132,6 +152,14 @@
 .music-controls.big :is(.mc-shuffle, .mc-repeat) svg {
   width: 20px;
   height: 20px;
+}
+.music-controls.big .mc-skip svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.4;
+}
+.music-controls.big .mc-skip span {
+  font-size: 11px;
 }
 .music-controls.big .mc-play {
   width: 64px;
@@ -364,8 +392,8 @@
   }
 }
 
-/* Phones, as the mini player (qtube.css): a slim bar above the bottom nav, with play, next and
-   close; the rest is in the Now playing view, which its title and a swipe up open. */
+/* Phones, as the mini player (qtube.css): a slim bar above the bottom nav, with back, play,
+   forward, next and close; the rest is in the Now playing view, which its title and a swipe up open. */
 @media (max-width: 760px),
   (max-height: 500px) and (pointer: coarse),
   (max-height: 500px) and (hover: none) {
@@ -444,12 +472,17 @@
   .mb-mid .music-controls {
     gap: 0;
   }
-  .music-bar :is(.mc-play, .mc-next, .mb-close) {
+  .music-bar :is(.mc-play, .mc-skip, .mc-next, .mb-close) {
     width: 44px;
     height: 44px;
     border-radius: var(--r-full);
     background: transparent;
     color: var(--text-1);
+  }
+  /* Room for the title. */
+  .music-bar :is(.mc-skip, .mc-next, .mb-close) {
+    width: 38px;
+    min-width: 0;
   }
   .music-bar .mc-play > svg:not(.mc-wait) {
     width: 24px;
@@ -460,7 +493,7 @@
     width: 42px;
     height: 42px;
   }
-  .music-bar :is(.mc-play, .mc-next, .mb-close):active {
+  .music-bar :is(.mc-play, .mc-skip, .mc-next, .mb-close):active {
     background: color-mix(in srgb, var(--accent) 20%, transparent);
   }
   /* The keyboard or the search is open: out of the way, playing on. */
