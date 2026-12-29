@@ -6,7 +6,7 @@ import { Check, ImagePlus, Scissors, Type } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { duration as clock } from '../../lib/format';
 import { t, tc } from '../../lib/i18n.ts';
-import { grabFrame, imageToCover, type Frame } from './media';
+import { addressOf, grabFrame, imageToCover, type Frame } from './media';
 
 interface Choice {
   /** Null: the card with a song's title. */
@@ -28,7 +28,8 @@ export function ThumbPicker({
   onUseForAll,
   onError,
 }: {
-  file: File;
+  /** The picked file, or the address of one on the node. */
+  file: File | string;
   title: string;
   frames: Frame[];
   custom: { cover: string; extract: string | null } | null;
@@ -107,7 +108,7 @@ export function ThumbPicker({
         <div
           className={clsx('pub-thumb-row', song && 'song')}
           role="radiogroup"
-          aria-label={t('Thumbnail for {title}', { title: title || file.name })}
+          aria-label={t('Thumbnail for {title}', { title: title || (typeof file === 'string' ? '' : file.name) })}
         >
           {choices.map((c, i) => (
             <button
@@ -223,7 +224,7 @@ function MomentPicker({
   onCancel,
   onError,
 }: {
-  file: File;
+  file: File | string;
   length: number;
   onUse: (f: Frame) => void;
   onCancel: () => void;
@@ -236,12 +237,12 @@ function MomentPicker({
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    const url = URL.createObjectURL(file);
+    const [url, free] = addressOf(file);
     v.src = url;
     return () => {
       v.removeAttribute('src');
       v.load();
-      URL.revokeObjectURL(url);
+      free();
     };
   }, [file]);
   useEffect(() => {

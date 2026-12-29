@@ -92,7 +92,6 @@ import { navigate, playlistPath, watchPath } from '../../lib/router';
 import * as svc from '../../lib/service';
 import { NAMES_UNREAD, noNameText, signIn } from '../../lib/service';
 import { errorText, toast } from '../../lib/store';
-import type { PlaylistCard } from '../../lib/types';
 import { NameSwitch } from '../NameSwitch';
 import { clearDrafts, draftsFor, draftsNeed, isSubtitleFile, SUBTITLE_ACCEPT, subDrafts, useMatchedDrafts } from '../../lib/subtitles/drafts';
 import { inSendOrder, subtitleResource, tooLargeForPublicNode } from '../../lib/subtitles/publish';
@@ -140,6 +139,7 @@ import {
   imageToCover,
   readVideo,
 } from './media';
+import { ownPlaylists } from './ownPlaylists';
 import { DoneView, ProgressView } from './ProgressStep';
 import {
   afterRemoval,
@@ -164,23 +164,6 @@ import {
 import { songVideo, type SongVideo } from './songMaker';
 import { canMakeSongVideo, isSongFile, readSong, SONG_ACCEPT } from './songVideo';
 import { TypeSwitch, type SwitchType } from './TypeSwitch';
-
-/** Your playlists for "Add to a playlist": pages of 100 (five at most), newest first. */
-async function ownPlaylists(name: string): Promise<PlaylistCard[]> {
-  const out: PlaylistCard[] = [];
-  const seen = new Set<string>();
-  for (let page = 0; page < 5; page++) {
-    const rows = await svc.playlists({ names: [name], limit: 100, offset: page * 100 });
-    for (const r of rows)
-      if (!seen.has(r.identifier)) {
-        seen.add(r.identifier);
-        out.push(r);
-      }
-    // Removed playlists are left out of a page: a short one is not the last one.
-    if (!rows.length) break;
-  }
-  return out;
-}
 
 type View = 'pick' | 'details' | 'publishing' | 'done';
 type Notice = {
@@ -213,7 +196,7 @@ const PICK_TEXT: Record<VideoKind, { title: string; files: string; about?: strin
 export function PublishFlow({
   kind = 'video',
   onClose,
-  onClassic,
+  onLink,
   onNamePicked,
   presetName,
   forms,
@@ -222,7 +205,8 @@ export function PublishFlow({
   /** What the videos are published as: Music and podcasts have categories of their own. */
   kind?: VideoKind;
   onClose: () => void;
-  onClassic?: () => void;
+  /** Links a video that is on QDN already, in a window of its own. */
+  onLink?: () => void;
   /** Another name was picked: the one it was opened for no longer counts. */
   onNamePicked?: () => void;
   /** The name to publish as (else the app's active name). */
@@ -1544,19 +1528,19 @@ export function PublishFlow({
     if (send) void leaveTo(watchPath(send.plan.name, metadataId));
   }
 
-  async function openClassic() {
-    if (!onClassic || confirmOpen()) return;
+  async function openLink() {
+    if (!onLink || confirmOpen()) return;
     // Through ask(): a publish being prepared waits for the answer and stops if the window goes.
     if (
       items.length &&
       !(await ask({
-        title: t('Open the classic editor?'),
+        title: t('Link a video instead?'),
         body: t('The videos you picked here are not carried over.'),
-        confirmLabel: t('Open it'),
+        confirmLabel: t('Link a video'),
       }))
     )
       return;
-    onClassic();
+    onLink();
   }
 
   // ---------------------------------------------------------------- views
@@ -1737,13 +1721,13 @@ export function PublishFlow({
               {account}
               <p className="pub-fineprint">
                 {t('Videos are public on the Qortal network once published. H.265 (HEVC) and MKV files do not play in browsers.')}
-                {onClassic && (
+                {onLink && (
                   <>
                     {' '}
                     <button
                       type="button"
                       className="pub-link"
-                      onClick={() => void openClassic()}
+                      onClick={() => void openLink()}
                     >
                       {t('Link a video already on QDN')}
                     </button>
@@ -1934,15 +1918,15 @@ export function PublishFlow({
                           </p>
                         </div>
                       )}
-                      {onClassic && (
+                      {onLink && (
                         <p className="pub-hint">
                           {t('Publishing a video that is already on QDN?')}{' '}
                           <button
                             type="button"
                             className="pub-link"
-                            onClick={() => void openClassic()}
+                            onClick={() => void openLink()}
                           >
-                            {t('Use the classic editor')}
+                            {t('Link it')}
                           </button>
                         </p>
                       )}

@@ -245,18 +245,25 @@ export async function seek(
     );
 }
 
-/** A picked file in a hidden video element. Call `close` when done with it, whatever happens. */
+/** Where a video element finds it, and what to do once it is not needed any more. */
+export function addressOf(file: File | string): [url: string, free: () => void] {
+  if (typeof file === 'string') return [file, () => undefined];
+  const url = URL.createObjectURL(file);
+  return [url, () => URL.revokeObjectURL(url)];
+}
+
+/** A picked file, or one on the node (its address), in a hidden video element. Call `close` when done with it, whatever happens. */
 export async function openVideo(
-  file: File,
+  file: File | string,
   signal?: AbortSignal
 ): Promise<{ video: HTMLVideoElement; duration: number; close(): void }> {
-  const url = URL.createObjectURL(file);
+  const [url, free] = addressOf(file);
   const video = document.createElement('video');
   const close = () => {
     video.removeAttribute('src');
     video.load();
     video.remove();
-    URL.revokeObjectURL(url);
+    free();
   };
   video.muted = true;
   video.playsInline = true;
@@ -303,7 +310,7 @@ export async function openVideo(
  * preview, as the original editor takes them). Frames are skipped when the file has no picture.
  */
 export async function readVideo(
-  file: File,
+  file: File | string,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal
 ): Promise<VideoInfo> {
