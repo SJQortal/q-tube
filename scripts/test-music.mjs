@@ -5,9 +5,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isSpeechGenre, readMusicGenres } from '../src/qt/lib/music/genres.ts';
 import {
+  albumsWith,
+  artistsWith,
   buildLibrary,
+  genresWith,
   searchMusic,
   songsOfArtist,
+  songsWith,
   withoutRepeats,
 } from '../src/qt/lib/music/library.ts';
 import {
@@ -471,6 +475,52 @@ test('search: all words, accents or not, the title first; tracks of read albums 
   assert.equal(searchMusic(lib, 'world').albums.length, 1);
   assert.equal(searchMusic(lib, '  ').songs.length, 0);
   assert.equal(songsOfArtist(lib, 'adele').length, 2);
+});
+
+test('the field of one list: what has the words, in the order of the list', () => {
+  const album = share('World Hits', '**cat:3;sub:301**x');
+  const lib = buildLibrary({
+    songs: [
+      song('Say Hello', 'Žana'),
+      song('Gölä live', 'X'),
+      song('Hello', 'Y'),
+    ],
+    albums: [album, share('Quiet Evening', '**cat:3;sub:301**x')],
+    read: new Map(),
+    hidden: new Set(),
+  });
+  const titles = (list) => list.map((x) => x.title);
+  // (The search of all Music has the title that is just this first.)
+  assert.deepEqual(titles(songsWith(lib.songs, 'hello')), [
+    'Say Hello',
+    'Hello',
+  ]);
+  assert.deepEqual(titles(searchMusic(lib, 'hello').songs), [
+    'Hello',
+    'Say Hello',
+  ]);
+  assert.deepEqual(titles(songsWith(lib.songs, 'GOLA li')), ['Gölä live']);
+  assert.deepEqual(titles(songsWith(lib.songs, 'hello zebra')), []);
+  assert.deepEqual(titles(albumsWith(lib.albums, 'world')), ['World Hits']);
+  assert.deepEqual(
+    artistsWith(lib.artists, 'zana').map((a) => a.name),
+    ['Žana']
+  );
+  // Without words it is the same list, not a copy.
+  assert.equal(songsWith(lib.songs, '  '), lib.songs);
+});
+
+test('genres are found by their name', () => {
+  const genres = ['rock', 'jazz', 'electronic'].map((genre) => ({
+    genre,
+    songs: 1,
+    albums: 0,
+  }));
+  assert.deepEqual(
+    genresWith(genres, 'ja').map((g) => g.genre),
+    ['jazz']
+  );
+  assert.equal(genresWith(genres, 'polka').length, 0);
 });
 
 test('addresses go there and back', () => {

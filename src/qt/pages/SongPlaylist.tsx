@@ -5,12 +5,17 @@ import clsx from 'clsx';
 import { Film, ListEnd, MonitorPlay, Pencil, Share2 } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Ago } from '../components/Ago';
+import { FindIn, NothingHere } from '../components/music/FindIn';
+import { useFindIn } from '../components/music/useFindIn';
 import { LongList } from '../components/music/LongList';
 import { SongRow } from '../components/music/SongList';
 import { SongMenu } from '../components/music/SongMenu';
 import { SONG_ROW } from '../components/music/songRow';
 import { SongStateIcon } from '../components/music/SongStateIcon';
-import { openPlaylistEditor, playlistLink } from '../components/playlist/actions';
+import {
+  openPlaylistEditor,
+  playlistLink,
+} from '../components/playlist/actions';
 import { SavePlaylistButton } from '../components/playlist/PlaylistCardMenu';
 import { Comments } from '../components/QSocial';
 import { Avatar, Button, EmptyState } from '../components/ui';
@@ -20,6 +25,7 @@ import { useKeep } from '../lib/gone';
 import { t, tc } from '../lib/i18n.ts';
 import {
   artistLabel,
+  songsWith,
   useKnowsArtist,
   useMusic,
   useMusicVideos,
@@ -123,9 +129,21 @@ export default function SongPlaylistPage({
       ),
     []
   );
-  const rows = useRows(pl, titles);
+  const all = useRows(pl, titles);
+  const find = useFindIn(playlistPath(pl.name, pl.identifier));
+  const { words } = find;
+  const rows = useMemo(() => {
+    if (!words) return all;
+    const has = new Set(
+      songsWith(
+        all.map((r) => r.song),
+        words
+      )
+    );
+    return all.filter((r) => has.has(r.song));
+  }, [all, words]);
   const songs = useMemo(() => rows.map((r) => r.song), [rows]);
-  const videos = rows.filter((r) => r.video).length;
+  const videos = all.filter((r) => r.video).length;
   const showComments = useSettings((s) => s.showComments);
   const { title } = pl;
   useEffect(() => {
@@ -146,7 +164,7 @@ export default function SongPlaylistPage({
   return (
     <div className="song-playlist">
       <Hero
-        cover={songs.find((s) => s.cover)?.cover}
+        cover={all.find((r) => r.song.cover)?.song.cover}
         picture={pl.image}
         title={title}
         actions={
@@ -209,7 +227,7 @@ export default function SongPlaylistPage({
         </Link>
         <p className="muted">
           <span className="mu-fact">
-            {playlistCount(videos, songs.length - videos)}
+            {playlistCount(videos, all.length - videos)}
           </span>
           {pl.created ? (
             <span className="mu-fact">
@@ -219,6 +237,12 @@ export default function SongPlaylistPage({
         </p>
       </Hero>
       {pl.description && <About text={pl.description} />}
+      <FindIn
+        find={find}
+        of={all.length}
+        placeholder={t('Search this playlist')}
+        title={title}
+      />
       {rows.length ? (
         <LongList
           className={clsx('song-list', videos > 0 && 'spl-mixed')}
@@ -242,6 +266,8 @@ export default function SongPlaylistPage({
             );
           }}
         </LongList>
+      ) : words ? (
+        <NothingHere words={words} />
       ) : (
         <EmptyState icon={<Film />} title={t('This playlist is empty.')} />
       )}

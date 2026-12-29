@@ -2,7 +2,12 @@
 // and repeats, with its artists and genres, and its search. Pure, so it can be tested on its own.
 import { isHiddenName } from '../hiddenNames.ts';
 import { locale } from '../i18n.ts';
-import { MUSIC_GENRES, musicGenreName, musicGenreNameEn, type MusicGenre } from './genres.ts';
+import {
+  MUSIC_GENRES,
+  musicGenreName,
+  musicGenreNameEn,
+  type MusicGenre,
+} from './genres.ts';
 import { artistKey, folded } from './text.ts';
 import type { Album, AlbumTracks, Artist, MusicFile, Song } from './types.ts';
 
@@ -335,28 +340,47 @@ export function foundIn<T extends object>(
   );
 }
 
+const genreWords = (genres: readonly MusicGenre[]): string =>
+  genres.flatMap((g) => [musicGenreName(g), musicGenreNameEn(g)]).join(' ');
+const songText = (s: Song) =>
+  textOf(s, s.title, s.artist, s.album, s.name, genreWords(s.genres));
+const albumText = (a: Album) =>
+  textOf(a, a.title, a.artist, a.name, genreWords(a.genres));
+const artistText = (a: Artist) => textOf(a, a.name);
+type GenreOf = MusicLibrary['genres'][number];
+const genreText = (g: GenreOf) =>
+  textOf(g, musicGenreName(g.genre), musicGenreNameEn(g.genre));
+
+/** Those of one list that have all of the words, in the order of that list; without words all. */
+function within<T extends object>(
+  list: readonly T[],
+  query: string,
+  text: (x: T) => { title: string; all: string }
+): readonly T[] {
+  const whole = folded(query.slice(0, 200));
+  const words = whole.split(' ').filter(Boolean);
+  if (!words.length) return list;
+  return list.filter((x) => fits(text(x), words, whole) > 0);
+}
+export const songsWith = (list: readonly Song[], query: string) =>
+  within(list, query, songText);
+export const albumsWith = (list: readonly Album[], query: string) =>
+  within(list, query, albumText);
+export const artistsWith = (list: readonly Artist[], query: string) =>
+  within(list, query, artistText);
+export const genresWith = (list: readonly GenreOf[], query: string) =>
+  within(list, query, genreText);
+
 /** Songs (with the tracks of albums read so far), albums and artists that have all of the words. */
 export function searchMusic(lib: MusicLibrary, query: string): MusicFound {
   const whole = folded(query.slice(0, 200));
   const words = [...new Set(whole.split(' ').filter(Boolean))];
   if (!words.length) return { songs: [], albums: [], artists: [] };
-  const genres = (x: { genres: readonly MusicGenre[] }) =>
-    x.genres.flatMap((g) => [musicGenreName(g), musicGenreNameEn(g)]).join(' ');
   return {
     songs: withoutRepeats(
-      best(
-        [...lib.songs, ...lib.tracks],
-        (s) => textOf(s, s.title, s.artist, s.album, s.name, genres(s)),
-        words,
-        whole
-      )
+      best([...lib.songs, ...lib.tracks], songText, words, whole)
     ),
-    albums: best(
-      lib.albums,
-      (a) => textOf(a, a.title, a.artist, a.name, genres(a)),
-      words,
-      whole
-    ),
-    artists: best(lib.artists, (a) => textOf(a, a.name), words, whole),
+    albums: best(lib.albums, albumText, words, whole),
+    artists: best(lib.artists, artistText, words, whole),
   };
 }

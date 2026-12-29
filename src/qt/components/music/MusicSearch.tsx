@@ -1,31 +1,37 @@
+import clsx from 'clsx';
 import { Search, X } from 'lucide-react';
 import { useRef } from 'react';
 import { tc } from '../../lib/i18n.ts';
 import { IconButton } from '../ui';
 
-/** The search field at the top of a page of Music: what is typed is looked for at once, Enter gives it an address. */
+/**
+ * The search field at the top of a page of Music: what is typed is looked for at once, Enter gives
+ * it an address. `small`: the one of a single list (FindIn.tsx), whose words have none.
+ */
 export function MusicSearch({
   text,
   onChange,
   onSubmit,
   placeholder,
   label,
+  small,
 }: {
   text: string;
   onChange: (text: string) => void;
-  onSubmit: (text: string) => void;
+  onSubmit?: (text: string) => void;
   placeholder: string;
   label: string;
+  small?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <form
-      className="input-wrap mu-search"
+      className={clsx('input-wrap mu-search', small && 'mu-find')}
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
         input.current?.blur();
-        onSubmit(text);
+        onSubmit?.(text);
       }}
     >
       <Search aria-hidden="true" />

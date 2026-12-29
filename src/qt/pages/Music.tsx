@@ -43,6 +43,8 @@ import { SongList, SongRow } from '../components/music/SongList';
 import { SongMenu } from '../components/music/SongMenu';
 import { SONG_ROW } from '../components/music/songRow';
 import { MusicSearch } from '../components/music/MusicSearch';
+import { FindIn, HowMany, NothingHere } from '../components/music/FindIn';
+import { useFindIn } from '../components/music/useFindIn';
 import { MusicVideoRow } from '../components/music/MusicVideoRow';
 import { SectionHead } from '../components/SectionHead';
 import { ShelfRow } from '../components/ShelfRow';
@@ -61,13 +63,17 @@ import { listed, phrase, t, tc, tn } from '../lib/i18n.ts';
 import {
   albumsOfArtist,
   albumsOfGenre,
+  albumPath,
+  albumsWith,
   artistKey,
   artistLabel,
   artistOfTitle,
   artistPath,
+  artistsWith,
   clearPlayed,
   forgetPlayed,
   genrePath,
+  genresWith,
   MUSIC_PATH,
   musicGenreName,
   musicPageOf,
@@ -78,6 +84,7 @@ import {
   searchVideos,
   songsOfArtist,
   songsOfGenre,
+  songsWith,
   SOURCE_NAMES,
   useAlbumTracks,
   useLikedSongs,
@@ -92,6 +99,7 @@ import {
   type MusicFile,
   type MusicGenre,
   type MusicPage as Page,
+  type MusicVideo,
   type Song,
 } from '../lib/music';
 import {
@@ -651,28 +659,45 @@ function Found({
 
 function NewSongs() {
   const { lib, loading, failed, retry } = useMusic();
+  const find = useFindIn(musicPath('new'));
+  const { words } = find;
+  const songs = useMemo(() => songsWith(lib.songs, words), [lib, words]);
   return (
     <>
       <SectionHead
         icon={<Sparkles />}
         title={t('New songs')}
         sub={
-          lib.songs.length
-            ? tn(
-                lib.songs.length,
-                '{n} song, the newest first',
-                '{n} songs, the newest first'
-              )
-            : undefined
+          words ? (
+            <HowMany n={songs.length} of={lib.songs.length} />
+          ) : lib.songs.length ? (
+            tn(
+              lib.songs.length,
+              '{n} song, the newest first',
+              '{n} songs, the newest first'
+            )
+          ) : undefined
         }
-        actions={<PlayAll songs={lib.songs} />}
+        actions={
+          <>
+            <PlayAll songs={songs} />
+            <FindIn
+              find={find}
+              of={lib.songs.length}
+              placeholder={t('Search songs')}
+              title={t('New songs')}
+            />
+          </>
+        }
       />
       {failed ? (
         <NotLoaded retry={retry} />
       ) : loading ? (
         <SongsWait />
+      ) : words && !songs.length ? (
+        <NothingHere words={words} />
       ) : (
-        <SongList songs={lib.songs} label={t('New songs')} />
+        <SongList songs={songs} label={t('New songs')} />
       )}
     </>
   );
@@ -680,22 +705,41 @@ function NewSongs() {
 
 function Genres() {
   const { lib, loading, failed, retry } = useMusic();
+  const find = useFindIn(musicPath('genres'));
+  const { words } = find;
+  const genres = useMemo(() => genresWith(lib.genres, words), [lib, words]);
   return (
     <>
       <SectionHead
         icon={<LayoutGrid />}
         title={t('Genres')}
-        sub={t('Songs whose publisher named no genre are in all other lists')}
+        sub={
+          words ? (
+            <HowMany n={genres.length} of={lib.genres.length} />
+          ) : (
+            t('Songs whose publisher named no genre are in all other lists')
+          )
+        }
+        actions={
+          <FindIn
+            find={find}
+            of={lib.genres.length}
+            placeholder={t('Search genres')}
+            title={t('Genres')}
+          />
+        }
       />
       {failed ? (
         <NotLoaded retry={retry} />
+      ) : words && !loading && !genres.length ? (
+        <NothingHere words={words} />
       ) : (
         <div className="mu-genres">
           {loading
             ? Array.from({ length: 18 }, (_, i) => (
                 <span key={i} className="skeleton mu-genre" />
               ))
-            : lib.genres.map((g) => <GenreTile key={g.genre} {...g} />)}
+            : genres.map((g) => <GenreTile key={g.genre} {...g} />)}
         </div>
       )}
     </>
@@ -704,27 +748,42 @@ function Genres() {
 
 function Albums() {
   const { lib, loading, failed, retry } = useMusic();
+  const find = useFindIn(musicPath('albums'));
+  const { words } = find;
+  const albums = useMemo(() => albumsWith(lib.albums, words), [lib, words]);
   return (
     <>
       <SectionHead
         icon={<DiscAlbum />}
         title={t('Albums')}
         sub={
-          lib.albums.length
-            ? tn(
-                lib.albums.length,
-                '{n} album from Q-Share, the newest first',
-                '{n} albums from Q-Share, the newest first'
-              )
-            : undefined
+          words ? (
+            <HowMany n={albums.length} of={lib.albums.length} />
+          ) : lib.albums.length ? (
+            tn(
+              lib.albums.length,
+              '{n} album from Q-Share, the newest first',
+              '{n} albums from Q-Share, the newest first'
+            )
+          ) : undefined
+        }
+        actions={
+          <FindIn
+            find={find}
+            of={lib.albums.length}
+            placeholder={t('Search albums')}
+            title={t('Albums')}
+          />
         }
       />
       {failed ? (
         <NotLoaded retry={retry} />
       ) : loading ? (
         <GridWait />
+      ) : words && !albums.length ? (
+        <NothingHere words={words} />
       ) : (
-        <Growing items={lib.albums}>{albumCard}</Growing>
+        <Growing items={albums}>{albumCard}</Growing>
       )}
     </>
   );
@@ -732,27 +791,42 @@ function Albums() {
 
 function Artists() {
   const { lib, loading, failed, retry } = useMusic();
+  const find = useFindIn(musicPath('artists'));
+  const { words } = find;
+  const artists = useMemo(() => artistsWith(lib.artists, words), [lib, words]);
   return (
     <>
       <SectionHead
         icon={<MicVocal />}
         title={tc('musicians', 'Artists')}
         sub={
-          lib.artists.length
-            ? tn(
-                lib.artists.length,
-                '{n} artist, those with the most songs first',
-                '{n} artists, those with the most songs first'
-              )
-            : undefined
+          words ? (
+            <HowMany n={artists.length} of={lib.artists.length} />
+          ) : lib.artists.length ? (
+            tn(
+              lib.artists.length,
+              '{n} artist, those with the most songs first',
+              '{n} artists, those with the most songs first'
+            )
+          ) : undefined
+        }
+        actions={
+          <FindIn
+            find={find}
+            of={lib.artists.length}
+            placeholder={t('Search artists')}
+            title={tc('musicians', 'Artists')}
+          />
         }
       />
       {failed ? (
         <NotLoaded retry={retry} />
       ) : loading ? (
         <GridWait className="mu-artist" />
+      ) : words && !artists.length ? (
+        <NothingHere words={words} />
       ) : (
-        <Growing items={lib.artists} className="artists">
+        <Growing items={artists} className="artists">
           {artistCard}
         </Growing>
       )}
@@ -762,22 +836,43 @@ function Artists() {
 
 function Liked() {
   const music = useMusic();
-  const { songs, ready } = useLikedSongs(music);
+  const { songs: all, ready } = useLikedSongs(music);
+  const find = useFindIn(musicPath('liked'));
+  const { words } = find;
+  const songs = useMemo(() => songsWith(all, words), [all, words]);
   return (
     <>
       <SectionHead
         icon={<Heart />}
         title={t('Liked songs')}
-        sub={[
-          songs.length && songCount(songs.length),
-          tc('liked songs', 'Kept on this device'),
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        actions={<PlayAll songs={songs} />}
+        sub={
+          words ? (
+            <HowMany n={songs.length} of={all.length} />
+          ) : (
+            [
+              all.length && songCount(all.length),
+              tc('liked songs', 'Kept on this device'),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          )
+        }
+        actions={
+          <>
+            <PlayAll songs={songs} />
+            <FindIn
+              find={find}
+              of={all.length}
+              placeholder={t('Search songs')}
+              title={t('Liked songs')}
+            />
+          </>
+        }
       />
       {!ready ? (
         <SongsWait />
+      ) : words && !songs.length ? (
+        <NothingHere words={words} />
       ) : songs.length ? (
         <SongList songs={songs} label={t('Liked songs')} />
       ) : (
@@ -801,16 +896,25 @@ const forget = (s: Song) => forgetPlayed(s.key);
 
 function Recent() {
   const music = useMusic();
-  const { songs, ready } = useRecentSongs(music);
+  const { songs: all, ready } = useRecentSongs(music);
+  const find = useFindIn(musicPath('recent'));
+  const { words } = find;
+  const songs = useMemo(() => songsWith(all, words), [all, words]);
   const keeps = useSettings((s) => s.keepHistory);
   return (
     <>
       <SectionHead
         icon={<History />}
         title={tc('songs', 'Recently played')}
-        sub={tc('last played', 'The last 100 songs, kept on this device')}
+        sub={
+          words ? (
+            <HowMany n={songs.length} of={all.length} />
+          ) : (
+            tc('last played', 'The last 100 songs, kept on this device')
+          )
+        }
         actions={
-          songs.length > 0 && (
+          (all.length > 0 || find.text) && (
             <>
               <PlayAll songs={songs} />
               <Button
@@ -829,12 +933,20 @@ function Recent() {
               >
                 {tc('a history', 'Clear')}
               </Button>
+              <FindIn
+                find={find}
+                of={all.length}
+                placeholder={t('Search songs')}
+                title={tc('songs', 'Recently played')}
+              />
             </>
           )
         }
       />
       {!ready ? (
         <SongsWait />
+      ) : words && !songs.length ? (
+        <NothingHere words={words} />
       ) : songs.length ? (
         <SongList
           songs={songs}
@@ -866,20 +978,53 @@ function Recent() {
 
 // ---------------------------------------------------------------- one genre, artist, album, song
 
+/** What a genre or an artist has. */
+interface Parts {
+  songs: readonly Song[];
+  albums: readonly Album[];
+  videos: readonly MusicVideo[];
+}
+const howManyOf = (all: Parts): number =>
+  all.songs.length + all.albums.length + all.videos.length;
+
+/** What of it has the words. */
+function useFound(
+  all: Parts,
+  kinds: ReturnType<typeof useVideoKinds>,
+  words: string
+): Parts {
+  return useMemo(
+    () =>
+      words
+        ? {
+            songs: songsWith(all.songs, words),
+            albums: albumsWith(all.albums, words),
+            videos: searchVideos(all.videos, kinds, words),
+          }
+        : all,
+    [all, kinds, words]
+  );
+}
+
 function GenrePage({ genre }: { genre: MusicGenre }) {
   const { lib, loading, failed, retry } = useMusic();
-  const songs = useMemo(() => songsOfGenre(lib, genre), [lib, genre]);
-  const albums = useMemo(() => albumsOfGenre(lib, genre), [lib, genre]);
-  const { videos: all } = useMusicVideos();
-  const kinds = useVideoKinds(all);
-  const videos = useMemo(
-    () =>
-      // (Songs of another genre than these, and videos that do not say, have nothing in common.)
-      genre === 'other' || !kinds
-        ? []
-        : all.filter(({ v }) => kinds.get(videoKeyOf(v))?.includes(genre)),
-    [all, kinds, genre]
+  const { videos: known } = useMusicVideos();
+  const kinds = useVideoKinds(known);
+  const all = useMemo(
+    () => ({
+      songs: songsOfGenre(lib, genre),
+      albums: albumsOfGenre(lib, genre),
+      videos:
+        // (Songs of another genre than these, and videos that do not say, have nothing in common.)
+        genre === 'other' || !kinds
+          ? []
+          : known.filter(({ v }) => kinds.get(videoKeyOf(v))?.includes(genre)),
+    }),
+    [lib, known, kinds, genre]
   );
+  const find = useFindIn(genrePath(genre));
+  const { words } = find;
+  const { songs, albums, videos } = useFound(all, kinds, words);
   const has = [
     songs.length && songCount(songs.length),
     albums.length && albumCount(albums.length),
@@ -890,13 +1035,25 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
       <SectionHead
         icon={<GenreIcon genre={genre} />}
         title={musicGenreName(genre)}
-        sub={has.join(' · ')}
-        actions={<PlayAll songs={songs} />}
+        sub={<span role={words ? 'status' : undefined}>{has.join(' · ')}</span>}
+        actions={
+          <>
+            <PlayAll songs={songs} />
+            <FindIn
+              find={find}
+              of={howManyOf(all)}
+              placeholder={t('Search this genre')}
+              title={musicGenreName(genre)}
+            />
+          </>
+        }
       />
       {failed ? (
         <NotLoaded retry={retry} />
       ) : loading ? (
         <SongsWait />
+      ) : words && !has.length ? (
+        <NothingHere words={words} />
       ) : !has.length ? (
         <EmptyState
           icon={<GenreIcon genre={genre} />}
@@ -911,7 +1068,7 @@ function GenrePage({ genre }: { genre: MusicGenre }) {
         <>
           <MusicVideoRow
             title={phrase('Music videos')}
-            to={musicVideosPath(genre)}
+            to={musicVideosPath(genre, words)}
             videos={videos}
           />
           <AlbumShelf albums={albums} />
@@ -1067,16 +1224,21 @@ const GenreLinks = ({ genres }: { genres: readonly MusicGenre[] }) =>
 function ArtistPage({ artist: key }: { artist: string }) {
   const { lib, loading, failed, retry } = useMusic();
   const artist = lib.artists.find((a) => a.key === key);
-  const songs = useMemo(() => songsOfArtist(lib, key), [lib, key]);
-  const albums = useMemo(() => albumsOfArtist(lib, key), [lib, key]);
-  const { videos: all } = useMusicVideos();
-  const videos = useMemo(
-    () =>
-      all.filter(
+  const { videos: known } = useMusicVideos();
+  const kinds = useVideoKinds(known);
+  const all = useMemo(
+    () => ({
+      songs: songsOfArtist(lib, key),
+      albums: albumsOfArtist(lib, key),
+      videos: known.filter(
         ({ v }) => (artistOfTitle(v.title, v.name) ?? artistKey(v.name)) === key
       ),
-    [all, key]
+    }),
+    [lib, known, key]
   );
+  const find = useFindIn(artistPath(key));
+  const { words } = find;
+  const { songs, albums, videos } = useFound(all, kinds, words);
   if (failed) return <NotLoaded retry={retry} />;
   if (loading)
     return (
@@ -1094,7 +1256,7 @@ function ArtistPage({ artist: key }: { artist: string }) {
         title={artist.name}
         actions={<PlayAll songs={songs} />}
       >
-        <p className="muted">
+        <p className="muted" role={words ? 'status' : undefined}>
           {[
             songs.length && songCount(songs.length),
             albums.length && albumCount(albums.length),
@@ -1104,6 +1266,15 @@ function ArtistPage({ artist: key }: { artist: string }) {
             .join(' · ')}
         </p>
       </Hero>
+      <FindIn
+        find={find}
+        of={howManyOf(all)}
+        placeholder={t('Search this artist')}
+        title={artist.name}
+      />
+      {words && !howManyOf({ songs, albums, videos }) && (
+        <NothingHere words={words} />
+      )}
       <MusicVideoRow
         title={phrase('Music videos')}
         to={musicVideosPath(null, artist.name)}
@@ -1141,11 +1312,13 @@ function AlbumPage({
   const hidden = useChannelHidden(name);
   const doc = useAlbumTracks(hidden ? null : album, true, true);
   const { data } = doc;
-  const tracks = data?.tracks;
+  const all = data?.tracks;
+  const find = useFindIn(albumPath({ name, identifier }));
+  const { words } = find;
+  const tracks = useMemo(() => all && songsWith(all, words), [all, words]);
   const box = useRef<HTMLDivElement>(null);
   // The link was of one track: it is brought into view, once the new page stands at its top (Shell).
-  const at =
-    track && tracks ? tracks.findIndex((x) => x.identifier === track) : -1;
+  const at = track && all ? all.findIndex((x) => x.identifier === track) : -1;
   useEffect(() => {
     const el = box.current;
     if (at < 0 || !el || cameBack()) return;
@@ -1169,7 +1342,7 @@ function AlbumPage({
     ) : (
       <NotHere title={t('This album is not in Music')} />
     );
-  const songs = tracks?.length || album.trackCount;
+  const songs = all?.length || album.trackCount;
   const share = sourceTarget({ source: 'qshare', name, identifier });
   return (
     <>
@@ -1213,6 +1386,12 @@ function AlbumPage({
         <GenreLinks genres={album.genres} />
       </Hero>
       {data?.description && <About text={data.description} />}
+      <FindIn
+        find={find}
+        of={all?.length ?? 0}
+        placeholder={t('Search this album')}
+        title={album.title}
+      />
       <div ref={box}>
         {doc.failed ? (
           <Banner
@@ -1237,8 +1416,10 @@ function AlbumPage({
             songs={tracks}
             label={t('Songs of {album}', { album: album.title })}
             inAlbum
-            marked={at >= 0 ? tracks[at].key : undefined}
+            marked={at >= 0 ? all?.[at].key : undefined}
           />
+        ) : words ? (
+          <NothingHere words={words} />
         ) : (
           <EmptyState
             icon={<DiscAlbum />}
