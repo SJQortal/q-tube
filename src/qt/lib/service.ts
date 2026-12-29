@@ -30,7 +30,7 @@ import type { PeerAnswer } from './peers.ts';
 import { headerSongs, readPlaces } from './playlistSongs.ts';
 import { NoAnswer, PUBLISH_WITHIN_MS, saysNoAnswer, type NewSuperlike, type Payment } from './superlikes.ts';
 import { noteStreams, noteUnstreamed } from './nodeStreams';
-import { askAnew } from './streaming.ts';
+import { askAnew, canStart } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
 import {
   atMost,
@@ -965,12 +965,13 @@ const BUILD_EVERY = 15_000;
  * READY. Nothing is asked while the page is hidden, and that time does not count.
  * `background`: for checks nobody is waiting on. One request at a time, in the background lane
  * (lib/core.ts), the build request at most every 15 s, and every 3 s after `slowAfterMs`.
+ * `canStart`: it is enough that the node has what a player needs to start (lib/streaming.ts).
  */
 export async function waitForResource(
   service: string,
   name: string,
   identifier: string,
-  opts: { timeoutMs: number; signal?: AbortSignal; onProgress?: (pct: number) => void; slowAfterMs?: number; background?: boolean }
+  opts: { timeoutMs: number; signal?: AbortSignal; onProgress?: (pct: number) => void; slowAfterMs?: number; background?: boolean; canStart?: boolean }
 ): Promise<boolean> {
   const { signal, background } = opts;
   let spent = 0;
@@ -996,7 +997,7 @@ export async function waitForResource(
         busy = s.status === 'DOWNLOADED' || s.status === 'BUILDING';
       } else {
         const s = await status(service, name, identifier, false);
-        if (s.status === 'READY') return true;
+        if (s.status === 'READY' || (opts.canStart && canStart(s))) return true;
         if (CANNOT_HAVE.has(s.status)) {
           const built = await buildStatus(service, name, identifier);
           if (built.status === 'READY') return true;

@@ -14,6 +14,31 @@ import { framesBesideClip, SHRINK_STEPS, shrinkPicture } from './media';
 const tooBig = (r: PublishResource, budget = DOCUMENT_BUDGET) =>
   (r.data64?.length ?? 0) > budget;
 
+/** What `build` makes of `given`, its hover frames and then its thumbnail encoded smaller until it fits. */
+export async function fitListing<
+  T extends Pick<VideoInput, 'cover' | 'extracts'>,
+  L extends { title: string; document: PublishResource },
+>(build: (v: T) => L, given: T): Promise<L> {
+  let made = build(given);
+  for (let i = 0; tooBig(made.document); i++) {
+    const step = SHRINK_STEPS[i];
+    if (!step)
+      throw new Error(
+        t('The details of “{title}” are too large to publish. Choose a simpler thumbnail.', { title: made.title })
+      );
+    made = build({
+      ...given,
+      extracts: await Promise.all(
+        given.extracts.map((x) => shrinkPicture(x, step.extract))
+      ),
+      cover: step.cover
+        ? await shrinkPicture(given.cover, step.cover)
+        : given.cover,
+    });
+  }
+  return made;
+}
+
 /**
  * The plan with listings that fit. A video with a hover clip gets smaller hover frames beside it;
  * still too large, its clip goes first. Then, as without one, the hover frames and after them the
@@ -40,24 +65,12 @@ export async function fitPlan(
       videos[k] = plain[k];
       plan = build(videos, playlist);
     }
-    const original = plain[k];
-    for (let i = 0; tooBig(plan.videos[k].document); i++) {
-      const step = SHRINK_STEPS[i];
-      if (!step)
-        throw new Error(
-          t('The details of “{title}” are too large to publish. Choose a simpler thumbnail.', { title: plan.videos[k].title })
-        );
-      videos[k] = {
-        ...original,
-        extracts: await Promise.all(
-          original.extracts.map((x) => shrinkPicture(x, step.extract))
-        ),
-        cover: step.cover
-          ? await shrinkPicture(original.cover, step.cover)
-          : original.cover,
-      };
-      plan = build(videos, playlist);
-    }
+    if (tooBig(plan.videos[k].document))
+      await fitListing((v) => {
+        videos[k] = v;
+        plan = build(videos, playlist);
+        return plan.videos[k];
+      }, plain[k]);
   }
   if (playlist.kind === 'new') {
     // A new playlist's picture is the first video's thumbnail.
