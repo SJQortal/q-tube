@@ -2,7 +2,6 @@
 // page of one show.
 import {
   EyeOff,
-  History,
   Mic,
   MicVocal,
   Play,
@@ -14,12 +13,16 @@ import { useMemo, useRef, useState } from 'react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { MusicSearch } from '../components/music/MusicSearch';
 import {
-  EpisodeCard,
   EpisodeList,
   EpisodeShelf,
   Kicker,
 } from '../components/podcasts/Episodes';
 import { listEpisodes } from '../components/podcasts/listEpisodes';
+import {
+  ContinueRow,
+  HeardRow,
+  YourShowsRow,
+} from '../components/podcasts/YourPodcasts';
 import { ShowArt, ShowCard } from '../components/podcasts/ShowArt';
 import { useSearchText } from '../components/podcasts/useSearchText';
 import { Waves } from '../components/podcasts/Waves';
@@ -35,14 +38,10 @@ import {
 import { Ago } from '../components/Ago';
 import { T } from '../components/T';
 import { Thumb } from '../components/VideoCard';
-import { useDismissed } from '../lib/continueDismissed';
 import { showChannel, useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames';
-import { continueItems } from '../lib/homeSections';
 import { phrase, t, tc, tn } from '../lib/i18n.ts';
 import { ownNode } from '../lib/missingDetails';
-import { forgetList } from '../lib/music/videoList';
-import { videoKeyOf } from '../lib/music/videoQueue';
 import { num } from '../lib/format';
 import { withTitle } from '../lib/podcasts/episodes';
 import {
@@ -68,7 +67,6 @@ import {
 } from '../lib/podcasts/paths';
 import {
   episodesAbout,
-  IN_ROW,
   showsIn,
   topicsIn,
   useHeld,
@@ -82,7 +80,7 @@ import {
   type PodcastLibrary,
   type PodcastShow,
 } from '../lib/podcasts/queries';
-import { useCard, useChannelDescription, useHistory } from '../lib/queries';
+import { useCard, useChannelDescription } from '../lib/queries';
 import { channelPath, Link, navigate } from '../lib/router';
 import { errorText } from '../lib/store';
 import { refetchShown, usePullRefresh } from '../lib/touchGestures';
@@ -375,6 +373,7 @@ function Rows({
   return (
     <>
       <Topics lib={lib} whole={whole} fresh={fresh} />
+      <ContinueRow lib={lib} loading={loading} />
       {newest[0] ? (
         <Feature
           e={newest[0]}
@@ -395,7 +394,8 @@ function Rows({
           aria-label={t('Loading')}
         />
       )}
-      <Continue lib={lib} />
+      <YourShowsRow lib={lib} fresh={fresh} />
+      <HeardRow lib={lib} loading={loading} />
       <EpisodeShelf
         title={phrase('New episodes')}
         icon={<Radio />}
@@ -478,46 +478,6 @@ function Feature({
         </span>
       </span>
     </Link>
-  );
-}
-
-/** What goes on after it is its own show: not the other ones that were left, nor the list it was opened from before. */
-const openAlone = (e: PodcastEpisode): void => forgetList(videoKeyOf(e.row.v));
-
-/** Episodes that were begun and are not finished. */
-function Continue({ lib }: { lib: PodcastLibrary }) {
-  const { data: history } = useHistory();
-  const dismissed = useDismissed();
-  const begun = useMemo(
-    () =>
-      continueItems(history, dismissed).flatMap((h) => {
-        const e = lib.episodeOf.get(videoKeyOf(h));
-        return e ? [{ e, progress: h.progress }] : [];
-      }),
-    [history, dismissed, lib]
-  );
-  if (!begun.length) return null;
-  const row = begun.slice(0, IN_ROW);
-  return (
-    <ShelfRow
-      title={t('Continue listening')}
-      icon={<History />}
-      count={row.length}
-      first={videoKeyOf(row[0].e.row.v)}
-      continued
-    >
-      {row.map(({ e, progress }, i) => (
-        <div key={videoKeyOf(e.row.v)} className="shelf-item">
-          <EpisodeCard
-            e={e}
-            show={lib.showOf.get(e.show) ?? null}
-            delay={i}
-            progress={progress}
-            onOpen={openAlone}
-          />
-        </div>
-      ))}
-    </ShelfRow>
   );
 }
 

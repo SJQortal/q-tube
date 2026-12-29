@@ -14,6 +14,7 @@
 
 import { engagementKeys, type EngagementIndex, type RecentVideo } from './service';
 import { genresOf, likeness, type Filed } from './genres.ts';
+import { daily } from './personal.ts';
 import type { HistoryEntry, VideoCard } from './types';
 
 const DAY = 86_400_000;
@@ -166,17 +167,6 @@ function signal(v: VideoCard, ctx: RecoContext): number {
 }
 
 // ---------------------------------------------------------------- helpers
-
-/** A steady number in [0, 1) for a text: the same all day, different tomorrow. */
-function daily(text: string, now: number): number {
-  const s = `${text}|${Math.floor(now / DAY)}`;
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) / 4294967296;
-}
 
 /** Finished videos sink a lot, started ones a little (they are in Continue watching). */
 function seenFactor(v: VideoCard, taste: Taste): number {

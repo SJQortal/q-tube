@@ -363,6 +363,26 @@
 .mu-song-cover .mu-cover {
   margin: 0;
 }
+/* How far a long song is. */
+.mu-heard {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+  background: rgba(255, 255, 255, 0.28);
+}
+:root[data-ui-theme='lite'] .mu-heard {
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+}
+.mu-heard i {
+  display: block;
+  height: 100%;
+  background: var(--yt);
+}
 /* On a picture: a round button at its corner. */
 .mu-song-state,
 .mu-card-play {
