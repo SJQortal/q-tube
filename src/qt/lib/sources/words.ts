@@ -15,6 +15,8 @@ export function opensText({ app, opens }: SourceTarget): string {
       return t('Open the songs of this publisher in {app}', { app });
     case 'album':
       return t('Open this album in {app}', { app });
+    case 'collection':
+      return t('Open this collection in {app}', { app });
     case 'title':
       return t('Open this title in {app}', { app });
     case 'person':

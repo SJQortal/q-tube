@@ -228,7 +228,7 @@ export interface VideoMetadata {
 export interface PublishResource {
   action: 'PUBLISH_QDN_RESOURCE';
   name: string;
-  service: 'VIDEO' | 'DOCUMENT' | 'PLAYLIST' | 'FILE';
+  service: 'VIDEO' | 'DOCUMENT' | 'PLAYLIST' | 'FILE' | 'THUMBNAIL';
   identifier: string;
   title: string;
   description: string;

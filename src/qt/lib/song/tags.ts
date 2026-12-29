@@ -10,6 +10,8 @@ export interface SongTags {
   album: string | null;
   /** Its number on the album, behind that of the disc: 2003 is the third one of the second. */
   track: number | null;
+  /** The year it came out. */
+  year: number | null;
   cover: Blob | null;
 }
 
@@ -18,6 +20,7 @@ export const noTags = (): SongTags => ({
   artist: null,
   album: null,
   track: null,
+  year: null,
   cover: null,
 });
 
@@ -27,6 +30,7 @@ export const eitherTags = (a: SongTags, b: SongTags): SongTags => ({
   artist: a.artist ?? b.artist,
   album: a.album ?? b.album,
   track: a.track ?? b.track,
+  year: a.year ?? b.year,
   cover: a.cover ?? b.cover,
 });
 
@@ -52,6 +56,12 @@ function trackOf(
 ): number | null {
   const [n, d] = [parseInt(track ?? '', 10), parseInt(disc ?? '', 10)];
   return n > 0 && n < 1000 ? 1000 * (d > 0 ? d : 1) + n : null;
+}
+
+/** "1998", or a whole date that begins with it. */
+function yearOf(text: string | null | undefined): number | null {
+  const n = Number(/^\d{4}(?!\d)/.exec(text ?? '')?.[0]);
+  return n >= 1900 && n < 2100 ? n : null;
 }
 
 /** A picture's type from its first bytes. */
@@ -166,7 +176,7 @@ function id3Frames(b: Uint8Array, version: number, unsynced: boolean) {
       continue;
     }
     const wanted =
-      /^(TT2|TP1|TP2|TAL|TRK|TPA|TIT2|TPE1|TPE2|TALB|TRCK|TPOS|PIC|APIC)$/.test(
+      /^(TT2|TP1|TP2|TAL|TRK|TPA|TIT2|TPE1|TPE2|TALB|TRCK|TPOS|TYE|TYER|TDRC|PIC|APIC)$/.test(
         name
       );
     // Packed or locked ones are left out.
@@ -196,6 +206,7 @@ function id3Frames(b: Uint8Array, version: number, unsynced: boolean) {
     artist: word('TPE1', 'TP1', 'TPE2', 'TP2'),
     album: word('TALB', 'TAL'),
     track: trackOf(word('TRCK', 'TRK'), word('TPOS', 'TPA')),
+    year: yearOf(word('TDRC', 'TYER', 'TYE')),
     cover: pictures.cover,
   };
 }
@@ -256,6 +267,7 @@ export async function tagsAtEnd(
       title: text(3),
       artist: text(33),
       album: text(63),
+      year: yearOf(letters(last, 93, 4)),
     };
     start -= 128;
   }
@@ -324,6 +336,7 @@ export function vorbisTags(
     artist: artists ? tidy([...new Set(artists)].join(', ')) : null,
     album: words.get('ALBUM')?.[0] ?? null,
     track: trackOf(words.get('TRACKNUMBER')?.[0], words.get('DISCNUMBER')?.[0]),
+    year: yearOf(words.get('DATE')?.[0] ?? words.get('YEAR')?.[0]),
     cover: pictures.cover,
   };
 }
@@ -372,6 +385,7 @@ export function itunesTags(moov: Uint8Array): SongTags {
     artist: word('\u00a9ART') ?? word('aART'),
     album: word('\u00a9alb'),
     track: trackOf(word('trkn'), word('disk')),
+    year: yearOf(word('\u00a9day')),
     cover: pictures.cover,
   };
 }

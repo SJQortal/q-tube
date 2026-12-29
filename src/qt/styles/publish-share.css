@@ -1,0 +1,137 @@
+/* "Also on Q-Share" in the publish window (components/publish/ShareFields.tsx) and how far it is
+   (ShareProgress.tsx). */
+.pub-share {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.pub-share-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pub-share-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.pub-share.on .pub-share-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pub-share-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.pub-share-say {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pub-share-name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.pub-share-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: fade-up var(--t) var(--ease);
+}
+.pub-share-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pub-share-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pub-share-list > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.pub-share-list .pub-field {
+  flex: 1;
+  gap: 4px;
+}
+.pub-share-cover {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
+  object-fit: cover;
+}
+.pub-share-cover svg {
+  width: 22px;
+  height: 22px;
+}
+.pub-share-into {
+  display: grid;
+  gap: 14px;
+}
+@container pub (min-width: 600px) {
+  .pub-share-into {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px 18px;
+  }
+}
+
+.pub-shared-too {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.pub-shared-too h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.pub-shared-too .pub-results {
+  width: 100%;
+}
+/* Albums of one artist begin alike: their names are not cut after a word or two. */
+.pub-shared-too .pub-result-title {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+@container pub (max-width: 480px) {
+  .pub-shared-too .pub-share-cover {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+:root[data-ui-theme='lite'] :is(.pub-share, .pub-share-icon, .pub-share-cover) {
+  border-radius: 2px;
+}
