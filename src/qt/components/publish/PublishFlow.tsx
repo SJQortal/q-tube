@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   ChevronDown,
   CloudUpload,
+  FolderOpen,
   Info,
   Plus,
   X,
@@ -93,6 +94,7 @@ import * as svc from '../../lib/service';
 import { NAMES_UNREAD, noNameText, signIn } from '../../lib/service';
 import { errorText, toast } from '../../lib/store';
 import { NameSwitch } from '../NameSwitch';
+import { collectionNow, rememberCollection } from '../../lib/qshareCollections';
 import { clearDrafts, draftsFor, draftsNeed, isSubtitleFile, SUBTITLE_ACCEPT, subDrafts, useMatchedDrafts } from '../../lib/subtitles/drafts';
 import { inSendOrder, subtitleResource, tooLargeForPublicNode } from '../../lib/subtitles/publish';
 import { SubsTray, takeSubtitleFiles } from '../subtitles/SubsEdit';
@@ -104,6 +106,7 @@ import {
   useDialogFocus,
 } from './dialog';
 import { fitPlan } from './fitPlan';
+import { droppedFolders, inOrder } from './folders';
 import { clipsToPublish, useHoverClips } from './hoverClipMaker';
 import { ItemCard, type ItemPicks } from './ItemCard';
 import {
@@ -161,11 +164,30 @@ import {
   summaryOf,
   type SendState,
 } from './sendState';
+import { ShareFields } from './ShareFields';
+import { ShareDone, ShareProgressView } from './ShareProgress';
+import {
+  loadShareForm,
+  planShares,
+  saveShareForm,
+  shareCount,
+  shareLacks,
+} from './sharePlan';
+import {
+  isShareDone,
+  newShareState,
+  sendShares,
+  type ShareState,
+} from './shareSend';
 import { songVideo, type SongVideo } from './songMaker';
 import { canMakeSongVideo, isSongFile, readSong, SONG_ACCEPT } from './songVideo';
 import { TypeSwitch, type SwitchType } from './TypeSwitch';
 
 type View = 'pick' | 'details' | 'publishing' | 'done';
+
+/** A folder can have a whole music collection in it: so many files are read from one at once. */
+const FOLDER_MAX = 200;
+
 type Notice = {
   tone: 'danger' | 'info' | 'warning';
   text: string;
@@ -248,6 +270,10 @@ export function PublishFlow({
   // The song whose video is made now, how much of it is done and how much of all of them (0 to 1).
   const [making, setMaking] = useState<{ key: string; done: number; all: number } | null>(null);
   const [send, setSend] = useState<SendState | null>(null);
+  // What is shared on Q-Share too, after the videos; `sharing`: that is what is being sent.
+  const [shareForm, setShareForm] = useState(() => loadShareForm(kind, name));
+  const [share, setShare] = useState<ShareState | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [publicNode, setPublicNode] = useState<boolean | null>(null);
   const [covers, setCovers] = useState<Record<string, string>>({});
@@ -265,6 +291,7 @@ export function PublishFlow({
   const body = useRef<HTMLDivElement>(null);
   useKeepFocus(body);
   const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const chooseBtn = useRef<HTMLButtonElement>(null);
   const guard = useCloseGuard(dialog);
   const alive = guard.alive;
@@ -274,6 +301,7 @@ export function PublishFlow({
   const songWork = useRef<AbortController | null>(null);
   // The publish as it goes, read between its awaits (the state above is for drawing it).
   const sendRef = useRef<SendState | null>(null);
+  const shareRef = useRef<ShareState | null>(null);
   // The playlist's turn is held (svc.inPlaylistOrder): its other changes wait for this publish.
   const holdsPlaylist = useRef(false);
   // Identifiers drawn for each picked video and for a new playlist, kept while the window is open.
@@ -325,10 +353,12 @@ export function PublishFlow({
   );
   const allSubs = useMatchedDrafts(subVideos);
   const subFiles = allSubs.filter((d) => !d.target || subVideos.some((v) => v.target === d.target));
+  const publishable = items.filter((i) => i.phase !== 'failed');
   const resourceCount =
     subFiles.length +
-    items.filter((i) => i.phase !== 'failed').length * 2 +
-    (playlistSel !== 'none' ? 1 : 0);
+    publishable.length * 2 +
+    (playlistSel !== 'none' ? 1 : 0) +
+    shareCount(kind, publishable, shareForm);
   const feeTotal = resourceCount * fee;
   const lowBalance =
     typeof balance.data === 'number' &&
@@ -387,14 +417,23 @@ export function PublishFlow({
    */
   const leavesUnlisted = () => {
     const s = sendRef.current;
-    return s != null && phase === 'done' && leavesUnfinished(s);
+    return s != null && phase === 'done' && (leavesUnfinished(s) || leavesUnshared());
   };
+  /** Only this window can still share it on Q-Share, under the same identifiers. */
+  const leavesUnshared = () => shareRef.current != null && !isShareDone(shareRef.current);
 
   /** Asks before the window closes; nothing is sent while the question is open. */
   const ask = guard.ask;
 
   const unlistedQuestion = () => {
     const s = sendRef.current;
+    if (s && !leavesUnfinished(s))
+      return {
+        title: t('Leave without Q-Share?'),
+        body: t('It is all on Q-Tube, but not everything is shared on Q-Share yet. Once you leave, this window cannot finish that.'),
+        confirmLabel: t('Leave'),
+        tone: 'danger' as const,
+      };
     const sum = s ? summaryOf(s) : null;
     const orphans = sum?.orphans ?? [];
     if (orphans.length) {
@@ -469,23 +508,25 @@ export function PublishFlow({
   /**
    * While publishing, what Hub does not do on its own once the window is gone: the listings (two
    * steps), a part still waiting for the network (not sent to Hub yet), the next parts, only the
-   * existing playlist's request (the last, on its own), or nothing.
+   * existing playlist's request (the last, on its own), what goes to Q-Share, or nothing.
    */
-  const leftToWindow = (): 'listings' | 'waiting' | 'parts' | 'playlist' | null => {
+  const leftToWindow = (): 'listings' | 'waiting' | 'parts' | 'playlist' | 'share' | null => {
     const s = sendRef.current;
+    if (sharing) return 'share';
+    const after = shareRef.current ? 'share' : null;
     if (s && !s.oneRequest) return 'listings';
     if (s?.waiting) return 'waiting';
-    if (!s?.batch) return null;
+    if (!s?.batch) return after;
     // The request still to send first. One on its way (sending, Hub not asked yet: the playlist's
     // turn, its re-read, room on the network) is not sent either: closing now drops it too.
     const next = s.batch.at + (s.sending && !s.pending.length ? 0 : 1);
-    if (next >= s.batch.of) return null;
+    if (next >= s.batch.of) return after;
     const playlistLast =
       s.plan.playlist?.kind === 'existing' &&
       !(isUp(s, playlistKey(s.plan)) && playlistCurrent(s, s.plan.videos));
     if (playlistLast && next + 1 === s.batch.of) return 'playlist';
     // Nothing of this run confirmed yet: as before the first request.
-    return next > 0 ? 'parts' : null;
+    return next > 0 ? 'parts' : after;
   };
 
   /**
@@ -514,6 +555,8 @@ export function PublishFlow({
                 ? t('{host} finishes the part you confirmed, but the next parts are sent from this window. Close it before then and their videos are not published.', { host: HOST })
                 : left === 'playlist'
                   ? t('{host} finishes what you confirmed, but the videos are added to the playlist from this window once they are up. Close it before then and they are not added.', { host: HOST })
+                  : left === 'share'
+                  ? t('{host} finishes what you confirmed, but the rest is shared on Q-Share from this window. Close it before then and that is not sent.', { host: HOST })
                   : t('{host} finishes what you confirmed. You will not see here whether all of it went through.', { host: HOST })) +
           playlistHeld(),
         confirmLabel: t('Close'),
@@ -554,6 +597,7 @@ export function PublishFlow({
     onNamePicked?.();
     // Your playlists are per name: a chosen one of the other name no longer applies.
     if (playlistSel !== 'none' && playlistSel !== 'new') setPlaylistSel('none');
+    setShareForm((f) => (f.collection === 'new' ? f : { ...f, collection: 'none' }));
     toast.info(t('Now publishing as {name}', { name: n }));
   }
 
@@ -597,6 +641,8 @@ export function PublishFlow({
                     ? t('Publishing stops here. {host} finishes the part you confirmed, but the next parts are not sent.', { host: HOST })
                     : left === 'playlist'
                       ? t('Publishing stops here. {host} finishes what you confirmed, but the videos are not added to the playlist.', { host: HOST })
+                      : left === 'share'
+                      ? t('Publishing stops here. {host} finishes what you confirmed, but the rest is not shared on Q-Share.', { host: HOST })
                       : t('Publishing stops here. {host} finishes what you confirmed.', { host: HOST })) +
               playlistHeld(),
         confirmLabel: t('Discard'),
@@ -713,16 +759,24 @@ export function PublishFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function addFiles(list: FileList | File[] | null | undefined) {
+  /** `folder`: they are what was in one, where pictures and other files are nothing to speak of. */
+  function addFiles(list: FileList | File[] | null | undefined, folder = false) {
     if (phase !== 'edit' || preparing) return;
     const all = Array.from(list ?? []);
     // Subtitle files go to the video their name fits (useMatchedDrafts).
     const subtitles = all.filter(isSubtitleFile);
     if (subtitles.length) void takeSubtitleFiles(subtitles);
-    const { videos, skipped } = videoFiles(all.filter((f) => !isSubtitleFile(f)));
+    const { videos: usable, skipped } = videoFiles(all.filter((f) => !isSubtitleFile(f)));
+    const videos = folder ? usable.slice(0, FOLDER_MAX) : usable;
+    if (usable.length > videos.length)
+      toast.info(
+        t('That is a lot of files'),
+        t('The first {n} were taken. Publish the others after them.', { n: FOLDER_MAX })
+      );
+    if (folder && !videos.length) toast.info(t('There is no audio or video in that folder.'));
     if (subtitles.length && !videos.length && !items.length)
       toast.info(t('Now add the video these subtitles are for.'));
-    if (skipped)
+    if (skipped && !folder)
       toast.info(
         tn(skipped, 'One file was skipped', '{n} files were skipped'),
         kind === 'video'
@@ -786,7 +840,9 @@ export function PublishFlow({
             // Subtitles dropped on a video's own row are taken there.
             if (e.defaultPrevented) return;
             e.preventDefault();
-            addFiles(e.dataTransfer.files);
+            const folders = droppedFolders(e.dataTransfer);
+            if (folders) void folders.then((files) => alive.current && addFiles(files, true));
+            else addFiles(e.dataTransfer.files);
           },
         }
       : {
@@ -983,6 +1039,69 @@ export function PublishFlow({
         : after.message,
     });
     return false;
+  }
+
+  const commitShare = (next: ShareState | null) => {
+    shareRef.current = next;
+    setShare(next);
+  };
+
+  /** Shares it on Q-Share too, once all of it is on Q-Tube: what is not up there yet. */
+  async function shareToo() {
+    const s = shareRef.current;
+    if (!alive.current || !s || s.busy || isShareDone(s)) return;
+    setSharing(true);
+    setPhase('publishing');
+    setNotice(null);
+    setAnnounce(t('Sharing on Q-Share. Confirm in {host}.', { host: HOST }));
+    const publicKey = session?.publicKey;
+    try {
+      await sendShares({
+        get: () => shareRef.current!,
+        set: commitShare,
+        mayGoOn,
+        room: async (n, onWait) => {
+          if (!publicKey) return true;
+          const { waitForRoom } = await import('../../lib/subscreen/utils/publishBatches');
+          return waitForRoom(publicKey, n, {
+            onWait,
+            signal: {
+              get cancelled() {
+                return !alive.current;
+              },
+            },
+          });
+        },
+        publish: publishResources,
+        lookUp: alreadyOnQdn,
+        collectionNow,
+        onCollection: (identifier, body) => {
+          rememberCollection(s.plan.name, identifier, body);
+          void queryClient.invalidateQueries({ queryKey: ['qshare', 'collections'] });
+        },
+      });
+    } catch (e) {
+      commitShare({ ...shareRef.current!, busy: null, pending: [], note: { tone: 'danger', text: errorText(e) } });
+    }
+    if (!alive.current) return;
+    const end = shareRef.current!;
+    setSharing(false);
+    setPhase('done');
+    if (end.note) setNotice(end.note);
+    void queryClient.invalidateQueries({ queryKey: ['balance'] });
+    // Music lists the albums of Q-Share: once it has read them, it reads them again.
+    if (kind === 'music')
+      void import('../../lib/music/store').then((m) => {
+        if (m.useMusicLists.getState().at.qshare) void m.refreshMusic();
+      });
+    setAnnounce(end.note?.text ?? (isShareDone(end) ? t('Shared on Q-Share.') : t('Some parts were not published.')));
+  }
+
+  /** Publishes, and goes on to Q-Share when nothing is missing on Q-Tube. */
+  async function runAll(plan: PublishPlan, fresh: boolean) {
+    await run(plan, fresh);
+    const s = sendRef.current;
+    if (alive.current && s && summaryOf(s).complete) await shareToo();
   }
 
   /** Runs `job` in the playlist's turn: after the changes "Save to…" is still making to it. */
@@ -1210,7 +1329,8 @@ export function PublishFlow({
     const missing =
       ready.some((i) => !i.title.trim() || needsPicture(i) || (i.link.trim() && !normalizeLink(i.link).ok)) ||
       noCategory ||
-      (playlistSel === 'new' && !plTitle.trim());
+      (playlistSel === 'new' && !plTitle.trim()) ||
+      shareLacks(kind, ready, shareForm);
     if (missing) {
       setShowErrors(true);
       if (playlistSel === 'new' && !plTitle.trim()) setMore(true);
@@ -1347,6 +1467,9 @@ export function PublishFlow({
             t('The subtitles {title} are too large for a public node (about 330 KB of text at most). Remove them or publish from a Qortal node of your own.', { title: big.title ?? '' })
           );
       }
+      const shares = shareForm.on
+        ? await planShares({ name, kind, filed, items: ready, videos: plan.videos, form: shareForm })
+        : null;
       // Closing the window while this was prepared cancels it: nothing is sent.
       if (!(await mayGoOn())) return;
       // A thumbnail still being made can land after the click: send nothing that is out of date.
@@ -1362,8 +1485,10 @@ export function PublishFlow({
           plan.videos.map((v, k) => [v.identifier, videos[k].cover])
         )
       );
+      commitShare(shares && newShareState(shares));
+      saveShareForm(kind, shares);
       setPreparing(false);
-      await run(plan, true);
+      await runAll(plan, true);
     } catch (e) {
       if (!alive.current) return;
       setNotice({
@@ -1379,7 +1504,7 @@ export function PublishFlow({
   function retryFailed() {
     const s = sendRef.current;
     if (!s || s.sending || s.checking) return;
-    void run(s.plan, false);
+    void runAll(s.plan, false);
   }
 
   /** Removes listings published without their file, after asking: one more request for each. */
@@ -1504,6 +1629,16 @@ export function PublishFlow({
     dispatchItems({ type: 'reset' });
     clearDrafts();
     commit(null);
+    // The next ones can go into the collection made just now.
+    const into = shareRef.current?.listed ? shareRef.current.plan.collection : null;
+    setShareForm((f) => ({
+      ...f,
+      mode: null,
+      titles: {},
+      newTitle: null,
+      ...(into ? { collection: into.identifier, collectionTitle: into.title } : {}),
+    }));
+    commitShare(null);
     videoKeys.current = new Map();
     setFixedKeys({});
     playlistKeys.current = null;
@@ -1717,6 +1852,16 @@ export function PublishFlow({
                 >
                   {t('Choose files')}
                 </button>
+                {kind !== 'video' && !isGo() && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost pub-folder"
+                    onClick={() => folderInput.current?.click()}
+                  >
+                    <FolderOpen aria-hidden="true" />
+                    {kind === 'music' ? t('Choose a folder with albums') : t('Choose a folder')}
+                  </button>
+                )}
               </div>
               {account}
               <p className="pub-fineprint">
@@ -1824,6 +1969,15 @@ export function PublishFlow({
                       </p>
                     )}
                   </div>
+
+                  <ShareFields
+                    kind={kind}
+                    items={publishable}
+                    name={name}
+                    form={shareForm}
+                    onChange={setShareForm}
+                    showErrors={showErrors}
+                  />
 
                   <button
                     type="button"
@@ -1939,7 +2093,11 @@ export function PublishFlow({
           )}
 
           {view === 'publishing' && send && (
-            <ProgressView send={send} covers={covers} />
+            sharing && share ? (
+              <ShareProgressView share={share} />
+            ) : (
+              <ProgressView send={send} covers={covers} />
+            )
           )}
 
           {view === 'done' && send && (
@@ -1974,6 +2132,13 @@ export function PublishFlow({
                     vars={{ title: playlistDone.title }}
                   />
                 </p>
+              )}
+              {share && done && (
+                <ShareDone
+                  share={share}
+                  published={done.listed.length === done.total && !done.orphans.length && !done.unsure}
+                  onRetry={() => void shareToo()}
+                />
               )}
             </>
           )}
@@ -2092,6 +2257,17 @@ export function PublishFlow({
           hidden
           onChange={(e) => {
             addFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+        <input
+          ref={folderInput}
+          type="file"
+          // Every browser has it under this old name; React takes it as it is written.
+          {...{ webkitdirectory: '' }}
+          hidden
+          onChange={(e) => {
+            addFiles(inOrder(e.target.files), true);
             e.target.value = '';
           }}
         />

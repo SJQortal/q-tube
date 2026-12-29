@@ -30,6 +30,18 @@ test('the number on the album, behind that of the disc', () => {
   assert.equal(itunesTags(bytes(new Uint8Array(0), box('udta', box('meta', be(0, 4), box('ilst', box('trkn', data(5)), box('disk', data(2))))))).track, 2005);
 });
 
+test('the year of an album, as each kind of file says it', () => {
+  const id = (version, name, text) => readId3(id3(version, [id3Frame(name, bytes(0, text))])).year;
+  assert.equal(id(3, 'TYER', '1998'), 1998);
+  assert.equal(id(3, 'TDRC', '2003-05-01'), 2003);
+  assert.equal(id(3, 'TYER', '98'), null);
+  assert.equal(id(3, 'TYER', '19980501'), null);
+  assert.equal(readId3(id3(2, [bytes('TYE', be(5, 3), bytes(0, '1971'))])).year, 1971);
+  assert.equal(vorbisTags(comments('DATE=2011-01-02')).year, 2011);
+  assert.equal(vorbisTags(comments('YEAR=1985')).year, 1985);
+  assert.equal(vorbisTags(comments('TITLE=Tide')).year, null);
+});
+
 test('ID3 version 2, with its short names and its own kind of picture', async () => {
   const f = (name, body) => bytes(name, be(body.length, 3), body);
   const t = readId3(id3(2, [f('TT2', bytes(0, 'Tide\0')), f('TP2', bytes(0, 'Band')), f('TAL', bytes(0, 'Shore')), f('PIC', bytes(0, 'PNG', 3, 'front\0', png(7)))]));

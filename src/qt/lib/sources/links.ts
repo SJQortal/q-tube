@@ -28,6 +28,7 @@ export type Opens =
   | 'artist'
   | 'publisher'
   | 'album'
+  | 'collection'
   | 'title'
   | 'person'
   | 'episode'
@@ -77,6 +78,10 @@ function at(
   const path = [name, ...parts].map(encoded).join('/');
   return { app: label, opens, link: `qortal://APP/${path}${query}` };
 }
+
+/** A collection of Q-Share. */
+export const shareCollectionTarget = (r: Resource): SourceTarget | null =>
+  at('qshare', 'collection', ['collection', r.name, r.identifier]);
 
 /** Where it opens in its own app; null when there is no address that would show it. */
 export function sourceTarget(item: SourceItem): SourceTarget | null {

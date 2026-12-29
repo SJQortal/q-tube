@@ -368,6 +368,38 @@ export function imageToCover(file: Blob): Promise<string> {
   });
 }
 
+/** Q-Share's own limits for the picture of a share. */
+const SHARE_THUMB = { side: 640, bytes: 200 * 1024 };
+
+/** A cover (a file, or a data URL) as the picture of a share on Q-Share. */
+export async function shareThumb(cover: Blob | string): Promise<File> {
+  const url = typeof cover === 'string' ? cover : URL.createObjectURL(cover);
+  try {
+    const img = await picture(url);
+    for (const [side, quality] of [
+      [SHARE_THUMB.side, 0.85],
+      [SHARE_THUMB.side, 0.6],
+      [SHARE_THUMB.side / 2, 0.6],
+    ]) {
+      const made = encode(img, img.naturalWidth, img.naturalHeight, {
+        maxWidth: side,
+        maxHeight: side,
+        quality,
+      });
+      // (Not with fetch: the node lets a page load nothing of the kind.)
+      const [head, body] = made.split(',');
+      const data = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+      if (data.length <= SHARE_THUMB.bytes)
+        return new File([data], 'thumbnail.webp', {
+          type: /^data:([^;]*)/.exec(head)?.[1] || 'image/webp',
+        });
+    }
+    throw new Error(t('Could not read that image.'));
+  } finally {
+    if (typeof cover !== 'string') URL.revokeObjectURL(url);
+  }
+}
+
 async function picture(dataUrl: string): Promise<HTMLImageElement> {
   const img = new Image();
   img.src = dataUrl;

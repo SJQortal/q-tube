@@ -37,6 +37,7 @@ export interface SongInfo {
   album: string | null;
   /** Its number on the album (lib/song/tags.ts). */
   track: number | null;
+  year: number | null;
   /** The picture in the file. */
   cover: Blob | null;
 }
@@ -79,6 +80,7 @@ export async function readSong(
     artist: tags.artist,
     album: tags.album,
     track: tags.track,
+    year: tags.year,
     cover,
   };
 }
