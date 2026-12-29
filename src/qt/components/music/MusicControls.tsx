@@ -8,6 +8,7 @@ import {
   Play,
   Repeat as RepeatIcon,
   Repeat1,
+  RotateCcw,
   RotateCw,
   Shuffle,
   SkipBack,
@@ -24,7 +25,7 @@ import {
   useState,
 } from 'react';
 import { duration as fmt } from '../../lib/format';
-import { msg, t, tc, tr } from '../../lib/i18n.ts';
+import { msg, t, tc, tn, tr } from '../../lib/i18n.ts';
 import { toggleLiked, useIsLiked } from '../../lib/music/kept';
 import {
   nextSong,
@@ -33,6 +34,7 @@ import {
   setMusicVolume,
   setRepeat,
   setShuffle,
+  skipMusic,
   toggleMusic,
   toggleMusicMute,
   useMusicPlayer,
@@ -44,6 +46,7 @@ import type { Song } from '../../lib/music/types';
 import { useSongSrc } from '../../lib/music/videoFile';
 import { useNodeStreams } from '../../lib/nodeStreams';
 import { WHEEL_IDLE, WHEEL_VOLUME, wheelStep } from '../../lib/playerKeys';
+import { useSettings } from '../../lib/store';
 import { useLoadedParts } from '../../lib/useStartWait';
 import { IconButton } from '../ui';
 import { useSlow } from './useMusicWord';
@@ -58,6 +61,27 @@ const REPEATS: Record<Repeat, string> = {
   all: msg('Repeat the queue'),
   one: msg('Repeat this song'),
 };
+
+/** Back or forward in the song, by the step the video players have (Settings): it stands in the arrow. */
+function SkipButton({ back }: { back?: boolean }) {
+  const step = useSettings((s) => s.seekStep);
+  const known = useMusicTime((s) => s.duration > 0);
+  return (
+    <IconButton
+      label={
+        back
+          ? tn(step, 'Back {n} second', 'Back {n} seconds')
+          : tn(step, 'Forward {n} second', 'Forward {n} seconds')
+      }
+      className={clsx('mc-skip', back ? 'mc-back' : 'mc-ahead')}
+      onClick={() => skipMusic(back ? -step : step)}
+      disabled={!known}
+    >
+      {back ? <RotateCcw /> : <RotateCw />}
+      <span aria-hidden="true">{step}</span>
+    </IconButton>
+  );
+}
 
 export function MusicControls({ big }: { big?: boolean }) {
   const on = useMusicPlayer((s) => s.on);
@@ -87,6 +111,7 @@ export function MusicControls({ big }: { big?: boolean }) {
       >
         <SkipBack fill="currentColor" />
       </IconButton>
+      <SkipButton back />
       <button
         type="button"
         className="mc-play"
@@ -103,6 +128,7 @@ export function MusicControls({ big }: { big?: boolean }) {
         )}
         {slow && <Loader2 className="mc-wait" aria-hidden />}
       </button>
+      <SkipButton />
       <IconButton
         label={t('Next song')}
         className="mc-next"

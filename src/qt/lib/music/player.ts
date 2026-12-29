@@ -783,9 +783,9 @@ function takeKeys() {
         if (d.seekTime != null) seekMusic(d.seekTime);
       },
       seekbackward: (d) =>
-        seekMusic(useMusicTime.getState().time - (d.seekOffset || 10)),
+        skipMusic(-(d.seekOffset || useSettings.getState().seekStep)),
       seekforward: (d) =>
-        seekMusic(useMusicTime.getState().time + (d.seekOffset || 10)),
+        skipMusic(d.seekOffset || useSettings.getState().seekStep),
     });
   }
   showCard();
@@ -1010,6 +1010,10 @@ export function seekMusic(to: number): void {
   useMusicTime.setState({ time: at });
   showPlace();
 }
+
+/** Back (less than 0) or forward by so many seconds. */
+export const skipMusic = (by: number): void =>
+  seekMusic(useMusicTime.getState().time + by);
 
 let jumpTimer = 0;
 /** The browser still waits for the place of the jump before, which may be long in coming: the song is opened anew at this one. */
