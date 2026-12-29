@@ -37,6 +37,7 @@ import {
   revVideoProblem,
 } from './revLimits.ts';
 import { ringsOf, withSeen, type RevRing } from './revRings.ts';
+import { placeText, revRequests, type RevPlace } from './revSet.ts';
 import { pressedSpot, type RevSpot } from './revSpot';
 import { currentSession, noNameText, status, waitForResource } from './service';
 import { errorText, useSettings } from './store';
@@ -797,16 +798,16 @@ export const useQuickRev = create<{
   posting: boolean;
   /** It holds a video or words that are kept nowhere else: another page does not close it. */
   holding: boolean;
-  /** Opened with a video picked in the publish window. */
-  start: { file: File; caption: string } | null;
+  /** Opened with videos picked in the publish window. */
+  start: { file: File; caption: string }[] | null;
 }>(() => ({
   open: false,
   posting: false,
   holding: false,
   start: null,
 }));
-export const openQuickRev = (start?: { file: File; caption: string }) =>
-  useQuickRev.setState({ open: true, start: start ?? null });
+export const openQuickRev = (start?: { file: File; caption: string }[]) =>
+  useQuickRev.setState({ open: true, start: start?.length ? start : null });
 export const closeQuickRev = () =>
   useQuickRev.setState({
     open: false,
@@ -1605,13 +1606,19 @@ export function revHashtags(layers: RevLayer[]): string[] {
 
 const bytesOf = (s: string) => new TextEncoder().encode(s).length;
 
-/** The metadata description Torq searches by: "rv1;v;<ms>", mention hashes, then tags (240 bytes). */
+/**
+ * The metadata description Torq searches by: "rv1;v;<ms>", its place in a set (";mgd3k2x1.2"),
+ * mention hashes, then tags (240 bytes).
+ */
 export async function revDescription(
   durationMs: number,
   mentions: string[],
-  tags: string[]
+  tags: string[],
+  place?: RevPlace | null
 ): Promise<string> {
-  let head = ['rv1', 'v', Math.max(0, Math.round(durationMs))].join(';');
+  let head = ['rv1', 'v', Math.max(0, Math.round(durationMs)), placeText(place)]
+    .filter((x) => x !== '')
+    .join(';');
   for (const n of mentions) {
     const next = `${head},~@${torqHash(n, 14)}~`;
     if (bytesOf(next) > 240) break;
@@ -1652,7 +1659,8 @@ export async function buildRev(
   name: string,
   prepared: PreparedRev,
   caption = '',
-  now = Date.now()
+  now = Date.now(),
+  place?: RevPlace | null
 ): Promise<RevPublish> {
   const identifier = isRevId(prepared.identifier)
     ? prepared.identifier
@@ -1687,7 +1695,8 @@ export async function buildRev(
   const description = await revDescription(
     prepared.durationMs,
     mentions,
-    revHashtags(layers)
+    revHashtags(layers),
+    place
   );
   const posterName = `rev-poster.${prepared.poster.type === 'image/webp' ? 'webp' : 'jpg'}`;
   const posterType = prepared.poster.type || 'image/jpeg';
@@ -1739,49 +1748,101 @@ export function partlySent(err: unknown, files: number): boolean {
   return /timed? ?out/i.test(errorText(err));
 }
 
+/** A Rev that was just posted shows at once, before any node lists it. */
+function showPosted(rev: RevPublish, durationMs: number, place: RevPlace | null) {
+  const { name, identifier } = rev;
+  const row: Rev = {
+    name,
+    identifier,
+    created: Date.now(),
+    durationMs,
+    ...(place ?? {}),
+  };
+  posted.set(identifier, row);
+  forgetRevImage(revPosterId(row));
+  const doc = readRevDoc(rev.document, name);
+  docs.set(identifier, { value: Promise.resolve(doc), updated: 0 });
+  if (doc) docsNow.set(identifier, { value: doc, updated: 0 });
+  void idb.set(`rev:${name}/${identifier}`, rev.document);
+}
+
+export interface RevToPost {
+  prepared: PreparedRev;
+  caption: string;
+}
+
 /**
- * Publish a video Rev exactly as Torq does (one request, approved once in Qortal Hub or GO).
- * It shows in Torq's Revs and on Q-Tube's home at once. Qortal Hub and GO go on with the other
- * files when one fails and then report the failure; posting the same PreparedRev again sends
- * all of it under the same identifier, which completes that Rev rather than adding a second.
+ * Publish video Revs exactly as Torq does: one, or several as a set that plays in this order. They
+ * show in Torq's Revs and on Q-Tube's home at once. A request (approved once in Qortal Hub or GO)
+ * holds up to REVS_IN_REQUEST of them, every video before any document, so nobody finds a Rev
+ * whose video is not there yet.
+ *
+ * Qortal Hub and GO go on with the other files when one fails and then report the failure; posting
+ * the same Revs again sends the ones of that request under the same identifiers, which completes
+ * them rather than adding others. `done` are those of requests that went through: they are not
+ * sent again. An error has `revSent` when some of the Revs may be up.
  */
-export async function publishRev(
-  file: File | PreparedRev,
-  caption = '',
-  /** One of the account's names; the primary name when left out. */
-  as?: string
-): Promise<{ name: string; identifier: string }> {
+export async function publishRevs(
+  revs: readonly RevToPost[],
+  how: {
+    /** One of the account's names; the primary name when left out. */
+    as?: string;
+    /** The set's identifier: the same one when it is posted again. */
+    setId: string;
+    done?: ReadonlySet<string>;
+    onDone?: (identifiers: string[]) => void;
+    /** Before each request: which one it is, from 0. `waits`: the network has to confirm others first. */
+    onRequest?: (at: number, of: number, waits: boolean) => void;
+  }
+): Promise<{ name: string; identifiers: string[] }> {
   const s = currentSession();
+  const { as, setId, done = new Set<string>() } = how;
   if (as && !s?.names.includes(as))
     throw new Error(t('“{name}” is not one of your names.', { name: as }));
   const name = as || revAuthor();
   if (!name) throw new Error(noNameText(t('Your account needs a Qortal name to post a Rev.')));
-  const prepared = file instanceof File ? await prepareRevVideo(file) : file;
-  const rev = await buildRev(name, prepared, caption);
-  try {
-    await qr({
-      action: 'PUBLISH_MULTIPLE_QDN_RESOURCES',
-      resources: rev.resources,
-    });
-  } catch (e) {
-    // Some of it may be on the network now: the composer says that posting again finishes it.
-    if (e && typeof e === 'object' && partlySent(e, rev.resources.length))
-      (e as { revSent?: boolean }).revSent = true;
-    throw e;
+  const now = Date.now();
+  // All are made before anything is sent: one that cannot be made stops the set with nothing posted.
+  const made = await Promise.all(
+    revs.map(async ({ prepared, caption }, batchIndex) => {
+      const place = revs.length > 1 ? { batchId: setId, batchIndex } : null;
+      const rev = await buildRev(name, prepared, caption, now, place);
+      return { identifier: rev.identifier, rev, place, prepared };
+    })
+  );
+  const requests = revRequests(made, done);
+  let some = done.size > 0;
+  for (const [at, request] of requests.entries()) {
+    how.onRequest?.(at, requests.length, false);
+    // [video, poster, rev.json] of each: the files of all first, then what lists them.
+    const all = request.map((x) => x.rev.resources);
+    const resources = [
+      ...all.flatMap((x) => x.slice(0, -1)),
+      ...all.flatMap((x) => x.slice(-1)),
+    ];
+    try {
+      if (revs.length > 1 && s?.publicKey) {
+        const { waitForRoom } = await import('./subscreen/utils/publishBatches');
+        const room = await waitForRoom(s.publicKey, resources.length, {
+          onWait: () => how.onRequest?.(at, requests.length, true),
+        });
+        if (!room)
+          throw new Error(
+            t('The network is busy confirming earlier transactions. Try again in a few minutes.')
+          );
+        how.onRequest?.(at, requests.length, false);
+      }
+      await qr({ action: 'PUBLISH_MULTIPLE_QDN_RESOURCES', resources });
+    } catch (e) {
+      // Some of it may be on the network now: the composer says that posting again finishes it.
+      if (e && typeof e === 'object' && (some || partlySent(e, resources.length)))
+        (e as { revSent?: boolean }).revSent = true;
+      throw e;
+    }
+    some = true;
+    for (const x of request) showPosted(x.rev, x.prepared.durationMs, x.place);
+    useRevs.setState((st) => ({ revs: merge(st.revs) }));
+    how.onDone?.(request.map((x) => x.identifier));
   }
-  const row: Rev = {
-    name,
-    identifier: rev.identifier,
-    created: Date.now(),
-    durationMs: prepared.durationMs,
-  };
-  posted.set(row.identifier, row);
-  forgetRevImage(revPosterId(row));
-  const doc = readRevDoc(rev.document, name);
-  docs.set(row.identifier, { value: Promise.resolve(doc), updated: 0 });
-  if (doc) docsNow.set(row.identifier, { value: doc, updated: 0 });
-  void idb.set(`rev:${name}/${row.identifier}`, rev.document);
-  useRevs.setState((s) => ({ revs: merge(s.revs) }));
-  if (file instanceof File) releasePrepared(prepared);
-  return { name, identifier: rev.identifier };
+  return { name, identifiers: made.map((x) => x.identifier) };
 }

@@ -89,6 +89,7 @@ import {
 } from '../../lib/queries';
 import { openQuickRev } from '../../lib/rev';
 import { revVideoProblem } from '../../lib/revLimits.ts';
+import { REV_SET_MAX } from '../../lib/revSet.ts';
 import { navigate, playlistPath, watchPath } from '../../lib/router';
 import * as svc from '../../lib/service';
 import { NAMES_UNREAD, noNameText, signIn } from '../../lib/service';
@@ -610,16 +611,21 @@ export function PublishFlow({
     form: { items, filings, playlist: playlistSel, owner: name, plTitle, plDesc },
   });
 
-  /** The one picked video, when a Rev can be this long and this big. */
-  const revFile = () => {
-    const [it] = items;
-    if (items.length !== 1 || it.phase !== 'ready' || it.song) return null;
-    return revVideoProblem({ durationMs: it.duration * 1000, size: it.file.size }) ? null : it;
-  };
+  /** The picked videos, when all of them can be Revs: short and small enough, and not too many. */
+  const revFiles = () =>
+    items.length <= REV_SET_MAX &&
+    items.every(
+      (it) =>
+        it.phase === 'ready' &&
+        !it.song &&
+        !revVideoProblem({ durationMs: it.duration * 1000, size: it.file.size })
+    )
+      ? items
+      : [];
 
   /**
-   * Another kind of publish. A movie or a series takes along what is here, and a Rev the one video
-   * that fits; anything else that would drop them, or a publish under way, asks first.
+   * Another kind of publish. A movie or a series takes along what is here, and Revs the videos
+   * when they fit; anything else that would drop them, or a publish under way, asks first.
    * `openGenres`: chosen above the categories, so that list goes on there. `by`: the category it was
    * chosen by.
    */
@@ -649,10 +655,10 @@ export function PublishFlow({
         tone: 'danger',
       });
       if (!ok) return;
-    } else if (to === 'rev' && phase === 'edit' && items.length && !revFile()) {
+    } else if (to === 'rev' && phase === 'edit' && items.length && !revFiles().length) {
       const ok = await ask({
         title: t('Discard what you picked?'),
-        body: t('A Rev is one video of up to 3 minutes and 100 MB. The videos you picked and the details you entered are not kept.'),
+        body: t('You can post up to {n} Revs at once, each up to 3 minutes and 100 MB. The videos you picked and the details you entered are not kept.', { n: REV_SET_MAX }),
         confirmLabel: t('Discard'),
         tone: 'danger',
       });
@@ -660,10 +666,14 @@ export function PublishFlow({
     } else if (leavesUnlisted() && !(await ask(unlistedQuestion()))) return;
     const keeps = phase === 'edit' && !preparing;
     if (to === 'rev') {
-      const it = keeps ? revFile() : null;
+      const revs = keeps ? revFiles() : [];
       onClose();
-      const said = it ? [it.title === titleFromFileName(it.file.name) ? '' : it.title.trim(), it.description.trim()] : [];
-      openQuickRev(it ? { file: it.file, caption: said.filter(Boolean).join('\n') } : undefined);
+      openQuickRev(
+        revs.map((it) => ({
+          file: it.file,
+          caption: [it.title === titleFromFileName(it.file.name) ? '' : it.title.trim(), it.description.trim()].filter(Boolean).join('\n'),
+        }))
+      );
       return;
     }
     if (keeps && isVideoKind(to)) {
