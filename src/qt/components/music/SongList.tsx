@@ -60,6 +60,7 @@ export const SongRow = memo(function SongRow({
   index,
   inAlbum,
   marked,
+  resume,
   onRemove,
   removeLabel,
 }: {
@@ -69,6 +70,8 @@ export const SongRow = memo(function SongRow({
   inAlbum?: boolean;
   /** The song a link was of. */
   marked?: boolean;
+  /** A long one goes on where it was left. */
+  resume?: boolean;
   onRemove?: (song: Song) => void;
   removeLabel?: string;
 }) {
@@ -105,7 +108,7 @@ export const SongRow = memo(function SongRow({
               : t('Play {title} by {artist}, published by {name}', said)
           }
           aria-current={state ? 'true' : undefined}
-          onClick={() => playOrPause(songs, index)}
+          onClick={() => playOrPause(songs, index, resume)}
         >
           {song.title}
         </button>
@@ -167,6 +170,8 @@ export function SongList({
   inAlbum?: boolean;
   /** The key of the song a link was of. */
   marked?: string;
+  /** Long ones go on where they were left. */
+  resume?: boolean;
   onRemove?: (song: Song) => void;
   removeLabel?: string;
 }) {

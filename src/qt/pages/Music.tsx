@@ -937,6 +937,7 @@ function Recent() {
         <SongList
           songs={songs}
           label={tc('songs', 'Recently played')}
+          resume
           onRemove={forget}
           removeLabel={t('Remove from this list')}
         />
