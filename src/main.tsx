@@ -2,6 +2,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './qt/App';
 import { isGo } from './qt/lib/core';
 import { watchHostBars } from './qt/lib/hostBars';
+import { startLanguage } from './qt/lib/language';
+import { useSettings } from './qt/lib/store';
 import './qt/styles/fonts.css';
 import './qt/styles/tokens.css';
 import './qt/styles/themes.css';
@@ -24,4 +26,7 @@ if (import.meta.env.DEV && typeof qortalRequest !== 'function') await import('./
 // GO's top bar may cover the top of the app: keep clear of it from the first paint.
 watchHostBars(isGo());
 
-createRoot(document.getElementById('root') as HTMLElement).render(<App />);
+// The first paint waits for the texts of the language (a file of the app itself).
+void startLanguage(useSettings.getState().language).then(() =>
+  createRoot(document.getElementById('root') as HTMLElement).render(<App />)
+);

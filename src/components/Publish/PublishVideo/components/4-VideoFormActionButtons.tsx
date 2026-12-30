@@ -1,6 +1,6 @@
 import { Box, CircularProgress } from '@mui/material';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
+import { t, tc } from '../../../../qt/lib/i18n.ts';
 import {
   FormActionButton,
   FormActionButtonRow,
@@ -9,7 +9,6 @@ import { usePublishVideo } from '../PublishVideoContext.tsx';
 import { editorFooterSx } from './editorLayout.ts';
 
 export const VideoFormActionButtons: React.FC = ({}) => {
-  const { t } = useTranslation(['core']);
   const workflow = usePublishVideo();
 
   const {
@@ -59,7 +58,7 @@ export const VideoFormActionButtons: React.FC = ({}) => {
         variant="contained"
         color="error"
       >
-        Cancel
+        {t('Cancel')}
       </FormActionButton>
       <Box
         sx={{
@@ -75,9 +74,7 @@ export const VideoFormActionButtons: React.FC = ({}) => {
               setStep('videos');
             }}
           >
-            {t('core:action.back', {
-              postProcess: 'capitalizeFirstChar',
-            })}
+            {t('Back')}
           </FormActionButton>
         )}
         {step === 'playlist' ? (
@@ -102,9 +99,7 @@ export const VideoFormActionButtons: React.FC = ({}) => {
               );
             }}
           >
-            {t('core:publish.publish_action', {
-              postProcess: 'capitalizeFirstChar',
-            })}
+            {t('Publish')}
           </FormActionButton>
         ) : (
           <FormActionButton
@@ -136,16 +131,22 @@ export const VideoFormActionButtons: React.FC = ({}) => {
               files.length > 0 &&
               (files?.length !== Object.keys(imageExtracts)?.length ||
                 !allVideosComplete)
-              ? `Video Processing ${videoProcessingProgress}%`
+              ? t('Video Processing {percent}%', {
+                  percent: videoProcessingProgress,
+                })
               : ''}
             {publishMethod === 'qortal' && isVideoDownloading
-              ? `Downloading ${videoDownloadProgress || 0}%`
+              ? t('Downloading {percent}%', {
+                  percent: videoDownloadProgress || 0,
+                })
               : ''}
             {publishMethod === 'qortal' &&
               !isVideoDownloading &&
               videoProcessingProgress > 0 &&
               videoProcessingProgress < 100
-              ? `Video Processing ${videoProcessingProgress}%`
+              ? t('Video Processing {percent}%', {
+                  percent: videoProcessingProgress,
+                })
               : ''}
             {((publishMethod === 'files' &&
               (files?.length === 0 ||
@@ -154,9 +155,7 @@ export const VideoFormActionButtons: React.FC = ({}) => {
               (publishMethod === 'qortal' &&
                 !isVideoDownloading &&
                 (videoProcessingProgress === 0 || videoProcessingProgress === 100)))
-              ? t('core:action.next', {
-                  postProcess: 'capitalizeFirstChar',
-                })
+              ? tc('step', 'Next')
               : ''}
           </FormActionButton>
         )}

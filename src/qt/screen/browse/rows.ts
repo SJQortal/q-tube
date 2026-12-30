@@ -2,17 +2,19 @@
 // index, plus a few rated titles not loaded yet), Continue watching (Q-Tube's history) and the
 // biggest genres; and the text search's extra matches (cast and crew).
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useDebounced } from '../../components/ui';
 import { isGo } from '../../lib/core';
+import { t } from '../../lib/i18n.ts';
 import { currentSession } from '../../lib/service';
 import type { HistoryEntry } from '../../lib/types';
 import { titleHash, type TitleRef } from '../../lib/subscreen';
-import { inGenre, NO_GENRE } from '../../lib/genres';
+import { genresOf, inGenre, NO_GENRE } from '../../lib/genres';
+import { isFinished, isKnown, lastSeen, titlesLike } from '../../lib/personal.ts';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, SUBSCREEN_RATING_BASE } from '../../lib/subscreen/constants/qdn';
 import type { CatalogItem, MergedPerson, RatingSummary } from '../../lib/subscreen/types/title';
 import { applyCatalogBrowse, DEFAULT_BROWSE, isBrowsable, presentGenres, type CatalogKind } from '../../lib/subscreen/utils/catalogBrowse';
-import { combineMovieCopies } from '../../lib/subscreen/utils/movieCopies';
+import { combineMovieCopies, movieCopyKey } from '../../lib/subscreen/utils/movieCopies';
 import { loadTitle, searchPaged } from '../../lib/subscreen/utils/qdn';
 import { episodeIdentity } from '../../lib/subscreen/utils/seriesGroup';
 import { isWatchComplete, type WatchEntry } from '../../lib/subscreen/utils/watchHistory';
@@ -24,6 +26,7 @@ import { catalogKey } from './useCatalogData';
 /** Titles a row shows (Newest grows from it as you scroll). */
 export const ROW_MAX = 20;
 const TOP_MIN_AVERAGE = 7;
+const NONE: CatalogItem[] = [];
 
 /** A title's key in the rating index; a Q-Tube VIDEO ref counts as its listing. */
 function hashOf(ref: TitleRef): string[] {
@@ -97,7 +100,7 @@ export function useTopRated(kind: CatalogKind, items: CatalogItem[], index: Map<
     queryFn: async ({ signal }) => {
       const refs = await ratedRefs();
       // There are rated titles, so none here is a failed search: what was read before stays.
-      if (!refs.size) throw new Error('The node did not answer.');
+      if (!refs.size) throw new Error(t('The node did not answer.'));
       const known = new Set(items.flatMap((item) => hashOf(item.ref)));
       const picks = best
         .filter((hash) => !known.has(hash))
@@ -125,6 +128,12 @@ export function useTopRated(kind: CatalogKind, items: CatalogItem[], index: Map<
   }, [extra.data, fit, index, loaded]);
 }
 
+/** A title that is not loaded yet, by its history entry: its card reads the rest. */
+const fromHistory = (h: HistoryEntry, category: number): CatalogItem => ({ ref: { service: 'DOCUMENT', name: h.name, identifier: h.metadataId }, kind: 'video', title: h.title, description: '', category });
+
+const movieKey = (name: string, id: string) => `${name.toLowerCase()}/${id}`;
+const moviesByKey = (items: CatalogItem[]) => new Map(items.map((item) => [movieKey(item.ref.name, item.ref.identifier), item]));
+
 /**
  * "Continue watching": titles of this kind you started and did not finish, newest first, all of
  * them (the row shows the first ROW_MAX; its Clear history takes them all). A series stands for its
@@ -139,12 +148,11 @@ export function useContinueRow(kind: CatalogKind, items: CatalogItem[], history:
     const started = (history ?? []).filter((h) => h.name && h.metadataId && h.position > 10 && !isWatchComplete(h.position, h.duration && h.duration > 0 ? h.duration : 0) && !isDismissed(dismissed, watchKey(h.name, h.metadataId), h.watchedAt));
     const found: { item: CatalogItem; at: number }[] = [];
     if (kind === 'movies') {
-      const byKey = new Map(items.map((item) => [`${item.ref.name.toLowerCase()}/${item.ref.identifier}`, item]));
+      const byKey = moviesByKey(items);
       for (const h of started) {
-        const own = byKey.get(`${h.name.toLowerCase()}/${h.metadataId}`);
+        const own = byKey.get(movieKey(h.name, h.metadataId));
         if (own) found.push({ item: own, at: h.watchedAt });
-        else if (h.category === CATEGORY_MOVIES)
-          found.push({ at: h.watchedAt, item: { ref: { service: 'DOCUMENT', name: h.name, identifier: h.metadataId }, kind: 'video', title: h.title, description: '', category: CATEGORY_MOVIES } });
+        else if (h.category === CATEGORY_MOVIES) found.push({ at: h.watchedAt, item: fromHistory(h, CATEGORY_MOVIES) });
       }
     } else {
       const entries = new Map(series.map((entry) => [`${entry.service}:${entry.name}:${entry.identifier}`, entry]));
@@ -162,13 +170,77 @@ export function useContinueRow(kind: CatalogKind, items: CatalogItem[], history:
       for (const h of started) {
         const ref: TitleRef = { service: 'DOCUMENT', name: h.name, identifier: h.metadataId };
         if (h.category === CATEGORY_SERIES && !listed.has(episodeIdentity(ref)))
-          found.push({ at: h.watchedAt, item: { ref, kind: 'video', title: h.title, description: '', category: CATEGORY_SERIES } });
+          found.push({ at: h.watchedAt, item: fromHistory(h, CATEGORY_SERIES) });
       }
     }
     const out = new Map<string, CatalogItem>();
     for (const { item } of found.sort((a, b) => b.at - a.at)) if (!out.has(catalogKey(item))) out.set(catalogKey(item), item);
     return [...out.values()];
   }, [dismissed, history, items, kind, series]);
+}
+
+/**
+ * "Recently watched": the titles of this kind you watched to their end, the last one first; a series
+ * once its last episode is done (until then it is on Continue watching). `series` as above.
+ */
+export function useSeenRow(kind: CatalogKind, items: CatalogItem[], history: HistoryEntry[] | undefined, series: WatchEntry[], dismissed: Dismissed): CatalogItem[] {
+  return useMemo(() => {
+    if (kind === 'movies') {
+      const byKey = moviesByKey(items);
+      return lastSeen(history, dismissed, isFinished).flatMap((h) => byKey.get(movieKey(h.name, h.metadataId)) ?? (h.category === CATEGORY_MOVIES ? fromHistory(h, CATEGORY_MOVIES) : []));
+    }
+    const byKey = new Map(items.filter((item) => item.episodes?.length).map((item) => [catalogKey(item), item]));
+    return series
+      .filter((entry) => entry.completed && !isDismissed(dismissed, watchKey(entry.name, entry.identifier), entry.updatedAt))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .flatMap((entry) => byKey.get(`${entry.service}:${entry.name}:${entry.identifier}`) ?? []);
+  }, [dismissed, history, items, kind, series]);
+}
+
+/** So many titles seen last are tried until one has enough others like it. */
+const SEEDS = 8;
+/** With fewer there is no row. */
+const LIKE_MIN = 3;
+
+/** "Other" is nothing two titles have in common. */
+const OTHER = [199, 299];
+const likeGenres = (item: CatalogItem) => genresOf(item).filter((id) => !OTHER.includes(id));
+
+/** `titles` in the order of the list, `seen` the catalogue's history. */
+function likeTheLast(titles: CatalogItem[], seen: WatchEntry[], now: number): { title: string; items: CatalogItem[] } | null {
+  const rows = new Map(titles.map((item) => [catalogKey(item), item]));
+  const watched = [...seen]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .flatMap((entry) => {
+      const item = rows.get(`${entry.service}:${entry.name}:${entry.identifier}`);
+      return item ? [{ item, known: entry.episodeIndex > 0 || isKnown({ position: entry.seconds, duration: entry.duration }) }] : [];
+    });
+  const seeds = watched.filter((w) => w.known && likeGenres(w.item).length > 0).slice(0, SEEDS);
+  if (!seeds.length) return null;
+  // A copy of a movie that somebody else published is the same movie.
+  const begun = new Set(watched.flatMap(({ item }) => [catalogKey(item), movieCopyKey(item)]));
+  const others = titles.filter((item) => !begun.has(catalogKey(item)) && !begun.has(movieCopyKey(item) || '-'));
+  for (const { item } of seeds) {
+    const items = combineMovieCopies(titlesLike(likeGenres(item), others, likeGenres, catalogKey, now)).slice(0, ROW_MAX);
+    if (items.length >= LIKE_MIN) return { title: item.title, items };
+  }
+  return null;
+}
+
+/**
+ * "Because you watched …": titles with the genres of the one you watched last (or of the one before
+ * it, when there are too few), that you have not begun, in another order each day. `seen` is the
+ * catalogue's history (withSeriesEntries); `all` as for useGenreRows.
+ */
+export function useBecauseRow(kind: CatalogKind, pool: CatalogItem[], all: CatalogItem[] | undefined, seen: WatchEntry[], enabled: boolean): { title: string; items: CatalogItem[] } | null {
+  const fit = useFitFilter();
+  const [now] = useState(() => Date.now());
+  const titles = useMemo(() => {
+    if (!enabled) return NONE;
+    const rows = new Map([...(all ?? []), ...pool].map((item) => [catalogKey(item), item]));
+    return applyCatalogBrowse(fit([...rows.values()]), DEFAULT_BROWSE, kind, { ratings: {}, history: [] });
+  }, [all, enabled, fit, kind, pool]);
+  return useMemo(() => (titles.length && seen.length ? likeTheLast(titles, seen, now) : null), [now, seen, titles]);
 }
 
 /**
@@ -268,7 +340,6 @@ export function useGenreRows(kind: CatalogKind, pool: CatalogItem[], all: Catalo
 const EXTRAS_MIN = 3;
 /** On top of the 300 ms the address waits after the last key. */
 const EXTRAS_DELAY = 600;
-const NONE: CatalogItem[] = [];
 
 /**
  * The text search's extras, once the typing has stopped: people by that name (the "Cast & crew"

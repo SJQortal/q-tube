@@ -12,6 +12,7 @@ import { REV_PREFIX } from './rev';
 import { revKey } from './revSocialFormat.ts';
 import { REV_REPLY_PREFIX } from './torqKeys.ts';
 import {
+  isSoundEpisode,
   rowText,
   superlikeFacts,
   superlikeMessage,
@@ -142,6 +143,15 @@ async function lookUp(
     // What a thread is about never changes.
     void idb.set(key, subject);
   }
+  const episode = R.subwireSubject(subject);
+  if (episode)
+    try {
+      const sound = await isSoundEpisode(episode, 'background');
+      const about = sound ? await aboutSubject(subject, 'background') : null;
+      return { subject, target: R.subjectTarget(subject, about) };
+    } catch {
+      return undefined;
+    }
   if (!R.isQtubeSubject(subject) || subject.startsWith('app:'))
     return { subject, target: R.subjectTarget(subject, null) };
   // A Rev: one search says whose it is (the name as listed) and what it is.

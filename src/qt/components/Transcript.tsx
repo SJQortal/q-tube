@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { Loader2, LocateFixed, RotateCw, ScrollText, Search, X } from 'lucide-react';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { duration } from '../lib/format';
+import { msg, t, tc, tn, tr } from '../lib/i18n.ts';
 import { hostEl } from '../lib/playerHost';
 import { useSession } from '../lib/queries';
 import { cachedMeta, fetchBody, fetchMeta, LOAD_FAIL, pool, readBody, type MetaEntry } from '../lib/subtitles/body';
@@ -13,6 +14,7 @@ import { CUES } from '../lib/subtitles/cueCache';
 import { parseCues } from '../lib/subtitles/cues';
 import { describeRow, groupTracks, viewerLanguages, type Track } from '../lib/subtitles/describe';
 import type { SubRow } from '../lib/subtitles/find';
+import { capital } from '../lib/subtitles/languages';
 import { bestMatch, subsPrefs, useTrackOffset, videoChoice, videoKey } from '../lib/subtitles/prefs';
 import { lineAt, matchingLines, matchRanges, searchIndex, shiftedLines, transcriptLines, type Line } from '../lib/subtitles/transcript';
 import { trackShort } from './subtitles/TrackLabel';
@@ -127,7 +129,7 @@ export default function Transcript({ target, channel, rows, seek, onClose, room,
 
   // ------------------------------------------------------------ the lines
 
-  // What the track gave, for one track and try: older answers are not shown.
+  // What the track gave, for one track and try: older answers are not shown. (Why it failed is in English: tr().)
   const [loaded, setLoaded] = useState<{ key: string; lines?: Line[]; failed?: string } | null>(null);
   const [tries, setTries] = useState(0);
   const key = picked ? `${picked.id}#${tries}` : null;
@@ -144,7 +146,7 @@ export default function Transcript({ target, channel, rows, seek, onClose, room,
           try {
             cues = parseCues(readBody(raw).text);
           } catch {
-            throw new Error('Couldn’t read these subtitles.');
+            throw new Error(msg('Couldn’t read these subtitles.'));
           }
           CUES.set(picked.id, cues);
         }
@@ -246,33 +248,33 @@ export default function Transcript({ target, channel, rows, seek, onClose, room,
     }
   };
 
-  const count = !lines ? '' : searching ? (shown.length ? (cursor >= 0 ? `${cursor + 1} of ${shown.length}` : `${shown.length} ${shown.length === 1 ? 'line' : 'lines'}`) : 'Nothing found') : '';
+  const count = !lines ? '' : searching ? (shown.length ? (cursor >= 0 ? tc('search matches', '{i} of {n}', { i: cursor + 1, n: shown.length }) : tn(shown.length, '{n} line', '{n} lines')) : t('Nothing found')) : '';
 
   return (
-    <section ref={panel} className={clsx('transcript', room != null && 'fit')} style={room != null ? ({ '--tr-room': `${room}px` } as React.CSSProperties) : undefined} aria-label="Transcript" onKeyDown={onPanelKey}>
+    <section ref={panel} className={clsx('transcript', room != null && 'fit')} style={room != null ? ({ '--tr-room': `${room}px` } as React.CSSProperties) : undefined} aria-label={t('Transcript')} onKeyDown={onPanelKey}>
       <header className="tr-head">
         <ScrollText aria-hidden="true" />
-        <h3 className="grow">Transcript</h3>
-        <IconButton label="Close the transcript" size="sm" onClick={onClose}>
+        <h3 className="grow">{t('Transcript')}</h3>
+        <IconButton label={t('Close the transcript')} size="sm" onClick={onClose}>
           <X />
         </IconButton>
       </header>
       {order.length > 1 && (
-        <select className="input tr-track" value={picked?.id ?? ''} onChange={(e) => setPicked(order.find((t) => t.id === e.target.value) ?? picked)} aria-label="Subtitles the transcript is made from">
-          {order.map((t) => (
-            <option key={t.id} value={t.id}>
-              {trackShort(t)}
-              {t.fromChannel ? '' : ` · by ${t.name}`}
+        <select className="input tr-track" value={picked?.id ?? ''} onChange={(e) => setPicked(order.find((x) => x.id === e.target.value) ?? picked)} aria-label={t('Subtitles the transcript is made from')}>
+          {order.map((x) => (
+            <option key={x.id} value={x.id}>
+              {capital(trackShort(x))}
+              {x.fromChannel ? '' : ` · ${t('by {name}', { name: x.name })}`}
             </option>
           ))}
         </select>
       )}
       <label className="tr-search">
         <Search aria-hidden="true" />
-        <input ref={field} type="search" className="input" placeholder="Search the transcript" value={query} onChange={(e) => {
+        <input ref={field} type="search" className="input" placeholder={t('Search the transcript')} value={query} onChange={(e) => {
             setQuery(e.target.value);
             setCursor(-1);
-          }} onKeyDown={onFieldKey} aria-label="Search the transcript" enterKeyHint="search" spellCheck={false} disabled={!lines} />
+          }} onKeyDown={onFieldKey} aria-label={t('Search the transcript')} enterKeyHint="search" spellCheck={false} disabled={!lines} />
         {count && (
           <span className="tr-count" role="status">
             {count}
@@ -281,22 +283,22 @@ export default function Transcript({ target, channel, rows, seek, onClose, room,
       </label>
       <div className="tr-list" ref={list} onWheel={stopFollowing} onTouchMove={stopFollowing} onKeyDown={(e) => /^(Arrow|Page|Home|End)/.test(e.key) && stopFollowing()}>
         {meta != null && !order.length ? (
-          <div className="tr-note">These subtitles are gone from the network.</div>
+          <div className="tr-note">{t('These subtitles are gone from the network.')}</div>
         ) : failed ? (
           <div className="tr-note">
-            {failed}
+            {tr(failed)}
             <button type="button" className="btn btn-sm" onClick={() => setTries((n) => n + 1)}>
-              <RotateCw /> Try again
+              <RotateCw /> {t('Try again')}
             </button>
           </div>
         ) : !lines ? (
           <div className="tr-note">
-            <Loader2 className="spin" /> Loading the transcript…
+            <Loader2 className="spin" /> {t('Loading the transcript…')}
           </div>
         ) : (
           shown.map((i) => <Row key={i} line={lines[i]} index={i} current={i === current} query={searching ? found : ''} onPick={pick} />)
         )}
-        {lines && searching && !shown.length && <div className="tr-note">No line has “{found.trim()}”.</div>}
+        {lines && searching && !shown.length && <div className="tr-note">{t('No line has “{text}”.', { text: found.trim() })}</div>}
       </div>
       {lines && !follow && !searching && current >= 0 && (
         <button
@@ -307,7 +309,7 @@ export default function Transcript({ target, channel, rows, seek, onClose, room,
             scrollTo(current, true);
           }}
         >
-          <LocateFixed /> Back to the line playing
+          <LocateFixed /> {t('Back to the line playing')}
         </button>
       )}
     </section>

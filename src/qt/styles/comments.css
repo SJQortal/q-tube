@@ -35,6 +35,24 @@
   font-size: 10.5px;
   line-height: 16px;
 }
+/* How a commenter voted: on the video, and on the comment they answer. */
+.comment-voted {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.comment-voted svg {
+  width: 10px;
+  height: 10px;
+}
 /* The app a comment was written in, when it is not Q-Tube (Torq). */
 .comment-app {
   align-self: center;
@@ -108,5 +126,38 @@
   }
   .replies .replies > .comment.reply {
     padding-left: 0;
+  }
+}
+
+/* Like and Dislike under a comment: the page's like buttons, small. */
+.comment-actions {
+  flex-wrap: wrap;
+}
+.comment-vote > svg {
+  flex: none;
+}
+.comment-actions > .comment-vote.on {
+  color: var(--accent-text);
+}
+.comment-vote.on > svg {
+  fill: currentColor;
+}
+.comment-vote > svg.pop {
+  animation: like-pop 380ms var(--ease-out);
+}
+.comment-actions > .comment-vote[aria-disabled='true'] {
+  cursor: default;
+}
+.comment-actions > .comment-vote[aria-disabled='true']:not(.on) {
+  color: var(--text-3);
+}
+.comment-actions > .comment-vote[aria-disabled='true']:hover {
+  background: transparent;
+}
+@media (pointer: coarse) {
+  .comment-actions > button {
+    min-width: 40px;
+    height: 40px;
+    justify-content: center;
   }
 }

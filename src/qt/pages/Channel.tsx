@@ -7,8 +7,10 @@ import { openPlaylistEditor } from '../components/playlist/actions';
 import { LoadError } from '../components/playlist/LoadError';
 import { Avatar, Badge, Button, EmptyState, IconButton, Menu, MenuItem, Segmented } from '../components/ui';
 import { RichText } from '../components/RichText';
+import { T } from '../components/T';
 import { encoded } from '../lib/appLinks';
 import { nameBanner, shortAddress, timeAgo } from '../lib/format';
+import { msg, t, tc, tr } from '../lib/i18n.ts';
 import { useAccountKnown, useActiveName, useChannel, useChannelPlaylists, useFollow, useSession, useSetActiveName, useSubscribe } from '../lib/queries';
 import { channelPath, navigate, setQuery, useRoute } from '../lib/router';
 import { hideChannel, showChannel, useChannelHidden } from '../lib/hidden';
@@ -27,9 +29,9 @@ const ChannelEditor = lazy(() => import('../components/ChannelEditor'));
 
 type PlaylistSort = 'new' | 'updated' | 'az';
 const SORTS: { value: PlaylistSort; label: string }[] = [
-  { value: 'new', label: 'Newest' },
-  { value: 'updated', label: 'Recently updated' },
-  { value: 'az', label: 'A–Z' },
+  { value: 'new', label: msg('Newest') },
+  { value: 'updated', label: msg('Recently updated') },
+  { value: 'az', label: msg('A–Z') },
 ];
 
 function sortPlaylists(items: PlaylistCard[], sort: PlaylistSort): PlaylistCard[] {
@@ -53,31 +55,31 @@ function ChannelPlaylists({ name, own, sort }: { name: string; own: string | nul
   useEffect(() => {
     if (filling && !isFetching) void fetchNextPage();
   }, [filling, isFetching, fetchNextPage]);
-  if (lists.isError && !items.length) return <LoadError what="The playlists could not be loaded." error={lists.error} retry={() => void lists.refetch()} />;
+  if (lists.isError && !items.length) return <LoadError what={t('The playlists could not be loaded.')} error={lists.error} retry={() => void lists.refetch()} />;
   if (!lists.isLoading && !filling && !items.length)
     return (
       <EmptyState
         icon={<ListVideo />}
-        title={own ? 'You have no playlists on this channel yet' : 'No playlists on this channel yet'}
+        title={own ? t('You have no playlists on this channel yet') : t('No playlists on this channel yet')}
         action={
           own ? (
             <Button variant="primary" icon={<ListPlus />} onClick={() => openPlaylistEditor({ mode: 'new', name: own })}>
-              New playlist
+              {t('New playlist')}
             </Button>
           ) : undefined
         }
       >
-        {own ? 'Put your videos, or anyone’s, in an order others can play through.' : undefined}
+        {own ? t('Put your videos, or anyone’s, in an order others can play through.') : undefined}
       </EmptyState>
     );
   return (
     <>
-      {isFetchNextPageError && <LoadError what={sort === 'new' ? 'More playlists could not be loaded.' : 'Not all playlists could be loaded, so some are missing here.'} error={lists.error} busy={isFetching} retry={() => void fetchNextPage()} />}
+      {isFetchNextPageError && <LoadError what={sort === 'new' ? t('More playlists could not be loaded.') : t('Not all playlists could be loaded, so some are missing here.')} error={lists.error} busy={isFetching} retry={() => void fetchNextPage()} />}
       <PlaylistGrid items={items} loading={lists.isLoading || filling} showChannel={false} />
       {hasNextPage && !filling && !isFetchNextPageError && (
         <div className="row mt-16 ch-more">
           <Button variant="ghost" loading={lists.isFetchingNextPage} onClick={() => void fetchNextPage()}>
-            Load more playlists
+            {t('Load more playlists')}
           </Button>
         </div>
       )}
@@ -108,7 +110,7 @@ function ChannelAbout({ text }: { text: string }) {
       </p>
       {(cut || open) && (
         <Button variant="ghost" size="sm" className="channel-about-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? 'Show less' : 'Show more'}
+          {open ? t('Show less') : t('Show more')}
         </Button>
       )}
     </>
@@ -153,9 +155,9 @@ export function ChannelPage({ name }: { name: string }) {
     if (!own) return;
     try {
       setActiveName(own);
-      toast.success(`Now publishing as ${own}`, 'New videos, Revs, playlists, comments, likes and Super Likes use this name.');
+      toast.success(t('Now publishing as {name}', { name: own }), t('New videos, Revs, playlists, comments, likes and Super Likes use this name.'));
     } catch (e) {
-      toast.fail('Could not switch the name', e);
+      toast.fail(t('Could not switch the name'), e);
     }
   };
   return (
@@ -166,26 +168,26 @@ export function ChannelPage({ name }: { name: string }) {
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="row gap-8 wrap">
             <h1 className="truncate">{name}</h1>
-            {ch?.isMine && <Badge tone="accent">Your channel</Badge>}
-            {ch?.followed && <Badge icon={<HardDrive />}>Hosted on your node</Badge>}
+            {ch?.isMine && <Badge tone="accent">{t('Your channel')}</Badge>}
+            {ch?.followed && <Badge icon={<HardDrive />}>{t('Hosted on your node')}</Badge>}
           </div>
           <div className="muted mt-4" style={{ fontSize: 13 }}>
-            {isLoading ? 'Loading…' : ch?.owner ? `Owner ${shortAddress(ch.owner)} · registered ${ch.registered ? timeAgo(ch.registered) : '—'}` : 'Not a registered name'}
+            {isLoading ? t('Loading…') : ch?.owner ? `${t('Owner {address}', { address: shortAddress(ch.owner) })} · ${tc('a name', 'registered {when}', { when: ch.registered ? timeAgo(ch.registered) : '—' })}` : t('Not a registered name')}
           </div>
           {/* A hidden channel's own words (and links) are left out too. */}
           {ch?.description && !hidden && <ChannelAbout key={name} text={ch.description} />}
           {own && ch && !ch.description && (
             <button type="button" className="channel-about-add" onClick={() => setEditing(true)}>
-              <PenLine /> Add a channel description
+              <PenLine /> {t('Add a channel description')}
             </button>
           )}
           {own && !isActive && (session?.names.length ?? 0) > 1 && (
             <div className="channel-use-name">
               <span className="faint">
-                You are publishing as <b>{active}</b>.
+                <T text="You are publishing as <b>{name}</b>." tags={{ b: (x) => <b>{x}</b> }} vars={{ name: active }} />
               </span>
               <Button size="sm" icon={<UserCheck />} onClick={switchToThis}>
-                Use this name
+                {t('Use this name')}
               </Button>
             </div>
           )}
@@ -195,25 +197,25 @@ export function ChannelPage({ name }: { name: string }) {
           {own ? (
             <>
               <Button variant="primary" icon={<Upload />} onClick={() => openStudio({ kind: 'upload', name: own })}>
-                Publish
+                {t('Publish')}
               </Button>
               <Button icon={<ListPlus />} onClick={() => openPlaylistEditor({ mode: 'new', name: own })}>
-                New playlist
+                {t('New playlist')}
               </Button>
               <Button icon={<PenLine />} onClick={() => setEditing(true)}>
-                Edit channel
+                {t('Edit channel')}
               </Button>
             </>
           ) : hidden && !ch?.subscribed ? null : (
             // While it is hidden the page offers Show again, not Subscribe (its videos would show
             // nowhere); a subscription it already has can still be ended.
             <Button variant={ch?.subscribed ? 'secondary' : 'primary'} icon={ch?.subscribed ? <Check /> : <Bell />} disabled={!accountKnown || (!ch && isLoading)} onClick={() => subscribe.mutate({ name, on: !ch?.subscribed })}>
-              {ch?.subscribed ? 'Subscribed' : 'Subscribe'}
+              {ch?.subscribed ? t('Subscribed') : t('Subscribe')}
             </Button>
           )}
           <Menu
             trigger={(open) => (
-              <IconButton label="More" onClick={open}>
+              <IconButton label={tc('more to do', 'More')} onClick={open}>
                 <MoreHorizontal />
               </IconButton>
             )}
@@ -228,7 +230,7 @@ export function ChannelPage({ name }: { name: string }) {
                       setEditing(true);
                     }}
                   >
-                    Edit channel
+                    {t('Edit channel')}
                   </MenuItem>
                 )}
                 {own && (
@@ -239,7 +241,7 @@ export function ChannelPage({ name }: { name: string }) {
                       navigate(channelPath(own, 'genres'));
                     }}
                   >
-                    Genres of older titles
+                    {t('Genres of older titles')}
                   </MenuItem>
                 )}
                 {own && !isActive && (
@@ -250,7 +252,7 @@ export function ChannelPage({ name }: { name: string }) {
                       switchToThis();
                     }}
                   >
-                    Use this name
+                    {t('Use this name')}
                   </MenuItem>
                 )}
                 {!mine && (
@@ -261,17 +263,17 @@ export function ChannelPage({ name }: { name: string }) {
                       follow.mutate({ name, follow: !ch?.followed });
                     }}
                   >
-                    {ch?.followed ? 'Stop hosting (unfollow)' : 'Host on my node (follow)'}
+                    {ch?.followed ? t('Stop hosting (unfollow)') : t('Host on my node (follow)')}
                   </MenuItem>
                 )}
                 <MenuItem
                   icon={<Copy />}
                   onClick={() => {
                     close();
-                    copyAndSay(`qortal://APP/Q-Tube/channel/${encoded(name)}`, () => toast.success('Channel link copied', 'Paste it in Q-Chat, a Q-App or a message.'));
+                    copyAndSay(`qortal://APP/Q-Tube/channel/${encoded(name)}`, () => toast.success(t('Channel link copied'), t('Paste it in Q-Chat, a Q-App or a message.')));
                   }}
                 >
-                  Copy channel link
+                  {t('Copy channel link')}
                 </MenuItem>
                 {!mine && (
                   <MenuItem
@@ -282,7 +284,7 @@ export function ChannelPage({ name }: { name: string }) {
                       else hideChannel(name);
                     }}
                   >
-                    {hidden ? 'Show this channel again' : 'Hide this channel'}
+                    {hidden ? t('Show this channel again') : t('Hide this channel')}
                   </MenuItem>
                 )}
               </>
@@ -298,14 +300,14 @@ export function ChannelPage({ name }: { name: string }) {
       {hidden ? (
         <EmptyState
           icon={<EyeOff />}
-          title="You hid this channel"
+          title={t('You hid this channel')}
           action={
             <Button variant="primary" icon={<Eye />} onClick={() => showChannel(name)}>
-              Show again
+              {t('Show again')}
             </Button>
           }
         >
-          Its videos, Revs, playlists and comments do not show anywhere in Q-Tube on this device.
+          {t('Its videos, Revs, playlists and comments do not show anywhere in Q-Tube on this device.')}
         </EmptyState>
       ) : (
         <ChannelContent name={name} own={own} tab={tab} sort={sort} setTab={setTab} />
@@ -326,8 +328,8 @@ function ChannelContent({ name, own, tab, sort, setTab }: { name: string; own: s
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'videos', label: 'Videos', icon: <Tv /> },
-            { value: 'playlists', label: 'Playlists', icon: <ListVideo /> },
+            { value: 'videos', label: t('Videos'), icon: <Tv /> },
+            { value: 'playlists', label: t('Playlists'), icon: <ListVideo /> },
           ]}
         />
         <span className="grow" />
@@ -335,22 +337,22 @@ function ChannelContent({ name, own, tab, sort, setTab }: { name: string; own: s
           <>
             <div className="input-wrap">
               <Search />
-              <input className="input" placeholder={`Search ${name}’s videos…`} value={q} onChange={(e) => setQ(e.target.value)} />
+              <input className="input" placeholder={t('Search {name}’s videos…', { name })} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             {q && (
               <Button variant="ghost" size="sm" icon={<X />} onClick={() => setQ('')}>
-                Clear
+                {tc('a search box', 'Clear')}
               </Button>
             )}
           </>
         )}
         {tab === 'playlists' && (
           <label className="ch-sort">
-            <span className="faint">Sort</span>
-            <select className="select" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'new' ? null : e.target.value })} aria-label="Sort playlists">
+            <span className="faint">{tc('verb', 'Sort')}</span>
+            <select className="select" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'new' ? null : e.target.value })} aria-label={t('Sort playlists')}>
               {SORTS.map((s) => (
                 <option key={s.value} value={s.value}>
-                  {s.label}
+                  {tr(s.label)}
                 </option>
               ))}
             </select>
@@ -362,8 +364,8 @@ function ChannelContent({ name, own, tab, sort, setTab }: { name: string; own: s
           key={`${name}/${search}`}
           q={{ names: [name], query: search || undefined }}
           showChannel={false}
-          emptyTitle={search ? 'No video of this channel matches' : 'No videos on this channel yet'}
-          emptyText={search ? 'Try other words.' : 'Videos published under this name will show up here.'}
+          emptyTitle={search ? t('No video of this channel matches') : t('No videos on this channel yet')}
+          emptyText={search ? t('Try other words.') : t('Videos published under this name will show up here.')}
         />
       ) : (
         <ChannelPlaylists name={name} own={own} sort={sort} />

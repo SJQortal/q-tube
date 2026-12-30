@@ -1,8 +1,10 @@
 import { APP_NAME, inThisApp, Q_TUBE } from '../lib/appName';
 import { copyAndSay } from '../lib/clipboard';
 import { hasQortal, HOST, qr } from '../lib/core';
+import { t } from '../lib/i18n.ts';
 import { seekActive } from '../lib/playerBus';
 import { usePlayerHost } from '../lib/playerHost';
+import { webAddressHere } from '../lib/sources/web';
 import { videoAt } from '../lib/startAt';
 import { isHubDecline, toast } from '../lib/store';
 
@@ -33,12 +35,17 @@ function atThisVideo(url: string): boolean {
 }
 
 /**
- * qortal:// links open in a Hub tab. Web links are copied instead: Hub's sandbox
- * blocks them, so the user pastes the link into a browser.
+ * qortal:// links open in a Hub tab, and on a gateway (no Hub there) in a tab of the browser. Web
+ * links are copied instead: Hub's sandbox blocks them, so the user pastes the link into a browser.
  */
 export function openWebLink(url: string): void {
   if (/^qortal:\/\//i.test(url)) {
     if (atThisVideo(url)) return;
+    const web = webAddressHere(url);
+    if (web) {
+      window.open(web, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (hasQortal()) {
       // Older Hub and GO versions open only a lowercase "qortal://".
       const link = inThisApp(url.replace(/^qortal:\/\//i, 'qortal://'));
@@ -58,7 +65,7 @@ export function openWebLink(url: string): void {
             } catch (err) {
               if (isHubDecline(err)) return;
             }
-          copyAndSay(url, () => toast.info('Link copied', `Paste it into ${HOST}’s address bar.`));
+          copyAndSay(url, () => toast.info(t('Link copied'), t('Paste it into {host}’s address bar.', { host: HOST })));
         });
       return;
     }
@@ -66,7 +73,7 @@ export function openWebLink(url: string): void {
     window.open(url, '_blank', 'noopener,noreferrer');
     return;
   }
-  copyAndSay(url, () => toast.info('Link copied', `${HOST} can’t open web pages. Paste it into your browser.`));
+  copyAndSay(url, () => toast.info(t('Link copied'), t('{host} can’t open web pages. Paste it into your browser.', { host: HOST })));
 }
 
 export function WebLink({ href, text }: { href: string; text: string }) {
@@ -74,7 +81,7 @@ export function WebLink({ href, text }: { href: string; text: string }) {
     <a
       href={href}
       rel="noopener noreferrer nofollow"
-      title={/^qortal:\/\//i.test(href) ? 'Open in Qortal' : 'Copy this link'}
+      title={/^qortal:\/\//i.test(href) ? t('Open in Qortal') : t('Copy this link')}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();

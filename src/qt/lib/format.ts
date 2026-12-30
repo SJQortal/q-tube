@@ -1,15 +1,22 @@
 import type { CSSProperties } from 'react';
+import { locale, t, tn } from './i18n.ts';
 
-const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-const nf = new Intl.NumberFormat('en');
+/** Made once per language: making one is slow, and long lists have a number and a date in every row. */
+function perLanguage<F>(make: (language: string) => F): () => F {
+  let made: { language: string; it: F } | null = null;
+  return () => (made?.language === locale() ? made : (made = { language: locale(), it: make(locale()) })).it;
+}
+
+const ago = perLanguage((l) => new Intl.RelativeTimeFormat(l, { numeric: 'auto' }));
+const plain = perLanguage((l) => new Intl.NumberFormat(l));
 
 export function timeAgo(input: string | number | null | undefined): string {
   if (input == null || input === '') return '—';
-  const t = typeof input === 'number' ? input : Date.parse(input);
-  if (!Number.isFinite(t)) return '—';
-  const diff = (t - Date.now()) / 1000;
+  const at = typeof input === 'number' ? input : Date.parse(input);
+  if (!Number.isFinite(at)) return '—';
+  const diff = (at - Date.now()) / 1000;
   const abs = Math.abs(diff);
-  if (abs < 45) return diff < 0 ? 'just now' : 'in a moment';
+  if (abs < 45) return diff < 0 ? t('just now') : t('in a moment');
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ['minute', 60],
     ['hour', 3600],
@@ -26,18 +33,18 @@ export function timeAgo(input: string | number | null | undefined): string {
       div = s;
     }
   }
-  return rtf.format(Math.round(diff / div), unit);
+  return ago().format(Math.round(diff / div), unit);
 }
 
 export function countdown(input: string | null | undefined): string {
   if (!input) return '—';
   const ms = Date.parse(input) - Date.now();
   if (!Number.isFinite(ms)) return '—';
-  if (ms <= 0) return 'any moment';
+  if (ms <= 0) return t('any moment');
   const m = Math.round(ms / 60000);
-  if (m < 1) return 'under a minute';
-  if (m < 60) return `${m} min`;
-  return `${Math.floor(m / 60)} h ${m % 60} min`;
+  if (m < 1) return t('under a minute');
+  if (m < 60) return t('{n} min', { n: m });
+  return t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
 }
 
 export function duration(seconds: number | null | undefined): string {
@@ -50,19 +57,22 @@ export function duration(seconds: number | null | undefined): string {
 }
 
 export function num(n: number | null | undefined): string {
-  return n == null ? '—' : nf.format(n);
+  return n == null ? '—' : plain().format(n);
 }
 
-const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const short = perLanguage((l) => new Intl.NumberFormat(l, { notation: 'compact', maximumFractionDigits: 1 }));
 export function compact(n: number | null | undefined): string {
   if (n == null) return '—';
-  return short.format(n);
+  return short().format(n);
 }
 
 export function qort(n: number | null | undefined, digits = 2): string {
   if (n == null || !Number.isFinite(n)) return '—';
-  return `${n.toLocaleString('en', { minimumFractionDigits: digits, maximumFractionDigits: digits })} QORT`;
+  return `${n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })} QORT`;
 }
+
+/** An amount as it is paid, with all its decimals and without the unit. */
+export const exactAmount = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 8, useGrouping: false });
 
 /** "5 QORT", "7.50 QORT". */
 export const qortShort = (n: number) => qort(n, Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2);
@@ -75,16 +85,17 @@ export function superlikeSummary(groups: readonly { total: number; likes: readon
   const count = groups.reduce((sum, g) => sum + g.likes.length, 0);
   const total = groups.reduce((sum, g) => sum + g.total, 0);
   const times = groups.flatMap((g) => g.likes.map((l) => l.created)).filter((t) => Number.isFinite(t) && t > 0);
-  let since = 'lately';
-  if (times.length) {
-    const oldest = new Date(Math.min(...times));
-    since = `since ${oldest.toLocaleDateString('en', { month: 'short', day: 'numeric', year: oldest.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })}`;
-  }
-  return `${count} ${count === 1 ? 'Super Like' : 'Super Likes'} · ${qort(total, 0)} to creators ${since}`;
+  const sum = qort(total, 0);
+  if (!times.length) return tn(count, '{n} Super Like · {sum} to creators lately', '{n} Super Likes · {sum} to creators lately', { sum });
+  const oldest = new Date(Math.min(...times));
+  const date = oldest.toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: oldest.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  return tn(count, '{n} Super Like · {sum} to creators since {date}', '{n} Super Likes · {sum} to creators since {date}', { sum, date });
 }
 /** "199 QORT", "7.50 QORT"; no cents from a thousand up. */
 export const qortText = (n: number) => (n >= 1000 ? `${num(Math.round(n))} QORT` : qortShort(n));
 
+const UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'];
+/** "3.4 MB", and "3,4 Mo" in French. */
 export function bytes(n: number | null | undefined): string {
   if (!n) return '—';
   const u = ['B', 'KB', 'MB', 'GB'];
@@ -94,7 +105,10 @@ export function bytes(n: number | null | undefined): string {
     v /= 1024;
     i++;
   }
-  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${u[i]}`;
+  const digits = v >= 100 || i === 0 ? 0 : 1;
+  const written = { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false };
+  if (locale() !== 'en' && i) return v.toLocaleString(locale(), { ...written, style: 'unit', unit: UNITS[i], unitDisplay: 'short' });
+  return `${v.toLocaleString(locale(), written)} ${u[i]}`;
 }
 
 export function shortAddress(a: string | null | undefined): string {
@@ -102,19 +116,20 @@ export function shortAddress(a: string | null | undefined): string {
   return a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-5)}` : a;
 }
 
+const moment = perLanguage((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }));
 export function dateTime(input: string | number | null | undefined): string {
   if (input == null || input === '') return '—';
   const d = new Date(typeof input === 'number' ? input : Date.parse(input));
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+  return moment().format(d);
 }
 
 export function greeting(): string {
   const h = new Date().getHours();
-  if (h < 5) return 'Good night';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 5) return t('Good night');
+  if (h < 12) return t('Good morning');
+  if (h < 18) return t('Good afternoon');
+  return t('Good evening');
 }
 
 function nameHash(name: string): number {

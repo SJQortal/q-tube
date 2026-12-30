@@ -7,7 +7,8 @@
 // genres its owner picked elsewhere meanwhile.
 import { withGenres } from '../../components/playlist/playlistDoc';
 import { atMost, hasNoData, limiter } from '../core';
-import { exactGenres, filedAs, kindOf, type GenreKind } from '../genres';
+import { filedAs, isExact, kindOf, type GenreKind } from '../genres';
+import { msg } from '../i18n.ts';
 import { genrePatch, listingPublished, listingResource } from '../metaDoc';
 import {
   PER_REQUEST,
@@ -51,7 +52,12 @@ import type { Part } from './titles';
 /** A title that is no longer what the page's list says. */
 class Moved extends Error {}
 
-const A_KIND = { movie: 'a movie', series: 'a TV series', video: 'a video' };
+/** Kept in the run as they are here; the page translates them as it shows them. */
+const IS_NOW = {
+  movie: msg('It is a movie now. Load this page again.'),
+  series: msg('It is a TV series now. Load this page again.'),
+  video: msg('It is a video now. Load this page again.'),
+};
 const HOUR = 3_600_000;
 
 /**
@@ -62,12 +68,11 @@ const HOUR = 3_600_000;
  */
 function hasGenres(now: Now, kind: GenreKind, lately: boolean): boolean {
   const is = kindOf(now.own.category);
-  if (is !== kind)
-    throw new Moved(`It is ${A_KIND[is]} now. Load this page again.`);
-  if (now.listed && exactGenres(now.listed)) return true;
-  if (!exactGenres(now.own)) return false;
+  if (is !== kind) throw new Moved(IS_NOW[is]);
+  if (now.listed && isExact(now.listed)) return true;
+  if (!isExact(now.own)) return false;
   if (lately || Date.now() - now.at < HOUR) return true;
-  if (!now.listed) throw new Error('Your node did not answer. Try again.');
+  if (!now.listed) throw new Error(msg('Your node did not answer. Try again.'));
   return false;
 }
 
@@ -187,7 +192,7 @@ function whatWent(
 
 const reasonOf = (e: unknown): string =>
   hasNoData(e)
-    ? 'Your node does not have it now. Try again later.'
+    ? msg('Your node does not have it now. Try again later.')
     : errorText(e);
 
 /** Something for each of these, by its key. */
@@ -366,7 +371,7 @@ export async function publishGenres(
       last: !queue.length,
     });
     for (const { key, source } of batch)
-      if (!exactGenres(ownOf(source))) asked.add(`${name}/${key}`);
+      if (!isExact(ownOf(source))) asked.add(`${name}/${key}`);
     const reported = new Set<string>();
     const out = await publishResources(
       batch.map((p) => p.resource),

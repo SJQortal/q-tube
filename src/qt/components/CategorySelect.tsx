@@ -4,6 +4,7 @@
 import clsx from 'clsx';
 import { Check } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { t } from '../lib/i18n.ts';
 import { CategoryIcon } from './CategoryIcon';
 import { NamePopover } from './NameSwitch';
 import { Modal } from './ui';
@@ -18,6 +19,7 @@ interface Props {
   id?: string;
   value: number | null;
   onChange(id: number | null): void;
+  /** Their names as they are shown. */
   options: readonly { id: number; name: string }[];
   /** The row for no category; without it a choice can be changed, not taken back. */
   none?: string;
@@ -81,10 +83,10 @@ export function CategorySelect({ id, value, onChange, options, none, placeholder
         }}
       >
         {picked?.id != null && <CategoryIcon id={picked.id} />}
-        <span className="truncate">{picked?.name ?? placeholder ?? 'Choose a category'}</span>
+        <span className="truncate">{picked?.name ?? placeholder ?? t('Choose a category')}</span>
       </button>
       {open === 'sheet' ? (
-        <Modal open onClose={() => close()} title="Category">
+        <Modal open onClose={() => close()} title={t('Category')}>
           {list}
         </Modal>
       ) : (
@@ -134,7 +136,7 @@ function CategoryList({ id, items, value, sheet, onPick, onClose }: { id: string
 
   return (
     <div className={clsx('nameswitch-panel', sheet && 'sheet')}>
-      <div ref={box} id={id} className="nameswitch-list" role="listbox" aria-label="Category" tabIndex={0} aria-activedescendant={`${id}-${active}`} onKeyDown={onKey}>
+      <div ref={box} id={id} className="nameswitch-list" role="listbox" aria-label={t('Category')} tabIndex={0} aria-activedescendant={`${id}-${active}`} onKeyDown={onKey}>
         {items.map((o, i) => (
           <div
             key={o.id ?? 'none'}

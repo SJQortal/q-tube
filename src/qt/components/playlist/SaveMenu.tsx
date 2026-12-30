@@ -1,5 +1,6 @@
 // "Save to…" for one video: Watch later, your lists on this device, and your published playlists
-// (each tick publishes that playlist again with the video added or taken out). A popover beside
+// (each tick publishes that playlist again with the video added or taken out). For a song, which
+// the lists on this device do not take, only the playlists. A popover beside
 // the button on computers, a sheet from the bottom on phones. Loaded on demand.
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -8,16 +9,21 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { createPortal } from 'react-dom';
 import { HOST } from '../../lib/core';
 import { qort } from '../../lib/format';
+import { MOVIES, SERIES } from '../../lib/genres';
 import { hostTop } from '../../lib/hostBars';
+import { t, tn } from '../../lib/i18n.ts';
+import type { Song } from '../../lib/music/types.ts';
+import { playlistCount } from '../../lib/playlistSongs.ts';
 import { unitFee } from '../../lib/publishVideo';
 import { useMyPlaylists, useSavedLists, useSession, useToggleSaved } from '../../lib/queries';
 import { WATCH_LATER } from '../../lib/service';
+import { isSubwireEpisode } from '../../lib/sources/subwire.ts';
 import { useLayer } from '../../lib/store';
 import type { PlaylistCard } from '../../lib/types';
 import { Modal, Skeleton, Spinner, useLayerRoot } from '../ui';
 import { useVisible } from '../VideoCard';
 import { openPlaylistEditor } from './actions';
-import { listsVideo, setInPlaylist, usePlaylistContents, useRunningChange } from './changes';
+import { isListed, setInPlaylist, usePlaylistContents, useRunningChange, type Listable } from './changes';
 import { LoadError } from './LoadError';
 import '../../styles/playlist.css';
 
@@ -30,11 +36,14 @@ export interface SaveTarget {
 }
 
 export interface SaveMenuProps {
-  video: SaveTarget;
+  save: SaveTarget | { song: Song };
   /** The button it opened from (the popover sits beside it; focus goes back to it). */
   anchor: HTMLElement;
   onClose(): void;
 }
+
+/** Playlists that are a series or a collection of movies: songs have no place there. */
+const isScreen = (p: PlaylistCard) => p.category === MOVIES || p.category === SERIES;
 
 const PHONE = '(max-width: 760px)';
 /** Playlists listed before "Show all". */
@@ -58,93 +67,111 @@ function Row({ ref, checked, busy, disabled, onToggle, icon, children, sub }: { 
 }
 
 /**
- * One of your playlists, with whether it lists the video (read once the row is in view). It can be
- * ticked before that: the tick reads the playlist again, and publishes nothing when the video is already in.
+ * One of your playlists, with whether it lists the video or song (read once the row is in view). It can
+ * be ticked before that: the tick reads the playlist again, and publishes nothing when it is already in.
  */
-function PlaylistRow({ p, video, showOwner }: { p: PlaylistCard; video: SaveTarget; showOwner: boolean }) {
+function PlaylistRow({ p, save, showOwner }: { p: PlaylistCard; save: Listable; showOwner: boolean }) {
   const [ref, visible] = useVisible<HTMLButtonElement>('0px');
   const now = usePlaylistContents(p, visible).data;
-  const change = useRunningChange(p, video);
-  const listed = change.to ?? listsVideo(now, video);
+  const change = useRunningChange(p, save);
+  const listed = change.to ?? isListed(now, save);
   const title = now?.title || p.title;
   // The count tells apart playlists with the same title (one per season, say).
-  const count = now && !now.removed ? `${now.videos.length} video${now.videos.length === 1 ? '' : 's'}` : null;
-  const sub = [showOwner ? p.name : null, now?.removed ? 'Deleted' : count, change.others ? 'publishing another change' : null].filter(Boolean).join(' · ');
+  const count = now && !now.removed ? playlistCount(now.videos, now.songs) : null;
+  const sub = [showOwner ? p.name : null, now?.removed ? t('Deleted') : count, change.others ? t('publishing another change') : null].filter(Boolean).join(' · ');
   return (
-    <Row ref={ref} checked={listed} busy={change.to !== undefined} disabled={now?.removed} onToggle={() => void setInPlaylist({ name: p.name, identifier: p.identifier, title }, video, !listed)} icon={<ListVideo />} sub={sub || undefined}>
+    <Row ref={ref} checked={listed} busy={change.to !== undefined} disabled={now?.removed} onToggle={() => void setInPlaylist({ name: p.name, identifier: p.identifier, title }, save, !listed)} icon={<ListVideo />} sub={sub || undefined}>
       {title}
     </Row>
   );
 }
 
-function Content({ video, onClose }: { video: SaveTarget; onClose(): void }) {
-  const session = useSession();
+/** Watch later and your lists on this device. */
+function OnDevice({ video }: { video: SaveTarget }) {
   const saved = useSavedLists();
   const toggle = useToggleSaved();
+  const has = (videos: { name: string; metadataId: string }[]) => videos.some((v) => v.name === video.name && v.metadataId === video.metadataId);
+  const lib = saved.data ?? [];
+  const setList = (listId: string, on: boolean) => toggle.mutate({ listId, video: { name: video.name, identifier: video.identifier, metadataId: video.metadataId, title: video.title, created: video.created }, on });
+  return (
+    <div className="svm-group" role="group" aria-label={t('On this device')}>
+      {saved.isLoading ? (
+        <Skeletons n={1} />
+      ) : (
+        <>
+          <Row checked={has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? [])} onToggle={() => setList(WATCH_LATER, !has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? []))} icon={<Clock />}>
+            {t('Watch later')}
+          </Row>
+          {lib
+            .filter((l) => l.id !== WATCH_LATER)
+            .map((l) => (
+              <Row key={l.id} checked={has(l.videos)} onToggle={() => setList(l.id, !has(l.videos))} icon={<ListVideo />}>
+                {l.title}
+              </Row>
+            ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Content({ save, onClose }: { save: SaveTarget | { song: Song }; onClose(): void }) {
+  const session = useSession();
   const mine = useMyPlaylists(Boolean(session));
   const fee = useQuery({ queryKey: ['unit-fee'], queryFn: unitFee, staleTime: 30 * 60_000 }).data ?? 0.01;
   const [filter, setFilter] = useState('');
   const [all, setAll] = useState(false);
   const key = (p: { name: string; identifier: string }) => `${p.name.toLowerCase()}/${p.identifier}`;
-  const has = (videos: { name: string; metadataId: string }[]) => videos.some((v) => v.name === video.name && v.metadataId === video.metadataId);
-  const lib = saved.data ?? [];
+  const isSong = 'song' in save;
+  const lists = useMemo(() => mine.data?.filter((p) => !isSong || !isScreen(p)), [mine.data, isSong]);
   const pls = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    return (mine.data ?? []).filter((p) => !f || p.title.toLowerCase().includes(f) || p.name.toLowerCase().includes(f));
-  }, [mine.data, filter]);
+    return (lists ?? []).filter((p) => !f || p.title.toLowerCase().includes(f) || p.name.toLowerCase().includes(f));
+  }, [lists, filter]);
   const shown = all || filter ? pls : pls.slice(0, FIRST);
-  const owners = new Set((mine.data ?? []).map((p) => p.name.toLowerCase())).size;
-
-  const setList = (listId: string, on: boolean) => toggle.mutate({ listId, video: { name: video.name, identifier: video.identifier, metadataId: video.metadataId, title: video.title, created: video.created }, on });
-
+  const owners = new Set((lists ?? []).map((p) => p.name.toLowerCase())).size;
+  // A playlist is read by other apps, too: they know only videos.
+  if (!isSong && isSubwireEpisode(save.metadataId))
+    return (
+      <div className="svm">
+        <OnDevice video={save} />
+      </div>
+    );
   return (
     <div className="svm">
-      <div className="svm-group" role="group" aria-label="On this device">
-        {saved.isLoading ? (
-          <Skeletons n={1} />
-        ) : (
-          <>
-            <Row checked={has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? [])} onToggle={() => setList(WATCH_LATER, !has(lib.find((l) => l.id === WATCH_LATER)?.videos ?? []))} icon={<Clock />}>
-              Watch later
-            </Row>
-            {lib
-              .filter((l) => l.id !== WATCH_LATER)
-              .map((l) => (
-                <Row key={l.id} checked={has(l.videos)} onToggle={() => setList(l.id, !has(l.videos))} icon={<ListVideo />}>
-                  {l.title}
-                </Row>
-              ))}
-          </>
-        )}
-      </div>
-      <div className="menu-sep" />
-      <div className="svm-head">Your playlists</div>
-      {session && <div className="faint svm-fee">Each change publishes the playlist · {qort(fee, 2)}</div>}
+      {!isSong && (
+        <>
+          <OnDevice video={save} />
+          <div className="menu-sep" />
+        </>
+      )}
+      <div className="svm-head">{t('Your playlists')}</div>
+      {session && <div className="faint svm-fee">{t('Each change publishes the playlist')} · {qort(fee, 2)}</div>}
       {!session ? (
-        <p className="faint svm-note">Sign in with {HOST} to add videos to your playlists.</p>
+        <p className="faint svm-note">{isSong ? t('Sign in with {host} to add songs to your playlists.', { host: HOST }) : t('Sign in with {host} to add videos to your playlists.', { host: HOST })}</p>
       ) : mine.isLoading ? (
         <Skeletons n={3} />
-      ) : mine.isError && !mine.data ? (
+      ) : mine.isError && !lists ? (
         <div className="svm-error">
-          <LoadError what="Your playlists could not be loaded." error={mine.error} retry={() => void mine.refetch()} />
+          <LoadError what={t('Your playlists could not be loaded.')} error={mine.error} retry={() => void mine.refetch()} />
         </div>
-      ) : !mine.data?.length ? (
-        <p className="faint svm-note">You have no published playlists yet.</p>
+      ) : !lists?.length ? (
+        <p className="faint svm-note">{t('You have no published playlists yet.')}</p>
       ) : (
-        <div className="svm-group svm-scroll" role="group" aria-label="Your playlists">
-          {(mine.data.length > FIRST || filter) && (
+        <div className="svm-group svm-scroll" role="group" aria-label={t('Your playlists')}>
+          {(lists.length > FIRST || filter) && (
             <div className="input-wrap svm-filter">
               <Search />
-              <input className="input" placeholder={`Filter ${mine.data.length} playlists…`} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter your playlists" />
+              <input className="input" placeholder={tn(lists.length, 'Filter {n} playlist…', 'Filter {n} playlists…')} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t('Filter your playlists')} />
             </div>
           )}
           {shown.map((p) => (
-            <PlaylistRow key={key(p)} p={p} video={video} showOwner={owners > 1} />
+            <PlaylistRow key={key(p)} p={p} save={save} showOwner={owners > 1} />
           ))}
-          {!shown.length && <p className="faint svm-note">No playlist matches.</p>}
+          {!shown.length && <p className="faint svm-note">{t('No playlist matches.')}</p>}
           {!all && !filter && pls.length > FIRST && (
             <button type="button" className="menu-item svm-more" onClick={() => setAll(true)}>
-              <span className="grow">Show all {pls.length}</span>
+              <span className="grow">{tn(pls.length, 'Show all {n}', 'Show all {n}')}</span>
             </button>
           )}
         </div>
@@ -157,11 +184,11 @@ function Content({ video, onClose }: { video: SaveTarget; onClose(): void }) {
         disabled={!session}
         onClick={() => {
           onClose();
-          openPlaylistEditor({ mode: 'new', addVideo: { name: video.name, metadataId: video.metadataId } });
+          openPlaylistEditor(isSong ? { mode: 'new', start: { songs: [save.song] } } : { mode: 'new', addVideo: { name: save.name, metadataId: save.metadataId } });
         }}
       >
         <ListPlus />
-        <span className="grow">New playlist…</span>
+        <span className="grow">{t('New playlist…')}</span>
       </button>
     </div>
   );
@@ -178,7 +205,7 @@ function Skeletons({ n }: { n: number }) {
 }
 
 /** The popover (computers) or sheet (phones). */
-export default function SaveMenu({ video, anchor, onClose }: SaveMenuProps) {
+export default function SaveMenu({ save, anchor, onClose }: SaveMenuProps) {
   const [phone] = useState(() => matchMedia(PHONE).matches);
   const root = useLayerRoot();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -223,8 +250,8 @@ export default function SaveMenu({ video, anchor, onClose }: SaveMenuProps) {
     const width = window.innerWidth;
     let raf = 0;
     const onDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!boxRef.current?.contains(t) && !anchor.contains(t)) onCloseRef.current();
+      const at = e.target as Node;
+      if (!boxRef.current?.contains(at) && !anchor.contains(at)) onCloseRef.current();
     };
     const follow = (e: Event) => {
       if (e.type === 'scroll' && boxRef.current?.contains(e.target as Node)) return;
@@ -272,8 +299,8 @@ export default function SaveMenu({ video, anchor, onClose }: SaveMenuProps) {
   if (phone)
     return (
       <div onClick={stop} onPointerDown={stop}>
-        <Modal open onClose={onClose} title="Save to…" icon={<ListPlus />}>
-          <Content video={video} onClose={onClose} />
+        <Modal open onClose={onClose} title={t('Save to…')} icon={<ListPlus />}>
+          <Content save={save} onClose={onClose} />
         </Modal>
       </div>
     );
@@ -282,15 +309,15 @@ export default function SaveMenu({ video, anchor, onClose }: SaveMenuProps) {
       ref={boxRef}
       className="menu floating svm-pop"
       role="menu"
-      aria-label={`Save “${video.title}” to`}
+      aria-label={t('Save “{title}” to', { title: 'song' in save ? save.song.title : save.title })}
       onKeyDown={onKey}
       onClick={stop}
       onPointerDown={stop}
       onMouseDown={stop}
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}
     >
-      <div className="svm-title">Save to…</div>
-      <Content video={video} onClose={onClose} />
+      <div className="svm-title">{t('Save to…')}</div>
+      <Content save={save} onClose={close} />
     </div>,
     root,
   );

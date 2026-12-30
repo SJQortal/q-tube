@@ -10,9 +10,11 @@ import {
   Spinner,
 } from '../components/ui';
 import { useSearchPanel } from '../components/SearchBox';
+import { T } from '../components/T';
 import { VideoCard, VideoGridSkeleton } from '../components/VideoCard';
 import { isScreenCategory } from '../lib/categories';
 import { genreNames, readCategories } from '../lib/genres';
+import { msg, t, tc, tr } from '../lib/i18n.ts';
 import { Ago } from '../components/Ago';
 import { channelPath, Link, navigate, setQuery, useRoute } from '../lib/router';
 import {
@@ -51,12 +53,13 @@ const searchPath = (text: string) => `/search?q=${encodeURIComponent(text)}`;
 const STEP = 24;
 const shownFor = new Map<string, number>();
 
-const DEEP_SUBTITLE =
-  'Titles, descriptions, comments, cast and playlists. Best matches first.';
+const DEEP_SUBTITLE = msg(
+  'Titles, descriptions, comments, cast and playlists. Best matches first.'
+);
 const SUBTITLE: Record<SearchTab, string> = {
-  videos: 'Titles, descriptions and channel names. Best matches first.',
-  channels: 'Channels with videos whose name holds every word.',
-  playlists: 'Playlist titles and channel names.',
+  videos: msg('Titles, descriptions and channel names. Best matches first.'),
+  channels: msg('Channels with videos whose name holds every word.'),
+  playlists: msg('Playlist titles and channel names.'),
 };
 
 export function SearchPage() {
@@ -93,11 +96,11 @@ export function SearchPage() {
     <>
       <div className="page-head sp-head">
         <div className="titles">
-          <h1>Results for “{q}”</h1>
-          <p>{mode === 'deep' ? DEEP_SUBTITLE : SUBTITLE[tab]}</p>
+          <h1>{t('Results for “{q}”', { q })}</h1>
+          <p>{tr(mode === 'deep' ? DEEP_SUBTITLE : SUBTITLE[tab])}</p>
         </div>
         <Button variant="ghost" icon={<X />} onClick={() => navigate('/')}>
-          Clear search
+          {t('Clear search')}
         </Button>
       </div>
       <div className="toolbar">
@@ -121,8 +124,12 @@ export function SearchPage() {
             )
           }
           options={[
-            { value: 'quick', label: 'Quick', icon: <Zap /> },
-            { value: 'deep', label: 'Deep', icon: <TextSearch /> },
+            { value: 'quick', label: tc('search', 'Quick'), icon: <Zap /> },
+            {
+              value: 'deep',
+              label: tc('search', 'Deep'),
+              icon: <TextSearch />,
+            },
           ]}
         />
         {mode === 'quick' && (
@@ -130,9 +137,13 @@ export function SearchPage() {
             value={tab}
             onChange={(v) => setQuery({ tab: v === 'videos' ? null : v })}
             options={[
-              { value: 'videos', label: 'Videos', icon: <Tv /> },
-              { value: 'channels', label: 'Channels', icon: <Users /> },
-              { value: 'playlists', label: 'Playlists', icon: <ListVideo /> },
+              { value: 'videos', label: t('Videos'), icon: <Tv /> },
+              { value: 'channels', label: t('Channels'), icon: <Users /> },
+              {
+                value: 'playlists',
+                label: t('Playlists'),
+                icon: <ListVideo />,
+              },
             ]}
           />
         )}
@@ -159,24 +170,29 @@ export function SearchPage() {
 function EmptySearch() {
   return (
     <div className="empty sp-empty">
-      <h1 className="sr-only">Search</h1>
+      <h1 className="sr-only">{tc('noun', 'Search')}</h1>
       <div className="empty-icon">
         <Search />
       </div>
-      <h3>What would you like to watch?</h3>
+      <h3>{t('What would you like to watch?')}</h3>
       <p className="sp-desk">
-        Type in the search box at the top, or press <kbd>/</kbd>.
+        <T
+          text="Type in the search box at the top, or press <kbd>/</kbd>."
+          tags={{ kbd: (x) => <kbd>{x}</kbd> }}
+        />
       </p>
       <p className="sp-desk faint">
-        Deep search also looks in descriptions, comments and cast: press{' '}
-        <kbd>Shift</kbd>+<kbd>Enter</kbd>.
+        <T
+          text="Deep search also looks in descriptions, comments and cast: press <kbd>Shift</kbd>+<kbd>Enter</kbd>."
+          tags={{ kbd: (x) => <kbd>{x}</kbd> }}
+        />
       </p>
       <Button
         className="sp-phone"
         icon={<Search />}
         onClick={() => useSearchPanel.getState().show()}
       >
-        Search
+        {tc('verb', 'Search')}
       </Button>
     </div>
   );
@@ -204,7 +220,7 @@ function VideoResults({ q, cats }: { q: string; cats: readonly number[] }) {
         tone="danger"
         action={
           <Button size="sm" onClick={() => void r.refetch()}>
-            Try again
+            {t('Try again')}
           </Button>
         }
       >
@@ -248,7 +264,10 @@ function VideoResults({ q, cats }: { q: string; cats: readonly number[] }) {
           <span id={channelId} className="sp-channel-text">
             <b className="truncate">{channel.name}</b>
             <span className="sp-channel-sub">
-              Channel · latest <Ago at={channel.latest} />
+              <T
+                text="Channel · latest {ago}"
+                vars={{ ago: <Ago at={channel.latest} /> }}
+              />
             </span>
           </span>
         </Link>
@@ -262,23 +281,23 @@ function VideoResults({ q, cats }: { q: string; cats: readonly number[] }) {
       <div className="sp-more">
         {reveal ? null : r.isFetchingNextPage ? (
           <span className="row faint">
-            <Spinner /> Searching older videos…
+            <Spinner /> {t('Searching older videos…')}
           </span>
         ) : r.isFetchNextPageError ? (
           <Banner
             tone="danger"
             action={
               <Button size="sm" onClick={older}>
-                Try again
+                {t('Try again')}
               </Button>
             }
           >
             {errorText(r.error)}
           </Banner>
         ) : r.hasNextPage ? (
-          !auto && <Button onClick={older}>Search older videos</Button>
+          !auto && <Button onClick={older}>{t('Search older videos')}</Button>
         ) : (
-          <span className="faint">No more results.</span>
+          <span className="faint">{t('No more results.')}</span>
         )}
       </div>
     </>
@@ -307,10 +326,13 @@ function NoVideos({
     return (
       <EmptyState
         icon={<Tv />}
-        title={`No “${q}” videos in ${genreNames(cats)}`}
+        title={t('No “{q}” videos in {categories}', {
+          q,
+          categories: genreNames(cats),
+        })}
         action={
           <Button onClick={() => setQuery({ cat: null })}>
-            Search all categories
+            {t('Search all categories')}
           </Button>
         }
       />
@@ -321,14 +343,20 @@ function NoVideos({
       <div className="empty-icon">
         <Search />
       </div>
-      <h3>No videos match “{q}”</h3>
+      <h3>{t('No videos match “{q}”', { q })}</h3>
       {dym && (
         <p className="sp-dym">
-          Did you mean{' '}
-          <Link to={searchPath(dym)}>
-            <b>{dym}</b>
-          </Link>
-          ?
+          <T
+            text="Did you mean <a>{words}</a>?"
+            tags={{
+              a: (x) => (
+                <Link to={searchPath(dym)}>
+                  <b>{x}</b>
+                </Link>
+              ),
+            }}
+            vars={{ words: dym }}
+          />
         </p>
       )}
       <div className="sp-chips">
@@ -342,7 +370,9 @@ function NoVideos({
               onClick={() => navigate(searchPath(text))}
             >
               <Search aria-hidden />
-              <span className="truncate">Search “{text}”</span>
+              <span className="truncate">
+                {t('Search “{words}”', { words: text })}
+              </span>
             </button>
           );
         })}
@@ -352,16 +382,16 @@ function NoVideos({
           onClick={() => setQuery({ tab: 'channels' })}
         >
           <Users aria-hidden />
-          <span className="truncate">Channels named “{q}”</span>
+          <span className="truncate">{t('Channels named “{q}”', { q })}</span>
         </button>
       </div>
       {error && <Banner tone="danger">{error}</Banner>}
       {more && (
         <Button loading={loading} onClick={onOlder}>
-          Search older videos
+          {t('Search older videos')}
         </Button>
       )}
-      <p>Try fewer or different words.</p>
+      <p>{t('Try fewer or different words.')}</p>
     </div>
   );
 }
@@ -374,7 +404,7 @@ function TabError({ error, retry }: { error: unknown; retry: () => void }) {
       tone="danger"
       action={
         <Button size="sm" onClick={retry}>
-          Try again
+          {t('Try again')}
         </Button>
       }
     >
@@ -383,8 +413,10 @@ function TabError({ error, retry }: { error: unknown; retry: () => void }) {
   );
 }
 
-const videosInstead = (
-  <Button onClick={() => setQuery({ tab: null })}>Search videos instead</Button>
+const VideosInstead = () => (
+  <Button onClick={() => setQuery({ tab: null })}>
+    {t('Search videos instead')}
+  </Button>
 );
 
 function ChannelResults({ q }: { q: string }) {
@@ -408,8 +440,8 @@ function ChannelResults({ q }: { q: string }) {
     return (
       <EmptyState
         icon={<Users />}
-        title="No channel with videos matches that name"
-        action={videosInstead}
+        title={t('No channel with videos matches that name')}
+        action={<VideosInstead />}
       />
     );
   return (
@@ -426,7 +458,10 @@ function ChannelResults({ q }: { q: string }) {
             {c.name}
           </b>
           <span id={`${id}t${i}`} className="sp-channel-sub">
-            Latest video <Ago at={c.latest} />
+            <T
+              text="Latest video {ago}"
+              vars={{ ago: <Ago at={c.latest} /> }}
+            />
           </span>
         </Link>
       ))}
@@ -442,8 +477,8 @@ function PlaylistResults({ q }: { q: string }) {
     return (
       <EmptyState
         icon={<ListVideo />}
-        title={`No playlists match “${q}”`}
-        action={videosInstead}
+        title={t('No playlists match “{q}”', { q })}
+        action={<VideosInstead />}
       />
     );
   return <PlaylistGrid loading={r.isPending} items={r.data ?? []} />;

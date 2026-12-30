@@ -1,6 +1,6 @@
 /* A comment sent as a Super Like (QSocial.tsx): the switch in the comment box's bar, the amount row
-   and the button that pays, plus the mark on a Super Like just sent. The Super Like pink is the one
-   of the Super Likes block (qtube.css); everything else is theme tokens. */
+   and the button that pays, plus the card of a Super Like of yours until it is published. The Super
+   Like pink is the one of the Super Likes block (qtube.css); everything else is theme tokens. */
 :root {
   --superlike: #ff4f8b;
   /* Deep enough for white text on it. */
@@ -26,17 +26,13 @@
   cursor: pointer;
   transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast);
 }
-.composer-sl-switch[aria-checked='false']:hover:not(:disabled) {
+.composer-sl-switch[aria-checked='false']:hover {
   background: var(--surface-2);
   color: var(--text-1);
 }
 .composer-sl-switch:focus-visible {
   outline: none;
   box-shadow: var(--focus);
-}
-.composer-sl-switch:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 .composer-sl-switch svg {
   width: 15px;
@@ -113,12 +109,7 @@
 .composer-superlike > .superlike-notes:empty {
   margin-top: -8px;
 }
-/* A paid one that was closed before it was published. */
-.composer-left {
-  margin-bottom: 8px;
-}
-.composer-superlike .banner,
-.composer-left .banner {
+.composer-superlike .banner {
   padding: 9px 12px;
   gap: 9px;
   border-radius: var(--r-sm);
@@ -158,11 +149,6 @@
 .composer .superlike-amounts.compact > button:focus-visible {
   outline: none;
   box-shadow: var(--focus);
-}
-.composer .superlike-amounts.compact > button:disabled,
-.composer .superlike-amounts.compact > .superlike-custom:has(input:disabled) {
-  opacity: 0.6;
-  cursor: default;
 }
 
 /* ---------------------------------------------------------------- the button that pays */
@@ -235,16 +221,41 @@
 }
 :root[data-ui-theme='lite'] .composer .superlike-amounts.compact > button,
 :root[data-ui-theme='lite'] .composer .superlike-amounts.compact > .superlike-custom,
-:root[data-ui-theme='lite'] .composer-superlike .banner,
-:root[data-ui-theme='lite'] .composer-left .banner {
+:root[data-ui-theme='lite'] .composer-superlike .banner {
   border-radius: 4px;
 }
 
-/* ---------------------------------------------------------------- a Super Like just sent */
+/* ---------------------------------------------------------------- one of yours, until it is published */
 .superlikes .superlike {
   transition: box-shadow 600ms var(--ease), background-color 600ms var(--ease);
 }
+/* Just sent. */
 .superlikes .superlike.fresh {
   background-color: color-mix(in srgb, var(--superlike) 12%, var(--surface-1));
   box-shadow: 0 0 0 2px var(--superlike);
+}
+.superlike:focus {
+  outline: none;
+}
+.superlike:not(.fresh):focus-visible {
+  box-shadow: var(--focus);
+}
+/* On its way: shown, but not there for others yet (as a comment, comments.css). */
+.superlike.sending > .superlike-text {
+  opacity: 0.6;
+}
+/* Paid, and its message still to be published in time. */
+.superlikes .superlike.unpublished {
+  border-color: var(--superlike);
+}
+.superlike-own .comment-note {
+  margin: 0 0 6px;
+}
+.superlike-own-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
 }

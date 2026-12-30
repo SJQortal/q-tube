@@ -8,8 +8,8 @@ import {
   SelectChangeEvent,
 } from '@mui/material';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
 import { categories, subCategories } from '../../../../constants/Categories.ts';
+import { t, tr } from '../../../../qt/lib/i18n.ts';
 
 interface CategorySelectProps {
   selectedCategory: any;
@@ -24,8 +24,6 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
   setSelectedCategory,
   setSelectedSubCategory,
 }) => {
-  const { t } = useTranslation(['core', 'category']);
-
   const handleOptionCategoryChange = (event: SelectChangeEvent<string>) => {
     const optionId = event.target.value;
     const selectedOption = categories.find((option) => option.id === +optionId);
@@ -47,17 +45,13 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
     <>
       <FormControl fullWidth sx={{ marginBottom: 2, marginTop: 2 }}>
         <InputLabel id="Category">
-          {t('core:publish.select_category', {
-            postProcess: 'capitalizeFirstChar',
-          })}
+          {t('Select a Category')}
         </InputLabel>
         <Select
           labelId="Category"
           input={
             <OutlinedInput
-              label={t('core:publish.select_category', {
-                postProcess: 'capitalizeFirstChar',
-              })}
+              label={t('Select a Category')}
             />
           }
           value={selectedCategory?.id || ''}
@@ -65,7 +59,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
         >
           {categories.map((option) => (
             <MenuItem key={option.id} value={option.id}>
-              {t(`category:categories.${option.id}`)}
+              {tr(option.name)}
             </MenuItem>
           ))}
         </Select>
@@ -73,17 +67,13 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
       {selectedCategory && subCategories[selectedCategory?.id] && (
         <FormControl fullWidth sx={{ marginBottom: 2, marginTop: 2 }}>
           <InputLabel id="Category">
-            {t('core:publish.select_subcategory', {
-              postProcess: 'capitalizeFirstChar',
-            })}
+            {t('Select a Sub-Category')}
           </InputLabel>
           <Select
             labelId="Sub-Category"
             input={
               <OutlinedInput
-                label={t('core:publish.select_subcategory', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
+                label={t('Select a Sub-Category')}
               />
             }
             value={selectedSubCategory?.id || ''}
@@ -96,7 +86,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
           >
             {subCategories[selectedCategory.id].map((option) => (
               <MenuItem key={option.id} value={option.id}>
-                {t(`category:subcategories.${option.id}`)}
+                {tr(option.name)}
               </MenuItem>
             ))}
           </Select>

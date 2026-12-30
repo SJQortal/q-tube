@@ -1,34 +1,33 @@
 import { Box } from '@mui/material';
-import React from 'react';
-import { useTranslation } from 'react-i18next';
+import React, { type ReactNode } from 'react';
+import { T } from '../../../../qt/components/T';
 import { CodecTypography } from '../PublishVideo-styles.tsx';
 import { FileLoader } from './FileLoader.tsx';
 
-export const PublishVideoInitializer: React.FC = () => {
-  const { t } = useTranslation(['core']);
+const bold = (x: ReactNode) => <span style={{ fontWeight: 'bold' }}>{x}</span>;
 
+export const PublishVideoInitializer: React.FC = () => {
   return (
     <>
       <FileLoader />
       <Box sx={{ marginTop: 2 }}>
         <CodecTypography>
-          {t('core:publish.supported_containers', {
-            postProcess: 'capitalizeFirstChar',
-          })}
-          : <span style={{ fontWeight: 'bold' }}>MP4</span>, M4V, OGG, WEBM, WAV
+          <T
+            text="Supported File Containers: <b>MP4</b>, M4V, OGG, WEBM, WAV"
+            tags={{ b: bold }}
+          />
         </CodecTypography>
         <CodecTypography>
-          {t('core:publish.audio_codecs', {
-            postProcess: 'capitalizeEachFirstChar',
-          })}
-          : <span style={{ fontWeight: 'bold' }}>Opus</span>, MP3, FLAC, PCM
-          (8/16/32-bit, μ-law), Vorbis
+          <T
+            text="Audio Codecs: <b>Opus</b>, MP3, FLAC, PCM (8/16/32-bit, μ-law), Vorbis"
+            tags={{ b: bold }}
+          />
         </CodecTypography>
         <CodecTypography>
-          {t('core:publish.video_codecs', {
-            postProcess: 'capitalizeEachFirstChar',
-          })}
-          : <span style={{ fontWeight: 'bold' }}>AV1</span>, VP8, VP9, H.264
+          <T
+            text="Video Codecs: <b>AV1</b>, VP8, VP9, H.264"
+            tags={{ b: bold }}
+          />
         </CodecTypography>
       </Box>
     </>

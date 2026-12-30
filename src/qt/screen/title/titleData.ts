@@ -3,6 +3,8 @@
 // Lazy module (screen mode only).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { firstName, shownEpisodeCode } from '../../lib/episodeCode';
+import { t } from '../../lib/i18n.ts';
 import { useHistory, usePlaceState } from '../../lib/queries';
 import { useCredits } from '../../lib/screenQueries';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, titleKey, type CatalogItem, type TitleRef, type VideoRef } from '../../lib/subscreen';
@@ -23,15 +25,20 @@ export function listingOfRef(ref: { service?: string; name: string; identifier: 
 
 export const listingOfEpisode = (ep: VideoRef | undefined) => listingOfRef(ep);
 
-/** "S01E02", "Part 2", or the position in the list ("Episode 2"; "Movie 2" in a movie collection). */
+/** To be shown: "S01E02", "Part 2", or the position in the list ("Episode 2"; "Movie 2" in a movie collection). */
 export function episodeCode(ep: VideoRef | undefined, index: number, category: number): string {
-  const word = category === CATEGORY_SERIES ? 'Episode' : category === CATEGORY_MOVIES ? 'Movie' : 'Video';
-  return formatEpisodeCode(ep?.season, ep?.episode, ep?.episodeKind) || `${word} ${index + 1}`;
+  const code = shownEpisodeCode(ep?.season, ep?.episode, ep?.episodeKind);
+  if (code) return code;
+  const n = String(index + 1);
+  return category === CATEGORY_SERIES ? t('Episode {n}', { n }) : category === CATEGORY_MOVIES ? t('Movie {n}', { n }) : t('Video {n}', { n });
 }
+
+/** Whether a series lists the code itself as the title, as it is published ("Part 2" in every language): nothing to show beside the code. */
+export const isOnlyCode = (ep: VideoRef, name: string): boolean => name !== '' && name === formatEpisodeCode(ep.season, ep.episode, ep.episodeKind);
 
 /** The episode's own title as the series lists it (the card's title once read, as a fallback). */
 export function episodeName(ep: VideoRef | undefined, fallback?: string): string {
-  return ep?.episodeTitle?.trim() || ep?.label?.trim() || fallback?.trim() || '';
+  return firstName(ep?.identifier, ep?.episodeTitle, ep?.label, fallback);
 }
 
 /** The owners whose removals count (creditOwners), worked out once per title. */

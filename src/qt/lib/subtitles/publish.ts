@@ -3,6 +3,7 @@
 // Based on Subscreen src/utils/qTubeSubtitleResources.ts @ ee4455e; changed: language with region
 // and script, type, label and line count, regular timing lines, one request for several tracks.
 import { query, getJson, toBase64, type SearchRow } from '../core';
+import { t } from '../i18n.ts';
 import { alreadyOnQdn, DOCUMENT_BUDGET, publishResources, resourceKey, type FileTombstone, type PublishResource } from '../publishVideo';
 import { parseCues, toPublishText, type SubFormat } from './cues';
 import { buildDescription, cleanLabel, qdnTitle, type AutoKind, type Track } from './describe';
@@ -71,7 +72,7 @@ export function trackResource(
 
 /** The resource of a picked file for `video`, the VIDEO it belongs to. `replace`: an existing track's identifier. */
 export async function subtitleResource(d: SubDraft, to: { name: string; video: { name: string; identifier: string }; replace?: string }): Promise<PublishResource> {
-  if (!d.tag) throw new Error(`Choose the language of ${d.sourceName}.`);
+  if (!d.tag) throw new Error(t('Choose the language of {file}.', { file: d.sourceName }));
   return trackResource({
     name: to.name,
     identifier: to.replace ?? `${await subtitlePrefix(to.video)}${d.rand}-v1`,
@@ -143,7 +144,7 @@ export async function sendTracks(
   for (let i = 0; i < resources.length; i += PER_REQUEST) {
     const batch = resources.slice(i, i + PER_REQUEST);
     if (o.publicKey && !(await waitForRoom(o.publicKey, batch.length, { signal: flag, onWait: () => o.onStep?.('room') })))
-      return { landed, cancelled: flag.cancelled, error: flag.cancelled ? null : 'The network is busy confirming earlier transactions. Try again in a few minutes.' };
+      return { landed, cancelled: flag.cancelled, error: flag.cancelled ? null : t('The network is busy confirming earlier transactions. Try again in a few minutes.') };
     if (flag.cancelled) return { landed, cancelled: true, error: null };
     const before = o.replaces ? await Promise.all(batch.map(versionOf)) : null;
     o.onStep?.('confirm');

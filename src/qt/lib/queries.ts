@@ -1,24 +1,44 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { getAhead } from './ahead';
 import * as cm from './comments';
+import { dataUrlToObjectUrl, searchAnew } from './core';
+import { exactAmount } from './format';
 import { isGoneError, onGone, useCheckWhenShown, useKeep } from './gone';
+import { t, tc, tp } from './i18n.ts';
 import * as svc from './service';
 import { buildTaste, ensureKeys, keysKnown, rankTrending, videoKey, type RecoContext } from './recommend';
 import { onSubscriptionsChanged, startSync } from './sync';
-import { confirmDialog, toast, useSettings } from './store';
+import { confirmDialog, errorPhrase, isHubDecline, toast, useSettings } from './store';
+import { asListed, isSameSuperlike, isUnderWay, ownSuperlikes, tooLate, type OwnSuperlike } from './superlikes.ts';
 import type { ChannelInfo, CommentThread, FeedQuery, HistoryEntry, LibraryVideo, LikeSummary, LikeType, PlaylistCard, QComment, SuperLike, VideoRefInput } from './types';
 import { useHiddenKeys, useHiddenNames } from './hidden';
 import { dropHidden, isHiddenName } from './hiddenNames.ts';
 import { onePerChannel } from './onePerChannel.ts';
+import { inEveryGenre, MUSIC } from './genres';
 import { keptPlaces } from './playlistOrder.ts';
+import { placesAmong } from './playlistSongs.ts';
+import { listedBy } from './sources/subwire.ts';
 import { keepStable } from './stableList.ts';
 import { placeState, type PlaceState } from './startPlace.ts';
+import { askAgainIn } from './streaming.ts';
+import { PeerWatch } from './peers.ts';
+import { forgetStatus, noteStatus } from './useStartWait.ts';
 import { watchedOf } from './watched.ts';
+import { onVotes, readVotes, voteComment, visit, votesKnown, voteState, type VoteState } from './commentVotes';
+import { threadKey } from './tqc1.ts';
+import { votesToRead, voteTarget } from './voteFormat.ts';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 60_000, gcTime: 15 * 60_000 },
   },
+});
+
+// Opened again after its status was dropped, a video starts from "Contacting your node…".
+queryClient.getQueryCache().subscribe(({ type, query }) => {
+  const [kind, service, name, identifier] = query.queryKey as string[];
+  if (type === 'removed' && kind === 'status' && identifier) forgetStatus(svc.videoSrc({ service, name, identifier }));
 });
 
 export const qk = {
@@ -131,7 +151,7 @@ export function useFeed(q: Omit<FeedQuery, 'before'>, enabled = true) {
  * A listing the node has not fetched yet: asked for again after about 5, 10, 20, 40 and 60 s, and on
  * the next page. One its publisher deleted is not asked for again. The same for comments that did not load.
  */
-const untilListed = ({ state: s }: { state: { data: unknown; error: unknown; errorUpdateCount: number } }) =>
+export const untilListed = ({ state: s }: { state: { data: unknown; error: unknown; errorUpdateCount: number } }) =>
   s.data === undefined && !isGoneError(s.error) && s.errorUpdateCount > 0 && s.errorUpdateCount <= 5 ? Math.min(60_000, 2500 * 2 ** s.errorUpdateCount) : false;
 const notGone = (n: number, e: unknown) => !isGoneError(e) && n < 1;
 
@@ -149,24 +169,79 @@ export function usePoster(name: string, metadataId: string, enabled: boolean) {
   return useQuery({ queryKey: qk.poster(name, metadataId), queryFn: () => svc.poster(name, metadataId), enabled, refetchInterval: untilListed, retry: notGone, staleTime: Infinity, gcTime: 30 * 60_000 });
 }
 
+/** What a listing is shown with has changed: its cards read it anew. */
+export function cardsAnew(name: string, metadataId: string): void {
+  for (const queryKey of [qk.card(name, metadataId), qk.poster(name, metadataId)]) void queryClient.invalidateQueries({ queryKey });
+}
+
 export function useExtracts(name: string, metadataId: string, enabled: boolean) {
   return useQuery({ queryKey: ['extracts', name, metadataId], queryFn: () => svc.extracts(name, metadataId), enabled, staleTime: Infinity });
+}
+
+/** A hover clip as a <video> plays it: `url` is an object URL (video/mp4, no sound), the parts are `len` seconds each and start at `at` in the video. */
+export interface ClipToPlay {
+  url: string;
+  at: number[];
+  len: number;
+}
+
+/**
+ * A video's hover clip, for the component that plays it: undefined while it is read, null when there
+ * is none (show the frames of useExtracts). It is read from this device; only a listing that was
+ * never read is asked for. Not kept with the other queries: its object URL is freed as soon as the
+ * component goes.
+ */
+export function useHoverClip(name: string, metadataId: string): ClipToPlay | null | undefined {
+  const key = `${name}/${metadataId}`;
+  const [read, setRead] = useState<{ key: string; clip: ClipToPlay | null } | null>(null);
+  useEffect(() => {
+    let on = true;
+    let url: string | null = null;
+    void svc
+      .hoverClip(name, metadataId)
+      .catch(() => null)
+      .then((clip) => {
+        if (!on) return;
+        url = dataUrlToObjectUrl(clip?.data);
+        setRead({ key, clip: clip && url ? { url, at: clip.at, len: clip.len } : null });
+      });
+    return () => {
+      on = false;
+      if (url) URL.revokeObjectURL(url);
+      setRead(null);
+    };
+  }, [name, metadataId, key]);
+  return read?.key === key ? read.clip : undefined;
 }
 
 export function prefetchVideo(name: string, identifier: string): void {
   void queryClient.prefetchQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000 });
 }
 
-/** While a video plays, have the node fetch the next one so it starts at once. */
+const warmed = { video: '', at: 0 };
+// What is known ahead of a page counts no longer than what a page asked itself.
+queryClient.setQueryDefaults(['status'], { gcTime: 60_000 });
+/** While a video plays, have the node fetch the next one so it starts at once. The player calls it all the while. */
 export function warmNext(name: string, identifier: string): void {
+  const video = `${name}/${identifier}`;
+  if (warmed.video === video && Date.now() < warmed.at + 2000) return;
+  Object.assign(warmed, { video, at: Date.now() });
   void queryClient
     .fetchQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000 })
-    .then((v) => svc.warmVideo(v.videoRef))
-    .catch(() => undefined);
+    .then(({ videoRef: r }) => {
+      const s = getAhead(r);
+      // Its page starts it without asking first.
+      const key = ['status', r.service, r.name, r.identifier];
+      if (s?.status === 'READY' && !queryClient.getQueryData(key)) queryClient.setQueryData(key, s);
+    })
+    .catch(() => {
+      // It cannot be read now: not again every time.
+      if (warmed.video === video) warmed.at = Date.now() + 60_000;
+    });
 }
 
 export function useVideo(name: string, identifier: string, enabled = true) {
-  return useQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000, retry: (n, e) => !isGoneError(e) && n < 2, enabled });
+  return useQuery({ queryKey: qk.video(name, identifier), queryFn: () => svc.video(name, identifier), staleTime: 5 * 60_000, retry: (n, e) => !(e instanceof svc.MovedError) && !isGoneError(e) && n < 2, enabled });
 }
 
 // Found deleted anywhere: its cached details, poster and frames go (the lists have let it go
@@ -179,13 +254,28 @@ onGone((marks) => {
     if (typeof name !== 'string' || typeof id !== 'string') return false;
     const k = name.toLowerCase();
     if (kind === 'card' || kind === 'poster' || kind === 'extracts') return videos.has(`${k}/${id}`);
-    return kind === 'video' && videos.has(`${k}/${id.endsWith('_metadata') ? id : `${id}_metadata`}`) && q.state.status !== 'pending';
+    return kind === 'video' && videos.has(`${k}/${listedBy(id)}`) && q.state.status !== 'pending';
   } });
   void queryClient.invalidateQueries({ queryKey: ['plsum'] });
 });
 
 export function usePlaylists(q: { query?: string; names?: string[] }, enabled = true) {
   return useQuery({ queryKey: ['playlists', q], queryFn: () => svc.playlists({ ...q, limit: 30 }), enabled, staleTime: 2 * 60_000 });
+}
+
+const MUSIC_PLAYLISTS = 100;
+
+/** The newest playlists filed under Music, without those of channels you hid. */
+export function useMusicPlaylists(enabled: boolean) {
+  const r = useQuery({
+    queryKey: ['playlists', 'music'],
+    queryFn: async () => (await svc.playlists({ category: MUSIC, limit: MUSIC_PLAYLISTS })).filter((p) => inEveryGenre(p, [MUSIC])),
+    enabled,
+    staleTime: 2 * 60_000,
+  });
+  const hide = useHiddenKeys();
+  const data = useMemo(() => r.data?.filter((p) => !isHiddenName(hide, p.name)), [r.data, hide]);
+  return { ...r, data };
 }
 
 /** A playlist card's picture, exact count and kind (read once the card is near the screen). */
@@ -196,7 +286,7 @@ export function usePlaylistSummary(card: Pick<PlaylistCard, 'name' | 'identifier
     queryFn: () => svc.playlistSummary(card!.name, card!.identifier, stamp),
     enabled: Boolean(card) && visible,
     // No picture although there is a first video: its listing may only be late.
-    staleTime: (q) => (q.state.data && !q.state.data.image && q.state.data.first ? 60_000 : Infinity),
+    staleTime: (q) => (q.state.data && !q.state.data.image && !q.state.data.songCover && q.state.data.first ? 60_000 : Infinity),
     gcTime: 30 * 60_000,
     retry: 1,
   });
@@ -207,8 +297,8 @@ export function usePlaylist(name: string, id: string) {
 }
 
 /**
- * A playlist as it plays (`pl`): someone else's without the videos of channels you hid, your own
- * whole. `listed` is every video it lists; `at` the listed place of each video of `pl` (null when
+ * A playlist as it plays (`pl`): someone else's without the videos and songs of channels you hid,
+ * your own whole. `listed` is every video it lists; `at` the listed place of each video of `pl` (null when
  * none is left out): links use those places (lib/playlistOrder.ts).
  */
 export function useShownPlaylist(name: string, id: string) {
@@ -219,7 +309,9 @@ export function useShownPlaylist(name: string, id: string) {
   const { pl, at } = useMemo(() => {
     if (!listed || session?.names.some((n) => n.toLowerCase() === listed.name.toLowerCase())) return { pl: listed, at: null };
     const at = keptPlaces(listed.videos, (v) => !isHiddenName(hide, v.name));
-    return at ? { pl: { ...listed, videos: at.map((i) => listed.videos[i]) }, at } : { pl: listed, at };
+    const songs = listed.songs?.filter((s) => !isHiddenName(hide, s.song.name));
+    if (!at) return { pl: songs?.length === listed.songs?.length ? listed : { ...listed, songs }, at };
+    return { pl: { ...listed, videos: at.map((i) => listed.videos[i]), songs: songs && placesAmong(songs, at) }, at };
   }, [listed, hide, session]);
   return { ...q, listed, pl, at };
 }
@@ -274,15 +366,16 @@ export function useToggleSavedPlaylist() {
     mutationFn: ({ listId = svc.WATCH_LATER, playlist, on }: { listId?: string; playlist: { name: string; identifier: string; title: string; created?: number | null }; on?: boolean }) => svc.toggleSavedPlaylist(listId, playlist, on),
     onSuccess: (added) => {
       void qc.invalidateQueries({ queryKey: qk.lists });
-      toast.info(added ? 'Playlist saved' : 'Playlist removed from Saved', added ? 'Find it under Saved.' : undefined);
+      toast.info(added ? tc('to Saved', 'Playlist saved') : t('Playlist removed from Saved'), added ? t('Find it under Saved.') : undefined);
     },
-    onError: (err) => toast.fail('Could not update the list', err),
+    onError: (err) => toast.fail(t('Could not update the list'), err),
   });
 }
 
 /** A playlist was published or deleted: lists, its page and its card read it again. */
 export function playlistChanged(name: string, identifier: string): void {
   const lower = name.toLowerCase();
+  searchAnew();
   void queryClient.invalidateQueries({ queryKey: ['playlists'] });
   void queryClient.invalidateQueries({ predicate: (q) => (q.queryKey[0] === 'playlist' || q.queryKey[0] === 'plsum' || q.queryKey[0] === 'playlist-now') && String(q.queryKey[1]).toLowerCase() === lower && q.queryKey[2] === identifier });
 }
@@ -290,19 +383,19 @@ export function playlistChanged(name: string, identifier: string): void {
 /** Delete one of your playlists after asking. Resolves true once it is done. */
 export async function deletePlaylistFlow(p: { name: string; identifier: string; title?: string }): Promise<boolean> {
   const r = await confirmDialog({
-    title: 'Delete this playlist?',
-    body: `“${p.title || p.identifier}” on ${p.name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.`,
-    confirmLabel: 'Delete playlist',
+    title: t('Delete this playlist?'),
+    body: t('“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes. Videos stay on Q-Tube: only the list goes. This costs one small publish fee.', { title: p.title || p.identifier, name: p.name }),
+    confirmLabel: t('Delete playlist'),
     tone: 'danger',
   });
   if (!r.ok) return false;
   try {
     await svc.inPlaylistOrder(p.name, p.identifier, () => svc.deletePlaylist(p.name, p.identifier));
-    toast.success('Playlist deleted', 'It can take a few minutes to disappear everywhere.');
+    toast.success(t('Playlist deleted'), t('It can take a few minutes to disappear everywhere.'));
     playlistChanged(p.name, p.identifier);
     return true;
   } catch (e) {
-    toast.fail('Could not delete the playlist', e);
+    toast.fail(t('Could not delete the playlist'), e);
     return false;
   }
 }
@@ -391,9 +484,12 @@ export function useRecentVideos(enabled = true) {
   return useQuery({ queryKey: ['recent-videos'], queryFn: () => svc.recentVideos(), enabled, staleTime: 5 * 60_000, gcTime: 60 * 60_000, retry: 1, retryDelay: 3000 });
 }
 
+/** Whether what you watch and play may choose what is shown to you (Settings). */
+export const usePersonal = (): boolean => useSettings((s) => s.personalRecs && s.keepHistory);
+
 /** What the recommendations need: your taste (from this device) and the public signals. */
 export function useRecoContext(): { ready: boolean; ctx: RecoContext } {
-  const personal = useSettings((s) => s.personalRecs && s.keepHistory);
+  const personal = usePersonal();
   const history = useHistory();
   const { names } = useFeedNames();
   const engagement = useEngagement();
@@ -484,7 +580,7 @@ export function useTrending(enabled = true, limit = 12, soon = false) {
   return { items, loading: enabled && !recent.isError && (recent.isPending || !ready), error: recent.isError && !recent.data ? recent.error : null, fetching: recent.isFetching };
 }
 
-/** The node's progress with a file; polls until it is ready. */
+/** The node's progress with a file; polls until all of it is there (it can start before: lib/streaming.ts). */
 export function useResourceStatus(ref: { service: string; name: string; identifier: string } | null) {
   const q = useQuery({
     queryKey: ['status', ref?.service, ref?.name, ref?.identifier],
@@ -492,29 +588,51 @@ export function useResourceStatus(ref: { service: string; name: string; identifi
       const r = ref!;
       const key = ['status', r.service, r.name, r.identifier];
       const s = await svc.status(r.service, r.name, r.identifier, false);
+      noteStatus(svc.videoSrc(r), s);
       if (s.status === 'READY' || s.status === 'NOT_PUBLISHED') return s;
-      svc.startDownload(r.service, r.name, r.identifier);
+      svc.startDownload(r.service, r.name, r.identifier, s);
+      // Streaming it, the node puts it together by itself.
+      if (s.streamable !== undefined) return s;
       // The build runs on the side; when it reports READY the player starts without waiting for the next poll.
       void svc
         .buildStatus(r.service, r.name, r.identifier)
         .then((b) => {
-          if (b.status === 'READY') queryClient.setQueryData(key, b);
+          if (b.status !== 'READY') return;
+          noteStatus(svc.videoSrc(r), b);
+          queryClient.setQueryData(key, b);
         })
         .catch(() => undefined);
       return s;
     },
     enabled: Boolean(ref),
-    refetchInterval: (query) => {
-      const s = query.state.data?.status;
-      if (s === 'READY' || s === 'NOT_PUBLISHED') return false;
-      return query.state.dataUpdateCount > 20 ? 3000 : 1500;
-    },
+    refetchInterval: (query) => askAgainIn(query.state.data, query.state.dataUpdateCount),
     // Keeps waiting for the file while the app is in the background (the next video in a queue).
     refetchIntervalInBackground: true,
     staleTime: 0,
     gcTime: 60_000,
   });
   return q;
+}
+
+const peerWatches = new Map<string, PeerWatch>();
+/** The peers that the node has for the video at this address, while it downloads it. */
+export function usePeers(src: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['peers', src],
+    queryFn: async () => {
+      const watch = peerWatches.get(src!) ?? new PeerWatch();
+      peerWatches.set(src!, watch);
+      if (peerWatches.size > 12) peerWatches.delete(peerWatches.keys().next().value!);
+      watch.note(await svc.peersOf(src!), Date.now());
+      return watch.peers;
+    },
+    enabled: Boolean(src) && enabled,
+    refetchInterval: 1500,
+    staleTime: 0,
+    // Opened again later: nobody from the last time
+    gcTime: 3000,
+    retry: false,
+  });
 }
 
 // ---------------------------------------------------------------- channels, follows, subscriptions
@@ -580,11 +698,12 @@ export function useSubscribe() {
     onSuccess: (_list, v) => {
       void qc.invalidateQueries({ queryKey: qk.subs });
       void qc.invalidateQueries({ queryKey: qk.channel(v.name) });
-      toast.success(v.on ? `Subscribed to ${v.name}` : `Unsubscribed from ${v.name}`, v.on ? `Their new videos show under ${matchMedia('(max-width: 760px)').matches ? 'Subs' : 'Subscriptions'}.` : undefined);
+      const where = () => (matchMedia('(max-width: 760px)').matches ? t('Their new videos show under Subs.') : t('Their new videos show under Subscriptions.'));
+      toast.success(v.on ? t('Subscribed to {name}', { name: v.name }) : t('Unsubscribed from {name}', { name: v.name }), v.on ? where() : undefined);
     },
     onError: (err, v) => {
       void qc.invalidateQueries({ queryKey: qk.channel(v.name) });
-      toast.fail('Could not update your subscriptions', err);
+      toast.fail(t('Could not update your subscriptions'), err);
     },
   });
 }
@@ -595,9 +714,9 @@ export function useFollow() {
     mutationFn: async ({ name, follow }: { name: string; follow: boolean }) => {
       if (follow) {
         const r = await confirmDialog({
-          title: `Host ${name}’s content on your node?`,
-          body: 'Following a name makes your Qortal node keep a copy of everything it publishes, which helps others watch it and makes its videos load instantly for you. It uses disk space. To only see new videos, Subscribe instead.',
-          confirmLabel: 'Follow and host',
+          title: t('Host {name}’s content on your node?', { name }),
+          body: t('Following a name makes your Qortal node keep a copy of everything it publishes, which helps others watch it and makes its videos load instantly for you. It uses disk space. To only see new videos, Subscribe instead.'),
+          confirmLabel: t('Follow and host'),
         });
         if (!r.ok) return false;
       }
@@ -608,9 +727,9 @@ export function useFollow() {
       if (!done) return;
       void qc.invalidateQueries({ queryKey: qk.followed });
       void qc.invalidateQueries({ queryKey: qk.channel(v.name) });
-      toast.success(v.follow ? `Following ${v.name}` : `Stopped following ${v.name}`);
+      toast.success(v.follow ? t('Following {name}', { name: v.name }) : t('Stopped following {name}', { name: v.name }));
     },
-    onError: (err) => toast.fail('Could not update follows', err),
+    onError: (err) => toast.fail(t('Could not update follows'), err),
   });
 }
 
@@ -624,7 +743,9 @@ export function useLikes(v: VideoRefInput | null) {
 function reacted(d: LikeSummary, name: string, type: LikeType): LikeSummary {
   const likers = d.likers.filter((l) => l.name.toLowerCase() !== name.toLowerCase());
   if (type === 'LIKE') likers.unshift({ name, at: Date.now() });
-  return { ...d, mine: type, likers, likes: likers.length, dislikes: Math.max(0, d.dislikes - (d.mine === 'DISLIKE' ? 1 : 0) + (type === 'DISLIKE' ? 1 : 0)) };
+  const dislikers = d.dislikers.filter((n) => n.toLowerCase() !== name.toLowerCase());
+  if (type === 'DISLIKE') dislikers.push(name);
+  return { ...d, mine: type, likers, likes: likers.length, dislikers, dislikes: dislikers.length };
 }
 
 export function useLike(v: VideoRefInput | null) {
@@ -643,7 +764,7 @@ export function useLike(v: VideoRefInput | null) {
     onSuccess: (_d, _t, ctx) => void qc.invalidateQueries({ queryKey: ctx.key }),
     onError: (err, _t, ctx) => {
       if (ctx) qc.setQueryData(ctx.key, ctx.prev);
-      toast.fail('Could not save your like', err);
+      toast.fail(t('Could not save your like'), err);
     },
   });
 }
@@ -674,13 +795,13 @@ function showSent(identifier: string): void {
  * Post, answer or change a comment. It shows at once, and says there itself when it was not
  * published. Gives back its identifier, or null when it cannot be sent at all.
  */
-export function sendComment(t: CommentThread, v: cm.CommentDraft): string | null {
-  const fail = (err: unknown) => toast.fail(v.edit ? 'Could not change the comment' : 'Could not post the comment', err);
+export function sendComment(thread: CommentThread, v: cm.CommentDraft): string | null {
+  const fail = (err: unknown) => toast.fail(v.edit ? t('Could not change the comment') : t('Could not post the comment'), err);
   try {
-    const { identifier, done } = cm.postComment(t, v);
+    const { identifier, done } = cm.postComment(thread, v);
     showSent(identifier);
     void done
-      .then(() => toast.success(v.edit ? 'Comment updated' : v.replyTo ? 'Reply posted' : 'Comment posted', 'Others see it within a minute or so.'), fail)
+      .then(() => toast.success(v.edit ? t('Comment updated') : v.replyTo ? t('Reply posted') : t('Comment posted'), t('Others see it within a minute or so.')), fail)
       .finally(() => showSent(identifier));
     return identifier;
   } catch (err) {
@@ -696,22 +817,77 @@ export function discardComment(c: QComment): void {
 }
 
 /** Delete one of your comments after asking. */
-export async function deleteCommentFlow(t: CommentThread, c: QComment): Promise<void> {
+export async function deleteCommentFlow(thread: CommentThread, c: QComment): Promise<void> {
   const { ok } = await confirmDialog({
-    title: 'Delete this comment?',
-    body: 'It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.',
-    confirmLabel: 'Delete comment',
+    title: t('Delete this comment?'),
+    body: t('It disappears here and in every app that shows this conversation. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.'),
+    confirmLabel: t('Delete comment'),
     tone: 'danger',
   });
   if (!ok) return;
   try {
-    const done = cm.deleteComment(t, c);
+    const done = cm.deleteComment(thread, c);
     showSent(c.identifier);
     await done;
   } catch (e) {
-    toast.fail('Could not delete the comment', e);
+    toast.fail(t('Could not delete the comment'), e);
   }
   showSent(c.identifier);
+}
+
+// ---------------------------------------------------------------- votes on comments
+
+/** The most comments of one list whose likes are read (each takes a search). */
+const VOTES_READ_MOST = 150;
+
+/**
+ * Reads the votes of a list of comments and their answers, once the comments are there, and again when the comments
+ * were (`readAt`). `first`: how many of the list show at once. True when all votes that decide its order are known;
+ * after a failed search only if they were known before.
+ */
+export function useReadVotes(t: CommentThread | null, items: QComment[], first: number, readAt: number): boolean {
+  const S = t ? threadKey(t.subject) : '';
+  const opened = useMemo(() => visit(S), [S]);
+  const { threads, top, rest } = useMemo(() => {
+    const read = votesToRead(items, first, VOTES_READ_MOST);
+    const top = read.top.map((c) => voteTarget(c, S));
+    const rest = read.rest.map((c) => voteTarget(c, S));
+    // A series' page shows the comments of its playlists too.
+    return { threads: [...new Set([...top, ...rest].map((v) => v.S))], top, rest };
+  }, [items, first, S]);
+  useEffect(() => {
+    if (!threads.length) return;
+    const left = new AbortController();
+    void readVotes(threads, [...top, ...rest], left.signal);
+    return () => left.abort();
+  }, [threads, top, rest, readAt]);
+  return useSyncExternalStore(onVotes, () => votesKnown(threads, top, opened));
+}
+
+/** A comment's votes as they show now, and voting on it as the active name. */
+export function useCommentVotes(thread: CommentThread, c: QComment): VoteState & { vote: (type: LikeType) => void } {
+  const name = useActiveName();
+  const S = threadKey(thread.subject);
+  // Compared as text: a comment is drawn again only when its own votes change.
+  const state = JSON.parse(useSyncExternalStore(onVotes, () => JSON.stringify(voteState(c, S, name)))) as VoteState;
+  return { ...state, vote: (type) => void voteComment(c, S, type).catch((err) => toast.fail(t('Could not save your vote'), err)) };
+}
+
+/** How the writer of an answer voted on the comment it answers (`to`; without one, NEUTRAL). Reads nothing itself. */
+export function useVoteOnParent(t: CommentThread, to: QComment | undefined, name: string): LikeType {
+  const S = threadKey(t.subject);
+  return useSyncExternalStore(onVotes, () => (to ? voteState(to, S, name).mine : 'NEUTRAL'));
+}
+
+/** How each name voted on a video, by name in lower case. The likes of the page's own like button, so nothing more is read. */
+export function useVideoVoters(v: VideoRefInput | null): ReadonlyMap<string, LikeType> {
+  const { data } = useLikes(v);
+  return useMemo(() => {
+    const by = new Map<string, LikeType>();
+    data?.likers.forEach((l) => by.set(l.name.toLowerCase(), 'LIKE'));
+    data?.dislikers.forEach((n) => by.set(n.toLowerCase(), 'DISLIKE'));
+    return by;
+  }, [data]);
 }
 
 // ---------------------------------------------------------------- Super Likes
@@ -728,26 +904,102 @@ export function useSuperlikes(v: VideoRefInput | null, load = true) {
     queryKey: key,
     // A video with hundreds shows its newest hundred once they are checked, not after all of them;
     // one that shows them all already (read again) keeps showing them until the new list is here.
-    queryFn: () =>
-      svc.superlikes(v!, (newest) => {
+    // Those sent from here that the node does not list yet are among them.
+    queryFn: async () => {
+      const first = (newest: SuperLike[]) => {
         if (queryClient.getQueryData(key) !== undefined) return;
-        someSuperlikes.add(newest);
-        queryClient.setQueryData(key, newest);
-      }),
+        const some = superLikesHere.withSent(v!, newest);
+        someSuperlikes.add(some);
+        queryClient.setQueryData(key, some);
+      };
+      // Read again (as when a message was not published: the node may be away), those there stay if it fails.
+      const listed = await svc.superlikes(v!, first, queryClient.getQueryData(key) !== undefined);
+      return superLikesHere.withSent(v!, listed);
+    },
     enabled: load && Boolean(v),
     staleTime: 2 * 60_000,
   });
 }
 
-export function useSendSuperlike(v: VideoRefInput | null) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (x: { amount: number; comment: string; paid?: string | null; as?: string | null }) => svc.sendSuperlike({ ...v!, ...x }),
-    onSuccess: (s) => {
-      qc.setQueryData<SuperLike[]>(qk.superlikes(v!.name, v!.metadataId), (old) => [s, ...(old || [])]);
-      void qc.invalidateQueries({ queryKey: ['balance'] });
-    },
-  });
+/** A Super Like's card on the page, also once the node lists it. */
+const cardOf = (s: OwnSuperlike) => [...document.querySelectorAll<HTMLElement>('.superlike[data-id]')].find((el) => el.dataset.id === s.identifier && el.getClientRects().length > 0);
+/** Whether its card is before the user's eyes, and so says itself what became of it. */
+function isSeen(s: OwnSuperlike): boolean {
+  const card = cardOf(s);
+  if (!card || document.hidden || (document.fullscreenElement && !document.fullscreenElement.contains(card))) return false;
+  const { left, right, top, bottom } = card.getBoundingClientRect();
+  const from = Math.max(top, 56);
+  const to = Math.min(bottom, innerHeight);
+  // (Under Now playing or a window it is not: that is what is found there.)
+  return to > from && card.contains(document.elementFromPoint((left + right) / 2, (from + to) / 2));
+}
+
+/** The Super Likes sent from here: they show at once, and say there themselves what became of them. */
+export const superLikesHere = ownSuperlikes({
+  pay: svc.paySuperlike,
+  publish: svc.publishSuperlike,
+  account: () => svc.currentSession()?.address ?? null,
+  isDecline: isHubDecline,
+  why: errorPhrase,
+  over: ({ video }) => void queryClient.invalidateQueries({ queryKey: qk.superlikes(video.name, video.metadataId) }),
+  told(s) {
+    const { name, metadataId } = s.video;
+    const key = qk.superlikes(name, metadataId);
+    if (s.state === 'publishing' || s.state === 'sent') void queryClient.invalidateQueries({ queryKey: ['balance'] });
+    if (s.state === 'sent') {
+      // Without a list there is nothing to add it to: it is read, and has this one then.
+      const list = queryClient.getQueryState<SuperLike[]>(key);
+      if (list?.data) queryClient.setQueryData<SuperLike[]>(key, [asListed(s), ...list.data.filter((l) => !isSameSuperlike(l, s))], { updatedAt: list.dataUpdatedAt });
+      else void queryClient.invalidateQueries({ queryKey: key });
+      if (!cardOf(s)) toast.success(t('Super Like sent to {name}', { name }), `${exactAmount(s.amount)} QORT${s.comment ? ` · “${s.comment.slice(0, 60)}”` : ''}`);
+    } else if (s.state === 'unpublished') {
+      // It may have gone out all the same, or be approved too late: the node knows.
+      if (s.why || s.created) void queryClient.invalidateQueries({ queryKey: key });
+      if (isSeen(s)) return;
+      const how = cardOf(s)
+        ? t('It is above the comments. Publish the message within 3 minutes of the payment: you will not pay again.')
+        : t('Open that video again within 3 minutes of the payment and publish it: you will not pay again.');
+      toast.error(t('Your Super Like for {name} is paid but not published', { name }), tooLate(s) ? undefined : how);
+    } else if (s.state === 'unknown') {
+      if (!isSeen(s)) toast.error(t('No answer about the payment'), t('Check your wallet first: if the {amount} QORT were sent, trying again pays a second time.', { amount: exactAmount(s.amount) }));
+    } else if (s.state === 'unpaid' && s.why && !isSeen(s)) toast.error(t('Your Super Like for {name} was not sent', { name }), tp(s.why));
+  },
+});
+
+/** Your Super Likes for a video that were sent from here, the newest first, whatever became of them. */
+export function useOwnSuperlikes(v: VideoRefInput | null): OwnSuperlike[] {
+  const address = useSession()?.address;
+  return useSyncExternalStore(superLikesHere.onChange, () => superLikesHere.own(address, v));
+}
+
+/** Whether another Super Like for the video has to wait: one at a time, as the message has to be published within 3 minutes of its payment. */
+export function useSuperlikeWaits(v: VideoRefInput | null): boolean {
+  return useOwnSuperlikes(v).some(isUnderWay);
+}
+
+/**
+ * Sends a Super Like for `v`. Everything after the press belongs to that video, account and name,
+ * whatever is on screen by then. Gives back its identifier, or null when it cannot be sent.
+ */
+export function sendSuperlike(v: VideoRefInput, x: { amount: number; comment: string; as?: string | null }): string | null {
+  try {
+    const s = svc.newSuperlike(v, x);
+    return superLikesHere.send(s) ? s.identifier : null;
+  } catch (err) {
+    toast.fail(t('Your Super Like for {name} was not sent', { name: v.name }), err);
+    return null;
+  }
+}
+
+/** Sends one that was not paid once more, with what was changed. */
+export function sendSuperlikeAgain(s: OwnSuperlike, v: VideoRefInput, x: { amount: number; comment: string; as?: string | null }): boolean {
+  try {
+    const { amount, comment, name } = svc.newSuperlike(v, x);
+    return superLikesHere.again(s.identifier, { amount, comment, name });
+  } catch (err) {
+    toast.fail(t('Your Super Like for {name} was not sent', { name: v.name }), err);
+    return false;
+  }
 }
 
 export function useBalance(enabled: boolean) {
@@ -838,15 +1090,15 @@ export function useToggleSaved() {
     mutationFn: ({ listId = svc.WATCH_LATER, video, on }: { listId?: string; video: LibraryVideo & { created?: number | null }; on?: boolean }) => svc.toggleSaved(listId, video, on),
     onSuccess: (added, v) => {
       void qc.invalidateQueries({ queryKey: qk.lists });
-      if ((v.listId ?? svc.WATCH_LATER) === svc.WATCH_LATER) toast.info(added ? 'Saved to Watch later' : 'Removed from Watch later');
+      if ((v.listId ?? svc.WATCH_LATER) === svc.WATCH_LATER) toast.info(added ? t('Saved to Watch later') : t('Removed from Watch later'));
     },
-    onError: (err) => toast.fail('Could not update the list', err),
+    onError: (err) => toast.fail(t('Could not update the list'), err),
   });
 }
 
 let lastSent = 0;
 /** Remember where you are in a video (at most every 5 s, and always when asked). */
-export function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null }, force = false): void {
+export function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null; podcast?: boolean }, force = false): void {
   if (!useSettings.getState().keepHistory) return;
   const now = Date.now();
   if (!force && now - lastSent < 5000) return;
@@ -861,22 +1113,28 @@ export function saveProgress(v: LibraryVideo & { position: number; duration: num
     .catch(() => undefined);
 }
 
+/** Videos were published or changed: the lists they can be in are read again. */
+export function videosChanged(): void {
+  searchAnew();
+  for (const list of ['feed', 'music-videos', 'podcasts']) void queryClient.invalidateQueries({ queryKey: [list] });
+}
+
 /** Delete one of your videos after asking. Resolves true once it is done. */
 export async function deleteVideoFlow(v: { name: string; identifier: string; title?: string }): Promise<boolean> {
   const r = await confirmDialog({
-    title: 'Delete this video from Q-Tube?',
-    body: `“${v.title || v.identifier}” on ${v.name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.`,
-    confirmLabel: 'Delete video',
+    title: t('Delete this video from Q-Tube?'),
+    body: t('“{title}” on {name} is replaced by an empty placeholder, which is how Q-Tube deletes videos. Copies of the old file can stay on some Qortal nodes for a while. This costs two small publish fees.', { title: v.title || v.identifier, name: v.name }),
+    confirmLabel: t('Delete video'),
     tone: 'danger',
   });
   if (!r.ok) return false;
   try {
     await svc.deleteVideo(v);
-    toast.success('Deleted from Q-Tube', 'It is gone from this device now; other devices can take a few minutes.');
+    toast.success(t('Deleted from Q-Tube'), t('It is gone from this device now; other devices can take a few minutes.'));
     void queryClient.invalidateQueries({ queryKey: ['feed'] });
     return true;
   } catch (e) {
-    toast.fail('Could not delete the video', e);
+    toast.fail(t('Could not delete the video'), e);
     return false;
   }
 }

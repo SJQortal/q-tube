@@ -6,6 +6,7 @@
 // Every node request here is a GET with `service=` and `mode=ALL`, and can be cancelled.
 import { answerSearch, enc, idb, isGo, observeRows, qr, qtubeHash, type SearchRow } from './core';
 import { isGone } from './gone';
+import { t } from './i18n.ts';
 import { nodeFetch } from './nodeFetch.ts';
 import { titleHash } from './subscreen';
 import { textRing, TEXT_MAX, TEXT_SHARDS, type TextEntry } from './textLog';
@@ -20,7 +21,7 @@ export const traffic = { requests: 0, bytes: 0 };
 function linked(signal: AbortSignal | undefined, timeoutMs: number): { signal: AbortSignal; done: () => void; timedOut: () => boolean } {
   const ctrl = new AbortController();
   let late = false;
-  const t = setTimeout(() => {
+  const timer = setTimeout(() => {
     late = true;
     ctrl.abort();
   }, timeoutMs);
@@ -30,7 +31,7 @@ function linked(signal: AbortSignal | undefined, timeoutMs: number): { signal: A
   return {
     signal: ctrl.signal,
     done: () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
     },
     timedOut: () => late,
@@ -67,13 +68,13 @@ export async function nodeText(path: string, signal: AbortSignal | undefined, ti
     const res = await nodeFetch(path, { signal: l.signal });
     const text = await res.text();
     traffic.bytes += text.length;
-    if (busyStatus(res.status)) throw new NodeBusy(`The node answered ${res.status}.`, false);
+    if (busyStatus(res.status)) throw new NodeBusy(t('The node answered {status}.', { status: String(res.status) }), false);
     return res.ok ? text : null;
   } catch (e) {
     if (signal?.aborted) throw new Aborted();
     if (e instanceof NodeBusy) throw e;
-    if (l.timedOut()) throw new NodeBusy('The node did not answer in time.', true, e);
-    throw new NodeBusy('The node could not be reached.', false, e);
+    if (l.timedOut()) throw new NodeBusy(t('The node did not answer in time.'), true, e);
+    throw new NodeBusy(t('The node could not be reached.'), false, e);
   } finally {
     l.done();
   }
@@ -93,7 +94,7 @@ export function searchUrl(params: SearchParams): string {
 export function searchRows(params: SearchParams, signal: AbortSignal | undefined, timeoutMs = 15_000): Promise<SearchRow[]> {
   return answerSearch(searchUrl(params), async (url) => {
     const text = await nodeText(url, signal, timeoutMs);
-    if (text == null) throw new Error('The node could not search.');
+    if (text == null) throw new Error(t('The node could not search.'));
     const rows = JSON.parse(text) as unknown;
     if (!Array.isArray(rows)) return [];
     observeRows(rows as SearchRow[]);

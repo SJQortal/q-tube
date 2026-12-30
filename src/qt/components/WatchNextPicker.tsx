@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, ListPlus, Search, X } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
 import { search } from '../lib/core';
 import { timeAgo } from '../lib/format';
+import { msg, t, tc, tn, tr } from '../lib/i18n.ts';
 import { WATCH_NEXT_MAX, type WatchNextRef } from '../lib/metaDoc';
 import { useCard, useFeed } from '../lib/queries';
 import { cardFromRow, prettyTitle, titleHint } from '../lib/service';
@@ -41,7 +42,7 @@ interface Option {
   meta: string;
 }
 
-const FROM_THIS_PUBLISH = 'From this publish';
+const FROM_THIS_PUBLISH = msg('From this publish');
 
 const same = (a: { name: string; metadataId?: string; identifier?: string }, name: string, metadataId: string) =>
   a.name.toLowerCase() === name.toLowerCase() && (a.metadataId ?? a.identifier) === metadataId;
@@ -76,7 +77,7 @@ export function WatchNextPicker({ value, onChange, owner, exclude, local }: Watc
     const words = typing ? q.toLowerCase().split(/\s+/) : [];
     const ours = (local ?? [])
       .filter((l) => l.ref.name && l.ref.identifier && offered(l.ref) && words.every((w) => l.title.toLowerCase().includes(w)))
-      .map((l): Option => ({ ref: l.ref, title: l.title, meta: FROM_THIS_PUBLISH }));
+      .map((l): Option => ({ ref: l.ref, title: l.title, meta: tr(FROM_THIS_PUBLISH) }));
     const list: VideoCard[] = typing ? (found.data ?? []) : mine.items;
     const theirs = list
       .filter((c) => !lowerHidden.includes(c.name.toLowerCase()) && offered(c) && !(local ?? []).some((l) => same(c, l.ref.name, l.ref.identifier)))
@@ -91,7 +92,7 @@ export function WatchNextPicker({ value, onChange, owner, exclude, local }: Watc
 
   const add = (o: Option) => {
     if (full) {
-      setNote(`Up to ${WATCH_NEXT_MAX} videos. Remove one to add another.`);
+      setNote(tn(WATCH_NEXT_MAX, 'Up to {n} video. Remove one to add another.', 'Up to {n} videos. Remove one to add another.'));
       return;
     }
     setNote(null);
@@ -108,7 +109,7 @@ export function WatchNextPicker({ value, onChange, owner, exclude, local }: Watc
     onChange(next);
   };
 
-  const othersLabel = typing ? 'Matching videos' : owner ? `${owner}’s newest videos` : 'Videos';
+  const othersLabel = typing ? t('Matching videos') : owner ? t('{name}’s newest videos', { name: owner }) : t('Videos');
   const renderOption = (o: Option, i: number) => (
     <div
       key={`${o.ref.name}/${o.ref.identifier}`}
@@ -151,15 +152,15 @@ export function WatchNextPicker({ value, onChange, owner, exclude, local }: Watc
     <div className="watch-next">
       <div className="watch-next-head">
         <label htmlFor={`${id}-input`} className="watch-next-label">
-          Watch next (optional)
+          {t('Watch next (optional)')}
         </label>
         {value.length > 0 && (
           <Button size="sm" variant="ghost" onClick={() => onChange([])}>
-            Clear
+            {tc('verb', 'Clear')}
           </Button>
         )}
       </div>
-      <p className="watch-next-hint">Up to two videos that play after this one. Any channel’s videos.</p>
+      <p className="watch-next-hint">{t('Up to two videos that play after this one. Any channel’s videos.')}</p>
 
       <ol className="watch-next-slots">
         {Array.from({ length: WATCH_NEXT_MAX }, (_, i) => {
@@ -169,7 +170,7 @@ export function WatchNextPicker({ value, onChange, owner, exclude, local }: Watc
           ) : (
             <li key={`empty-${i}`} className="watch-next-slot watch-next-slot-empty">
               <span className="watch-next-num">{i + 1}</span>
-              <span className="faint">{i === value.length ? 'Choose a video below' : 'Empty'}</span>
+              <span className="faint">{i === value.length ? t('Choose a video below') : tc('no video in this place', 'Empty')}</span>
             </li>
           );
         })}
@@ -187,7 +188,7 @@ export function WatchNextPicker({ value, onChange, owner, exclude, local }: Watc
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={open && cur ? optId(options.indexOf(cur)) : undefined}
-          placeholder={full ? 'Two videos chosen' : owner ? `Search Q-Tube, or pick from ${owner}` : 'Search Q-Tube videos'}
+          placeholder={full ? t('Two videos chosen') : owner ? t('Search Q-Tube, or pick from {name}', { name: owner }) : t('Search Q-Tube videos')}
           value={text}
           enterKeyHint="search"
           onFocus={() => setOpen(true)}
@@ -200,19 +201,19 @@ export function WatchNextPicker({ value, onChange, owner, exclude, local }: Watc
           onKeyDown={onKey}
         />
         {open && (
-          <div id={listId} role="listbox" aria-label={localCount > 0 ? 'Videos' : othersLabel} className="watch-next-list">
+          <div id={listId} role="listbox" aria-label={localCount > 0 ? t('Videos') : othersLabel} className="watch-next-list">
             {localCount > 0 && (
-              <div role="group" aria-label={FROM_THIS_PUBLISH}>
+              <div role="group" aria-label={tr(FROM_THIS_PUBLISH)}>
                 <div className="watch-next-group" aria-hidden="true">
-                  {FROM_THIS_PUBLISH}
+                  {tr(FROM_THIS_PUBLISH)}
                 </div>
                 {options.slice(0, localCount).map((o, i) => renderOption(o, i))}
               </div>
             )}
             {loading ? (
-              <div className="watch-next-empty">Searching…</div>
+              <div className="watch-next-empty">{t('Searching…')}</div>
             ) : options.length === localCount ? (
-              <div className="watch-next-empty">{typing ? `No videos match “${q}”.` : owner ? 'Type at least two letters to search Q-Tube.' : 'Type at least two letters to search.'}</div>
+              <div className="watch-next-empty">{typing ? t('No videos match “{words}”.', { words: q }) : owner ? t('Type at least two letters to search Q-Tube.') : t('Type at least two letters to search.')}</div>
             ) : localCount > 0 ? (
               <div role="group" aria-label={othersLabel}>
                 <div className="watch-next-group" aria-hidden="true">
@@ -252,16 +253,16 @@ function PickSlot({ n, pick, local, first, last, onUp, onDown, onRemove }: { n: 
       </div>
       <span className="grow watch-next-text">
         <span className="watch-next-title">{title}</span>
-        <span className="watch-next-meta">{local ? `${pick.name} · ${FROM_THIS_PUBLISH}` : pick.name}</span>
+        <span className="watch-next-meta">{local ? `${pick.name} · ${tr(FROM_THIS_PUBLISH)}` : pick.name}</span>
       </span>
       <span className="watch-next-actions">
-        <IconButton label="Move up" size="sm" disabled={first} onClick={onUp}>
+        <IconButton label={t('Move up')} size="sm" disabled={first} onClick={onUp}>
           <ArrowUp />
         </IconButton>
-        <IconButton label="Move down" size="sm" disabled={last} onClick={onDown}>
+        <IconButton label={t('Move down')} size="sm" disabled={last} onClick={onDown}>
           <ArrowDown />
         </IconButton>
-        <IconButton label="Remove" size="sm" onClick={onRemove}>
+        <IconButton label={t('Remove')} size="sm" onClick={onRemove}>
           <X />
         </IconButton>
       </span>

@@ -33,7 +33,9 @@ import { createPortal, flushSync } from 'react-dom';
 import { hasQortal, isGo, qr } from '../../lib/core';
 import { hideChannel, hiddenNamesNow } from '../../lib/hidden';
 import { hiddenKeys, isHiddenName } from '../../lib/hiddenNames.ts';
+import { t, tc } from '../../lib/i18n.ts';
 import { claimMediaKeys, type MediaClaim } from '../../lib/mediaKeys';
+import { pauseMusic, playMusic, useMusicPlayer } from '../../lib/music/player';
 import { leavePip, usePlayerHost } from '../../lib/playerHost';
 import { useActiveName } from '../../lib/queries';
 import {
@@ -891,14 +893,14 @@ export default function RevViewer() {
   const likeTap = async (r: Rev) => {
     if (isOwn(r.name)) return;
     if (!me) {
-      toast.info(noNameText('Sign in with a Qortal name to like a Rev.'));
+      toast.info(noNameText(t('Sign in with a Qortal name to like a Rev.')));
       return;
     }
     try {
       if (await revLikedNow(r)) return;
       queueRevLikeTap({ ...r, likeEmoji: peekRevDoc(r)?.likeEmoji }, false);
     } catch (e) {
-      toast.fail('Could not like this Rev', e);
+      toast.fail(t('Could not like this Rev'), e);
     }
   };
   const doubleTap = (x: number, y: number, t: number) => {
@@ -1358,11 +1360,15 @@ export default function RevViewer() {
   // One thing plays at a time: whatever plays on the page (the Watch player, the mini player, a
   // preview) is paused while the Revs are open, and nothing outside starts until they close.
   // Only the Watch page's video is started again on close, if it is still the one on screen and
-  // its channel was not hidden from a Rev meanwhile (it waits, paused, under the page's note).
+  // its channel was not hidden from a Rev meanwhile (it waits, paused, under the page's note), and
+  // the music that played.
   // A video in the host's floating window comes back to its player first: the window's buttons
   // go to the media controls, which are the Revs' while they are open.
   useEffect(() => {
     leavePip();
+    // Asked of the player: a song that is still being fetched has a paused element.
+    const music = useMusicPlayer.getState().on;
+    pauseMusic();
     const outside = (el: EventTarget | null) =>
       el instanceof HTMLMediaElement && !root.current?.contains(el);
     const held: HTMLMediaElement[] = [];
@@ -1378,6 +1384,7 @@ export default function RevViewer() {
     document.addEventListener('play', onPlay, true);
     return () => {
       document.removeEventListener('play', onPlay, true);
+      if (music) return playMusic();
       const watch = held.find((m) => m.closest('.qplayer'));
       const of = usePlayerHost.getState().session?.item.name;
       if (isHiddenName(hiddenKeys(hiddenNamesNow()), of)) return;
@@ -1565,9 +1572,9 @@ export default function RevViewer() {
         type="button"
         className="rv-round"
         data-pop=""
-        aria-label={stopped ? 'Play' : 'Pause'}
+        aria-label={tc('verb', stopped ? 'Play' : 'Pause')}
         data-tip={
-          phone ? undefined : stopped ? 'Play (space)' : 'Pause (space)'
+          phone ? undefined : t(stopped ? 'Play (space)' : 'Pause (space)')
         }
         onClick={() => setStopped((s) => !s)}
       >
@@ -1582,8 +1589,12 @@ export default function RevViewer() {
         type="button"
         className="rv-round"
         data-pop=""
-        aria-label={muted ? 'Sound on' : 'Sound off'}
-        data-tip={phone ? undefined : muted ? 'Sound on (m)' : 'Sound off (m)'}
+        aria-label={tc('action', muted ? 'Sound on' : 'Sound off')}
+        data-tip={
+          phone
+            ? undefined
+            : tc('action', muted ? 'Sound on (m)' : 'Sound off (m)')
+        }
         onClick={() => setSound(!muted)}
       >
         {muted ? <VolumeX /> : <Volume2 />}
@@ -1591,8 +1602,8 @@ export default function RevViewer() {
       <button
         type="button"
         className="rv-round"
-        aria-label="All Revs"
-        data-tip={phone ? undefined : 'All Revs'}
+        aria-label={t('All Revs')}
+        data-tip={phone ? undefined : t('All Revs')}
         onClick={openGrid}
       >
         <LayoutGrid />
@@ -1603,7 +1614,7 @@ export default function RevViewer() {
     <button
       type="button"
       className="rv-round"
-      aria-label="Close"
+      aria-label={t('Close')}
       onClick={() => close()}
     >
       <X />
@@ -1621,14 +1632,15 @@ export default function RevViewer() {
   );
   const canPrev = Boolean(at && previousPerson(at));
   const canNext = Boolean(at && nextPerson(stories, at, watched));
-  const person = days ? 'day' : 'person';
+  const previous = t(days ? 'Previous day' : 'Previous person');
+  const following = t(days ? 'Next day' : 'Next person');
   return createPortal(
     <div
       ref={root}
       className="rev-viewer rv"
       role="dialog"
       aria-modal="true"
-      aria-label={rev ? `${rev.name}’s Revs` : 'Revs'}
+      aria-label={rev ? t('{name}’s Revs', { name: rev.name }) : 'Revs'}
       tabIndex={-1}
       data-layout={phone ? 'over' : 'beside'}
       data-sheet={sheetUp || undefined}
@@ -1738,12 +1750,12 @@ export default function RevViewer() {
             className="rv-unmute"
             onClick={() => setSound(false)}
           >
-            <VolumeX /> Tap to unmute
+            <VolumeX /> {t('Tap to unmute')}
           </button>
         )}
         {note > 0 && !sheetUp && (
           <div className="rv-more" role="status">
-            More Revs are on their way
+            {t('More Revs are on their way')}
           </div>
         )}
         <div className="rv-dim" aria-hidden onClick={closeSheet} />
@@ -1772,8 +1784,8 @@ export default function RevViewer() {
               <button
                 type="button"
                 className="rv-round"
-                aria-label={`Previous ${person}`}
-                data-tip={`Previous ${person} (↑)`}
+                aria-label={previous}
+                data-tip={`${previous} (↑)`}
                 disabled={!canPrev}
                 onClick={() => goPerson(-1, { axis: 'y' })}
               >
@@ -1782,8 +1794,8 @@ export default function RevViewer() {
               <button
                 type="button"
                 className="rv-round"
-                aria-label={`Next ${person}`}
-                data-tip={`Next ${person} (↓)`}
+                aria-label={following}
+                data-tip={`${following} (↓)`}
                 disabled={!canNext}
                 onClick={() => goPerson(1, { axis: 'y' })}
               >
@@ -1847,8 +1859,8 @@ function Nothing({
       {failed ? (
         <>
           <Clapperboard />
-          <h2>The Revs did not load</h2>
-          <p>Your node did not answer. It may be busy.</p>
+          <h2>{t('The Revs did not load')}</h2>
+          <p>{t('Your node did not answer. It may be busy.')}</p>
           <button
             type="button"
             className="btn"
@@ -1859,19 +1871,23 @@ function Nothing({
               void refreshRevs(true).finally(() => setRetrying(false));
             }}
           >
-            <RotateCcw /> Try again
+            <RotateCcw /> {t('Try again')}
           </button>
         </>
       ) : more ? (
         <>
           <span className="spinner lg" />
-          <p>Getting the Revs ready…</p>
+          <p>{t('Getting the Revs ready…')}</p>
         </>
       ) : hiddenAll ? (
         <>
           <EyeOff />
-          <h2>These Revs are hidden</h2>
-          <p>They are from channels you hid. Show them again under Settings.</p>
+          <h2>{t('These Revs are hidden')}</h2>
+          <p>
+            {t(
+              'They are from channels you hid. Show them again under Settings.'
+            )}
+          </p>
           <button
             type="button"
             className="btn"
@@ -1880,14 +1896,16 @@ function Nothing({
               navigate('/settings?show=hidden');
             }}
           >
-            Open Settings
+            {t('Open Settings')}
           </button>
         </>
       ) : (
         <>
           <Clapperboard />
-          <h2>No Revs this week</h2>
-          <p>Short videos posted from Torq or Q-Tube show here for a week.</p>
+          <h2>{t('No Revs this week')}</h2>
+          <p>
+            {t('Short videos posted from Torq or Q-Tube show here for a week.')}
+          </p>
         </>
       )}
     </div>

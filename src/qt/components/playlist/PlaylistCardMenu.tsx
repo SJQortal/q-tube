@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { Bookmark, BookmarkCheck, Copy, MoreVertical, PenLine, Trash2 } from 'lucide-react';
 import { copyAndSay } from '../../lib/clipboard';
+import { t } from '../../lib/i18n.ts';
 import { deletePlaylistFlow, useSession } from '../../lib/queries';
 import { isMine } from '../../lib/service';
 import { toast } from '../../lib/store';
@@ -14,14 +15,14 @@ import '../../styles/playlist.css';
 export function SavePlaylistButton({ p, size = 'sm' }: { p: PlaylistRef; size?: 'sm' | 'md' }) {
   const s = useSavedPlaylist(p);
   return (
-    <Button size={size} icon={s.saved ? <BookmarkCheck /> : <Bookmark />} className={clsx('pl-save', s.saved && 'on')} disabled={s.busy} onClick={s.toggle} data-tip={s.saved ? 'Remove from Saved' : 'Save this playlist'}>
-      {s.saved ? 'Saved' : 'Save'}
+    <Button size={size} icon={s.saved ? <BookmarkCheck /> : <Bookmark />} className={clsx('pl-save', s.saved && 'on')} disabled={s.busy} onClick={s.toggle} data-tip={s.saved ? t('Remove from Saved') : t('Save this playlist')}>
+      {s.saved ? t('Saved') : t('Save')}
     </Button>
   );
 }
 
-/** The ⋯ menu of a playlist card. Clicks stay in the menu (the card around it is a link). */
-export function PlaylistCardMenu({ p, className }: { p: PlaylistRef; className?: string }) {
+/** The ⋯ menu of a playlist card (`songs`: how many it has beside its videos). Clicks stay in the menu (the card around it is a link). */
+export function PlaylistCardMenu({ p, songs, className }: { p: PlaylistRef; songs?: number; className?: string }) {
   const session = useSession();
   const own = Boolean(session) && isMine(p.name);
   const s = useSavedPlaylist(p);
@@ -33,7 +34,7 @@ export function PlaylistCardMenu({ p, className }: { p: PlaylistRef; className?:
     <span className={clsx('plc-menu', className)} onClick={keep} onPointerDown={(e) => e.stopPropagation()}>
       <Menu
         trigger={(open) => (
-          <IconButton label="Playlist actions" size="sm" onClick={open}>
+          <IconButton label={t('Playlist actions')} size="sm" onClick={open}>
             <MoreVertical />
           </IconButton>
         )}
@@ -47,16 +48,16 @@ export function PlaylistCardMenu({ p, className }: { p: PlaylistRef; className?:
                 s.toggle();
               }}
             >
-              {s.saved ? 'Remove from Saved' : 'Save playlist'}
+              {s.saved ? t('Remove from Saved') : t('Save playlist')}
             </MenuItem>
             <MenuItem
               icon={<Copy />}
               onClick={() => {
                 close();
-                copyAndSay(playlistLink(p), () => toast.success('Playlist link copied', 'Paste it in Q-Chat, a Q-App or a message.'));
+                copyAndSay(playlistLink(p, songs), () => toast.success(t('Playlist link copied'), t('Paste it in Q-Chat, a Q-App or a message.')));
               }}
             >
-              Copy link
+              {t('Copy link')}
             </MenuItem>
             {own && (
               <>
@@ -68,7 +69,7 @@ export function PlaylistCardMenu({ p, className }: { p: PlaylistRef; className?:
                     openPlaylistEditor({ mode: 'edit', name: p.name, identifier: p.identifier });
                   }}
                 >
-                  Edit playlist
+                  {t('Edit playlist')}
                 </MenuItem>
                 <MenuItem
                   icon={<Trash2 />}
@@ -78,7 +79,7 @@ export function PlaylistCardMenu({ p, className }: { p: PlaylistRef; className?:
                     void deletePlaylistFlow(p);
                   }}
                 >
-                  Delete playlist
+                  {t('Delete playlist')}
                 </MenuItem>
               </>
             )}

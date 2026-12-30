@@ -7,6 +7,7 @@
 // without a video and those outside Movies and TV Series are left out.
 import { dataUrlToObjectUrl, enc, idb, isGo, type SearchRow } from '../../lib/core';
 import { askPublicNode, lightMode, searchRows, type SearchParams } from '../../lib/deepIndex';
+import { t } from '../../lib/i18n.ts';
 import { nodeFetch } from '../../lib/nodeFetch.ts';
 import { loadMeta, playlistSummary, poster } from '../../lib/service';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, loadTitle, peekGroupedSeries, titleKey, type CatalogItem, type CreditEntry, type CreditRole, type RatingSummary, type TitleRef } from '../../lib/subscreen';
@@ -59,6 +60,8 @@ export interface Film {
   quality?: number;
   episodes?: number;
   seasons?: number;
+  /** It has a hover clip (queries.ts useHoverClip). */
+  clip?: boolean;
   score?: [number, number];
   roles: CreditRole[];
   character?: string;
@@ -205,6 +208,7 @@ async function readTitle(ref: TitleRef, o: { fresh?: boolean; row?: SearchRow; p
     duration: item.duration,
     quality: resolveCatalogQuality(item),
     empty: !doc?.videoReference || undefined,
+    clip: meta.clip || undefined,
     // Read from the node just now: today's version, whichever that is.
     u: o.row?.updated ?? (kept ? Number((meta.raw as { __updated?: unknown }).__updated) || 0 : Date.now()),
   };
@@ -344,7 +348,7 @@ export class PersonLoad {
     this.again = 0;
     for (const [key, state] of this.asked) if (state === 'done') this.asked.delete(key);
     await this.start({ force: true });
-    if (this.missed) throw new Error('Your node did not answer in time.');
+    if (this.missed) throw new Error(t('Your node did not answer in time.'));
   };
 
   more = (): void => {
@@ -777,6 +781,7 @@ export class PersonLoad {
         quality: facts?.quality,
         episodes: facts?.episodes,
         seasons: facts?.seasons,
+        clip: facts?.clip,
         score: this.scoreOf(ref) ?? facts?.score,
         roles: CREDIT_ROLES.filter((r) => mine.some((e) => e.role === r)),
         character: actor?.character,

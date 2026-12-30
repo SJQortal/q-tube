@@ -1,4 +1,5 @@
 // Playlist helpers shared by pages and cards (small, loaded with the app).
+import { inThisApp } from '../../lib/appName';
 import { useSavedPlaylists, useToggleSavedPlaylist } from '../../lib/queries';
 import { useUi, type PlaylistStudio } from '../../lib/store';
 
@@ -14,8 +15,11 @@ export function openPlaylistEditor(s: Omit<PlaylistStudio, 'kind'>): void {
   useUi.getState().openStudio({ kind: 'playlist', ...s });
 }
 
-/** The link others can open: `qortal://APP/Q-Tube/playlist/<name>/<identifier>`. */
-export const playlistLink = (p: { name: string; identifier: string }) => `qortal://APP/Q-Tube/playlist/${encodeURIComponent(p.name)}/${encodeURIComponent(p.identifier)}`;
+/** The link others can open: `qortal://APP/Q-Tube/playlist/<name>/<identifier>`. One with songs opens in the copy that is in use: older versions show only its videos. */
+export function playlistLink(p: { name: string; identifier: string }, songs?: number): string {
+  const link = `qortal://APP/Q-Tube/playlist/${encodeURIComponent(p.name)}/${encodeURIComponent(p.identifier)}`;
+  return songs ? inThisApp(link) : link;
+}
 
 /** Whether the playlist is in one of your saved lists, and a toggle (into Watch later's list when saving). */
 export function useSavedPlaylist(p: PlaylistRef) {

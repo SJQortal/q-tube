@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { appKindLabel, appOfAddress } from '../lib/appLinks.ts';
 import { mentionsIn } from '../lib/commentTree.ts';
 import { linkify } from '../lib/format';
+import { t } from '../lib/i18n.ts';
 import { seekActive } from '../lib/playerBus';
 import { channelPath, Link } from '../lib/router';
 import { nameData } from '../lib/service';
@@ -61,7 +62,7 @@ function AppChip({
       href={url}
       rel="noopener noreferrer nofollow"
       className="app-chip"
-      title={`Open ${app.name} (${label})`}
+      title={t('Open {name} ({kind})', { name: app.name, kind: label })}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();

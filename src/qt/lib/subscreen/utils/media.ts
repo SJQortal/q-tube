@@ -1,4 +1,6 @@
 // Ported from Subscreen src/utils/media.ts @ ee4455e; keep in step with it.
+import { locale, t } from '../../i18n.ts';
+
 export function getVideoDuration(file: File): Promise<number> {
   return new Promise((resolve) => {
     const video = document.createElement('video');
@@ -72,10 +74,10 @@ export function formatDuration(seconds?: number) {
   const minutes = Math.floor((total % 3600) / 60);
   const rest = total % 60;
   if (hours > 0) {
-    return `${hours}h ${minutes}m`;
+    return t('{hours}h {minutes}m', { hours, minutes });
   }
-  if (minutes > 0) return `${minutes}m`;
-  return `${rest}s`;
+  if (minutes > 0) return t('{minutes}m', { minutes });
+  return t('{seconds}s', { seconds: rest });
 }
 
 export function normalizeFileSize(value: unknown): number | undefined {
@@ -93,9 +95,17 @@ export function formatFileSize(bytes?: number) {
   const size = normalizeFileSize(bytes);
   if (!size) return '';
   if (size < 1024) return `${Math.round(size)} B`;
-  if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KB`;
-  if (size < 1024 ** 3) return `${(size / 1024 ** 2).toFixed(1)} MB`;
-  return `${(size / 1024 ** 3).toFixed(1)} GB`;
+  if (size < 1024 ** 2) return `${oneDigit(size / 1024)} KB`;
+  if (size < 1024 ** 3) return `${oneDigit(size / 1024 ** 2)} MB`;
+  return `${oneDigit(size / 1024 ** 3)} GB`;
+}
+
+function oneDigit(value: number) {
+  return value.toLocaleString(locale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
 }
 
 export const QUALITY_STEPS = [360, 480, 720, 1080, 1440, 2160, 4320] as const;
@@ -354,9 +364,11 @@ export function formatTimeLeft(seconds?: number) {
   if (minutes >= 60) {
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
-    return rest ? `${hours}h ${rest}m left` : `${hours}h left`;
+    return rest
+      ? t('{hours}h {minutes}m left', { hours, minutes: rest })
+      : t('{hours}h left', { hours });
   }
-  return `${minutes} min left`;
+  return t('{minutes} min left', { minutes });
 }
 
 /** Headline for a QDN fetch status from qapp-core's useResourceStatus. */

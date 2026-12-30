@@ -6,7 +6,9 @@ import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CategoryIcon } from '../../components/CategoryIcon';
 import { Spinner } from '../../components/ui';
+import { num } from '../../lib/format';
 import { genreName } from '../../lib/genres';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import type { CatalogItem } from '../../lib/subscreen/types/title';
 import {
   DEFAULT_BROWSE,
@@ -44,17 +46,17 @@ function SearchField({ value, kind, onChange }: { value: string; kind: CatalogKi
   useEffect(() => {
     latest.current = onChange;
   });
-  const send = (t: string) => {
-    setSent(t);
-    latest.current(t);
+  const send = (typed: string) => {
+    setSent(typed);
+    latest.current(typed);
   };
   useEffect(() => {
     if (text === value) return;
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setSent(text);
       latest.current(text);
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [text, value]);
   return (
     <label className="scr-search">
@@ -66,8 +68,8 @@ function SearchField({ value, kind, onChange }: { value: string; kind: CatalogKi
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}
-        placeholder={kind === 'movies' ? 'Search movies, cast and crew' : 'Search series, cast and crew'}
-        aria-label={kind === 'movies' ? 'Search movies' : 'Search TV series'}
+        placeholder={kind === 'movies' ? t('Search movies, cast and crew') : t('Search series, cast and crew')}
+        aria-label={kind === 'movies' ? t('Search movies') : t('Search TV series')}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -89,9 +91,9 @@ function GenreChips({ kind, genres, chosen, onChange }: { kind: CatalogKind; gen
   const row = useRef<HTMLDivElement>(null);
   useShowChosen(row, `${chosen.join()}/${genres.length}`);
   return (
-    <div ref={row} className="chips scr-genres" role="group" aria-label={kind === 'movies' ? 'Movie genres' : 'Series genres'}>
+    <div ref={row} className="chips scr-genres" role="group" aria-label={kind === 'movies' ? t('Movie genres') : t('Series genres')}>
       <button type="button" className="chip" aria-pressed={chosen.length === 0} onClick={() => onChange([])}>
-        All
+        {tc('genres', 'All')}
       </button>
       {genres.map((g) => {
         const on = chosen.includes(g.id);
@@ -162,8 +164,8 @@ export function CatalogToolbar({
 
   // The filters that are on, each with a way to take it off (the text and genre have their own).
   const active: { key: string; label: string; off: Partial<CatalogBrowse> }[] = [];
-  if (year) active.push({ key: 'year', label: year.endsWith('+') ? `From ${year.slice(0, -1)}` : year, off: { year: '', yearFrom: '' } });
-  if (browse.minRating !== '') active.push({ key: 'rating', label: `Rated ${browse.minRating}+`, off: { minRating: '' } });
+  if (year) active.push({ key: 'year', label: year.endsWith('+') ? t('From {year}', { year: year.slice(0, -1) }) : year, off: { year: '', yearFrom: '' } });
+  if (browse.minRating !== '') active.push({ key: 'rating', label: t('Rated {score}+', { score: String(browse.minRating) }), off: { minRating: '' } });
   if (browse.minQuality !== '') active.push({ key: 'quality', label: qualityFilterLabel(browse.minQuality), off: { minQuality: '' } });
   if (browse.length !== 'any') active.push({ key: 'length', label: lengthText(kind, browse.length), off: { length: 'any' } });
   if (browse.progress !== 'any') active.push({ key: 'progress', label: progressText(browse.progress), off: { progress: 'any' } });
@@ -182,8 +184,12 @@ export function CatalogToolbar({
     total === 0
       ? ''
       : filtered
-        ? `${resultCount} of ${total}${moreAvailable ? ' loaded' : ''} ${total === 1 ? 'title' : 'titles'}`
-        : `${resultCount}${moreAvailable ? '+' : ''} ${resultCount === 1 && !moreAvailable ? 'title' : 'titles'}`;
+        ? moreAvailable
+          ? tn(total, '{count} of {n} loaded title', '{count} of {n} loaded titles', { count: num(resultCount) })
+          : tn(total, '{count} of {n} title', '{count} of {n} titles', { count: num(resultCount) })
+        : moreAvailable
+          ? tn(resultCount, '{n}+ titles', '{n}+ titles')
+          : tn(resultCount, '{n} title', '{n} titles');
 
   return (
     <div className="scr-toolbar">
@@ -192,13 +198,13 @@ export function CatalogToolbar({
         <div className="scr-toolbar-controls">
           <label className="scr-sort">
             <span id={sortId} className="sr-only">
-              Sort
+              {tc('verb', 'Sort')}
             </span>
             <select className="select" aria-labelledby={sortId} value={browse.sort} onChange={(e) => onChange({ sort: e.target.value as CatalogSort })}>
               {/* Continue watching lists the title watched last first by default (useCatalogData). */}
               {sortsForKind(kind).map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.value === DEFAULT_BROWSE.sort && browse.progress === 'continue' ? 'Last watched' : o.label}
+                  {o.value === DEFAULT_BROWSE.sort && browse.progress === 'continue' ? t('Last watched') : o.label}
                 </option>
               ))}
             </select>
@@ -215,7 +221,7 @@ export function CatalogToolbar({
             }}
           >
             <SlidersHorizontal />
-            <span>Filters</span>
+            <span>{t('Filters')}</span>
             {sheetCount > 0 && <span className="scr-filters-count">{sheetCount}</span>}
           </button>
         </div>
@@ -237,18 +243,18 @@ export function CatalogToolbar({
 
       <div className="scr-toolbar-status">
         {active.length > 0 && (
-          <div className="scr-active" aria-label="Filters on">
+          <div className="scr-active" aria-label={tc('active', 'Filters on')}>
             {active.map((f) => (
-              <button key={f.key} type="button" className="scr-active-chip" onClick={() => onChange(f.off)} aria-label={`Remove filter ${f.label}`}>
+              <button key={f.key} type="button" className="scr-active-chip" onClick={() => onChange(f.off)} aria-label={t('Remove filter {filter}', { filter: f.label })}>
                 <span className="truncate">{f.label}</span>
                 <X aria-hidden="true" />
               </button>
             ))}
             {/* What goes with the chosen genre: "+ Comedy" shows the titles that are both. */}
             {also.length > 0 && (
-              <div className="scr-also" role="group" aria-label="Add a genre">
+              <div className="scr-also" role="group" aria-label={t('Add a genre')}>
                 {also.map((g) => (
-                  <button key={g.id} type="button" className="chip" aria-label={`Also ${genreLabel(g, kind)}`} onClick={() => onChange({ genres: [...browse.genres, g.id] })}>
+                  <button key={g.id} type="button" className="chip" aria-label={t('Also {genre}', { genre: genreLabel(g, kind) })} onClick={() => onChange({ genres: [...browse.genres, g.id] })}>
                     <Plus aria-hidden="true" /> {genreLabel(g, kind)}
                   </button>
                 ))}
@@ -256,17 +262,17 @@ export function CatalogToolbar({
             )}
             {active.length > 1 && (
               <button type="button" className="scr-clear" onClick={onClearFilters}>
-                Clear all
+                {tc('filters', 'Clear all')}
               </button>
             )}
           </div>
         )}
         <span className="scr-count" role="status">
           {countLabel}
-          {hiddenCount > 0 && <span> · {hiddenCount} hidden</span>}
+          {hiddenCount > 0 && <span> · {tn(hiddenCount, '{n} hidden', '{n} hidden')}</span>}
           {ratingsLoading && (
             <span className="scr-checking">
-              <Spinner /> Loading ratings
+              <Spinner /> {t('Loading ratings')}
             </span>
           )}
           {checkingLabel && (
@@ -274,7 +280,7 @@ export function CatalogToolbar({
               <Spinner /> {checkingLabel}
             </span>
           )}
-          {!checkingLabel && hiddenWithoutQuality > 0 && <span> · {hiddenWithoutQuality} without quality info hidden</span>}
+          {!checkingLabel && hiddenWithoutQuality > 0 && <span> · {tn(hiddenWithoutQuality, '{n} without quality info hidden', '{n} without quality info hidden')}</span>}
         </span>
       </div>
     </div>

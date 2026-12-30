@@ -2,6 +2,7 @@
 // BCP-47 tag, storing it in a form old readers still understand, and naming it for the menu.
 // Based on Subscreen src/utils/qTubeSubtitleResources.ts @ ee4455e; changed: full tags (region and
 // script) instead of the base language, names from Intl.DisplayNames, pills and right-to-left.
+import { locale, t, tc } from '../i18n.ts';
 
 /** The ISO 639-1 codes Intl can name (two letters, canonical). */
 export const ISO1 = (
@@ -66,14 +67,14 @@ const NOT_LANGUAGE = /^(und|zxx|mul|mis|q[a-t][a-z])$/;
 type DN = { of(code: string): string | undefined };
 const dnCache = new Map<string, DN | null>();
 /** An Intl.DisplayNames, or null on an engine without it (a very old WebView). */
-function displayNames(locale: string, type: 'language' | 'region' | 'script', fallbackNone: boolean, dialect = false): DN | null {
-  const key = `${locale}|${type}|${fallbackNone}|${dialect}`;
+function displayNames(language: string, type: 'language' | 'region' | 'script', fallbackNone: boolean, dialect = false): DN | null {
+  const key = `${language}|${type}|${fallbackNone}|${dialect}`;
   if (dnCache.has(key)) return dnCache.get(key)!;
   let dn: DN | null = null;
   try {
     const Ctor = (Intl as unknown as { DisplayNames?: new (l: string[], o: Record<string, string>) => DN }).DisplayNames;
     if (typeof Ctor === 'function') {
-      const real = new Ctor([locale], { type, fallback: fallbackNone ? 'none' : 'code', ...(type === 'language' ? { languageDisplay: dialect ? 'dialect' : 'standard' } : {}) });
+      const real = new Ctor([language], { type, fallback: fallbackNone ? 'none' : 'code', ...(type === 'language' ? { languageDisplay: dialect ? 'dialect' : 'standard' } : {}) });
       // of() throws on input that is not a well-formed code: that is "no name" here.
       dn = {
         of: (code: string) => {
@@ -88,8 +89,8 @@ function displayNames(locale: string, type: 'language' | 'region' | 'script', fa
   } catch {
     dn = null;
   }
-  // Only the English ones are kept; autonyms are one per tag and cheap to make again.
-  if (locale === 'en') dnCache.set(key, dn);
+  // Only the English ones and those of the language on screen are kept; autonyms are one per tag and cheap to make again.
+  if (language === 'en' || language === locale()) dnCache.set(key, dn);
   return dn;
 }
 const hasIntlNames = () => displayNames('en', 'language', true) !== null;
@@ -223,7 +224,7 @@ export const baseOf = (tag: string | null | undefined): string | null => (tag ? 
 // ---------------------------------------------------------------- names for the menu
 
 export interface TrackName {
-  /** Menu line 1: "English (India)", "Chinese (Traditional)". */
+  /** Menu line 1: "English (India)", "Chinese (Traditional)". In the language on screen, as it is written inside a sentence (capital() for a line of its own). */
   name: string;
   /** The language's own name when it differs ("繁體中文", "português (Brasil)"). */
   autonym?: string;
@@ -231,6 +232,10 @@ export interface TrackName {
   pills: string[];
   /** The full name, for titles ("Chinese (Traditional, Taiwan)"). */
   title: string;
+  /** The full name in English, whatever the language on screen: what is published, and found by a search too. */
+  english: string;
+  /** No language is known for it. */
+  unknown?: boolean;
   dir: 'ltr' | 'rtl';
 }
 
@@ -270,7 +275,7 @@ function chineseIsTofu(): boolean {
 
 const SCRIPT_PILL: Record<string, string> = { Hans: '简', Hant: '繁', Latn: 'Abc', Cyrl: 'Абв' };
 function scriptPill(script: string): string {
-  if ((script === 'Hans' || script === 'Hant') && chineseIsTofu()) return script === 'Hans' ? 'Simp.' : 'Trad.';
+  if ((script === 'Hans' || script === 'Hant') && chineseIsTofu()) return script === 'Hans' ? tc('Simplified Chinese', 'Simp.') : tc('Traditional Chinese', 'Trad.');
   return SCRIPT_PILL[script] ?? script;
 }
 
@@ -283,6 +288,11 @@ function englishName(p: Parts): string | null {
   const extra = [p.script && (FALLBACK_SCRIPT[p.script] ?? p.script), p.region && (FALLBACK_REGION[p.region] ?? p.region)].filter(Boolean);
   return extra.length ? `${lang} (${extra.join(', ')})` : lang;
 }
+/** In the language on screen; in English where that has no name for it. */
+const shownName = (p: Parts): string | null => (locale() !== 'en' && displayNames(locale(), 'language', true)?.of(join(p))) || englishName(p);
+
+/** A language's name on a line of its own: many languages write it small inside a sentence ("français"). */
+export const capital = (name: string): string => name.charAt(0).toLocaleUpperCase(locale()) + name.slice(1);
 
 function textDirection(tag: string, language: string): 'ltr' | 'rtl' {
   try {
@@ -301,7 +311,7 @@ const names = new Map<string, TrackName>();
 
 /** How a track's language reads in the menu. A null or unknown tag is "Unknown language". */
 export function trackName(tag: string | null | undefined, raw?: string | null): TrackName {
-  const key = `${tag ?? ''}|${raw ?? ''}`;
+  const key = `${locale()}|${tag ?? ''}|${raw ?? ''}`;
   const hit = names.get(key);
   if (hit) return hit;
   const out = makeName(tag, raw);
@@ -313,28 +323,30 @@ export function trackName(tag: string | null | undefined, raw?: string | null): 
 function makeName(tag: string | null | undefined, raw?: string | null): TrackName {
   const unknown = (): TrackName => {
     const r = String(raw ?? tag ?? '').trim();
-    return { name: 'Unknown language', pills: r ? [r.slice(0, 12)] : [], title: 'Unknown language', dir: 'ltr' };
+    return { name: t('Unknown language'), pills: r ? [r.slice(0, 12)] : [], title: t('Unknown language'), english: 'Unknown language', unknown: true, dir: 'ltr' };
   };
   if (!tag) return unknown();
   const p = parts(tag);
   if (!p || NOT_LANGUAGE.test(p.language)) return unknown();
-  const full = englishName(p);
-  if (!full) {
+  const inEnglish = englishName(p);
+  if (!inEnglish) {
     // No name for it: the code, when there is no Intl to ask.
-    if (!hasIntlNames()) return { name: tag, pills: [], title: tag, dir: textDirection(tag, p.language) };
+    if (!hasIntlNames()) return { name: tag, pills: [], title: tag, english: tag, dir: textDirection(tag, p.language) };
     return unknown();
   }
+  const full = shownName(p) ?? inEnglish;
   const chinese = p.language === 'zh' || p.language === 'yue';
   // zh-TW: the script that goes with the region (Traditional), shown as a pill and in the title.
   const implied = chinese && p.region && !p.script ? likelyScript(p.language, p.region) : undefined;
   const script = p.script ?? implied;
-  let title = implied ? (englishName({ ...p, script: implied }) ?? full) : full;
+  let title = implied ? (shownName({ ...p, script: implied }) ?? full) : full;
+  let english = implied ? (englishName({ ...p, script: implied }) ?? inEnglish) : inEnglish;
   let name = full;
-  if (chinese && script) name = englishName({ language: p.language, script }) ?? full;
-  else if (p.region && full.length > 28) name = englishName({ language: p.language, script: p.script }) ?? full;
+  if (chinese && script) name = shownName({ language: p.language, script }) ?? full;
+  else if (p.region && full.length > 28) name = shownName({ language: p.language, script: p.script }) ?? full;
   const pills: string[] = [];
   if (script) pills.push(scriptPill(script));
-  if (p.region) pills.push(p.region === '419' ? 'LatAm' : p.region);
+  if (p.region) pills.push(p.region === '419' ? t('LatAm') : p.region);
   let autonym: string | undefined;
   try {
     // The language's own name as its speakers write it (简体中文, not 中文（简体）).
@@ -344,13 +356,14 @@ function makeName(tag: string | null | undefined, raw?: string | null): TrackNam
     autonym = undefined;
   }
   if (p.language === 'hi' && p.script === 'Latn') {
-    name = title = 'Hindi (Latin script)';
+    english = 'Hindi (Latin script)';
+    name = title = t('Hindi (Latin script)');
     autonym = 'Hinglish';
   }
-  return { name, autonym, pills, title, dir: textDirection(tag, p.language) };
+  return { name, autonym, pills, title, english, dir: textDirection(tag, p.language) };
 }
 
-/** The base language's English name (en-IN → "English"), for sorting. */
+/** The base language's name (en-IN → "English"), for sorting. */
 export function baseName(tag: string | null): string {
   const b = baseOf(tag);
   return b ? trackName(b).name : '';

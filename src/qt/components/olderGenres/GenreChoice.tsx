@@ -2,10 +2,17 @@
 // the list of all of them.
 import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { genreName, GENRES_MAX, type GenreKind } from '../../lib/genres';
+import {
+  GENRE_WORDS,
+  genreName,
+  GENRES_MAX,
+  type FiledKind,
+} from '../../lib/genres';
+import { tc } from '../../lib/i18n.ts';
 import { CategoryIcon } from '../CategoryIcon';
 import { GenrePicker } from '../GenrePicker';
 import { GenrePopup } from '../GenrePopup';
+import { T } from '../T';
 
 export function GenreChoice({
   kind,
@@ -15,7 +22,8 @@ export function GenreChoice({
   what,
   disabled,
 }: {
-  kind: GenreKind;
+  /** What to pick from: `music` for the kinds of music. */
+  kind: FiledKind;
   /** Always there, picked or not, and first. */
   likely: readonly number[];
   value: readonly number[];
@@ -26,14 +34,14 @@ export function GenreChoice({
 }) {
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
-  const words = kind === 'video' ? 'categories' : 'genres';
+  const words = GENRE_WORDS[kind];
   const shown = [...likely, ...value.filter((g) => !likely.includes(g))];
   const close = (refocus = true) => {
     setOpen(false);
     if (refocus) more.current?.focus({ preventScroll: true });
   };
   return (
-    <div className="og-picks" role="group" aria-label={`New ${words}: ${what}`}>
+    <div className="og-picks" role="group" aria-label={words.newFor(what)}>
       {shown.map((g) => {
         const on = value.includes(g);
         return (
@@ -60,14 +68,11 @@ export function GenreChoice({
         disabled={disabled}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        <Plus aria-hidden="true" /> {shown.length ? 'More' : `Choose ${words}`}
+        <Plus aria-hidden="true" />{' '}
+        {shown.length ? tc('to pick', 'More') : words.choose}
       </button>
       {open && !disabled && (
-        <GenrePopup
-          anchor={more}
-          title={kind === 'video' ? 'Categories' : 'Genres'}
-          onClose={close}
-        >
+        <GenrePopup anchor={more} title={words.title} onClose={close}>
           {(focus) => (
             <GenrePicker
               kind={kind}
@@ -77,7 +82,11 @@ export function GenreChoice({
               focus={focus}
             >
               <p className="genre-for truncate">
-                For <b>{what}</b>
+                <T
+                  text="For <b>{what}</b>"
+                  tags={{ b: (x) => <b>{x}</b> }}
+                  vars={{ what }}
+                />
               </p>
             </GenrePicker>
           )}

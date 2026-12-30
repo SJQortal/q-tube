@@ -2,7 +2,7 @@
 // to the page that gives them some (pages/OlderGenres.tsx).
 import { ChevronRight, Tags } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { num } from '../../lib/format';
+import { tn } from '../../lib/i18n.ts';
 import { picturesLoaded } from '../../lib/likeIndex';
 import { lastLeft } from '../../lib/olderGenres/left';
 import { useOlderTitles } from '../../lib/olderGenres/useOlderTitles';
@@ -35,9 +35,11 @@ export function OlderLeft({ name }: { name: string }) {
     <Link to={channelPath(name, 'genres')} className="og-left">
       <Tags />
       <span>
-        {left === 1
-          ? '1 older title needs new genres'
-          : `${num(left)} older titles need new genres`}
+        {tn(
+          left,
+          '{n} older title needs new genres',
+          '{n} older titles need new genres'
+        )}
       </span>
       <ChevronRight />
     </Link>

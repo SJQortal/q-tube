@@ -1,6 +1,7 @@
 // What a subtitle file's lines say about it: the Chinese or Serbian script, and whether it looks
 // like subtitles for deaf and hard of hearing or forced subtitles. Only suggestions: nothing here
 // changes a track by itself.
+import { msg, t, tr } from '../i18n.ts';
 import { cueText, type Cue } from './cues';
 import type { SubKind } from './find';
 
@@ -89,16 +90,22 @@ const ADVERT = /opensubtitles|subscene|\byts\b|addic7ed|www\.|https?:\/\/|subtit
 /** Cues that advertise a site, by their index. */
 export const advertLines = (cues: Cue[]): number[] => cues.flatMap((c, k) => (ADVERT.test(cueText(c)) ? [k] : []));
 
-const SCRIPTS: [name: string, test: RegExp, bases: string[]][] = [
-  ['Chinese or Japanese', /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/gu, ['zh', 'yue', 'ja', 'cmn', 'nan', 'hak', 'ko']],
-  ['Korean', /\p{Script=Hangul}/gu, ['ko']],
-  ['Cyrillic', /\p{Script=Cyrillic}/gu, ['ru', 'uk', 'be', 'bg', 'sr', 'mk', 'kk', 'ky', 'mn', 'tg', 'tt', 'ba', 'cv', 'ce', 'os', 'ab', 'av', 'kv', 'bs', 'uz', 'az', 'sh', 'cu']],
-  ['Arabic', /\p{Script=Arabic}/gu, ['ar', 'fa', 'ur', 'ps', 'ckb', 'ku', 'sd', 'ug', 'ms', 'pa', 'ks', 'az']],
-  ['Hebrew', /\p{Script=Hebrew}/gu, ['he', 'yi']],
-  ['Devanagari', /\p{Script=Devanagari}/gu, ['hi', 'mr', 'ne', 'sa', 'sd', 'ks']],
-  ['Thai', /\p{Script=Thai}/gu, ['th']],
-  ['Greek', /\p{Script=Greek}/gu, ['el']],
+const SCRIPTS: [says: string, test: RegExp, bases: string[]][] = [
+  [msg('Most letters here are Chinese or Japanese. Check the language.'), /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/gu, ['zh', 'yue', 'ja', 'cmn', 'nan', 'hak', 'ko']],
+  [msg('Most letters here are Korean. Check the language.'), /\p{Script=Hangul}/gu, ['ko']],
+  [msg('Most letters here are Cyrillic. Check the language.'), /\p{Script=Cyrillic}/gu, ['ru', 'uk', 'be', 'bg', 'sr', 'mk', 'kk', 'ky', 'mn', 'tg', 'tt', 'ba', 'cv', 'ce', 'os', 'ab', 'av', 'kv', 'bs', 'uz', 'az', 'sh', 'cu']],
+  [msg('Most letters here are Arabic. Check the language.'), /\p{Script=Arabic}/gu, ['ar', 'fa', 'ur', 'ps', 'ckb', 'ku', 'sd', 'ug', 'ms', 'pa', 'ks', 'az']],
+  [msg('Most letters here are Hebrew. Check the language.'), /\p{Script=Hebrew}/gu, ['he', 'yi']],
+  [msg('Most letters here are Devanagari. Check the language.'), /\p{Script=Devanagari}/gu, ['hi', 'mr', 'ne', 'sa', 'sd', 'ks']],
+  [msg('Most letters here are Thai. Check the language.'), /\p{Script=Thai}/gu, ['th']],
+  [msg('Most letters here are Greek. Check the language.'), /\p{Script=Greek}/gu, ['el']],
 ];
+const LOOKS_LIKE = {
+  Hans: msg('These lines look like Simplified Chinese.'),
+  Hant: msg('These lines look like Traditional Chinese.'),
+  Cyrl: msg('These lines look like Serbian in Cyrillic letters.'),
+  Latn: msg('These lines look like Serbian in Latin letters.'),
+};
 
 export interface Hint {
   key: 'cc' | 'forced' | 'script' | 'letters' | 'ads' | 'cut';
@@ -113,26 +120,26 @@ export function hintsFor(d: { cues: Cue[]; tag: string | null; kind: SubKind }, 
   if (!d.cues.length) return out;
   const text = d.cues.slice(0, 1500).map(cueText).join('\n');
   const base = d.tag ? d.tag.split('-')[0] : null;
-  if (d.kind === 'subtitles' && looksCC(d.cues)) out.push({ key: 'cc', text: 'These lines also describe sounds or name who is speaking. Mark them as made for deaf and hard of hearing (CC)?', apply: { kind: 'sdh' } });
-  else if (d.kind === 'subtitles' && looksForced(d.cues, videoSeconds)) out.push({ key: 'forced', text: 'Only a few lines for this length. Are these forced subtitles (only signs and lines in other languages)?', apply: { kind: 'forced' } });
+  if (d.kind === 'subtitles' && looksCC(d.cues)) out.push({ key: 'cc', text: t('These lines also describe sounds or name who is speaking. Mark them as made for deaf and hard of hearing (CC)?'), apply: { kind: 'sdh' } });
+  else if (d.kind === 'subtitles' && looksForced(d.cues, videoSeconds)) out.push({ key: 'forced', text: t('Only a few lines for this length. Are these forced subtitles (only signs and lines in other languages)?'), apply: { kind: 'forced' } });
   const script = scriptOf(base, text);
   if (script && base && !new RegExp(`-${script}\\b`).test(d.tag!)) {
     const region = /^zh-(TW|HK|MO|CN|SG)$/.exec(d.tag!)?.[1];
     const implied = region ? (region === 'CN' || region === 'SG' ? 'Hans' : 'Hant') : null;
-    const words = { Hans: 'Simplified Chinese', Hant: 'Traditional Chinese', Cyrl: 'Serbian in Cyrillic letters', Latn: 'Serbian in Latin letters' }[script];
-    if (implied !== script) out.push({ key: 'script', text: `These lines look like ${words}.`, apply: { tag: `${base}-${script}` } });
+    const words = LOOKS_LIKE[script as keyof typeof LOOKS_LIKE];
+    if (implied !== script) out.push({ key: 'script', text: tr(words), apply: { tag: `${base}-${script}` } });
   }
   if (base) {
     const letters = text.match(/\p{L}/gu)?.length ?? 0;
-    for (const [name, re, bases] of SCRIPTS) {
+    for (const [says, re, bases] of SCRIPTS) {
       const n = text.match(re)?.length ?? 0;
       if (letters > 40 && n / letters > 0.5 && !bases.includes(base)) {
-        out.push({ key: 'letters', text: `Most letters here are ${name}. Check the language.` });
+        out.push({ key: 'letters', text: tr(says) });
         break;
       }
     }
   }
   const last = d.cues.reduce((m, c) => Math.max(m, c.end), 0);
-  if (videoSeconds && last > videoSeconds + 60) out.push({ key: 'cut', text: 'The last line comes after the video has ended: the timing may be for another version of it.' });
+  if (videoSeconds && last > videoSeconds + 60) out.push({ key: 'cut', text: t('The last line comes after the video has ended: the timing may be for another version of it.') });
   return out;
 }

@@ -1,12 +1,17 @@
 import clsx from 'clsx';
 import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
   Circle,
   Clapperboard,
   FileVideo,
   LogIn,
+  Plus,
   RefreshCw,
   Square,
   SwitchCamera,
+  Trash2,
   Video,
   Volume2,
   VolumeX,
@@ -14,13 +19,14 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HOST } from '../../lib/core';
 import { bytes } from '../../lib/format';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { useActiveName, useRecentNames, useSession, useSetActiveName } from '../../lib/queries';
 import {
   captionLayer,
   clock,
   closeQuickRev,
   prepareRevVideo,
-  publishRev,
+  publishRevs,
   releasePrepared,
   REV_ACCEPT,
   revLink,
@@ -36,11 +42,12 @@ import {
   REV_MAX_BYTES,
   REV_MAX_MS,
 } from '../../lib/revLimits.ts';
+import { movedBy, newRevSetId, REV_SET_MAX } from '../../lib/revSet.ts';
 import { noNameText, signIn } from '../../lib/service';
 import { confirmDialog, errorText, isHubDecline, toast } from '../../lib/store';
 import { NameSwitch } from '../NameSwitch';
 import { MentionBox } from '../MentionBox';
-import { Banner, Button, Modal, Spinner } from '../ui';
+import { Banner, Button, IconButton, Modal, Spinner } from '../ui';
 import { openWebLink } from '../WebLink';
 import { RevStage } from './RevStage';
 
@@ -79,8 +86,13 @@ interface AutoStop {
 
 const autoStopNote = (s: AutoStop) =>
   s.why === 'size'
-    ? `The recording stopped at ${clock(s.ms)}: a Rev can be at most ${bytes(REV_MAX_BYTES)}.`
-    : `The recording stopped at ${clock(REV_MAX_MS)}, the longest a Rev can be.`;
+    ? t('The recording stopped at {time}: a Rev can be at most {size}.', {
+        time: clock(s.ms),
+        size: bytes(REV_MAX_BYTES),
+      })
+    : t('The recording stopped at {time}, the longest a Rev can be.', {
+        time: clock(REV_MAX_MS),
+      });
 
 /**
  * Records up to 3 minutes from the camera, in a 9:16 frame. It stops by itself at 3:00, or
@@ -252,7 +264,7 @@ function Recorder({
         />
         {!stream && (
           <div className="qrev-camera-wait">
-            <Spinner /> Starting the camera…
+            <Spinner /> {t('Starting the camera…')}
           </div>
         )}
         {recording && (
@@ -261,7 +273,11 @@ function Recorder({
             {full.bySize && (
               <>
                 {' '}
-                · {bytes(recorded)} of {bytes(REV_MAX_BYTES)}
+                ·{' '}
+                {t('{size} of {most}', {
+                  size: bytes(recorded),
+                  most: bytes(REV_MAX_BYTES),
+                })}
               </>
             )}
           </span>
@@ -275,7 +291,7 @@ function Recorder({
         <button
           type="button"
           className="rev-round"
-          aria-label="Switch camera"
+          aria-label={t('Switch camera')}
           disabled={recording || busy}
           onClick={() => {
             setStream(null);
@@ -287,7 +303,7 @@ function Recorder({
         <button
           type="button"
           className={clsx('qrev-rec-btn', recording && 'on')}
-          aria-label={recording ? 'Stop recording' : 'Start recording'}
+          aria-label={t(recording ? 'Stop recording' : 'Start recording')}
           disabled={!stream || busy}
           onClick={recording ? () => stop() : start}
         >
@@ -302,15 +318,28 @@ function Recorder({
 
 const Checking = () => (
   <div className="qrev-reading" role="status">
-    <Spinner /> Checking the video…
+    <Spinner /> {t('Checking the video…')}
   </div>
 );
 
 type Step = 'pick' | 'record' | 'edit' | 'posting';
 
+/** One of the Revs to post. */
+interface Clip {
+  prepared: PreparedRev;
+  caption: string;
+  /** Why its recording stopped by itself, shown with it. */
+  note: string | null;
+  /** It came from the camera here, not from a file: it is kept nowhere else. */
+  recorded: boolean;
+}
+
+const nobody: ReadonlySet<string> = new Set();
+
 /**
- * Quick Rev: pick or record a short video, add a caption, post it as a Torq Rev. It shows in
- * Torq's Revs and at the top of Q-Tube's home.
+ * Quick Rev: pick or record short videos, add captions, post them as Torq Revs. They show in
+ * Torq's Revs and at the top of Q-Tube's home. Several are posted together, as a set that plays in
+ * the order they have here.
  */
 export default function QuickRev() {
   const session = useSession();
@@ -319,72 +348,114 @@ export default function QuickRev() {
   const recentNames = useRecentNames();
   const setActiveName = useSetActiveName();
   const [step, setStep] = useState<Step>('pick');
-  const [prepared, setPrepared] = useState<PreparedRev | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [at, setAt] = useState(0);
   const [start] = useState(() => useQuickRev.getState().start);
-  const [reading, setReading] = useState(Boolean(start));
+  // Which of the videos chosen last is being checked.
+  const [reading, setReading] = useState<{ n: number; of: number } | null>(
+    start && { n: 1, of: start.length }
+  );
   const [error, setError] = useState<string | null>(null);
-  // Why a recording stopped by itself, shown with the clip it made.
-  const [note, setNote] = useState<string | null>(null);
-  // The clip came from the camera here, not from a file.
-  const [recorded, setRecorded] = useState(false);
   const pickName = (n: string) => {
     try {
       setActiveName(n);
-      toast.info(`Now posting as ${n}`);
+      toast.info(t('Now posting as {name}', { name: n }));
     } catch (e) {
       setError(errorText(e));
     }
   };
-  const [caption, setCaption] = useState(start?.caption.slice(0, 500) ?? '');
-  // The name part of this Rev already went out under: finishing it goes to the same one.
+  // The name some of them already went out under: finishing goes to the same one.
   const [sentAs, setSentAs] = useState<string | null>(null);
+  // The set they are of, once more than one is posted, and those that are up for sure.
+  const [setId, setSetId] = useState<string | null>(null);
+  const [posted, setPosted] = useState(nobody);
+  const [request, setRequest] = useState<{
+    at: number;
+    of: number;
+    waits: boolean;
+  } | null>(null);
   const [muted, setMuted] = useState(true);
-  const [showing, setShowing] = useState(false);
+  // The one whose video shows: until then its poster does.
+  const [showing, setShowing] = useState<string | null>(null);
   const pick = useRef<HTMLInputElement>(null);
   const capture = useRef<HTMLInputElement>(null);
-  // The latest video being checked; a closed composer or a newer choice drops an older one.
+  // The latest choice being checked; a closed composer or a newer choice drops an older one.
   const takes = useRef(0);
+  const held = useRef(new Set<PreparedRev>());
 
-  useEffect(() => () => releasePrepared(prepared), [prepared]);
+  const several = clips.length > 1;
+  const clip = clips.at(Math.min(at, clips.length - 1));
+  const change = (patch: Partial<Clip>) =>
+    setClips((all) =>
+      all.map((c) =>
+        c.prepared === clip?.prepared ? { ...c, ...patch } : c
+      )
+    );
+
+  // The files of a Rev taken away, and of all of them at the end, are given back.
+  useEffect(() => {
+    const now = new Set(clips.map((c) => c.prepared));
+    for (const p of held.current) if (!now.has(p)) releasePrepared(p);
+    held.current = now;
+  }, [clips]);
   useEffect(
     () => () => {
       takes.current += 1;
+      held.current.forEach(releasePrepared);
+      held.current = new Set();
     },
     []
   );
 
   const take = async (
-    file: File | undefined | null,
+    chosen: { file: File; caption?: string }[],
     stopped: AutoStop | null = null,
-    filmed = false
+    recorded = false
   ) => {
-    if (!file) return;
+    if (!chosen.length) return;
     const run = ++takes.current;
+    const room = REV_SET_MAX - clips.length;
+    const bad: string[] = [];
+    let first = true;
     setError(null);
-    setNote(null);
-    setReading(true);
-    try {
-      const p = await prepareRevVideo(file);
-      if (run !== takes.current) return releasePrepared(p);
-      setShowing(false);
-      setPrepared(p);
-      setSentAs(null);
-      setRecorded(filmed);
-      setNote(stopped ? autoStopNote(stopped) : null);
-      setStep('edit');
-    } catch (e) {
-      if (run !== takes.current) return;
-      setError(errorText(e));
-      setStep('pick');
-    } finally {
-      if (run === takes.current) setReading(false);
+    for (const [i, { file, caption = '' }] of chosen.slice(0, room).entries()) {
+      setReading({ n: i + 1, of: Math.min(chosen.length, room) });
+      try {
+        const prepared = await prepareRevVideo(file);
+        if (run !== takes.current) return releasePrepared(prepared);
+        const next = {
+          prepared,
+          caption: caption.slice(0, 500),
+          note: stopped ? autoStopNote(stopped) : null,
+          recorded,
+        };
+        setClips((all) => [...all, next]);
+        // The first of them shows; the others come beside it as they are ready.
+        if (first) setAt(clips.length);
+        first = false;
+        setStep('edit');
+      } catch (e) {
+        if (run !== takes.current) return;
+        bad.push(
+          chosen.length > 1 ? `${file.name}: ${errorText(e)}` : errorText(e)
+        );
+      }
     }
+    setReading(null);
+    if (chosen.length > room)
+      bad.push(
+        t('At most {n} Revs can be posted together. The first ones were taken.', {
+          n: REV_SET_MAX,
+        })
+      );
+    if (bad.length) setError(bad.join('\n'));
+    if (first) setStep(clips.length ? 'edit' : 'pick');
   };
 
-  // The video picked in the publish window before Rev was chosen there.
+  // The videos picked in the publish window before Rev was chosen there.
   useEffect(() => {
     if (!start) return;
-    const timer = setTimeout(() => void take(start.file));
+    const timer = setTimeout(() => void take(start));
     return () => clearTimeout(timer);
     // Once, as it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -402,28 +473,45 @@ export default function QuickRev() {
       const denied = (e as { name?: string })?.name === 'NotAllowedError';
       setError(
         denied
-          ? 'The camera is blocked here. Allow it, or record with another app and choose the video.'
-          : `The camera could not start (${errorText(e)}). Choose a video instead.`
+          ? t(
+              'The camera is blocked here. Allow it, or record with another app and choose the video.'
+            )
+          : t('The camera could not start ({why}). Choose a video instead.', {
+              why: errorText(e),
+            })
       );
     },
     []
   );
 
   const post = async () => {
-    if (!prepared) return;
+    if (!clips.length || reading) return;
     setError(null);
     setStep('posting');
     useQuickRev.setState({ posting: true });
+    const set = setId ?? newRevSetId();
+    setSetId(set);
     try {
-      // The same prepared video keeps its identifier: posting again finishes this Rev.
-      const r = await publishRev(prepared, caption, sentAs ?? name ?? undefined);
+      // The same prepared videos keep their identifiers: posting again finishes these Revs.
+      const done = await publishRevs(clips, {
+        as: sentAs ?? name ?? undefined,
+        setId: set,
+        done: posted,
+        onDone: (ids) => {
+          setSentAs(sentAs ?? name);
+          setPosted((was) => new Set([...was, ...ids]));
+        },
+        onRequest: (n, of, waits) => setRequest({ at: n, of, waits }),
+      });
       closeQuickRev();
       toast.success(
-        'Your Rev is posted',
-        'It shows in Torq and on Q-Tube for a week.',
+        several ? t('Your Revs are posted') : t('Your Rev is posted'),
+        several
+          ? t('They show in Torq and on Q-Tube for a week.')
+          : t('It shows in Torq and on Q-Tube for a week.'),
         {
-          label: 'Open in Torq',
-          onClick: () => openWebLink(revLink(r.name, r.identifier)),
+          label: t('Open in Torq'),
+          onClick: () => openWebLink(revLink(done.name, done.identifiers[0])),
         }
       );
     } catch (e) {
@@ -433,21 +521,31 @@ export default function QuickRev() {
       if (sent) setSentAs(sentAs ?? name);
       if (isHubDecline(e) && !sent) return;
       const why = errorText(e);
+      const said = { why: why.replace(/[.。]$/, '') };
       setError(
-        sent
-          ? `Your Rev wasn't fully posted (${why.replace(/\.$/, '')}). Press Post Rev again to finish it: it goes to the same Rev, so nothing is posted twice.`
-          : why
+        !sent
+          ? why
+          : several
+            ? t(
+                'Not all of your Revs are posted yet ({why}). Post again to finish them: nothing is posted twice.',
+                said
+              )
+            : t(
+                "Your Rev wasn't fully posted ({why}). Press Post Rev again to finish it: it goes to the same Rev, so nothing is posted twice.",
+                said
+              )
       );
     }
   };
 
+  const caption = clip?.caption ?? '';
   const previewLayers = useMemo(() => {
     const l = captionLayer(caption, 'caption');
     return l ? [l] : [];
   }, [caption]);
 
   // A clip or words that are kept nowhere else are not dropped without asking.
-  const holding = Boolean(prepared || caption.trim());
+  const holding = clips.length > 0;
   useEffect(() => useQuickRev.setState({ holding }), [holding]);
   const mayDrop = async (title: string, body: string, confirmLabel: string) =>
     (
@@ -458,16 +556,21 @@ export default function QuickRev() {
         tone: 'danger',
       })
     ).ok;
-  const unfinished =
-    'Part of it is already published. Without posting it again, it stays unfinished.';
+  const unfinished = t(
+    'Part of it is already published. Without posting it again, it stays unfinished.'
+  );
   const close = async () => {
     if (step === 'posting') return;
     if (
       holding &&
       !(await mayDrop(
-        'Discard this Rev?',
-        sentAs ? unfinished : 'The video and its caption are not kept.',
-        'Discard'
+        several ? t('Discard these Revs?') : t('Discard this Rev?'),
+        sentAs
+          ? unfinished
+          : several
+            ? t('The videos and their captions are not kept.')
+            : t('The video and its caption are not kept.'),
+        t('Discard')
       ))
     )
       return;
@@ -475,19 +578,39 @@ export default function QuickRev() {
   };
   const changeVideo = async () => {
     if (
-      (sentAs || recorded) &&
+      (sentAs || clip?.recorded) &&
       !(await mayDrop(
-        'Choose another video?',
-        sentAs ? unfinished : 'The clip you recorded is not kept.',
-        'Choose another'
+        t('Choose another video?'),
+        sentAs ? unfinished : t('The clip you recorded is not kept.'),
+        tc('video', 'Choose another')
       ))
     )
       return;
-    setPrepared(null);
+    takes.current += 1;
+    setReading(null);
+    setClips([]);
     setSentAs(null);
-    setNote(null);
+    setSetId(null);
+    setPosted(nobody);
     setError(null);
     setStep('pick');
+  };
+  const remove = async () => {
+    if (
+      clip?.recorded &&
+      !(await mayDrop(
+        t('Remove this Rev?'),
+        t('The clip you recorded is not kept.'),
+        t('Remove')
+      ))
+    )
+      return;
+    setClips((all) => all.filter((c) => c.prepared !== clip?.prepared));
+    setAt((n) => Math.max(0, Math.min(n, clips.length - 2)));
+  };
+  const move = (by: number) => {
+    setClips((all) => movedBy(all, at, by));
+    setAt(at + by);
   };
 
   const inputs = (
@@ -496,9 +619,10 @@ export default function QuickRev() {
         ref={pick}
         type="file"
         accept={REV_ACCEPT}
+        multiple
         hidden
         onChange={(e) => {
-          void take(e.target.files?.[0]);
+          void take(Array.from(e.target.files ?? [], (file) => ({ file })));
           e.target.value = '';
         }}
       />
@@ -509,7 +633,7 @@ export default function QuickRev() {
         capture="user"
         hidden
         onChange={(e) => {
-          void take(e.target.files?.[0]);
+          void take(Array.from(e.target.files ?? [], (file) => ({ file })));
           e.target.value = '';
         }}
       />
@@ -521,7 +645,7 @@ export default function QuickRev() {
       <Modal
         open
         onClose={() => void close()}
-        title="Quick Rev"
+        title={t('Quick Rev')}
         icon={<Clapperboard />}
         footer={
           !session && (
@@ -530,7 +654,7 @@ export default function QuickRev() {
               icon={<LogIn />}
               onClick={() => void signIn()}
             >
-              Sign in
+              {t('Sign in')}
             </Button>
           )
         }
@@ -538,9 +662,12 @@ export default function QuickRev() {
         <p className="muted">
           {session
             ? noNameText(
-                `Posting a Rev needs a Qortal name. Register one in ${HOST}, then come back.`
+                t(
+                  'Posting a Rev needs a Qortal name. Register one in {host}, then come back.',
+                  { host: HOST }
+                )
               )
-            : 'Sign in to post a Rev.'}
+            : t('Sign in to post a Rev.')}
         </p>
       </Modal>
     );
@@ -552,7 +679,7 @@ export default function QuickRev() {
       wide={step === 'edit' || step === 'posting'}
       onClose={() => void close()}
       closeOnBackdrop={step === 'pick'}
-      title="Quick Rev"
+      title={t('Quick Rev')}
       icon={<Clapperboard />}
       footer={
         step === 'pick' || step === 'record' ? (
@@ -562,28 +689,35 @@ export default function QuickRev() {
               if (step !== 'record') return void close();
               // Back from the camera drops the clip, even one being checked.
               takes.current += 1;
-              setReading(false);
+              setReading(null);
               setStep('pick');
             }}
           >
-            {step === 'record' ? 'Back' : 'Cancel'}
+            {t(step === 'record' ? 'Back' : 'Cancel')}
           </Button>
         ) : (
           <>
-            <Button
-              variant="ghost"
-              icon={<RefreshCw />}
-              disabled={step === 'posting'}
-              onClick={() => void changeVideo()}
-            >
-              Change video
-            </Button>
+            {!several && (
+              <Button
+                variant="ghost"
+                icon={<RefreshCw />}
+                disabled={step === 'posting'}
+                onClick={() => void changeVideo()}
+              >
+                {t('Change video')}
+              </Button>
+            )}
             <Button
               variant="primary"
               loading={step === 'posting'}
+              disabled={Boolean(reading)}
               onClick={() => void post()}
             >
-              {step === 'posting' ? 'Posting…' : 'Post Rev'}
+              {step === 'posting'
+                ? t('Posting…')
+                : several
+                  ? tn(clips.length - posted.size, 'Post {n} Rev', 'Post {n} Revs')
+                  : t('Post Rev')}
             </Button>
           </>
         )
@@ -593,32 +727,39 @@ export default function QuickRev() {
       {step === 'pick' && (
         <div className="qrev-pick">
           <p className="muted">
-            A short vertical video, up to 3 minutes. It shows in Torq&apos;s
-            Revs and at the top of Q-Tube&apos;s home for a week.
+            {t(
+              "Short vertical videos, up to 3 minutes each. They show in Torq's Revs and at the top of Q-Tube's home for a week."
+            )}
           </p>
           <div className="qrev-choices">
             <button
               type="button"
               className="qrev-choice"
-              disabled={reading}
+              disabled={Boolean(reading)}
               onClick={() => pick.current?.click()}
             >
               <FileVideo />
-              <b>Choose a video</b>
-              <span>MP4 or WebM, up to 3 min and 100 MB</span>
+              <b>{t('Choose videos')}</b>
+              <span>
+                {t('Up to {n} at once: MP4 or WebM, up to 3 min and 100 MB each', {
+                  n: REV_SET_MAX,
+                })}
+              </span>
             </button>
             <button
               type="button"
               className="qrev-choice"
-              disabled={reading}
+              disabled={Boolean(reading)}
               onClick={record}
             >
               <Video />
-              <b>Record</b>
+              <b>{tc('verb', 'Record')}</b>
               <span>
-                {recordsWithCameraApp()
-                  ? 'With your camera app, up to 100 MB (about 1 min in Full HD)'
-                  : 'With your camera, up to 3 min'}
+                {t(
+                  recordsWithCameraApp()
+                    ? 'With your camera app, up to 100 MB (about 1 min in Full HD)'
+                    : 'With your camera, up to 3 min'
+                )}
               </span>
             </button>
           </div>
@@ -627,32 +768,33 @@ export default function QuickRev() {
       )}
       {step === 'record' && (
         <Recorder
-          busy={reading}
-          onDone={(f, stopped) => void take(f, stopped, true)}
+          busy={Boolean(reading)}
+          onDone={(file, stopped) => void take([{ file }], stopped, true)}
           onFail={recordFailed}
         />
       )}
-      {(step === 'edit' || step === 'posting') && prepared && (
+      {(step === 'edit' || step === 'posting') && clip && (
         <div className="qrev-edit">
           <div className="qrev-preview">
             <RevStage
-              media={prepared}
-              frame={prepared.frame}
+              key={clip.prepared.identifier}
+              media={clip.prepared}
+              frame={clip.prepared.frame}
               layers={previewLayers}
-              posterSrc={prepared.posterUrl}
-              videoSrc={prepared.videoUrl}
-              showing={showing}
+              posterSrc={clip.prepared.posterUrl}
+              videoSrc={clip.prepared.videoUrl}
+              showing={showing === clip.prepared.identifier}
               videoProps={{
                 autoPlay: true,
                 loop: true,
                 muted,
-                onPlaying: () => setShowing(true),
+                onPlaying: () => setShowing(clip.prepared.identifier),
               }}
             >
               <button
                 type="button"
                 className="rev-round qrev-sound"
-                aria-label={muted ? 'Sound on' : 'Sound off'}
+                aria-label={tc('action', muted ? 'Sound on' : 'Sound off')}
                 onClick={() => setMuted((m) => !m)}
               >
                 {muted ? <VolumeX /> : <Volume2 />}
@@ -660,56 +802,193 @@ export default function QuickRev() {
             </RevStage>
           </div>
           <div className="qrev-side">
+            <RevStrip
+              clips={clips}
+              at={clips.indexOf(clip)}
+              posted={posted}
+              reading={Boolean(reading)}
+              // Once some of them are out, their number and order are too.
+              fixed={step === 'posting' || Boolean(sentAs)}
+              onShow={setAt}
+              onAdd={() => pick.current?.click()}
+              onMove={move}
+              onRemove={() => void remove()}
+            />
             <div className="field">
-              <label htmlFor="qrev-caption">Caption (optional)</label>
+              <label htmlFor="qrev-caption">{t('Caption (optional)')}</label>
               <MentionBox
+                key={clip.prepared.identifier}
                 id="qrev-caption"
                 className="input"
                 peopleOnly
                 rows={3}
                 maxLength={500}
                 value={caption}
-                disabled={step === 'posting'}
-                placeholder="Say something about it"
-                onText={setCaption}
+                disabled={
+                  step === 'posting' || posted.has(clip.prepared.identifier)
+                }
+                placeholder={t('Say something about it')}
+                onText={(text) => change({ caption: text })}
               />
               <div className="hint">
-                Shown over the video. @names and #tags work as in Torq.
+                {t('Shown over the video. @names and #tags work as in Torq.')}
               </div>
             </div>
             <div className="qrev-facts">
-              <span>{clock(prepared.durationMs)}</span>
-              <span>{bytes(prepared.file.size)}</span>
+              <span>{clock(clip.prepared.durationMs)}</span>
+              <span>{bytes(clip.prepared.file.size)}</span>
               <span>
-                {prepared.width}×{prepared.height}
+                {clip.prepared.width}×{clip.prepared.height}
               </span>
             </div>
-            {note && <Banner tone="info">{note}</Banner>}
+            {clip.note && <Banner tone="info">{clip.note}</Banner>}
             <div className="qrev-as">
-              <span>Post as</span>
+              <span>{t('Post as')}</span>
               <NameSwitch
                 value={sentAs ?? name ?? ''}
                 names={session?.names ?? []}
                 primary={session?.primaryName ?? null}
                 recent={recentNames}
-                heading="Post as"
+                heading={t('Post as')}
                 disabled={step === 'posting' || Boolean(sentAs)}
                 onChange={pickName}
               />
             </div>
             <p className="faint qrev-note">
-              Revs are public. After a week they leave the Revs rows; Torq keeps
-              them on your profile.
+              {t(
+                'Revs are public. After a week they leave the Revs rows; Torq keeps them on your profile.'
+              )}
             </p>
             {step === 'posting' && (
               <Banner tone="info">
-                Approve the Rev in {HOST}. Large videos take a moment to send.
+                {request?.waits
+                  ? t(
+                      'Waiting for the network to confirm earlier transactions — about a minute…'
+                    )
+                  : request && request.of > 1
+                    ? t(
+                        'Approve part {part} of {parts} in {host}. Large videos take a moment to send.',
+                        { part: request.at + 1, parts: request.of, host: HOST }
+                      )
+                    : several
+                      ? t(
+                          'Approve the Revs in {host}. Large videos take a moment to send.',
+                          { host: HOST }
+                        )
+                      : t(
+                          'Approve the Rev in {host}. Large videos take a moment to send.',
+                          { host: HOST }
+                        )}
               </Banner>
             )}
           </div>
         </div>
       )}
-      {error && <Banner tone="danger">{error}</Banner>}
+      {error && (
+        <Banner tone="danger">
+          <span className="qrev-errors">{error}</span>
+        </Banner>
+      )}
     </Modal>
+  );
+}
+
+/** The Revs to post, in the order they play: one shows, with its caption beside it. */
+function RevStrip({
+  clips,
+  at,
+  posted,
+  reading,
+  fixed,
+  onShow,
+  onAdd,
+  onMove,
+  onRemove,
+}: {
+  clips: Clip[];
+  at: number;
+  posted: ReadonlySet<string>;
+  /** More are being checked. */
+  reading: boolean;
+  /** None can be added, moved or taken away. */
+  fixed: boolean;
+  onShow: (at: number) => void;
+  onAdd: () => void;
+  onMove: (by: number) => void;
+  onRemove: () => void;
+}) {
+  const n = clips.length;
+  return (
+    <div className="qrev-set">
+      <div
+        className="qrev-strip"
+        role="group"
+        aria-label={t('Revs, in the order they play')}
+      >
+        {clips.map(({ prepared: p }, i) => (
+          <button
+            key={p.identifier}
+            type="button"
+            className="qrev-thumb"
+            aria-pressed={i === at}
+            aria-label={t('Rev {n} of {total}', { n: i + 1, total: n })}
+            onClick={() => onShow(i)}
+          >
+            <img src={p.posterUrl} alt="" />
+            <span>
+              {posted.has(p.identifier) ? <Check aria-hidden="true" /> : i + 1}
+            </span>
+          </button>
+        ))}
+        {reading && (
+          <span
+            className="qrev-thumb wait"
+            role="status"
+            aria-label={t('Checking the video…')}
+          >
+            <Spinner />
+          </span>
+        )}
+        {!fixed && !reading && n < REV_SET_MAX && (
+          <button
+            type="button"
+            className="qrev-thumb add"
+            aria-label={t('Add more videos')}
+            data-tip={t('Add more videos')}
+            onClick={onAdd}
+          >
+            <Plus aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {n > 1 && (
+        <div className="qrev-set-tools">
+          <span>{t('Rev {n} of {total}', { n: at + 1, total: n })}</span>
+          {!fixed && (
+            <>
+              <IconButton
+                size="sm"
+                label={t('Play it earlier')}
+                disabled={at === 0}
+                onClick={() => onMove(-1)}
+              >
+                <ArrowLeft />
+              </IconButton>
+              <IconButton
+                size="sm"
+                label={t('Play it later')}
+                disabled={at === n - 1}
+                onClick={() => onMove(1)}
+              >
+                <ArrowRight />
+              </IconButton>
+              <IconButton size="sm" label={t('Remove')} onClick={onRemove}>
+                <Trash2 />
+              </IconButton>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

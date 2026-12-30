@@ -1,13 +1,14 @@
 // Who liked or Super Liked a video: the card beside the buttons, the counts and the amounts, the line
 // under the buttons on phones, and the sheet it opens. What they show (LikersList.tsx) loads with
 // their first opening.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { num } from '../lib/format';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { t } from '../lib/i18n.ts';
 import { loadLikersList, useLikerRows } from '../lib/likers';
 import { useLikes } from '../lib/queries';
 import { toast } from '../lib/store';
 import type { VideoRefInput } from '../lib/types';
 import type { LikersCardProps, LikersSheetProps } from './LikersList';
+import { T } from './T';
 import { Avatar } from './ui';
 import '../styles/likers.css';
 
@@ -54,7 +55,7 @@ function OpenCard(props: LikersCardProps) {
 export function LikersSheet(props: LikersSheetProps) {
   const list = useList(() => {
     props.onClose();
-    toast.error('Could not open the list', 'Is your node running? Reload Q-Tube to try again.');
+    toast.error(t('Could not open the list'), t('Is your node running? Reload Q-Tube to try again.'));
   });
   return list && <list.LikersSheet {...props} />;
 }
@@ -64,6 +65,13 @@ const touch = matchMedia('(hover: none), (pointer: coarse), (max-width: 760px)')
 const onTouch = (cb: () => void) => {
   touch.addEventListener('change', cb);
   return () => touch.removeEventListener('change', cb);
+};
+
+/** The line's words: a long name is cut (`first`), how many more there are never is (`more`). */
+const PARTS = {
+  b: (x: ReactNode) => <b>{x}</b>,
+  first: (x: ReactNode) => <span className="truncate">{x}</span>,
+  more: (x: ReactNode) => <span>&nbsp;{x}</span>,
 };
 
 /** Phones: "Liked by Tribal and 11 others" under the buttons. A tap shows everyone. */
@@ -87,13 +95,12 @@ export function LikersLine({ v }: { v: VideoRefInput }) {
           ))}
         </span>
         <span className="likers-words">
-          <span className="truncate">
-            Liked by <b>{you ? 'you' : rows[0].name}</b>
-          </span>
-          {others > 0 && (
-            <span>
-              &nbsp;and {num(others)} {others === 1 ? 'other' : 'others'}
-            </span>
+          {!others ? (
+            <span className="truncate">{you ? <T text="Liked by <b>you</b>" tags={PARTS} /> : <T text="Liked by <b>{name}</b>" tags={PARTS} vars={{ name: rows[0].name }} />}</span>
+          ) : you ? (
+            <T n={others} one="<first>Liked by <b>you</b></first><more>and {n} other</more>" text="<first>Liked by <b>you</b></first><more>and {n} others</more>" tags={PARTS} />
+          ) : (
+            <T n={others} one="<first>Liked by <b>{name}</b></first><more>and {n} other</more>" text="<first>Liked by <b>{name}</b></first><more>and {n} others</more>" tags={PARTS} vars={{ name: rows[0].name }} />
           )}
         </span>
       </button>

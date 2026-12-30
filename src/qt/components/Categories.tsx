@@ -10,11 +10,13 @@ import {
   TOP_CATEGORIES,
   writeIds,
 } from '../lib/genres';
+import { t, tc } from '../lib/i18n.ts';
 import { useFeed } from '../lib/queries';
 import { navigate, useRoute } from '../lib/router';
 import { useShowChosen } from '../lib/useShowChosen';
 import { CategoryIcon } from './CategoryIcon';
 import { GenrePicker } from './GenrePicker';
+import { T } from './T';
 import { Button, Modal, Spinner } from './ui';
 import '../styles/genres.css';
 
@@ -45,13 +47,13 @@ export function Categories({ cats }: { cats: readonly number[] }) {
         ref={box}
         className="chips cat-chips"
         role="toolbar"
-        aria-label="Categories"
+        aria-label={t('Categories')}
       >
         <button
           type="button"
           className="chip cat-all"
-          aria-label="All categories"
-          data-tip="All categories"
+          aria-label={t('All categories')}
+          data-tip={t('All categories')}
           aria-haspopup="dialog"
           onClick={() => setListOpen(true)}
         >
@@ -63,7 +65,7 @@ export function Categories({ cats }: { cats: readonly number[] }) {
           aria-pressed={cats.length === 0}
           onClick={() => open([])}
         >
-          All
+          {tc('categories', 'All')}
         </button>
         {row.map((id) => {
           const on = cats.includes(id);
@@ -119,18 +121,28 @@ function AllCategories({
   const first = useFeed({ categories: picked, limit: 60 }, several);
   const none =
     several && first.isSuccess && !first.items.length && !first.hasNextPage;
+  const own = [MOVIES, SERIES].map((id) => (
+    <button
+      key={id}
+      type="button"
+      className="chip"
+      onClick={() => onOpen([id])}
+    >
+      <CategoryIcon id={id} /> {genreName(id)}
+    </button>
+  ));
   return (
     <Modal
       open
       wide
       pickOnly
       onClose={onClose}
-      title="Categories"
+      title={t('Categories')}
       footer={
         <>
           {picked.length > 0 && (
             <Button variant="ghost" onClick={() => setPicked([])}>
-              Clear
+              {tc('verb', 'Clear')}
             </Button>
           )}
           <Button
@@ -142,10 +154,10 @@ function AllCategories({
             {several && first.isPending && <Spinner />}
             <span className="truncate">
               {none
-                ? 'No videos are all of these'
+                ? t('No videos are all of these')
                 : picked.length
-                  ? `Show ${genreNames(picked)}`
-                  : 'Show all videos'}
+                  ? t('Show {categories}', { categories: genreNames(picked) })
+                  : t('Show all videos')}
             </span>
           </Button>
         </>
@@ -153,18 +165,16 @@ function AllCategories({
     >
       <GenrePicker kind="video" value={picked} onChange={setPicked} focus>
         <div className="cat-pages">
-          {[MOVIES, SERIES].map((id) => (
-            <button
-              key={id}
-              type="button"
-              className="chip"
-              onClick={() => onOpen([id])}
-            >
-              <CategoryIcon id={id} /> {genreName(id)}
-            </button>
-          ))}
-          {pages && (
-            <span className="faint">have their own pages, with genres.</span>
+          {pages ? (
+            <T
+              text="<moviesAndSeries/> <s>have their own pages, with genres.</s>"
+              tags={{
+                moviesAndSeries: () => own,
+                s: (x) => <span className="faint">{x}</span>,
+              }}
+            />
+          ) : (
+            own
           )}
         </div>
       </GenrePicker>

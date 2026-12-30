@@ -5,22 +5,23 @@ import clsx from 'clsx';
 import { Play } from 'lucide-react';
 import { memo, useMemo, type JSX } from 'react';
 import { Thumb, useVisible } from '../../components/VideoCard';
-import { duration as clock } from '../../lib/format';
+import { duration as clock, num } from '../../lib/format';
+import { t, tc } from '../../lib/i18n.ts';
 import { scrollMotion } from '../../lib/motion';
 import { useHold, useKeep } from '../../lib/gone';
 import { useCard } from '../../lib/queries';
 import { Link } from '../../lib/router';
 import { CATEGORY_SERIES, screenTitlePath, type CatalogItem, type VideoRef } from '../../lib/subscreen';
-import { episodeCode, episodeName, listingOfEpisode } from './titleData';
+import { episodeCode, episodeName, isOnlyCode, listingOfEpisode } from './titleData';
 import '../../styles/screen-title.css';
 
 type Season = number | 'other';
 
 function heading(item: CatalogItem, season: Season): string {
-  if (item.category !== CATEGORY_SERIES) return 'In this collection';
-  if (season !== 'other') return `Season ${season}`;
+  if (item.category !== CATEGORY_SERIES) return t('In this collection');
+  if (season !== 'other') return t('Season {n}', { n: String(season) });
   const kinds = new Set((item.episodes ?? []).map((e) => e.episodeKind));
-  return kinds.size === 1 && kinds.has('part') ? 'Parts' : kinds.size === 1 && kinds.has('chapter') ? 'Chapters' : 'Episodes';
+  return kinds.size === 1 && kinds.has('part') ? tc('episodes', 'Parts') : kinds.size === 1 && kinds.has('chapter') ? t('Chapters') : t('Episodes');
 }
 
 const anchor = (season: Season) => `scr-season-${String(season)}`;
@@ -34,7 +35,8 @@ const EpisodeCard = memo(function EpisodeCard({ item, index, ep, selected, playi
   const held = useHold(listing?.name ?? '', listing?.metadataId ?? '', visible && Boolean(listing) && !selected);
   const { data: card } = useCard(listing?.name ?? '', listing?.metadataId ?? '', visible && Boolean(listing), true);
   const code = episodeCode(ep, index, item.category);
-  const title = episodeName(ep, card?.title) || code;
+  const name = episodeName(ep, card?.title);
+  const title = name && !isOnlyCode(ep, name) ? name : code;
   const seconds = ep.duration || card?.duration || null;
   return (
     <Link
@@ -52,13 +54,13 @@ const EpisodeCard = memo(function EpisodeCard({ item, index, ep, selected, playi
     >
       <div className="scr-ep-thumb">
         {listing ? (
-          <Thumb name={listing.name} metadataId={listing.metadataId} visible={visible && !held} durationSec={seconds} extracts={card?.extracts ?? 0} progress={progress ?? undefined} />
+          <Thumb name={listing.name} metadataId={listing.metadataId} visible={visible && !held} durationSec={seconds} extracts={card?.extracts ?? 0} clip={card?.clip} progress={progress ?? undefined} />
         ) : (
           <div className="vthumb scr-ep-blank">
             <Play aria-hidden="true" />
           </div>
         )}
-        {selected && <span className="scr-badge scr-ep-now">{playing ? 'Playing' : 'Selected'}</span>}
+        {selected && <span className="scr-badge scr-ep-now">{playing ? tc('now', 'Playing') : t('Selected')}</span>}
       </div>
       <div className="scr-ep-meta">
         <span className="scr-ep-code">{code}</span>
@@ -89,9 +91,9 @@ export function EpisodeGrid({ item, selected, playing, progress, onSelect }: { i
   if (!item.episodes?.length) return null;
   const selectedSeason: Season = item.episodes[selected]?.season ?? 'other';
   return (
-    <section className="scr-section scr-episodes" aria-label={item.category === CATEGORY_SERIES ? 'Episodes' : 'In this collection'}>
+    <section className="scr-section scr-episodes" aria-label={item.category === CATEGORY_SERIES ? t('Episodes') : t('In this collection')}>
       {groups.length > 1 && (
-        <nav className="chips scr-season-chips" aria-label="Seasons">
+        <nav className="chips scr-season-chips" aria-label={t('Seasons')}>
           {groups.map(([season]) => (
             <button
               key={String(season)}
@@ -109,7 +111,7 @@ export function EpisodeGrid({ item, selected, playing, progress, onSelect }: { i
         <div key={String(season)} id={anchor(season)} className="scr-season">
           <h2 className="scr-section-title">
             {heading(item, season)}
-            <span className="faint scr-count">{entries.length}</span>
+            <span className="faint scr-count">{num(entries.length)}</span>
           </h2>
           <div className="scr-ep-grid">
             {entries.map(({ index, ep }) => (

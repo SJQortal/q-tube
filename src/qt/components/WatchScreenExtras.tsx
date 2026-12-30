@@ -5,10 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Clapperboard, Loader2, Star, Tv } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isGo } from '../lib/core';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { Link, navigate } from '../lib/router';
 import { useRatingSummary, useTitleTips } from '../lib/screenQueries';
 import { isScreenCategory, peekGroupedSeries, screenTitlePath, seriesForEpisode, titleKey, videoTitleRef, type CatalogItem, type TitleRef } from '../lib/subscreen';
 import { formatAverage, RATING_GOLD } from '../lib/subscreen/utils/ratingFormat';
+import { sourceTarget } from '../lib/sources/links';
 import type { VideoDetail } from '../lib/types';
 import type { SupportItem } from './QSocial';
 import '../styles/upnext.css';
@@ -23,10 +25,10 @@ function useMovieTips(video: ScreenVideo, metadataId: string, on: boolean): { it
   const ref = useMemo(() => (on ? refOf(video, metadataId) : null), [video, on, metadataId]);
   const publishers = useMemo(() => (on ? [video.rowName] : []), [video, on]);
   const tips = useTitleTips(ref, publishers);
-  const items = useMemo(
-    () => (tips.data ?? []).filter((t) => !t.pending).map((t): SupportItem => ({ kind: 'tip', name: t.from, amount: t.amount, comment: t.message ?? '', created: t.created ?? 0, signature: t.signature })),
-    [tips.data],
-  );
+  const items = useMemo(() => {
+    const from = ref && sourceTarget({ source: 'subscreen', ...ref });
+    return (tips.data ?? []).filter((t) => !t.pending).map((t): SupportItem => ({ kind: 'tip', name: t.from, amount: t.amount, comment: t.message ?? '', created: t.created ?? 0, signature: t.signature, from }));
+  }, [tips.data, ref]);
   return useMemo(() => ({ items, loading: tips.isLoading }), [items, tips.isLoading]);
 }
 
@@ -65,21 +67,21 @@ function MovieExtras({ video, metadataId }: { video: ScreenVideo; metadataId: st
   const r = rating.data;
   return (
     <div className="ws-extras">
-      <Link to={path} className="ws-rating" data-tip="Ratings from Q-Tube and Subscreen" aria-label={r && r.count ? `Rated ${formatAverage(r.average)} out of 10 by ${r.count}` : 'Not rated yet'}>
+      <Link to={path} className="ws-rating" data-tip={t('Ratings from Q-Tube and Subscreen')} aria-label={r && r.count ? tn(r.count, 'Rated {average} out of 10 by {n}', 'Rated {average} out of 10 by {n}', { average: formatAverage(r.average) }) : rating.isLoading ? tc('it is loading', 'Rating…') : t('Not rated yet')}>
         <Star fill={r && r.count ? RATING_GOLD : 'none'} style={{ color: RATING_GOLD }} />
         {rating.isLoading ? (
-          <span className="faint">Rating…</span>
+          <span className="faint">{tc('it is loading', 'Rating…')}</span>
         ) : r && r.count ? (
           <>
             <b>{formatAverage(r.average)}</b>
-            <span className="faint">/10 · {r.count === 1 ? '1 rating' : `${r.count} ratings`}</span>
+            <span className="faint">/10 · {tn(r.count, '{n} rating', '{n} ratings')}</span>
           </>
         ) : (
-          <span className="faint">Not rated yet</span>
+          <span className="faint">{t('Not rated yet')}</span>
         )}
       </Link>
       <Link to={path} className="btn btn-sm ws-link">
-        <Clapperboard /> Movie page
+        <Clapperboard /> {t('Movie page')}
       </Link>
     </div>
   );
@@ -132,7 +134,7 @@ function EpisodeExtras({ video, metadataId }: { video: ScreenVideo; metadataId: 
           setTapped(true);
         }}
       >
-        {tapped ? <Loader2 className="spin" /> : <Tv />} {tapped ? 'Finding the series…' : 'Series page'}
+        {tapped ? <Loader2 className="spin" /> : <Tv />} {tapped ? t('Finding the series…') : t('Series page')}
       </Link>
     </div>
   );

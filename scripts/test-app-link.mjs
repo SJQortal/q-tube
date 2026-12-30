@@ -38,6 +38,26 @@ test('a copy under a name of its own, in any capitals', () => {
   assert.equal(appPathOf('qortal://APP/Copy/video/Alice/v_metadata', ['Q-Tube', null]), null);
 });
 
+test('a video in the display of Music or Podcasts opens there', () => {
+  assert.deepEqual(appPathOf('qortal://APP/Q-Tube/podcasts/video/Alice%20B/some-id?t=90', APPS), {
+    page: 'video',
+    path: '/podcasts/video/Alice%20B/some-id?t=90',
+    name: 'Alice B',
+    id: 'some-id',
+  });
+  assert.equal(appPathOf('qortal://APP/copy/Music/VIDEO/Alice/v_metadata', APPS)?.path, '/music/video/Alice/v_metadata');
+  // Only a video, and only with the parts that its page has.
+  for (const text of [
+    'qortal://APP/Q-Tube/podcasts',
+    'qortal://APP/Q-Tube/podcasts/video/Alice',
+    'qortal://APP/Q-Tube/podcasts/video/Alice/v_metadata/c1',
+    'qortal://APP/Q-Tube/podcasts/video/../settings',
+    'qortal://APP/Q-Tube/music/channel/Alice',
+    'qortal://APP/Q-Tube/shorts/video/Alice/v_metadata',
+  ])
+    assert.equal(appPathOf(text, APPS), null, text);
+});
+
 test('the moment (t=) is kept, also typed after an &', () => {
   assert.equal(appPathOf('qortal://APP/Q-Tube/video/Alice/v_metadata?t=90', APPS)?.path, '/video/Alice/v_metadata?t=90');
   assert.equal(appPathOf('qortal://APP/Q-Tube/video/Alice/v_metadata&t=1m30s', APPS)?.path, '/video/Alice/v_metadata?t=1m30s');

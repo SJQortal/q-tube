@@ -7,7 +7,9 @@ import { Check, ChevronDown, Search } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { hostTop } from '../lib/hostBars';
+import { t, tc, tn } from '../lib/i18n.ts';
 import { useLayer } from '../lib/store';
+import { T } from './T';
 import { Avatar, Modal, useLayerRoot } from './ui';
 import '../styles/names.css';
 
@@ -22,7 +24,7 @@ export interface NameSwitchProps {
   disabled?: boolean;
   /** Names used last, newest first: listed under "Recent" (at most five). */
   recent?: string[];
-  /** The compact trigger's first word: "as" (default) or "From". */
+  /** The compact trigger's first word: "as" (default) or "From" (translated here, with the name in its place). */
   prefix?: string;
   /** Under the list; defaults to what the choice changes. */
   footnote?: ReactNode;
@@ -31,7 +33,7 @@ export interface NameSwitchProps {
 const SEARCH_FROM = 9;
 const PHONE = '(max-width: 760px)';
 
-export function NameSwitch({ value, onChange, names, primary, variant = 'pill', heading = 'Publish as', disabled, recent, prefix = 'as', footnote }: NameSwitchProps) {
+export function NameSwitch({ value, onChange, names, primary, variant = 'pill', heading = tc('above a list of names', 'Publish as'), disabled, recent, prefix = 'as', footnote }: NameSwitchProps) {
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -47,9 +49,7 @@ export function NameSwitch({ value, onChange, names, primary, variant = 'pill', 
 
   const label =
     variant === 'compact' ? (
-      <>
-        {prefix} <b className="truncate">{value}</b>
-      </>
+      <Compact prefix={prefix} name={value} />
     ) : (
       <>
         <Avatar name={value} size={22} />
@@ -71,7 +71,7 @@ export function NameSwitch({ value, onChange, names, primary, variant = 'pill', 
         className={clsx('nameswitch', `nameswitch-${variant}`, open && 'open')}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${heading}: ${value}. Change name`}
+        aria-label={t('{what}: {name}. Change name', { what: heading, name: value })}
         onMouseDown={(e) => variant === 'compact' && e.preventDefault()}
         onClick={() => {
           setPhone(matchMedia(PHONE).matches);
@@ -92,6 +92,18 @@ export function NameSwitch({ value, onChange, names, primary, variant = 'pill', 
             <NameList value={value} names={names} primary={primary} recent={recent} footnote={footnote} onPick={pick} onEscape={() => close()} />
           </NamePopover>
         ))}
+    </>
+  );
+}
+
+/** "as Name", "From Name", or the name alone. */
+function Compact({ prefix, name }: { prefix: string; name: string }) {
+  const tags = { b: (x: ReactNode) => <b className="truncate">{x}</b> };
+  if (prefix === 'as') return <T text="as <b>{name}</b>" tags={tags} vars={{ name }} />;
+  if (prefix === 'From') return <T text="From <b>{name}</b>" tags={tags} vars={{ name }} />;
+  return (
+    <>
+      {prefix} <b className="truncate">{name}</b>
     </>
   );
 }
@@ -179,8 +191,8 @@ function NameList({ value, names, primary, recent, footnote, onPick, onEscape, s
     const all = lower ? names.filter((n) => n.toLowerCase().includes(lower)) : names;
     const rec = lower ? [] : (recent ?? []).filter((n) => names.includes(n)).slice(0, 5);
     const out: { title: string; items: string[] }[] = [];
-    if (rec.length) out.push({ title: 'Recent', items: rec });
-    out.push({ title: lower ? `Matching names (${all.length})` : `All names (${names.length})`, items: all });
+    if (rec.length) out.push({ title: tc('names used last', 'Recent'), items: rec });
+    out.push({ title: lower ? t('Matching names ({count})', { count: all.length }) : t('All names ({count})', { count: names.length }), items: all });
     return out;
   }, [names, recent, lower]);
   const flat = useMemo(() => sections.flatMap((s, si) => s.items.map((n) => ({ n, key: `${si}:${n}` }))), [sections]);
@@ -254,7 +266,7 @@ function NameList({ value, names, primary, recent, footnote, onPick, onEscape, s
             className="input"
             type="search"
             enterKeyHint="go"
-            placeholder={`Search ${names.length} names`}
+            placeholder={tn(names.length, 'Search {n} name', 'Search {n} names')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             role="combobox"
@@ -262,15 +274,15 @@ function NameList({ value, names, primary, recent, footnote, onPick, onEscape, s
             aria-controls={`${id}-list`}
             aria-activedescendant={current ? optId(current.key) : undefined}
             aria-autocomplete="list"
-            aria-label="Search your names"
+            aria-label={t('Search your names')}
           />
         </label>
       )}
-      <div ref={listRef} id={`${id}-list`} className="nameswitch-list" role="listbox" aria-label="Your names" tabIndex={searchable ? -1 : 0} aria-activedescendant={!searchable && current ? optId(current.key) : undefined}>
+      <div ref={listRef} id={`${id}-list`} className="nameswitch-list" role="listbox" aria-label={t('Your names')} tabIndex={searchable ? -1 : 0} aria-activedescendant={!searchable && current ? optId(current.key) : undefined}>
         {sections.map((s, si) => (
           <div key={s.title} role="group" aria-label={s.title}>
             <div className="nameswitch-section">{s.title}</div>
-            {s.items.length === 0 && <div className="nameswitch-empty">No names match “{q.trim()}”.</div>}
+            {s.items.length === 0 && <div className="nameswitch-empty">{t('No names match “{words}”.', { words: q.trim() })}</div>}
             {s.items.map((n) => {
               const key = `${si}:${n}`;
               return (
@@ -288,7 +300,7 @@ function NameList({ value, names, primary, recent, footnote, onPick, onEscape, s
                 >
                   <Avatar name={n} size={28} src={seen.has(n) ? undefined : null} />
                   <span className="grow truncate">{n}</span>
-                  {n === primary && <span className="nameswitch-badge">Primary</span>}
+                  {n === primary && <span className="nameswitch-badge">{tc('the main name', 'Primary')}</span>}
                   {n === value ? <Check className="nameswitch-check" /> : <span className="nameswitch-check" />}
                 </div>
               );
@@ -296,7 +308,7 @@ function NameList({ value, names, primary, recent, footnote, onPick, onEscape, s
           </div>
         ))}
       </div>
-      <p className="nameswitch-note">{footnote ?? 'New videos, Revs, playlists, comments, likes and Super Likes use this name.'}</p>
+      <p className="nameswitch-note">{footnote ?? t('New videos, Revs, playlists, comments, likes and Super Likes use this name.')}</p>
     </div>
   );
 }

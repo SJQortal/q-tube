@@ -10,27 +10,41 @@ import {
 } from '../src/constants/Categories.ts';
 import {
   GENRES_MAX,
+  INTERVIEW,
   MOVIE_GENRES,
+  MUSIC,
+  MUSIC_VIDEO_GENRES,
+  NO_GENRE,
+  PODCAST,
+  PODCAST_TOPICS,
   SERIES_GENRES,
   TOP_CATEGORIES,
   VIDEO_GENRES,
+  chosenGenres,
   cleanGenres,
   countGenres,
   exactGenres,
   filedAs,
   filedAsKind,
+  filedFrom,
   filedFromHeader,
+  filedKind,
   filedUnder,
+  filedWith,
   findGenres,
+  findIn,
   genreKeywords,
   genreName,
+  genreNameEn,
   genreIcon,
   genreNames,
   genreOverlap,
   genresAlong,
+  genresFor,
   genreSearches,
   genresOf,
   genreTags,
+  genresKey,
   headerCodes,
   inEveryGenre,
   inGenre,
@@ -46,6 +60,14 @@ import {
   writeIds,
 } from '../src/qt/lib/genres.ts';
 import { CATEGORY_ART } from '../src/qt/lib/categoryArt.ts';
+import { setTexts } from '../src/qt/lib/i18n.ts';
+import { MUSIC_GENRES, musicGenreName } from '../src/qt/lib/music/genres.ts';
+import {
+  categoryPath,
+  musicFiled,
+  musicGenreOf,
+  videoGenreOf,
+} from '../src/qt/lib/music/videoGenres.ts';
 
 const LISTS = { MOVIE_GENRES, SERIES_GENRES, VIDEO_GENRES };
 const id = (list, name) => {
@@ -509,6 +531,39 @@ test('typing finds a genre by its name or another word for it', () => {
   assert.equal(names(MOVIE_GENRES, '').length, MOVIE_GENRES.length);
 });
 
+test('in another language: its names are shown and found, the English ones are compared', () => {
+  const names = (list, typed) => findGenres(list, typed).map((x) => x.name);
+  try {
+    setTexts('es', {
+      Comedy: 'Comedia',
+      Mystery: 'Misterio',
+      Music: 'Música',
+      History: 'Historial',
+      'History ## the past': 'Historia',
+      'Mystery & Crime': 'Misterio y crimen',
+      'No genre': 'Sin género',
+    });
+    assert.equal(genreName(COMEDY), 'Comedia');
+    assert.equal(genreNameEn(COMEDY), 'Comedy');
+    // Not the list of what was watched.
+    assert.equal(genreName(127), 'Historia');
+    assert.equal(genreNames([COMEDY, NO_GENRE]), 'Comedia + Sin género');
+    assert.deepEqual(genreTags({ category: 1, subcategory: 110 }), [
+      { id: 110, name: 'Misterio y crimen' },
+    ]);
+    // By the name shown, with or without its accents, and by the English one.
+    assert.deepEqual(names(MOVIE_GENRES, 'misterio'), ['Mystery']);
+    assert.deepEqual(names(MOVIE_GENRES, 'myst'), ['Mystery']);
+    assert.equal(names(VIDEO_GENRES, 'musica')[0], 'Music');
+    assert.equal(names(VIDEO_GENRES, 'MÚSICA')[0], 'Music');
+    assert.equal(names(VIDEO_GENRES, 'cooking')[0], 'Food');
+    // Comedy stays Comedy as a movie becomes a video.
+    assert.deepEqual(filedAsKind(filed(COMEDY), 'video').genres, [16]);
+  } finally {
+    setTexts('en');
+  }
+});
+
 const SCI_FI = 133;
 const ADVENTURE = 121;
 const COMEDY = 102;
@@ -552,6 +607,55 @@ test('how alike two titles are', () => {
   assert.equal(likeness(a, { category: null }), 0);
 });
 
+test('music that does not say its kind is as much like Rock as like any music', () => {
+  const rock = filedAs('music', [302]);
+  const plain = filedAs('music', []);
+  const before = { category: MUSIC, subcategory: null };
+  for (const one of [plain, before]) {
+    assert.equal(likeness(one, rock), 1);
+    assert.equal(likeness(rock, one), 1);
+    assert.equal(likeness(one, plain), 1);
+  }
+  assert.equal(likeness(rock, filedAs('music', [315])), 0.5, 'Blues is not');
+  assert.equal(likeness(rock, filedAs('music', [302])), 1);
+  assert.equal(likeness(plain, filedAs('video', [16])), 0);
+  // What else it is still counts.
+  assert.ok(likeness(plain, filedAs('music', [302, 402])) < 1);
+});
+
+test('a search in the categories of a video: its own first, and Enter picks one of them only', () => {
+  const others = MUSIC_VIDEO_GENRES.filter((x) => x.name !== 'Other');
+  const own = (x) => VIDEO_GENRES.includes(x);
+  for (const typed of [
+    'world',
+    'meditation',
+    'healing',
+    'country',
+    'folk',
+    'house',
+    'soul',
+    'yoga',
+    'techno',
+    'rock',
+    'music',
+    'film',
+    'a',
+  ]) {
+    const { found, first } = findIn(VIDEO_GENRES, others, typed);
+    assert.ok(found.length, typed);
+    assert.ok(!first || (own(first) && first === found[0]), typed);
+    const lastOwn = found.findLastIndex(own);
+    assert.ok(found.slice(0, lastOwn + 1).every(own), typed);
+    assert.equal(new Set(found).size, found.length, typed);
+  }
+  const enter = (typed) => findIn(VIDEO_GENRES, others, typed).first?.name;
+  assert.equal(enter('rock'), undefined, 'a kind of music is there to press');
+  assert.equal(enter('techno'), 'Technology');
+  assert.equal(enter('music'), 'Music');
+  // In Music itself its kinds are what Enter picks.
+  assert.equal(findIn(genresFor('music'), [], 'techno').first.name, 'Techno');
+});
+
 test('picking in the form: what is kept from before, and a change of kind', () => {
   assert.deepEqual(pickedGenres(filed(SCI_FI, ADVENTURE)), [SCI_FI, ADVENTURE]);
   assert.deepEqual(pickedGenres(oldMovie(COMEDY)), [COMEDY], 'one idea stays');
@@ -579,4 +683,189 @@ test('a documentary about education keeps the place older apps have for it', () 
   assert.deepEqual(filedUnder([12, 402]), { category: 12, subcategory: null });
   const codes = headerCodes(filedAs('video', [4, 402]));
   assert.equal(codes, 'category:4;subcategory:402;g:.4.402.;');
+});
+
+// ------------------------------------------------------------ Music and podcasts
+
+const music = (...names) => names.map((n) => id(MUSIC_VIDEO_GENRES, n));
+/** As it is published (publishVideo.ts, metaDoc.ts): the document and its QDN description. */
+const written = (v, text = 'Some words') => ({
+  doc: {
+    category: v.category,
+    subcategory: v.subcategory ?? '',
+    ...genresKey(v.genres),
+  },
+  description: qdnDescription(`${headerCodes(v)}code:Ab1cD`, text),
+});
+const readBack = ({ doc, description }) => {
+  const byDoc = filedFrom(JSON.parse(JSON.stringify(doc)));
+  const byHeader = filedFromHeader(description);
+  assert.deepEqual(byDoc.genres, byHeader.genres ?? []);
+  assert.equal(byDoc.category, byHeader.category);
+  return byDoc;
+};
+
+test('the kinds of music are those of Music, with ids of their own', () => {
+  assert.deepEqual(
+    MUSIC_VIDEO_GENRES.map((x) => [musicGenreOf(x.id), x.name]),
+    MUSIC_GENRES.map((g) => [g, musicGenreName(g)])
+  );
+  const others = Object.values(LISTS).flatMap((l) => l.map((x) => x.id));
+  for (const x of MUSIC_VIDEO_GENRES) {
+    assert.ok(x.id > 300 && x.id < 400 && !others.includes(x.id), x.name);
+    assert.deepEqual(x.old, [MUSIC, null], x.name);
+    assert.equal(videoGenreOf(musicGenreOf(x.id)), x.id);
+    assert.ok(CATEGORY_ART[genreIcon(x.id)], x.name);
+  }
+  assert.equal(musicGenreOf(MUSIC), null);
+  assert.equal(categoryPath(302), '/music/videos/rock');
+  assert.equal(categoryPath(MUSIC), '/?cat=3');
+});
+
+test('the lists of all categories have Music, not its kinds', () => {
+  for (const x of [...VIDEO_GENRES.map((g) => g.id), ...TOP_CATEGORIES])
+    assert.equal(musicGenreOf(x), null);
+  assert.deepEqual(findGenres(VIDEO_GENRES, 'reggae'), []);
+  assert.deepEqual(
+    findGenres(genresFor('music'), 'dub').map((x) => x.name),
+    ['Reggae & Dub', 'Electronic & Dance']
+  );
+});
+
+test('a music video: Music for the older apps, its kinds exactly', () => {
+  const v = filedAs('music', music('Rock', 'Blues'));
+  const { doc, description } = written(v);
+  assert.deepEqual(doc, { category: 3, subcategory: '', genres: [302, 315] });
+  assert.equal(
+    description,
+    '**category:3;subcategory:;g:.302.315.;code:Ab1cD**Some words'
+  );
+  assert.ok(oldFilter(description, 3), 'the older apps find it');
+  for (const one of [MUSIC, 302, 315]) {
+    assert.ok(nodeFinds(description, one), `the node finds it by ${one}`);
+    assert.ok(inGenre(filedFromHeader(description), one));
+  }
+  assert.ok(!inGenre(filedFromHeader(description), 303));
+  const back = readBack({ doc, description });
+  assert.equal(filedKind(back), 'music');
+  assert.deepEqual(chosenGenres(back), v.genres);
+  assert.deepEqual(musicFiled(back), ['rock', 'blues']);
+  assert.deepEqual(
+    genreTags(back).map((x) => x.name),
+    ['Rock', 'Blues']
+  );
+  assert.equal(mainGenre(back), MUSIC, 'others like it: all of Music');
+  // Changed since by an app that knows only the old fields.
+  assert.equal(exactGenres({ ...back, category: 12 }), null);
+});
+
+test('music without a kind is plain Music, as it always was', () => {
+  const v = filedAs('music', []);
+  assert.deepEqual(v, { category: 3, subcategory: null, genres: [MUSIC] });
+  const before = filedFromHeader('**category:3;subcategory:;code:abcde**x');
+  for (const one of [v, before]) {
+    assert.equal(filedKind(one), 'music');
+    assert.deepEqual(chosenGenres(one), []);
+    assert.equal(musicFiled(one), null);
+  }
+  // A kind picked for it takes the place of plain Music, and gives it back.
+  const rock = filedWith(v, 'music', music('Rock'));
+  assert.deepEqual(rock.genres, music('Rock'));
+  assert.deepEqual(filedWith(rock, 'music', []).genres, [MUSIC]);
+});
+
+test('a music video from before that is about something else as well', () => {
+  const both = filedAs('video', [MUSIC, 26]);
+  assert.equal(filedKind(both), 'music');
+  assert.deepEqual(filedWith(both, 'music', [26, 302]).genres, [302, 26]);
+  assert.ok(inEveryGenre(filedAs('music', [302, 26]), [MUSIC, 26]));
+  const mostlyQortal = filedAs('video', [26, MUSIC]);
+  assert.equal(filedKind(mostlyQortal), 'video');
+  assert.deepEqual(chosenGenres(mostlyQortal), [26, MUSIC]);
+});
+
+test('a search for Music with another category finds the kinds of music too', () => {
+  const d = written(filedAs('music', [302, 26])).description;
+  const ask = genreSearches([MUSIC, 26]);
+  assert.ok(
+    ask.some(
+      (q) =>
+        (!q.description || d.includes(q.description)) &&
+        q.keywords.some((k) => d.includes(k))
+    )
+  );
+  assert.ok(genreKeywords(MUSIC).length < 6, 'no word for each kind');
+});
+
+test('a podcast: its topic for the older apps, and that it is one', () => {
+  const v = filedAs('podcast', [...video('Science', 'Health'), INTERVIEW]);
+  const { doc, description } = written(v);
+  assert.deepEqual(doc, {
+    category: 12,
+    subcategory: '',
+    genres: [12, 13, INTERVIEW],
+  });
+  assert.equal(
+    description,
+    '**category:12;subcategory:;category:13;g:.12.13.507.;code:Ab1cD**Some words'
+  );
+  assert.ok(oldFilter(description, 12) && oldFilter(description, 13));
+  assert.ok(!oldFilter(description, 5), 'not a Lifestyle video');
+  for (const one of [12, 13, INTERVIEW]) assert.ok(nodeFinds(description, one));
+  const back = readBack({ doc, description });
+  assert.equal(filedKind(back), 'podcast');
+  assert.deepEqual(chosenGenres(back), [12, 13]);
+});
+
+test('a podcast about nothing in the list is only that', () => {
+  const v = filedAs('podcast', []);
+  assert.deepEqual(v.genres, [PODCAST]);
+  // Lifestyle for the older apps, as every form of a video without anything else.
+  assert.equal(v.category, 5);
+  assert.equal(filedKind(readBack(written(v))), 'podcast');
+});
+
+test('topics leave a place for what it is', () => {
+  const topics = video('Science', 'Health', 'History', 'Comedy');
+  const one = filedAs('podcast', topics);
+  assert.deepEqual(one.genres, [...topics.slice(0, 3), PODCAST]);
+  const both = filedWith(one, 'podcast', chosenGenres(one).slice(0, 2), [
+    PODCAST,
+    INTERVIEW,
+  ]);
+  assert.deepEqual(both.genres, [...topics.slice(0, 2), PODCAST, INTERVIEW]);
+  assert.equal(new Set(genresFor('podcast')).size, PODCAST_TOPICS.length);
+  // Music as the topic of a podcast is a podcast.
+  assert.equal(filedKind(filedAs('podcast', [MUSIC])), 'podcast');
+});
+
+test('the most that fits in a QDN description: every code, and the text cut', () => {
+  const text = 'ż'.repeat(300);
+  const most = [
+    filedAs('music', music('Rock', 'Blues', 'New Age & Meditation', 'Other')),
+    filedAs('podcast', [...video('News', 'Technology', 'Philosophy')]),
+    filedAs('podcast', [
+      ...video('Finance', 'Personal Development'),
+      PODCAST,
+      INTERVIEW,
+    ]),
+  ];
+  for (const v of most) {
+    const out = written(v, text);
+    assert.ok(new TextEncoder().encode(out.description).length <= 240);
+    assert.match(out.description, /code:Ab1cD\*\*ż{20}/);
+    assert.deepEqual(readBack(out).genres, v.genres);
+  }
+});
+
+test('an app from before reads a music video: Music, without what it does not know', () => {
+  // It keeps only the genres of its own list: none are left, so the old fields count.
+  const { doc } = written(filedAs('music', music('Rock')));
+  const known = doc.genres.filter((x) => VIDEO_GENRES.some((g) => g.id === x));
+  const seen = { ...doc, genres: known };
+  assert.equal(exactGenres(seen), null);
+  assert.deepEqual(
+    genreTags(filedFrom(seen)).map((x) => x.name),
+    ['Music']
+  );
 });

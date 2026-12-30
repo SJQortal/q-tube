@@ -3,6 +3,7 @@ import { Clock, FolderPlus, History, ListVideo, Search, Trash2, X } from 'lucide
 import { useId, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { HiddenNote } from '../components/HiddenNote';
+import { T } from '../components/T';
 import { useVisible, VideoCard } from '../components/VideoCard';
 import { Banner, Button, EmptyState, Field, IconButton, Modal, Segmented, Skeleton } from '../components/ui';
 import { duration } from '../lib/format';
@@ -10,9 +11,12 @@ import { Ago } from '../components/Ago';
 import { useChecked } from '../lib/gone';
 import { useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames.ts';
+import { locale, t, tc } from '../lib/i18n.ts';
+import { useCover } from '../lib/music/covers';
+import { playlistCount } from '../lib/playlistSongs.ts';
 import { qk, useHistory, usePlaylistSummary, useSavedLists, useSavedPlaylists } from '../lib/queries';
 import { Link, navigate, playlistPath, setQuery, useRoute } from '../lib/router';
-import { createList, deleteList, playlistCardTitle, removeHistory, takeFromHistory, takeFromList, WATCH_LATER, type SavedList } from '../lib/service';
+import { createList, deleteList, listTitle, playlistCardTitle, removeHistory, takeFromHistory, takeFromList, WATCH_LATER, type SavedList } from '../lib/service';
 import { confirmDialog, toast, useSettings } from '../lib/store';
 import { refetchShown, usePullRefresh } from '../lib/touchGestures';
 import type { SavedPlaylist } from '../lib/types';
@@ -35,15 +39,15 @@ function removeWithUndo(key: string, title: string, message: string, take: () =>
   const taken = take();
   const done = taken
     .then(changed)
-    .catch((e: unknown) => toast.fail('Could not remove it', e))
+    .catch((e: unknown) => toast.fail(t('Could not remove it'), e))
     .finally(forget);
   toast.info(title, message, {
-    label: 'Undo',
+    label: t('Undo'),
     onClick: () => {
       void done
         .then(() => taken.then((back) => back(), () => undefined))
         .then(changed)
-        .catch((e: unknown) => toast.fail('Could not put it back', e));
+        .catch((e: unknown) => toast.fail(t('Could not put it back'), e));
     },
   });
 }
@@ -62,20 +66,22 @@ function SavedPlaylistTile({ p }: { p: SavedPlaylist }) {
   const sum = usePlaylistSummary(card, visible);
   const title = playlistCardTitle(card, sum.data);
   const s = sum.data;
+  const cover = useCover(s?.songCover, visible);
+  const image = s?.image ?? cover;
   return (
     <div ref={ref} className="shelf-item removable svp-tile">
       <Link to={playlistPath(p.name, p.identifier)} className="vcard svp-card">
         <div className="vthumb svp-thumb">
-          {s?.image ? (
+          {image ? (
             <>
-              <img src={s.image} alt="" className="svp-fill" aria-hidden="true" draggable={false} />
-              <img src={s.image} alt="" className="svp-img" draggable={false} />
+              <img src={image} alt="" className="svp-fill" aria-hidden="true" draggable={false} />
+              <img src={image} alt="" className="svp-img" draggable={false} />
             </>
           ) : (
             <div className="fallback">{sum.isLoading ? <Skeleton h="100%" r={0} style={{ position: 'absolute', inset: 0 }} /> : <ListVideo />}</div>
           )}
           <span className="svp-count">
-            <ListVideo /> {s?.removed ? 'Removed' : s ? `${s.count} video${s.count === 1 ? '' : 's'}` : 'Playlist'}
+            <ListVideo /> {s?.removed ? t('Removed') : s ? playlistCount(s.count, s.songs) : t('Playlist')}
           </span>
         </div>
         <div className="vmeta">
@@ -91,13 +97,13 @@ function SavedPlaylistTile({ p }: { p: SavedPlaylist }) {
         </div>
       </Link>
       <IconButton
-        label="Remove from Saved"
+        label={t('Remove from Saved')}
         size="sm"
         className="remove-btn"
         onClick={() =>
           removeWithUndo(
             savedPlaylistKey(p),
-            'Playlist removed from Saved',
+            t('Playlist removed from Saved'),
             title,
             () => takeFromList(p.listId, { name: p.name, id: p.identifier, playlist: true }),
             () => qc.invalidateQueries({ queryKey: qk.lists })
@@ -117,7 +123,7 @@ function SavedPlaylistsRow({ items }: { items: SavedPlaylist[] }) {
     <section className="shelf svp" aria-labelledby="saved-playlists">
       <div className="shelf-head">
         <ListVideo />
-        <h2 id="saved-playlists">Playlists</h2>
+        <h2 id="saved-playlists">{t('Playlists')}</h2>
         <span className="faint tabular">{items.length}</span>
       </div>
       <div className="shelf-track">
@@ -129,14 +135,14 @@ function SavedPlaylistsRow({ items }: { items: SavedPlaylist[] }) {
   );
 }
 
-function dayLabel(t: number): string {
-  const d = new Date(t);
+function dayLabel(at: number): string {
+  const d = new Date(at);
   const today = new Date();
   const y = new Date(Date.now() - 86400_000);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  if (Date.now() - t < 7 * 86400_000) return d.toLocaleDateString('en', { weekday: 'long' });
-  return d.toLocaleDateString('en', { day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  if (d.toDateString() === today.toDateString()) return t('Today');
+  if (d.toDateString() === y.toDateString()) return t('Yesterday');
+  if (Date.now() - at < 7 * 86400_000) return d.toLocaleDateString(locale(), { weekday: 'long' });
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 
 /** The cards of a list kept on this device asked about (deleted by their publishers since?) before it shows. */
@@ -172,21 +178,21 @@ export function HistoryPage() {
     <>
       <div className="page-head">
         <div className="titles">
-          <h1>History</h1>
-          <p>Videos you watched, with where you stopped. Kept on this device only.</p>
+          <h1>{tc('watched videos', 'History')}</h1>
+          <p>{t('Videos you watched, with where you stopped. Kept on this device only.')}</p>
         </div>
         {Boolean(data?.length) && (
           <Button
             variant="ghost"
             icon={<Trash2 />}
             onClick={async () => {
-              const r = await confirmDialog({ title: 'Clear your watch history?', body: 'Resume points are removed too. This cannot be undone.', confirmLabel: 'Clear history', tone: 'danger' });
+              const r = await confirmDialog({ title: t('Clear your watch history?'), body: t('Resume points are removed too. This cannot be undone.'), confirmLabel: t('Clear history'), tone: 'danger' });
               if (!r.ok) return;
               await removeHistory('all');
               refresh();
             }}
           >
-            Clear all
+            {t('Clear all')}
           </Button>
         )}
       </div>
@@ -194,7 +200,7 @@ export function HistoryPage() {
         <div className="toolbar">
           <div className="input-wrap">
             <Search />
-            <input className="input" placeholder="Search your history…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <input className="input" placeholder={t('Search your history…')} value={filter} onChange={(e) => setFilter(e.target.value)} />
           </div>
         </div>
       )}
@@ -204,11 +210,11 @@ export function HistoryPage() {
             tone="info"
             action={
               <Button size="sm" onClick={() => useSettings.getState().update({ keepHistory: true })}>
-                Turn on
+                {t('Turn on')}
               </Button>
             }
           >
-            <b>History is paused.</b> Videos you watch are not added, and Q-Tube does not remember where you stopped.
+            <T text="<b>History is paused.</b> Videos you watch are not added, and Q-Tube does not remember where you stopped." tags={{ b: (x) => <b>{x}</b> }} />
           </Banner>
         </div>
       )}
@@ -216,8 +222,8 @@ export function HistoryPage() {
       {isLoading ? (
         <Skeleton h={200} />
       ) : !groups.length ? (
-        <EmptyState icon={<History />} title={filter ? 'Nothing in your history matches' : 'Nothing watched yet'}>
-          {filter ? undefined : 'Videos you play show up here, so you can pick up where you left off.'}
+        <EmptyState icon={<History />} title={filter ? t('Nothing in your history matches') : t('Nothing watched yet')}>
+          {filter ? undefined : t('Videos you play show up here, so you can pick up where you left off.')}
         </EmptyState>
       ) : (
         groups.map((g) => (
@@ -228,13 +234,13 @@ export function HistoryPage() {
                 <div key={`${h.name}/${h.metadataId}`} className="removable">
                   <VideoCard v={{ ...h, created: null }} progress={watchedShare(h.position, h.duration) ?? 0} check />
                   <IconButton
-                    label="Remove from history"
+                    label={t('Remove from history')}
                     size="sm"
                     className="remove-btn"
                     onClick={() =>
                       removeWithUndo(
                         historyKey(h),
-                        'Removed from history',
+                        t('Removed from history'),
                         h.title,
                         () => takeFromHistory(h),
                         () => qc.invalidateQueries({ queryKey: qk.history })
@@ -265,7 +271,7 @@ function NewListDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
     try {
       await onCreated(await createList(name));
     } catch (e) {
-      toast.fail('Could not create the list', e);
+      toast.fail(t('Could not create the list'), e);
       setBusy(false);
     }
   };
@@ -273,15 +279,15 @@ function NewListDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
     <Modal
       open
       onClose={busy ? () => undefined : onClose}
-      title="New list"
+      title={t('New list')}
       icon={<FolderPlus />}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" form={formId} loading={busy} disabled={!name}>
-            Create list
+            {t('Create list')}
           </Button>
         </>
       }
@@ -293,8 +299,8 @@ function NewListDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
           void submit();
         }}
       >
-        <Field label="Name of the list">
-          <input className="input" autoFocus maxLength={60} enterKeyHint="done" autoComplete="off" placeholder="For example: Cooking" value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} />
+        <Field label={t('Name of the list')}>
+          <input className="input" autoFocus maxLength={60} enterKeyHint="done" autoComplete="off" placeholder={t('For example: Cooking')} value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} />
         </Field>
       </form>
     </Modal>
@@ -325,11 +331,11 @@ export function SavedPage() {
     <>
       <div className="page-head">
         <div className="titles">
-          <h1>Saved</h1>
-          <p>Watch later and your own lists. Kept on this device only.</p>
+          <h1>{tc('videos for later', 'Saved')}</h1>
+          <p>{t('Watch later and your own lists. Kept on this device only.')}</p>
         </div>
         <Button icon={<FolderPlus />} onClick={() => setCreating(true)}>
-          New list
+          {t('New list')}
         </Button>
       </div>
       {creating && (
@@ -351,7 +357,7 @@ export function SavedPage() {
               <Segmented
                 value={list?.id ?? WATCH_LATER}
                 onChange={(v) => setQuery({ list: v === WATCH_LATER ? null : v })}
-                options={lists.map((l) => ({ value: l.id, label: `${l.title} · ${videosOf(l).length + playlistsOf(l.id).length}`, icon: l.id === WATCH_LATER ? <Clock /> : <ListVideo /> }))}
+                options={lists.map((l) => ({ value: l.id, label: `${listTitle(l)} · ${videosOf(l).length + playlistsOf(l.id).length}`, icon: l.id === WATCH_LATER ? <Clock /> : <ListVideo /> }))}
               />
               <span className="grow" />
               {list && list.id !== WATCH_LATER && (
@@ -360,14 +366,14 @@ export function SavedPage() {
                   size="sm"
                   icon={<Trash2 />}
                   onClick={async () => {
-                    const r = await confirmDialog({ title: `Delete the list “${list.title}”?`, confirmLabel: 'Delete list', tone: 'danger' });
+                    const r = await confirmDialog({ title: t('Delete the list “{title}”?', { title: list.title }), confirmLabel: t('Delete list'), tone: 'danger' });
                     if (!r.ok) return;
                     await deleteList(list.id);
                     refresh();
                     setQuery({ list: null });
                   }}
                 >
-                  Delete list
+                  {t('Delete list')}
                 </Button>
               )}
             </div>
@@ -376,8 +382,8 @@ export function SavedPage() {
           <SavedPlaylistsRow items={savedPls} />
           {!list || !videos.length ? (
             !savedPls.length && (
-              <EmptyState icon={<Clock />} title="Nothing saved here yet">
-                Press the clock on any thumbnail, or Save under a video, to keep it for later.
+              <EmptyState icon={<Clock />} title={t('Nothing saved here yet')}>
+                {t('Press the clock on any thumbnail, or Save under a video, to keep it for later.')}
               </EmptyState>
             )
           ) : (
@@ -386,17 +392,17 @@ export function SavedPage() {
                 <div key={`${v.name}/${v.metadataId}`} className="removable">
                   <VideoCard v={{ ...v, created: null }} check />
                   <div className="faint saved-at">
-                    Saved <Ago at={v.addedAt ?? null} />
+                    <T text="Saved {when}" vars={{ when: <Ago at={v.addedAt ?? null} /> }} />
                   </div>
                   <IconButton
-                    label={list.id === WATCH_LATER ? 'Remove from Watch later' : 'Remove from this list'}
+                    label={list.id === WATCH_LATER ? t('Remove from Watch later') : t('Remove from this list')}
                     size="sm"
                     className="remove-btn"
                     onClick={() => {
                       const id = list.id;
                       removeWithUndo(
                         savedKey(id, v),
-                        id === WATCH_LATER ? 'Removed from Watch later' : `Removed from “${list.title}”`,
+                        id === WATCH_LATER ? t('Removed from Watch later') : t('Removed from “{title}”', { title: list.title }),
                         v.title,
                         () => takeFromList(id, { name: v.name, id: v.metadataId }),
                         () => qc.invalidateQueries({ queryKey: qk.lists })
@@ -413,7 +419,7 @@ export function SavedPage() {
       )}
       <div className="row mt-24">
         <Button variant="ghost" icon={<History />} onClick={() => navigate('/history')}>
-          Open your history
+          {t('Open your history')}
         </Button>
       </div>
     </>

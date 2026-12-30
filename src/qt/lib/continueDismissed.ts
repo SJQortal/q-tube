@@ -1,7 +1,9 @@
-// Continue watching: what you took off it (its X, or "Remove from Continue watching" in a video's
-// actions), per account and on this device only. It stays in History, and comes back once it is
-// watched again (lib/watched.ts).
+// Continue watching, Continue listening and Recently watched: what you took off them (its X, or
+// "Remove from Continue watching" in a video's actions), per account and on this device only. It
+// stays in History (a song in Recently played), and comes back once it is watched or played again
+// (lib/watched.ts).
 import { useSyncExternalStore } from 'react';
+import { msg, t, tr } from './i18n.ts';
 import { currentSession, onSessionChange } from './service';
 import { toast } from './store';
 import { joinDismissed } from './takeOver.ts';
@@ -64,16 +66,25 @@ function subscribe(cb: () => void): () => void {
 /** What the account signed in took off Continue watching. The same object until that changes. */
 export const useDismissed = (): Dismissed => useSyncExternalStore(subscribe, () => read());
 
+const REMOVED = {
+  watching: msg('Removed from Continue watching'),
+  episode: msg('Removed from Continue listening'),
+  song: msg('Removed from Continue listening'),
+  recent: msg('Removed from this list'),
+};
+
 /**
  * Takes these off Continue watching (keys from watchKey), with a message whose Undo puts them
- * back. `title`: what the message names.
+ * back. `title`: what the message names. `from`: an episode or a song is on Continue listening (a
+ * song by its own key), what was watched to its end on one of the rows Recently watched.
  */
-export function removeFromContinue(keys: readonly string[], title: string): void {
+export function removeFromContinue(keys: readonly string[], title: string, from: keyof typeof REMOVED = 'watching'): void {
   const key = keyOf();
   const before = read(key);
   write(key, withDismissed(before, keys, Date.now()));
-  toast.info('Removed from Continue watching', title ? `“${title}” stays in History.` : 'It stays in History.', {
-    label: 'Undo',
+  const stays = from === 'song' ? t('“{title}” stays in Recently played.', { title }) : title ? t('“{title}” stays in History.', { title }) : t('It stays in History.');
+  toast.info(tr(REMOVED[from]), stays, {
+    label: t('Undo'),
     onClick: () => write(key, restoredDismissed(read(key), before, keys)),
   });
 }

@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useKeep } from '../../lib/gone';
+import { t, tc } from '../../lib/i18n.ts';
 import { letGoRef } from '../../lib/letGo';
 import { useSession } from '../../lib/queries';
 import { navigate, useIsShown } from '../../lib/router';
@@ -90,6 +91,12 @@ const GHOSTS = 6;
 const isShown = (r: Rev) =>
   revPostedHere(r.identifier) || isRevReady(r.identifier);
 
+/** "2 h ago", or "just now". */
+const revSince = (at: number) =>
+  Date.now() - at < 60_000
+    ? t('just now')
+    : t('{time} ago', { time: revAgo(at) });
+
 /** The last pull to refresh whose failed Revs were tried again. */
 let roundRetried = 0;
 
@@ -157,7 +164,11 @@ export function RevCard({
         data-video={revAttr(rev.name, rev.identifier)}
         onClick={onOpen}
         onFocus={onPoint}
-        aria-label={`Rev by ${rev.name}, ${revAgo(rev.created) === 'now' ? 'just now' : `${revAgo(rev.created)} ago`}, ${clock(rev.durationMs)}`}
+        aria-label={t('Rev by {name}, {when}, {length}', {
+          name: rev.name,
+          when: revSince(rev.created),
+          length: clock(rev.durationMs),
+        })}
         aria-describedby={load ? counts : undefined}
       >
         <span className="rev-card-media">
@@ -223,7 +234,7 @@ export function RevRow() {
       all={revs}
       open={openRevFeed}
       openAll={() => navigate('/revs')}
-      sub="Short videos from Torq"
+      sub={t('Short videos from Torq')}
       actions={
         <>
           <Suspense fallback={null}>
@@ -236,7 +247,7 @@ export function RevRow() {
               onClick={() => openQuickRev()}
             >
               <Plus />
-              <span>Quick Rev</span>
+              <span>{t('Quick Rev')}</span>
             </button>
           )}
           <HideRevsButton />
@@ -600,7 +611,7 @@ function RevShelf({
             {actions}
             <span className="rev-shelf-nav">
               <IconButton
-                label="Back"
+                label={tc('along the row', 'Back')}
                 size="sm"
                 disabled={edges.start}
                 onClick={() => scroll(-1)}
@@ -608,7 +619,7 @@ function RevShelf({
                 <ChevronLeft />
               </IconButton>
               <IconButton
-                label="Forward"
+                label={tc('along the row', 'Forward')}
                 size="sm"
                 disabled={edges.end}
                 onClick={() => scroll(1)}

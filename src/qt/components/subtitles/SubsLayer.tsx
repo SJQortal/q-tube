@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isGo } from '../../lib/core';
+import { msg, t, tr } from '../../lib/i18n.ts';
 import { useSession } from '../../lib/queries';
 import { useRoute } from '../../lib/router';
 import { useLayer } from '../../lib/store';
@@ -60,7 +61,7 @@ function clearTrack(tt: TextTrack): void {
   for (let i = list.length - 1; i >= 0; i--) tt.removeCue(list[i]);
 }
 
-const SCRIPT_NOTE: Record<string, string> = { Hans: 'Looks like Simplified Chinese', Hant: 'Looks like Traditional Chinese', Latn: 'Looks like Serbian in Latin letters', Cyrl: 'Looks like Serbian in Cyrillic letters' };
+const SCRIPT_NOTE: Record<string, string> = { Hans: msg('Looks like Simplified Chinese'), Hant: msg('Looks like Traditional Chinese'), Latn: msg('Looks like Serbian in Latin letters'), Cyrl: msg('Looks like Serbian in Cyrillic letters') };
 
 /** Resolve once playback has run for `ms`. */
 function useAfterPlayback(playing: boolean) {
@@ -93,6 +94,7 @@ export default function SubsLayer(p: SubsLayerProps) {
   const chosenRef = useRef(chosen);
   const [cues, setCues] = useState<Cue[] | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  // In English: the player stays when the language changes (SubsMenu translates them).
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const [offset, setOffset] = useState(() => videoChoice(vkey)?.offset ?? 0);
@@ -150,14 +152,14 @@ export default function SubsLayer(p: SubsLayerProps) {
 
   const { onFlash, onCloseMenu } = p;
   const pick = useCallback(
-    async (t: Track | null, how: { user: boolean; forced?: boolean; remembered?: boolean; flash?: boolean; close?: boolean }) => {
+    async (track: Track | null, how: { user: boolean; forced?: boolean; remembered?: boolean; flash?: boolean; close?: boolean }) => {
       const seq = ++pickSeq.current;
       if (how.user) {
         acted.current = true;
         toggleSeq.current++;
       }
       await Promise.resolve();
-      if (!t) {
+      if (!track) {
         setChosen(null);
         setCues(null);
         setLoadingId(null);
@@ -165,51 +167,51 @@ export default function SubsLayer(p: SubsLayerProps) {
           setSubsPrefs({ on: false });
           setVideoChoice(vkey, { id: 'off', offset });
         }
-        if (how.flash) onFlash('Subtitles off');
+        if (how.flash) onFlash(t('Subtitles off'));
         if (how.close) onCloseMenu();
         return;
       }
-      setLoadingId(t.id);
+      setLoadingId(track.id);
       // Picked before its metadata was read: its real language and kind are what to remember.
-      const named = how.user && needsMeta(t) ? refine(rowsRef.current.filter((r) => idOf(r) === t.id)) : null;
-      const latest = () => current().find((x) => x.id === t.id) ?? t;
+      const named = how.user && needsMeta(track) ? refine(rowsRef.current.filter((r) => idOf(r) === track.id)) : null;
+      const latest = () => current().find((x) => x.id === track.id) ?? track;
       let slow = 0;
       try {
-        let c = CUES.get(t.id);
+        let c = CUES.get(track.id);
         if (!c) {
           // With the menu closed (the c key) nothing else shows that a slow node is being asked.
-          if (how.flash) slow = window.setTimeout(() => seq === pickSeq.current && onFlash('Loading subtitles…'), 700);
-          const raw = await fetchBody(t, { wait: true });
+          if (how.flash) slow = window.setTimeout(() => seq === pickSeq.current && onFlash(t('Loading subtitles…')), 700);
+          const raw = await fetchBody(track, { wait: true });
           if (raw == null) throw new Error(LOAD_FAIL);
           const body = readBody(raw);
           try {
             c = parseCues(body.text);
           } catch {
-            setFailed((f) => new Set(f).add(t.id));
+            setFailed((f) => new Set(f).add(track.id));
             throw new Error('Couldn’t read these subtitles.');
           }
-          CUES.set(t.id, c);
+          CUES.set(track.id, c);
           // What the body shows about the track, noted on its row for this session.
-          const base = baseOf(t.tag);
-          if ((base === 'zh' || base === 'sr') && t.tag === base) {
+          const base = baseOf(track.tag);
+          if ((base === 'zh' || base === 'sr') && track.tag === base) {
             const s = scriptOf(base, body.text);
-            const row = rowsRef.current.find((r) => idOf(r) === t.id);
+            const row = rowsRef.current.find((r) => idOf(r) === track.id);
             if (s && row) {
-              setNotes((n) => ({ ...n, [t.id]: SCRIPT_NOTE[s] }));
+              setNotes((n) => ({ ...n, [track.id]: SCRIPT_NOTE[s] }));
               void rememberScript(row, s);
-              putMeta(t.id, { ...(metaRef.current[t.id] ?? { at: Date.now(), meta: null }), script: s });
+              putMeta(track.id, { ...(metaRef.current[track.id] ?? { at: Date.now(), meta: null }), script: s });
             }
-          } else if (t.kind !== 'sdh' && !t.auto && looksCC(c)) {
-            setNotes((n) => ({ ...n, [t.id]: 'Looks like it is for deaf and hard of hearing' }));
+          } else if (track.kind !== 'sdh' && !track.auto && looksCC(c)) {
+            setNotes((n) => ({ ...n, [track.id]: msg('Looks like it is for deaf and hard of hearing') }));
           }
         }
         if (seq !== pickSeq.current) return;
-        setChosen({ id: t.id, forced: Boolean(how.forced) });
+        setChosen({ id: track.id, forced: Boolean(how.forced) });
         setCues(c);
-        setNotes((n) => (n[t.id] === LOAD_FAIL ? { ...n, [t.id]: '' } : n));
+        setNotes((n) => (n[track.id] === LOAD_FAIL ? { ...n, [track.id]: '' } : n));
         if (how.user) {
-          lastPicked.current = t.id;
-          setVideoChoice(vkey, { id: t.id, offset });
+          lastPicked.current = track.id;
+          setVideoChoice(vkey, { id: track.id, offset });
           const remember = () => {
             const x = latest();
             setSubsPrefs({ on: true, tag: x.tag ?? subsPrefs().tag, kind: x.kind, auto: Boolean(x.auto), publisher: x.name });
@@ -218,13 +220,13 @@ export default function SubsLayer(p: SubsLayerProps) {
           remember();
           if (named) void named.then(() => seq === pickSeq.current && remember());
         }
-        if (how.flash) onFlash(`Subtitles: ${trackShort(latest())}`);
+        if (how.flash) onFlash(t('Subtitles: {track}', { track: trackShort(latest()) }));
         if (how.close) onCloseMenu();
       } catch (e) {
         if (seq !== pickSeq.current) return;
-        const msg = e instanceof Error && e.message !== LOAD_FAIL && /read/.test(e.message) ? 'Couldn’t read' : LOAD_FAIL;
-        setNotes((n) => ({ ...n, [t.id]: msg }));
-        if (how.flash) onFlash(msg);
+        const note = e instanceof Error && e.message !== LOAD_FAIL && /read/.test(e.message) ? msg('Couldn’t read') : LOAD_FAIL;
+        setNotes((n) => ({ ...n, [track.id]: note }));
+        if (how.flash) onFlash(tr(note));
         // A remembered choice that fails falls back to Off, with the note on its row.
         if (how.remembered) {
           setChosen(null);
@@ -364,19 +366,19 @@ export default function SubsLayer(p: SubsLayerProps) {
     if (cur && !cur.forced) return pick(null, { user: true, flash: true });
     acted.current = true;
     const seq = ++toggleSeq.current;
-    const find = (id: string | null | undefined) => (id ? current().find((t) => t.id === id) : undefined);
+    const find = (id: string | null | undefined) => (id ? current().find((x) => x.id === id) : undefined);
     const entry = videoChoice(vkey);
     const pr = subsPrefs();
     const tag = pr.tag ?? viewerLanguages(null)[0] ?? null;
-    let t = find(lastPicked.current) ?? find(entry && entry.id !== 'off' ? entry.id : null) ?? null;
-    if (!t) {
+    let track = find(lastPicked.current) ?? find(entry && entry.id !== 'off' ? entry.id : null) ?? null;
+    if (!track) {
       // Old titles do not say which track is forced or CC, and some nodes give no titles at all:
       // the likely rows' metadata first (a few small requests, not waited for longer than 5 s).
       const now = current();
       const same = now.filter((x) => x.tag && baseOf(x.tag) === baseOf(tag));
       const ids = new Set((same.length ? same.filter(needsMeta) : now.filter((x) => needsMeta(x) && x.unsure)).slice(0, 6).map((x) => x.id));
       if (ids.size) {
-        const slow = window.setTimeout(() => seq === toggleSeq.current && onFlash('Loading subtitles…'), 700);
+        const slow = window.setTimeout(() => seq === toggleSeq.current && onFlash(t('Loading subtitles…')), 700);
         await Promise.race([refine(rowsRef.current.filter((r) => ids.has(idOf(r)))), new Promise((r) => setTimeout(r, 5000))]);
         window.clearTimeout(slow);
         if (seq !== toggleSeq.current) return;
@@ -384,13 +386,13 @@ export default function SubsLayer(p: SubsLayerProps) {
       const all = current();
       const g = groupTracks(all, { viewer: viewerLanguages(tag) });
       const order = [...g.channel, ...g.community, ...g.folded].filter((x) => x.kind !== 'commentary');
-      t = bestMatch(all, { ...pr, tag }) ?? order.find((x) => x.tag && x.kind !== 'forced') ?? order[0] ?? null;
+      track = bestMatch(all, { ...pr, tag }) ?? order.find((x) => x.tag && x.kind !== 'forced') ?? order[0] ?? null;
     }
-    if (!t) {
-      onFlash('No subtitles for this video');
+    if (!track) {
+      onFlash(t('No subtitles for this video'));
       return;
     }
-    return pick(t, { user: true, flash: true });
+    return pick(track, { user: true, flash: true });
   }, [current, pick, refine, vkey, onFlash]);
 
   // Each key press from the player is done once.
@@ -406,7 +408,7 @@ export default function SubsLayer(p: SubsLayerProps) {
       if (!chosenRef.current) return;
       const size = nextSize(subsPrefs().size, cmd.kind === 'bigger' ? 1 : -1);
       setSubsPrefs({ size });
-      onFlash(`Subtitle size: ${size}`);
+      onFlash(t('Subtitle size: {size}', { size }));
     });
   }, [cmd, toggle, onFlash, onCommandDone]);
 
@@ -423,7 +425,7 @@ export default function SubsLayer(p: SubsLayerProps) {
     const at = (c: Cue) => ({ start: Math.max(0, c.start + offset), end: Math.max(0, c.end + offset) });
     let tt = TEXT_TRACKS.get(v) ?? null;
     if (!tt && typeof v.addTextTrack === 'function' && typeof VTTCue === 'function') {
-      tt = v.addTextTrack('subtitles', 'Subtitles', shown?.tag ?? '');
+      tt = v.addTextTrack('subtitles', t('Subtitles'), shown?.tag ?? '');
       TEXT_TRACKS.set(v, tt);
     }
     if (tt) {
@@ -571,7 +573,7 @@ export default function SubsLayer(p: SubsLayerProps) {
         createPortal(
           <>
             <div className="qp-subs-backdrop" onClick={close} />
-            <div className="qp-subs-sheet" role="dialog" aria-label="Subtitles">
+            <div className="qp-subs-sheet" role="dialog" aria-label={t('Subtitles')}>
               {menu}
             </div>
           </>,

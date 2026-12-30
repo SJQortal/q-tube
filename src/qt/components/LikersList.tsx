@@ -10,6 +10,7 @@ import { num, qortShort } from '../lib/format';
 import { useHiddenKeys } from '../lib/hidden';
 import { hostTop } from '../lib/hostBars';
 import { isHiddenName } from '../lib/hiddenNames.ts';
+import { t, tc } from '../lib/i18n.ts';
 import { swallowLift, useLikerRows, type Gift, type LikerRow, type LikersCardControl } from '../lib/likers';
 import { useSession } from '../lib/queries';
 import { channelPath, Link, useRoute } from '../lib/router';
@@ -69,7 +70,7 @@ function Head({ id, who, rows, children }: { id: string; who: Who; rows: LikerRo
     <div className="likers-head">
       {icon ?? <ThumbsUp aria-hidden />}
       <h2 id={id}>
-        {gifts === undefined ? 'Liked by' : rows.some((r) => r.tip) ? 'Supported by' : 'Super Liked by'}
+        {gifts === undefined ? tc('heading of a list of people', 'Liked by') : rows.some((r) => r.tip) ? tc('heading of a list of people', 'Supported by') : tc('heading of a list of people', 'Super Liked by')}
         {(likers || gifts) && <span className="tabular"> {num(rows.length)}</span>}
         {gifts && <span className="tabular"> · {qortShort(rows.reduce((n, r) => n + r.amount!, 0))}</span>}
       </h2>
@@ -103,8 +104,8 @@ function Rows({ rows, label, onPick }: { rows: LikerRow[]; label: string; onPick
             <span className="likers-who">
               <span className="likers-name">
                 <span>{r.name}</span>
-                {r.own && <span className="likers-you">You</span>}
-                {r.tip && <span className="likers-tip">{r.tip === 'all' ? 'Tip' : '+ Tip'}</span>}
+                {r.own && <span className="likers-you">{tc('your own name', 'You')}</span>}
+                {r.tip && <span className="likers-tip">{r.tip === 'all' ? tc('money', 'Tip') : tc('money', '+ Tip')}</span>}
               </span>
               {r.said && <span className="likers-said">{plainMentions(r.said)}</span>}
             </span>
@@ -269,7 +270,7 @@ export function LikersCard({ card, note, ...who }: LikersCardProps) {
       {!loading ? (
         <Rows rows={rows} label={id} onPick={close} />
       ) : (
-        <div className="likers-list" role="status" aria-label="Loading">
+        <div className="likers-list" role="status" aria-label={t('Loading')}>
           {['58%', '74%', '46%'].map((w) => (
             <div key={w} className="likers-row">
               <Skeleton w={32} h={32} r={16} style={{ flex: 'none' }} />
@@ -344,7 +345,7 @@ export function LikersSheet({ onClose, ...who }: LikersSheetProps) {
       <div ref={box} className={clsx('likers-sheet', who.gifts !== undefined && 'likers-gifts')} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onKeyDown={onKeyDown}>
         <div className="likers-grip" aria-hidden="true" />
         <Head id={id} who={who} rows={rows}>
-          <IconButton label="Close" onClick={onClose}>
+          <IconButton label={t('Close')} onClick={onClose}>
             <X />
           </IconButton>
         </Head>

@@ -6,10 +6,11 @@
 // Loaded lazily from the search page (Deep mode); nothing here runs at app start.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseCategoryHeader, stripCategoryHeader } from './categories';
-import { genreKeywords, genresFor, genresOf, inGenre, MOVIES, readCategories, readGenres, SERIES, type Filed } from './genres';
+import { genreKeywords, genreName, genresFor, genresOf, inGenre, MOVIES, readCategories, readGenres, SERIES, type Filed } from './genres';
 import { idb, isGo, limiter, type SearchRow } from './core';
 import * as ix from './deepIndex';
 import { isNoise, joinedName, norm, parseQuery, tokens } from './search';
+import { headerSongs } from './playlistSongs.ts';
 import { history, loadMeta, playlistHeaderCount, prettyTitle, recentVideos, titleHint, videoIdOf, VIDEO_PREFIX, type RecentVideo } from './service';
 import { loadRatingIndex, peekGroupedSeries, titleHash, type CatalogItem, type CreditRole, type RatingSummary } from './subscreen';
 import type { TextEntry } from './textLog';
@@ -73,6 +74,8 @@ export interface DeepPlaylistHit {
   /** How many videos it holds; with `atLeast`, that many or more (its header lists only the first ten). */
   count?: number | null;
   atLeast?: boolean;
+  /** And how many songs. */
+  songs?: number;
   /** A series put together from single episodes: never published as a playlist, so it has only a title page. */
   grouped?: boolean;
 }
@@ -186,10 +189,13 @@ function words(text: string, b: DeepBudget): Words {
   const genres: Words['genres'] = [];
   for (const cat of [1, 2] as const)
     for (const g of genresFor(cat === 1 ? 'movie' : 'series')) {
+      // In the language on screen or in English, whichever was typed.
+      const shown = genreName(g.id);
+      const own = shown === g.name ? [] : tokens(shown);
       const gt = tokens(g.name);
       // Every word of its name ("science fiction" too), but not "other" or "true story".
       const named = (list: string[]) => list.every((t) => all.some((w) => stem(w) === stem(t)));
-      if ((!gt.every((t) => GENERIC_GENRE_WORDS.has(t)) && named(gt)) || (SCI_FI.includes(g.id) && named(['science', 'fiction']))) genres.push({ category: cat, id: g.id, name: g.name });
+      if ((!gt.every((t) => GENERIC_GENRE_WORDS.has(t)) && (named(gt) || (own.length > 0 && named(own)))) || (SCI_FI.includes(g.id) && named(['science', 'fiction']))) genres.push({ category: cat, id: g.id, name: shown });
     }
   const max = new Date().getFullYear() + 1;
   const years = all.filter((w) => /^\d{4}$/.test(w) && Number(w) >= 1888 && Number(w) <= max).map(Number);
@@ -1091,7 +1097,7 @@ function playlistHits(st: State, w: Words, f: DeepFilters, hidden: Set<string>):
     const exact = st.sizes.get(key);
     const count = exact ?? playlistHeaderCount(desc);
     const atLeast = exact == null && count === 10;
-    if (score > 0 && fits(filed, count, atLeast)) out.push({ name: r.name, identifier: r.identifier, title, created: r.created, score, ...filed, count, atLeast });
+    if (score > 0 && fits(filed, count, atLeast)) out.push({ name: r.name, identifier: r.identifier, title, created: r.created, score, ...filed, count, atLeast, songs: headerSongs(desc) });
   }
   // Auto-grouped series (credits and tips name them by a made-up ref): shown only when this session
   // knows the group, for its title and its publishers.

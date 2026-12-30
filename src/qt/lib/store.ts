@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { phrase, PhraseError, tp, type Phrase } from './i18n.ts';
+import type { Song } from './music/types.ts';
+import { gameChoice } from './waitGame.ts';
 
 export interface Toast {
   id: number;
@@ -39,12 +42,13 @@ export const LS = {
   },
 };
 
-/** What the Publish menu opens: a video, a movie, a TV series, or a trailer for a title. */
-export type PublishType = 'video' | 'movie' | 'series' | 'trailer';
+/** What the Publish menu opens: a video, music, a podcast, a movie, a TV series, or a trailer for a title. */
+export type PublishType = 'video' | 'music' | 'podcast' | 'movie' | 'series' | 'trailer';
 
 /**
  * The playlist editor: a new playlist (published as `name` when given, else the active name;
- * `addVideo` is listed first) or the playlist `identifier` of `name` to edit.
+ * `addVideo` is listed first, or it begins with the songs and music videos of `start`) or the
+ * playlist `identifier` of `name` to edit.
  */
 export interface PlaylistStudio {
   kind: 'playlist';
@@ -52,6 +56,13 @@ export interface PlaylistStudio {
   name?: string;
   identifier?: string;
   addVideo?: { name: string; metadataId: string };
+  start?: StartSongs;
+}
+
+/** What a new playlist of music begins with; `left`: how many of the player's queue found no room in it. */
+export interface StartSongs {
+  songs: readonly Song[];
+  left?: number;
 }
 
 interface UiState {
@@ -59,7 +70,7 @@ interface UiState {
   drawer: boolean;
   toasts: Toast[];
   confirm: ConfirmRequest | null;
-  /** The publish / edit window (loaded on demand). For a publish: `type` (a video when absent), the `name` to publish as, and the title a trailer belongs to. */
+  /** The publish / edit window (loaded on demand). For a publish: `type` (what the page is about when absent), the `name` to publish as, and the title a trailer belongs to. */
   studio:
     | { kind: 'upload'; type?: PublishType; name?: string; titleRef?: { service: string; name: string; identifier: string } }
     | { kind: 'edit'; video: Record<string, unknown> }
@@ -130,11 +141,13 @@ export const layerOpen = (): boolean => layers.length > 0;
 
 /**
  * A comment, reply or Super Like message is being written: typed text in a box, or the cursor in a
- * comment box. The next video would replace the page and its comments under the writer.
+ * comment box. The next video would replace the page and its comments under the writer. The same for
+ * a Super Like that is not through yet: its message may need another press within 3 minutes.
  */
 export function writingOnPage(): boolean {
   const active = document.activeElement;
   if (isTextField(active) && active.closest('.comments, .superlikes')) return true;
+  if (document.querySelector('.superlike:is(.sending, .unpublished)')) return true;
   // Only comment boxes: a window's text (the playlist editor, a Super Like) holds the count while
   // the window is open (layerOpen) and lets it run on once closed.
   return [...document.querySelectorAll<HTMLTextAreaElement>('.comments textarea, .superlikes textarea')].some((t) => t.value.trim() !== '');
@@ -216,7 +229,12 @@ export function confirmDialog(opts: Omit<ConfirmRequest, 'resolve'>): Promise<{ 
  * `{ error: { unsuccessfulPublishes: [{ reason }] }, message }`.
  */
 export function errorText(err: unknown): string {
-  return publishReason(err) ?? hostText(err);
+  return tp(errorPhrase(err));
+}
+
+/** The same for a text that is kept (tp); the host's words stay as it said them. */
+export function errorPhrase(err: unknown): Phrase {
+  return publishReason(err) ?? (err instanceof PhraseError ? err.phrase : hostText(err)) ?? phrase('It did not go through.');
 }
 
 /** Why the first of several files did not go through. */
@@ -226,7 +244,8 @@ function publishReason(err: unknown): string | undefined {
   return left.map((f: { reason?: unknown } | null) => f?.reason).find((r): r is string => typeof r === 'string' && r !== '');
 }
 
-function hostText(err: unknown): string {
+/** Null when it says nothing. */
+function hostText(err: unknown): string | null {
   if (err instanceof Error) return err.message;
   if (typeof err === 'string') return err;
   const e = err as { error?: unknown; message?: unknown } | null;
@@ -235,7 +254,7 @@ function hostText(err: unknown): string {
   const inner = (e?.error as { message?: unknown } | null | undefined)?.message;
   if (typeof inner === 'string' && inner) return inner;
   if (typeof e?.error === 'number') return String(e.error);
-  return e && typeof e === 'object' ? 'It did not go through.' : String(err);
+  return e && typeof e === 'object' ? null : String(err);
 }
 
 // Hub's user_declined_* strings in its twelve languages share these roots, plus "cancel".
@@ -245,7 +264,7 @@ const DECLINE = /declin|cancel|rechaz|refusé|ablehn|abgelehnt|отклон|拒�
 export function isHubDecline(err: unknown): boolean {
   const e = err as { error?: { cancelled?: unknown } } | null;
   if (e && typeof e === 'object' && e.error && typeof e.error === 'object' && e.error.cancelled) return true;
-  return DECLINE.test(hostText(err));
+  return DECLINE.test(hostText(err) ?? '');
 }
 
 // ---------------------------------------------------------------- settings (this device)
@@ -260,12 +279,16 @@ export type ListMode = 'auto' | 'list' | 'grid';
 export type DownloadKind = 'ask' | 'video' | 'audio';
 
 export interface Settings {
+  /** One of lib/languages.ts; '' is as in Hub. */
+  language: string;
   ui: UiTheme;
   theme: ThemePref;
   accent: Accent;
   autoplay: boolean;
   autoplayNext: boolean;
   theater: boolean;
+  /** A small game on Lite's loading screen, until the video starts; null: not chosen (lib/waitGame.ts). */
+  waitGame: boolean | null;
   reduceMotion: boolean;
   /** Hide videos from these names everywhere (on top of the node's block list). */
   hidden: string[];
@@ -294,17 +317,19 @@ export interface Settings {
   notifyMentions: boolean;
   /** Also let Qortal Hub or GO show comments, replies, mentions and Super Likes while Q-Tube is closed. */
   notifyHub: boolean;
-  /** Settings format: 2 = the Lite look ('lite') became the default. */
+  /** Settings format: 2 = the Lite look ('lite') became the default; 3 = the game goes by the node until it is chosen. */
   v: number;
 }
 
 const DEFAULTS: Settings = {
+  language: '',
   ui: 'lite',
   theme: 'auto',
   accent: 'theme',
   autoplay: true,
   autoplayNext: true,
   theater: false,
+  waitGame: null,
   reduceMotion: false,
   hidden: [],
   seekStep: 10,
@@ -323,7 +348,7 @@ const DEFAULTS: Settings = {
   notifyReplies: true,
   notifyMentions: true,
   notifyHub: false,
-  v: 2,
+  v: 3,
 };
 
 function loadSettings(): Settings {
@@ -331,7 +356,7 @@ function loadSettings(): Settings {
     const saved = JSON.parse(LS.get('qt.settings') || '{}') as Partial<Settings>;
     // Before version 2 the Hub look was the default, not a choice: move to the new default.
     if ((saved.v ?? 1) < 2 && (!saved.ui || saved.ui === 'hub30')) saved.ui = 'lite';
-    return { ...DEFAULTS, ...saved, v: 2 };
+    return { ...DEFAULTS, ...saved, waitGame: gameChoice(saved), v: 3 };
   } catch {
     return DEFAULTS;
   }

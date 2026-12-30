@@ -1,4 +1,5 @@
 // A list that could not be loaded: what failed, why, and a way to try again.
+import { t } from '../../lib/i18n.ts';
 import { errorText } from '../../lib/store';
 import { Banner, Button } from '../ui';
 
@@ -8,7 +9,7 @@ export function LoadError({ what, error, busy, retry }: { what: string; error: u
       tone="danger"
       action={
         <Button size="sm" loading={busy} onClick={retry}>
-          Try again
+          {t('Try again')}
         </Button>
       }
     >

@@ -3,6 +3,8 @@
 // listing: every Q-Tube shows the description (the original one makes qortal:// text clickable),
 // and every editor keeps it. Premium also reads these lines back to show the links as buttons.
 
+import { t, tn } from './i18n.ts';
+
 /** The longest link kept (Qortal Hub's limit for links on app pages). */
 export const LINK_MAX = 300;
 
@@ -41,7 +43,7 @@ const decode = (part: string): string | null => {
 
 /** What follows `qortal://`, written the way every Hub and GO version opens it. */
 function qortalLink(rest: string): LinkCheck {
-  if (!rest) return no('Add APP/ or WEBSITE/ and a name after qortal://');
+  if (!rest) return no(t('Add APP/ or WEBSITE/ and a name after qortal://'));
   let m = JOIN.exec(rest);
   if (m) return ok(`qortal://use-group/action-join/groupid-${Number(m[1])}`);
   m = EVENT.exec(rest);
@@ -49,25 +51,25 @@ function qortalLink(rest: string): LinkCheck {
   m = PAGE.exec(rest);
   if (m) {
     const name = decode(m[2]);
-    if (!name || name.length > NAME_MAX) return no('That is not a Qortal name.');
+    if (!name || name.length > NAME_MAX) return no(t('That is not a Qortal name.'));
     return ok(`qortal://use-app-page/${m[1].toUpperCase()}/${encodeURIComponent(name)}`);
   }
-  if (/^use-/i.test(rest)) return no('This kind of qortal:// link can’t be added here.');
+  if (/^use-/i.test(rest)) return no(t('This kind of qortal:// link can’t be added here.'));
   const cut = rest.search(/[?#]/);
   const path = (cut < 0 ? rest : rest.slice(0, cut)).replace(/\/+$/, '');
   const after = cut < 0 ? '' : rest.slice(cut);
   const [service, rawName, ...more] = path.split('/');
   if (!/^(app|website)$/i.test(service))
-    return no(rawName === undefined ? 'Add APP/ or WEBSITE/ before the name, like qortal://APP/Q-Tube' : 'Start with qortal://APP/ or qortal://WEBSITE/');
+    return no(rawName === undefined ? t('Add APP/ or WEBSITE/ before the name, like qortal://APP/Q-Tube') : t('Start with qortal://APP/ or qortal://WEBSITE/'));
   const name = rawName === undefined ? '' : decode(rawName);
-  if (name === null) return no('This link has a broken %-code.');
-  if (!name) return no(`Add the name after ${service.toUpperCase()}/`);
-  if (name.length > NAME_MAX || /[/?#]/.test(name) || hasControl(name.replace(/ /g, ''))) return no('That is not a Qortal name.');
+  if (name === null) return no(t('This link has a broken %-code.'));
+  if (!name) return no(t('Add the name after {part}/', { part: service.toUpperCase() }));
+  if (name.length > NAME_MAX || /[/?#]/.test(name) || hasControl(name.replace(/ /g, ''))) return no(t('That is not a Qortal name.'));
   for (const seg of more) {
     const part = decode(seg);
-    if (part === null) return no('This link has a broken %-code.');
+    if (part === null) return no(t('This link has a broken %-code.'));
     // Hosts refuse paths that climb out of the app.
-    if (part === '.' || part === '..') return no('A link can’t have . or .. in its path.');
+    if (part === '.' || part === '..') return no(t('A link can’t have . or .. in its path.'));
   }
   return ok(`qortal://${service.toUpperCase()}/${encodeURIComponent(name)}${more.length ? `/${more.join('/')}` : ''}${after}`);
 }
@@ -78,12 +80,12 @@ function webLink(text: string): LinkCheck {
   try {
     url = new URL(withScheme);
   } catch {
-    return no('That is not a link.');
+    return no(t('That is not a link.'));
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return no('Use a qortal:// or https:// link.');
-  if (!url.hostname.includes('.')) return no('That is not a web address.');
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return no(t('Use a qortal:// or https:// link.'));
+  if (!url.hostname.includes('.')) return no(t('That is not a web address.'));
   // https://qortal.org@example.com goes to example.com.
-  if (url.username || url.password) return no('A link with a user name in it can’t be added.');
+  if (url.username || url.password) return no(t('A link with a user name in it can’t be added.'));
   return ok(url.toString());
 }
 
@@ -96,14 +98,14 @@ function webLink(text: string): LinkCheck {
 export function normalizeLink(input: string): LinkCheck {
   // Zero-width and direction marks ride along with pasted text: they would make another name.
   const text = input.replace(/\p{Cf}/gu, '').trim();
-  if (!text) return no('Add a link.');
-  if (hasControl(text)) return no('A link has no spaces: write a space in a name as %20.');
-  if (text.includes('\\')) return no('That is not a link.');
+  if (!text) return no(t('Add a link.'));
+  if (hasControl(text)) return no(t('A link has no spaces: write a space in a name as %20.'));
+  if (text.includes('\\')) return no(t('That is not a link.'));
   let result: LinkCheck;
   if (/^qortal:/i.test(text)) result = qortalLink(text.replace(/^qortal:\/*/i, ''));
   else if (/^(app|website)\//i.test(text) || /^use-(group|app-page)\//i.test(text)) result = qortalLink(text);
   else result = webLink(text);
-  if (result.ok && result.url.length > LINK_MAX) return no(`This link is too long (${LINK_MAX} characters at most).`);
+  if (result.ok && result.url.length > LINK_MAX) return no(tn(LINK_MAX, 'This link is too long ({n} character at most).', 'This link is too long ({n} characters at most).'));
   return result;
 }
 
@@ -191,10 +193,10 @@ export function linkLabel(link: FooterLink): string {
   }
   const rest = link.url.replace(/^qortal:\/\//i, '');
   const join = JOIN.exec(rest);
-  if (join) return `Join group ${join[1]}`;
-  if (EVENT.test(rest)) return 'Group event';
+  if (join) return t('Join group {id}', { id: join[1] });
+  if (EVENT.test(rest)) return t('Group event');
   const page = PAGE.exec(rest);
-  if (page) return `${decode(page[2]) ?? page[2]} page`;
+  if (page) return t('{name} page', { name: decode(page[2]) ?? page[2] });
   const [, name = '', first] = rest.split(/[?#]/)[0].split('/');
   const shown = decode(name) ?? name;
   const sub = first ? decode(first) ?? first : '';

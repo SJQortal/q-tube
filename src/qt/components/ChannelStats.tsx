@@ -4,21 +4,24 @@ import type { ReactNode } from 'react';
 import type { ChannelStats, Count } from '../lib/channelStats';
 import { useChannelStats } from '../lib/channelStats';
 import { compact, num, qortText, timeAgo } from '../lib/format';
+import { locale, t, tc } from '../lib/i18n.ts';
 import { channelPath, Link, useIsShown, useRoute } from '../lib/router';
 import { isListKind, type ListKind } from '../lib/statLists';
 import { usePullRefresh } from '../lib/touchGestures';
 import { openStatList, StatListDialog } from './StatList';
+import { T } from './T';
 import { Skeleton } from './ui';
 import '../styles/channel-stats.css';
 
-const since = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' });
+/** "Super Likes" stays on one line. */
+const joined = (label: string) => label.replace(/Super Like/g, 'Super\u00a0Like');
 
 /** A number as far as it is known. One still being counted says so quietly; 0 is dimmed. */
 function Figure({ c, format = num, w }: { c: Count | null | undefined; format?: (n: number) => string; w?: number }) {
   if (c === undefined) return <Skeleton w={w ?? 34} h="0.8em" className="stat-wait" />;
   if (c === null || (c.more === 'least' && !c.n))
     return (
-      <span className="stat-zero" aria-label="could not be counted">
+      <span className="stat-zero" aria-label={t('could not be counted')}>
         –
       </span>
     );
@@ -73,20 +76,20 @@ export function ChannelStatsRow({ name }: { name: string }) {
   const shown = useIsShown();
   const list = shown && isListKind(asked) ? asked : null;
   return (
-    <section className="ch-stats" aria-label="Channel statistics">
+    <section className="ch-stats" aria-label={t('Channel statistics')}>
       <ul className="ch-stats-grid">
-        <Tile c={s.videos} icon={<Tv />} label="Videos" to={channelPath(name)} />
-        <Tile c={s.likes} icon={<ThumbsUp />} label="Likes received" list="likes" />
-        <Tile c={s.superlikes} icon={<Zap />} label={`Super\u00a0Likes received`} list="superlikes" />
-        <Tile c={s.given} icon={<Zap />} label={`Super\u00a0Likes given`} list="given" />
-        <Tile c={s.comments} icon={<MessageCircle />} label="Comments received" list="comments" />
-        <Tile c={s.liked} icon={<ThumbsUp />} label="Videos liked" list="liked" />
-        <Tile c={s.wrote} icon={<MessageCircle />} label="Comments written" list="wrote" />
-        <Tile c={s.playlists} icon={<ListVideo />} label="Playlists" to={`${channelPath(name)}?tab=playlists`} />
+        <Tile c={s.videos} icon={<Tv />} label={t('Videos')} to={channelPath(name)} />
+        <Tile c={s.likes} icon={<ThumbsUp />} label={t('Likes received')} list="likes" />
+        <Tile c={s.superlikes} icon={<Zap />} label={joined(t('Super Likes received'))} list="superlikes" />
+        <Tile c={s.given} icon={<Zap />} label={joined(t('Super Likes given'))} list="given" />
+        <Tile c={s.comments} icon={<MessageCircle />} label={t('Comments received')} list="comments" />
+        <Tile c={s.liked} icon={<ThumbsUp />} label={t('Videos liked')} list="liked" />
+        <Tile c={s.wrote} icon={<MessageCircle />} label={t('Comments written')} list="wrote" />
+        <Tile c={s.playlists} icon={<ListVideo />} label={t('Playlists')} to={`${channelPath(name)}?tab=playlists`} />
       </ul>
       <div className="ch-stats-since">
         <CalendarDays />
-        {s.first === undefined ? s.videos === null ? '–' : <Skeleton w={170} h="0.8em" /> : s.first ? `On Q-Tube since ${since.format(s.first)}` : 'No videos published yet'}
+        {s.first === undefined ? s.videos === null ? '–' : <Skeleton w={170} h="0.8em" /> : s.first ? t('On Q-Tube since {date}', { date: new Date(s.first).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) }) : t('No videos published yet')}
       </div>
       {list && <StatListDialog key={list} name={name} kind={list} count={s[list]} />}
     </section>
@@ -94,24 +97,23 @@ export function ChannelStatsRow({ name }: { name: string }) {
 }
 
 const CARD = [
-  { key: 'videos', label: 'Videos', icon: <Tv /> },
-  { key: 'likes', label: 'Likes', icon: <ThumbsUp /> },
-  { key: 'superlikes', label: 'Super Likes', icon: <Zap /> },
-  { key: 'comments', label: 'Comments', icon: <MessageCircle /> },
+  { key: 'videos', label: () => t('Videos'), one: () => t('Video'), icon: <Tv /> },
+  { key: 'likes', label: () => t('Likes'), one: () => tc('noun', 'Like'), icon: <ThumbsUp /> },
+  { key: 'superlikes', label: () => t('Super Likes'), one: () => t('Super Like'), icon: <Zap /> },
+  { key: 'comments', label: () => t('Comments'), one: () => tc('noun', 'Comment'), icon: <MessageCircle /> },
 ] as const;
 
-/** The word for this many: one video, one like. */
-const wordFor = (label: string, c: Count | null | undefined) => (c?.n === 1 && !c.more ? label.slice(0, -1) : label);
+const isOne = (c: Count | null | undefined) => c?.n === 1 && !c.more;
 
 /** What a channel received, on its card on Your channels. */
 export function CardStats({ s }: { s: ChannelStats }) {
   return (
     <>
       <ul className="card-stats">
-        {CARD.map(({ key, label, icon }) => (
+        {CARD.map(({ key, label, one, icon }) => (
           <li key={key}>
             {icon}
-            <span className="card-stat-l">{wordFor(label, s[key])}</span>
+            <span className="card-stat-l">{isOne(s[key]) ? one() : label()}</span>
             <b>
               <Figure c={s[key]} format={compact} w={24} />
             </b>
@@ -119,9 +121,28 @@ export function CardStats({ s }: { s: ChannelStats }) {
           </li>
         ))}
       </ul>
-      <p className="card-stats-last">{s.last === undefined ? s.videos === null ? '–' : <Skeleton w={110} h="0.8em" /> : s.last ? `Last video ${timeAgo(s.last)}` : 'No videos yet'}</p>
+      <p className="card-stats-last">{s.last === undefined ? s.videos === null ? '–' : <Skeleton w={110} h="0.8em" /> : s.last ? t('Last video {when}', { when: timeAgo(s.last) }) : t('No videos yet')}</p>
     </>
   );
+}
+
+/** "12 videos" of the line below, with the number as far as it is known. */
+function Total({ of, c }: { of: (typeof CARD)[number]['key']; c: Count | null | undefined }) {
+  const props = {
+    // "1+ likes", and none known yet: as for several.
+    n: isOne(c) ? 1 : c && c.n !== 1 ? c.n : 2,
+    tags: {
+      b: () => (
+        <b>
+          <Figure c={c} w={26} />
+        </b>
+      ),
+    },
+  };
+  if (of === 'videos') return <T one="<b>{n}</b> video" text="<b>{n}</b> videos" {...props} />;
+  if (of === 'likes') return <T one="<b>{n}</b> like" text="<b>{n}</b> likes" {...props} />;
+  if (of === 'comments') return <T one="<b>{n}</b> comment" text="<b>{n}</b> comments" {...props} />;
+  return <T one="<b>{n}</b> Super Like" text="<b>{n}</b> Super Likes" {...props} />;
 }
 
 /** All your channels together, in one line. */
@@ -141,20 +162,14 @@ export function StatsTotal({ all }: { all: ChannelStats[] }) {
   return (
     <p className="stats-total">
       <span>
-        <b>{num(all.length)}</b> {all.length === 1 ? 'channel' : 'channels'}
+        <T n={all.length} one="<b>{n}</b> channel" text="<b>{n}</b> channels" tags={{ b: (x) => <b>{x}</b> }} />
       </span>
-      {CARD.map(({ key, label }) => {
-        const c = key === 'superlikes' ? supers : total(key);
-        return (
-          <span key={key}>
-            <b>
-              <Figure c={c} w={26} />
-            </b>{' '}
-            {key === 'superlikes' ? wordFor(label, c) : wordFor(label, c).toLowerCase()}
-            {key === 'superlikes' && Boolean(supers?.qort) && ` (${qortText(supers!.qort!)})`}
-          </span>
-        );
-      })}
+      {CARD.map(({ key }) => (
+        <span key={key}>
+          <Total of={key} c={key === 'superlikes' ? supers : total(key)} />
+          {key === 'superlikes' && Boolean(supers?.qort) && ` (${qortText(supers!.qort!)})`}
+        </span>
+      ))}
     </p>
   );
 }

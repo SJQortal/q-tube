@@ -20,6 +20,7 @@ import {
 import { getJson } from '../lib/core';
 import { useHiddenKeys } from '../lib/hidden';
 import { dropHidden } from '../lib/hiddenNames.ts';
+import { t } from '../lib/i18n.ts';
 import {
   afterPicked,
   nameAtCaret,
@@ -198,7 +199,7 @@ export function useNameHints(
     if (!now) return;
     const next = withName(el.value, now, name, app && appAddress(app));
     if (size(next.text) > max) {
-      toast.info('No room for it', 'Shorten the text first.');
+      toast.info(t('No room for it'), t('Shorten the text first.'));
       return;
     }
     if (!app) picked.current.add(nameToken(name));

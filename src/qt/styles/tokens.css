@@ -21,10 +21,12 @@
 
   --yt: #ff3b5c;
   --q: #3d7bff;
-  /* What to publish: a Rev, a movie or a series; a video has the accent. */
+  /* What to publish: a Rev, a movie, a series, music or a podcast; a video has the accent. */
   --kind-rev: #8b5cf6;
   --kind-movie: #d97706;
   --kind-series: #0d9488;
+  --kind-music: #db2777;
+  --kind-podcast: #4f6bed;
   --brand-gradient: linear-gradient(135deg, #ff3b5c 0%, #8a5cff 55%, #3d7bff 100%);
 }
 

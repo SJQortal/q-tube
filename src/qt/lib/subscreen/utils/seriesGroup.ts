@@ -1,4 +1,5 @@
 // Ported from Subscreen src/utils/seriesGroup.ts @ ee4455e; keep in step with it.
+import { tn } from '../../i18n.ts';
 import { CATEGORY_SERIES, GROUPED_SERIES_NAME, SUBSCREEN_SERIES_BASE } from '../constants/qdn';
 import type { CatalogItem, SeriesVersion, TitleRef, VideoRef } from '../types/title';
 import { bestQuality, isShortVideo, parseQualityFromText, stripQualityTokens } from './media';
@@ -510,9 +511,9 @@ export function formatSeriesCatalogMeta(
 ) {
   const episodeCount = episodes?.length || 0;
   if (!episodeCount) return '';
-  const episodeText = `${episodeCount} ${episodeCount === 1 ? 'episode' : 'episodes'}`;
+  const episodeText = tn(episodeCount, '{n} episode', '{n} episodes');
   const seasons = countSeriesSeasons(episodes);
-  if (seasons > 1) return `${seasons} seasons · ${episodeText}`;
+  if (seasons > 1) return `${tn(seasons, '{n} season', '{n} seasons')} · ${episodeText}`;
   return episodeText;
 }
 

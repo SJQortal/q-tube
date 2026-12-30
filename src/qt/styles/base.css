@@ -229,3 +229,17 @@ img {
     transform: translateX(250%);
   }
 }
+
+/* Arabic on a page that is laid out from left to right: every text goes in its own direction, where
+   it stands (lib/i18n.ts marks those that begin with a name). */
+:root[lang='ar'] {
+  text-align: left;
+}
+:root[lang='ar'] body :not(svg, svg *) {
+  unicode-bidi: plaintext;
+}
+/* The hint in an empty field has no first letter to go by. */
+:root[lang='ar'] :is(input, textarea):placeholder-shown {
+  direction: rtl;
+  text-align: left;
+}

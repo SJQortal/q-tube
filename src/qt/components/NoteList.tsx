@@ -18,12 +18,14 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Waiting } from './NoteWait';
 import { SaveList } from './SaveList';
+import { T } from './T';
 import { openWebLink } from './WebLink';
 import { Avatar, Banner, Button, EmptyState, Skeleton } from './ui';
 import { Thumb, useVisible } from './VideoCard';
 import { useRevPoster } from './rev/useRevPoster';
 import { plainMentions } from '../lib/appLinks.ts';
 import { timeAgo } from '../lib/format';
+import { t, tc, tr } from '../lib/i18n.ts';
 import {
   anyKindOn,
   checkNow,
@@ -39,15 +41,12 @@ import {
   isGroupedSeries,
   isTorqRevReply,
   isUnread,
-  namesTitle,
+  noteLine,
   noteText,
-  noteVerb,
   opensIn,
   qortAmount,
   torqCommentLink,
   torqRevReplyLink,
-  untitled,
-  whoText,
   type IsMine,
   type Note,
   type NoteGroup,
@@ -179,6 +178,9 @@ function RevTile({ on, visible }: { on: Target; visible: boolean }) {
   );
 }
 
+/** <T> for a sentence of noteLine, which marks them for translation itself. */
+const Line = T;
+
 /** "…?" stays as it is; anything else gets its full stop. */
 const sentence = (s: string) => (/[.!?…]["”’)]*$/.test(s) ? s : `${s}.`);
 
@@ -232,6 +234,7 @@ function NoteRow({
   const where = finding ? null : opensIn({ ...n, on });
   const torq = where === 'torq';
   const said = n.text ? `: ${plainMentions(n.text)}` : '';
+  const line = noteLine(shown, Boolean(title) || !grouped, isMine);
   // An older comment's video, found deleted by its publisher: the note is not shown.
   const deleted = useIsGone(on?.name, on?.identifier);
   if (deleted) return null;
@@ -245,7 +248,7 @@ function NoteRow({
           unread && 'unread',
           !where && !finding && 'still'
         )}
-        aria-label={`${sentence(`${noteText(shown, title, manyNames ? n.to : null, isMine)}${said}`)}${torq ? ' Opens in Torq.' : ''} ${timeAgo(n.at)}${unread ? '. Unread' : ''}`}
+        aria-label={`${sentence(`${noteText(shown, title, manyNames ? n.to : null, isMine)}${said}`)}${torq ? ` ${t('Opens in Torq.')}` : ''} ${timeAgo(n.at)}${unread ? `. ${tc('a notification', 'Unread')}` : ''}`}
         onClick={() => open(g, on, showComments, onOpen)}
       >
         <span
@@ -261,24 +264,28 @@ function NoteRow({
         </span>
         <span className="note-main" aria-hidden="true">
           <span className="note-line">
-            <strong>{whoText(who)}</strong> {noteVerb(shown, isMine)}
-            {namesTitle(shown) && (
-              <>
-                {' '}
-                {title ? (
-                  <strong className="note-title">{title}</strong>
-                ) : grouped ? (
-                  untitled(on)
-                ) : (
+            <Line
+              text={line.text}
+              tags={{
+                b: (x) => <strong>{x}</strong>,
+                i: (x) =>
+                  title ? <strong className="note-title">{x}</strong> : x,
+              }}
+              vars={{
+                ...line.vars,
+                title: title || (
                   <Skeleton w={120} h="0.9em" className="note-title-wait" />
-                )}
-              </>
-            )}
+                ),
+              }}
+            />
             {g.kind === 'superlike' && n.qort != null && (
               <span className="note-qort tabular"> · {qortAmount(n.qort)}</span>
             )}
             {!on && g.kind !== 'comment' && !finding && !where && (
-              <span className="note-gone"> · not found</span>
+              <span className="note-gone">
+                {' · '}
+                {tc('a video or playlist', 'not found')}
+              </span>
             )}
           </span>
           {n.text && <span className="note-text">“{n.text}”</span>}
@@ -290,8 +297,10 @@ function NoteRow({
               </span>
             )}
             {timeAgo(n.at)}
-            {manyNames && <> · for {n.to}</>}
-            {torq && <span className="note-elsewhere"> · opens in Torq</span>}
+            {manyNames && <> · {t('for {name}', { name: n.to })}</>}
+            {torq && (
+              <span className="note-elsewhere"> · {t('opens in Torq')}</span>
+            )}
           </span>
         </span>
         <span className="note-pic" aria-hidden="true">
@@ -312,7 +321,7 @@ function NoteRow({
           ) : finding ? (
             <span className="note-tile skeleton" />
           ) : torq ? (
-            <span className="note-tile" data-tip="Opens in Torq">
+            <span className="note-tile" data-tip={t('Opens in Torq')}>
               <ExternalLink />
             </span>
           ) : null}
@@ -381,44 +390,43 @@ export function NotesGate({ v }: { v: NotesView }) {
     return (
       <EmptyState
         icon={<Bell />}
-        title="Sign in to get notifications"
+        title={t('Sign in to get notifications')}
         action={
           <Button variant="primary" onClick={() => void signIn()}>
-            Sign in
+            {t('Sign in')}
           </Button>
         }
       >
-        See who likes, Super Likes and comments on what you publish.
+        {t('See who likes, Super Likes and comments on what you publish.')}
       </EmptyState>
     );
   if (v.session.namesUnread)
     return (
       <EmptyState icon={<Bell />} title={noNameText('')}>
-        Your notifications show once they are there.
+        {t('Your notifications show once they are there.')}
       </EmptyState>
     );
   if (!v.names.length)
     return (
-      <EmptyState icon={<Bell />} title="Notifications come with a name">
-        Register a name to publish videos: likes, Super Likes, comments and
-        replies for it show here.
+      <EmptyState icon={<Bell />} title={t('Notifications come with a name')}>
+        {t('Register a name to publish videos: likes, Super Likes, comments and replies for it show here.')}
       </EmptyState>
     );
   if (!v.on)
     return (
       <EmptyState
         icon={<Bell />}
-        title="Notifications are off"
+        title={t('Notifications are off')}
         action={
           <Button
             icon={<SettingsIcon />}
             onClick={() => navigate(NOTIFY_SETTINGS_PATH)}
           >
-            Settings
+            {t('Settings')}
           </Button>
         }
       >
-        Turn on the kinds you want in Settings.
+        {t('Turn on the kinds you want in Settings.')}
       </EmptyState>
     );
   return null;
@@ -464,24 +472,23 @@ export function NoteSections({
               onClick={() => void checkNow()}
               loading={checking}
             >
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
-          Your node did not answer. Trying again in a moment.
+          {t('Your node did not answer. Trying again in a moment.')}
         </Banner>
       )}
       {!notes || (!notes.length && first) || !checked ? (
         <Waiting rows={limit == null ? undefined : 3} />
       ) : !notes.length ? (
-        <EmptyState icon={<Bell />} title="Nothing yet">
-          Likes, Super Likes, comments and replies for your videos, titles and
-          Revs, and comments that mention you, show here.
+        <EmptyState icon={<Bell />} title={tc('no notifications', 'Nothing yet')}>
+          {t('Likes, Super Likes, comments and replies for your videos, titles and Revs, and comments that mention you, show here.')}
         </EmptyState>
       ) : (
         firstRows(sections, limit).map((s) => (
           <section key={s.title} className="note-section">
-            <h3 className="day-head">{s.title}</h3>
+            <h3 className="day-head">{tr(s.title)}</h3>
             <ul className="note-list">
               {s.groups.map((g) => (
                 <NoteRow

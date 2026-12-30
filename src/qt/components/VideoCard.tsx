@@ -1,14 +1,17 @@
 import clsx from 'clsx';
 import { Check, Clock, Film } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { duration } from '../lib/format';
 import { useHold, useIsGone } from '../lib/gone';
-import { prefetchVideo, useCard, useExtracts, usePoster, useWatched, useWatchLater } from '../lib/queries';
+import { t } from '../lib/i18n.ts';
+import { prefetchVideo, useCard, usePoster, useWatched, useWatchLater } from '../lib/queries';
 import { useRevRing } from '../lib/rev';
 import { channelPath, Link, navigate, watchPath } from '../lib/router';
 import { markTransition } from '../lib/transitions';
+import { useHover } from '../lib/useHover';
 import { Ago } from './Ago';
 import { CommentCount } from './CommentCount';
+import { HoverClip } from './HoverClip';
 import { LikeCount } from './LikeCount';
 import { SaveMenuLazy } from './playlist/lazy';
 import { Avatar, Skeleton } from './ui';
@@ -46,51 +49,25 @@ export function useVisible<T extends Element>(margin = '400px'): [React.RefObjec
 }
 
 /**
- * Thumbnail with lazy poster, hover-preview frames, duration badge and how far you got. A vertical
+ * Thumbnail with lazy poster, hover preview, duration badge and how far you got. A vertical
  * poster (taller than wide) is shown whole over a blurred copy of itself (`.portrait`). How far you
  * got: `progress` where the list knows it (History, Continue watching; 0 for no bar), otherwise
  * from your watch history; a video you finished has a full bar and a dimmer picture (`.done`).
  */
-export function Thumb({ name, metadataId, durationSec, visible, hoverable = true, progress, extracts = 0, saveable }: { name: string; metadataId: string; durationSec?: number | null; visible: boolean; hoverable?: boolean; progress?: number; extracts?: number; saveable?: CardInput & { created?: number | null } }) {
+export function Thumb({ name, metadataId, durationSec, visible, hoverable = true, progress, extracts = 0, clip, saveable }: { name: string; metadataId: string; durationSec?: number | null; visible: boolean; hoverable?: boolean; progress?: number; extracts?: number; clip?: boolean; saveable?: CardInput & { created?: number | null } }) {
   const { data: src, isFetched } = usePoster(name, metadataId, visible);
   const [loaded, setLoaded] = useState(false);
   // The poster found to be taller than wide (kept per URL, so a new poster is measured again).
   const [portraitSrc, setPortraitSrc] = useState<string | null>(null);
   const portrait = Boolean(src) && portraitSrc === src;
-  const [hovering, setHovering] = useState(false);
-  const [frame, setFrame] = useState(-1);
-  const frames = useExtracts(name, metadataId, hovering && hoverable && extracts > 0);
-  const delay = useRef<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const hover = useHover(() => hoverable);
   const watched = useWatched(name, metadataId, progress === undefined);
   const shownProgress = progress ?? watched;
 
-  useEffect(() => {
-    const list = frames.data ?? [];
-    if (!hovering || list.length < 2) return setFrame(-1);
-    let i = 0;
-    setFrame(0);
-    const t = window.setInterval(() => {
-      i = (i + 1) % list.length;
-      setFrame(i);
-    }, 650);
-    return () => clearInterval(t);
-  }, [hovering, frames.data]);
-  useEffect(() => () => void (delay.current && clearTimeout(delay.current)), []);
-
   const failed = isFetched && !src;
-  const list = frames.data ?? [];
   return (
-    <div
-      className={clsx('vthumb', portrait && 'portrait', shownProgress === 1 && 'done')}
-      onMouseEnter={() => {
-        if (!hoverable) return;
-        delay.current = window.setTimeout(() => setHovering(true), 350);
-      }}
-      onMouseLeave={() => {
-        if (delay.current) clearTimeout(delay.current);
-        setHovering(false);
-      }}
-    >
+    <div ref={box} className={clsx('vthumb', portrait && 'portrait', shownProgress === 1 && 'done')} {...hover.props}>
       {!loaded && !failed && <Skeleton className={visible ? undefined : 'still'} h="100%" r={0} style={{ position: 'absolute', inset: 0 }} />}
       {src && portrait && <img src={src} alt="" className="poster-fill" aria-hidden="true" decoding="async" draggable={false} />}
       {src && (
@@ -112,14 +89,7 @@ export function Thumb({ name, metadataId, durationSec, visible, hoverable = true
           <Film />
         </div>
       )}
-      {frame >= 0 && list.map((u, n) => <img key={n} src={u} alt="" className={clsx('frame', frame === n && 'show')} draggable={false} />)}
-      {hoverable && list.length > 1 && hovering && (
-        <div className="hover-bar">
-          {list.map((_, n) => (
-            <i key={n} className={frame === n ? 'on' : undefined} />
-          ))}
-        </div>
-      )}
+      {hoverable && <HoverClip name={name} metadataId={metadataId} clip={clip} extracts={extracts > 0} hover={hover} box={box} look="thumb" />}
       {saveable && <SaveButton v={saveable} />}
       {durationSec ? <span className="duration">{duration(durationSec)}</span> : null}
       {shownProgress != null && shownProgress > 0 && (
@@ -140,10 +110,10 @@ function SaveButton({ v }: { v: CardInput & { created?: number | null } }) {
     <>
       <button
         className={clsx('thumb-save', (saved || anchor) && 'on')}
-        aria-label={saved ? 'Saved to Watch later. Save to…' : 'Save to…'}
+        aria-label={saved ? t('Saved to Watch later. Save to…') : t('Save to…')}
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
-        data-tip={anchor ? undefined : saved ? 'Saved · Save to…' : 'Save to…'}
+        data-tip={anchor ? undefined : saved ? t('Saved · Save to…') : t('Save to…')}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -153,7 +123,7 @@ function SaveButton({ v }: { v: CardInput & { created?: number | null } }) {
       >
         {saved ? <Check /> : <Clock />}
       </button>
-      {anchor && <SaveMenuLazy video={{ name: v.name, identifier: v.identifier, metadataId: v.metadataId, title: v.title, created: v.created }} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <SaveMenuLazy save={{ name: v.name, identifier: v.identifier, metadataId: v.metadataId, title: v.title, created: v.created }} anchor={anchor} onClose={() => setAnchor(null)} />}
     </>
   );
 }
@@ -181,9 +151,10 @@ function CardChannel({ name }: { name: string }) {
 /**
  * A video's card. `check`: it is of a list made on this device (history, saved lists, Trending's
  * week), which no search answer brought: near the screen it asks whether its publisher deleted it,
- * and shows its picture and title once that is answered (at most a moment).
+ * and shows its picture and title once that is answered (at most a moment). `to`: its page, when
+ * that is not the usual one. `text`: what stands for its title, made of the whole title.
  */
-export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay = 0, progress, onClick, check = false }: { v: CardInput; showChannel?: boolean; delay?: number; progress?: number; onClick?: () => void; check?: boolean }) {
+export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay = 0, progress, onClick, check = false, to, text }: { v: CardInput; showChannel?: boolean; delay?: number; progress?: number; onClick?: () => void; check?: boolean; to?: string; text?: (title: string) => ReactNode }) {
   const [ref, visible] = useVisible<HTMLAnchorElement>();
   const held = useHold(v.name, v.metadataId, visible && check);
   const { data: card } = useCard(v.name, v.metadataId, visible, check);
@@ -211,17 +182,18 @@ export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay 
   return (
     <Link
       ref={ref}
-      to={watchPath(v.name, v.metadataId)}
+      to={to ?? watchPath(v.name, v.metadataId)}
       className="vcard"
       style={{ animationDelay: `${Math.min(delay, 12) * 25}ms` }}
       onMouseEnter={() => (hoverTimer.current = window.setTimeout(() => prefetchVideo(v.name, v.identifier), 160))}
       onMouseLeave={() => hoverTimer.current && clearTimeout(hoverTimer.current)}
       onClick={(e) => {
-        onClick?.();
+        // (Not when it opens in another tab.)
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onClick?.();
         markTransition(e.currentTarget.querySelector('.vthumb'));
       }}
     >
-      <Thumb name={v.name} metadataId={v.metadataId} durationSec={card?.duration} visible={visible} progress={progress} extracts={card?.extracts} saveable={v} />
+      <Thumb name={v.name} metadataId={v.metadataId} durationSec={card?.duration} visible={visible} progress={progress} extracts={card?.extracts} clip={card?.clip} saveable={v} />
       <div className="vmeta">
         {showChannel && (
           <span
@@ -238,9 +210,13 @@ export const VideoCard = memo(function VideoCard({ v, showChannel = true, delay 
           </span>
         )}
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="vtitle clamp-2" title={title}>
-            {title}
-          </div>
+          {text ? (
+            text(title)
+          ) : (
+            <div className="vtitle clamp-2" title={title}>
+              {title}
+            </div>
+          )}
           <div className="vsub">
             {showChannel && <CardChannel name={v.name} />}
             {v.created ? (

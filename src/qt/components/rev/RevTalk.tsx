@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { dateTime } from '../../lib/format';
+import { t, tc } from '../../lib/i18n.ts';
 import {
   useActiveName,
   useRecentNames,
@@ -29,10 +30,14 @@ import {
 import { threadRevReplies, type RevReplyLine } from '../../lib/revThreads.ts';
 import { channelPath, Link } from '../../lib/router';
 import { noNameText, signIn } from '../../lib/service';
+import { commentTarget } from '../../lib/sources/links';
+import { writtenText } from '../../lib/sources/words';
 import { errorText, toast } from '../../lib/store';
 import { NameHints } from '../NameHints';
 import { NameSwitch } from '../NameSwitch';
 import { RichText } from '../RichText';
+import { SourceLink } from '../SourceLink';
+import { T } from '../T';
 import { Avatar, Button, Skeleton } from '../ui';
 import { useNameHints } from '../useNameHints';
 import '../../styles/rev-talk.css';
@@ -174,9 +179,9 @@ export function scrollToReply(
 /** When a reply came, or that it is still on its way. */
 const whenOf = (r: RevReply) =>
   r.state === 'sending'
-    ? 'Sending…'
+    ? t('Sending…')
     : r.state === 'waiting'
-      ? 'Waiting for approval'
+      ? t('Waiting for approval')
       : r.createdAt
         ? revAgo(r.createdAt)
         : '';
@@ -206,11 +211,12 @@ export function RevReplyRow({
   onOpen?: () => void;
 }) {
   const channel = channelPath(r.name);
+  const from = commentTarget(r);
   const takeBack = () => {
     try {
       takeBackRevReactionTap(r.waitingId!);
     } catch (e) {
-      toast.error('Could not take it back', errorText(e));
+      toast.error(tc('a reaction', 'Could not take it back'), errorText(e));
     }
   };
   return (
@@ -240,33 +246,51 @@ export function RevReplyRow({
           <Link to={channel} className="rt-name">
             {r.name}
           </Link>
-          {r.author && <span className="rt-author">Author</span>}
+          {r.author && (
+            <span className="rt-author">{tc('of the Rev', 'Author')}</span>
+          )}
           <span
             className="rt-when"
             title={r.createdAt ? dateTime(r.createdAt) : undefined}
           >
             {whenOf(r)}
           </span>
-          {r.app && (
-            <span className="rt-app" data-tip={`Written in ${r.app}`}>
-              {r.app}
-            </span>
+          {from ? (
+            <SourceLink
+              to={from}
+              name={r.app!}
+              says={writtenText(r.app!, from)}
+              className="rt-app"
+            />
+          ) : (
+            r.app && (
+              <span
+                className="rt-app"
+                data-tip={t('Written in {app}', { app: r.app })}
+              >
+                {r.app}
+              </span>
+            )
           )}
           {onAnswer && !r.state && (
             <button
               type="button"
               className="rt-answer"
-              aria-label={`Reply to ${r.name}`}
+              aria-label={t('Reply to {name}', { name: r.name })}
               onClick={() => onAnswer(r)}
             >
-              Reply
+              {tc('verb', 'Reply')}
             </button>
           )}
         </div>
         {to && (
           <div className="rt-to">
-            <Reply aria-hidden /> Replying to{' '}
-            <Link to={channelPath(to)}>@{to}</Link>
+            <Reply aria-hidden />{' '}
+            <T
+              text="Replying to <a>{name}</a>"
+              tags={{ a: (x) => <Link to={channelPath(to)}>{x}</Link> }}
+              vars={{ name: `@${to}` }}
+            />
           </div>
         )}
         <p className="rt-text">
@@ -277,8 +301,8 @@ export function RevReplyRow({
         <button
           type="button"
           className="rt-tool"
-          aria-label="Take back reaction"
-          data-tip="Take back"
+          aria-label={t('Take back reaction')}
+          data-tip={tc('a reaction', 'Take back')}
           onClick={takeBack}
         >
           <X />
@@ -290,8 +314,8 @@ export function RevReplyRow({
           <button
             type="button"
             className="rt-tool rt-delete"
-            aria-label="Delete reply"
-            data-tip="Delete"
+            aria-label={t('Delete reply')}
+            data-tip={t('Delete')}
             onClick={() => void deleteRevReplyFlow(rev, r)}
           >
             <Trash2 />
@@ -303,9 +327,13 @@ export function RevReplyRow({
 }
 
 /** Still rows while the replies or likes are read. */
-export function RevTalkWait({ what }: { what: string }) {
+export function RevTalkWait({ what }: { what: 'likes' | 'replies' }) {
   return (
-    <div className="rt-wait" role="status" aria-label={`Loading ${what}`}>
+    <div
+      className="rt-wait"
+      role="status"
+      aria-label={what === 'likes' ? t('Loading likes') : t('Loading replies')}
+    >
       {['80%', '55%', '70%'].map((w) => (
         <div key={w} className="rt-reply">
           <Skeleton w={32} h={32} r={16} style={{ flex: 'none' }} />
@@ -355,16 +383,20 @@ export function RevReplyBox({
   if (!session)
     return (
       <div className="rt-signin">
-        <span>Sign in with a Qortal name to reply.</span>
+        <span>{t('Sign in with a Qortal name to reply.')}</span>
         <Button size="sm" onClick={() => void signIn()}>
-          Sign in
+          {t('Sign in')}
         </Button>
       </div>
     );
   if (!me)
-    return <div className="rt-signin">{noNameText('Register a Qortal name to reply.')}</div>;
+    return (
+      <div className="rt-signin">
+        {noNameText(t('Register a Qortal name to reply.'))}
+      </div>
+    );
   const { text, to } = talk;
-  const says = to ? `Reply to ${to.name}…` : placeholder;
+  const says = to ? t('Reply to {name}…', { name: to.name }) : placeholder;
   const left = REV_REPLY_MAX - chars(text).length;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -386,12 +418,16 @@ export function RevReplyBox({
         <div className="rt-aim">
           <Reply aria-hidden />
           <span className="truncate">
-            Replying to <b>{to.name}</b>
+            <T
+              text="Replying to <b>{name}</b>"
+              tags={{ b: (x) => <b>{x}</b> }}
+              vars={{ name: to.name }}
+            />
           </span>
           <button
             type="button"
             className="rt-tool"
-            aria-label="Reply to the Rev instead"
+            aria-label={t('Reply to the Rev instead')}
             onClick={() => {
               talk.aim(null);
               field.current?.focus({ preventScroll: true });
@@ -438,7 +474,7 @@ export function RevReplyBox({
           <button
             type="submit"
             className="rt-send"
-            aria-label="Send reply"
+            aria-label={t('Send reply')}
             disabled={!text.trim()}
           >
             <ArrowUp />
@@ -449,21 +485,25 @@ export function RevReplyBox({
       {note && (
         <p className="rt-note">
           {session.names.length > 1 ? (
-            <>
-              Replies are public on QDN, as{' '}
-              <NameSwitch
-                variant="compact"
-                prefix=""
-                heading="Reply as"
-                value={me}
-                names={session.names}
-                primary={session.primaryName}
-                recent={recent}
-                onChange={setActive}
-              />
-            </>
+            <T
+              text="Replies are public on QDN, as {name}"
+              vars={{
+                name: (
+                  <NameSwitch
+                    variant="compact"
+                    prefix=""
+                    heading={tc('above a list of names', 'Reply as')}
+                    value={me}
+                    names={session.names}
+                    primary={session.primaryName}
+                    recent={recent}
+                    onChange={setActive}
+                  />
+                ),
+              }}
+            />
           ) : (
-            'Replies are public on QDN.'
+            t('Replies are public on QDN.')
           )}
         </p>
       )}
@@ -490,7 +530,7 @@ export function RevTalkEmpty({
       {children && <span>{children}</span>}
       {onRetry && (
         <Button size="sm" onClick={onRetry}>
-          Try again
+          {t('Try again')}
         </Button>
       )}
     </div>

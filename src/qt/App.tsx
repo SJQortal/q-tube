@@ -1,15 +1,18 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { CategoryLight } from './components/CategoryIcon';
 import { lazyPage, PageWait, preloadPages } from './components/lazyPage';
 import { PlaylistEditorLazy } from './components/playlist/lazy';
 import { Shell } from './components/Shell';
 import { TooltipLayer } from './components/Tooltip';
-import { ConfirmHost, Toasts } from './components/ui';
+import { ConfirmHost, Toasts, workOpen } from './components/ui';
 import { hasQortal, isGo, qr, setSavePage } from './lib/core';
 import { installDragScroll } from './lib/dragScroll';
+import { t } from './lib/i18n.ts';
+import { setHostLanguage, useLanguage, waitWhile } from './lib/language';
 import { installVideoActions, longPressActive } from './lib/longPress';
 import { startMissingDetails } from './lib/missingDetails';
+import { askStreams } from './lib/nodeStreams';
 import { startNotify } from './lib/notify';
 import { close as closePlayer, usePlayerHost } from './lib/playerHost';
 import { installTouchGestures } from './lib/touchGestures';
@@ -18,9 +21,13 @@ import { resumeSaves } from './lib/saves';
 import { hostAtStart, href, leaveFullScreen, match, navigate, navigateFromHub, noteAndroidBack, setBackCloses, shownPage, useRoute } from './lib/router';
 import { signIn } from './lib/service';
 import { closeSubtitles, useManagedSubtitles } from './lib/subtitles/find';
+import { useQuickRev } from './lib/rev';
 import { closeTopLayer, setHostTheme, shownMode, useHostTheme, useSettings, useUi } from './lib/store';
 import { titleKey, type TitleRef } from './lib/subscreen';
 import { TITLE_SERVICES } from './lib/appLink';
+import { isMusicPath } from './lib/music/paths';
+import { isPodcastPath } from './lib/podcasts/paths';
+import { pauseMusic, useMusicPlayer } from './lib/music/player';
 import { HomePage, SubscriptionsPage } from './pages/Home';
 import { PlaylistPage, WatchPage } from './pages/Watch';
 // The styles of the pages below stay in the main file: loaded later, they would go over the looks' own rules.
@@ -28,6 +35,9 @@ import './styles/playlist.css';
 import './styles/search-page.css';
 import './styles/notify.css';
 import './styles/older-genres.css';
+import './styles/music.css';
+import './styles/music-video.css';
+import './styles/podcasts.css';
 
 const ChannelPage = lazyPage(() => import('./pages/Channel'), (m) => m.ChannelPage);
 const OlderGenresPage = lazyPage(() => import('./pages/OlderGenres'), (m) => m.OlderGenresPage);
@@ -37,11 +47,16 @@ const HistoryPage = lazyPage(() => import('./pages/Library'), (m) => m.HistoryPa
 const MyChannelsPage = lazyPage(() => import('./pages/Channels'), (m) => m.MyChannelsPage);
 const SettingsPage = lazyPage(() => import('./pages/Settings'), (m) => m.SettingsPage);
 const NotificationsPage = lazyPage(() => import('./pages/Notifications'), (m) => m.NotificationsPage);
+const MusicPage = lazyPage(() => import('./pages/Music'), (m) => m.MusicPage);
+const MusicVideoPage = lazyPage(() => import('./components/music/MusicVideo'), (m) => m.MusicVideoPage);
+const PodcastsPage = lazyPage(() => import('./pages/Podcasts'), (m) => m.PodcastsPage);
+const PodcastVideoPage = lazyPage(() => import('./components/podcasts/PodcastVideo'), (m) => m.PodcastVideoPage);
 // The full pages of Home's rows (their titles open them).
 const RevsPage = lazyPage(() => import('./pages/Sections'), (m) => m.RevsPage);
 const TrendingPage = lazyPage(() => import('./pages/Sections'), (m) => m.TrendingPage);
 const FeedPage = lazyPage(() => import('./pages/Sections'), (m) => m.FeedPage);
 const ContinuePage = lazyPage(() => import('./pages/Sections'), (m) => m.ContinuePage);
+const ListeningPage = lazyPage(() => import('./pages/Sections'), (m) => m.ListeningPage);
 const SuperlikesPage = lazyPage(() => import('./pages/Sections'), (m) => m.SuperlikesPage);
 
 const Studio = lazy(() => import('../studio/Studio'));
@@ -114,6 +129,10 @@ function Page() {
   const { path, query } = useRoute();
   let m: Record<string, string> | null;
   if ((m = match('/video/:name/:id', path) || match('/video/:name/:id/:comment', path))) return <WatchPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
+  if ((m = tryMatch('/music/video/:name/:id', path)))
+    return <MusicVideoPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
+  if ((m = tryMatch('/podcasts/video/:name/:id', path)))
+    return <PodcastVideoPage key={`${m.name}/${m.id}`} name={m.name} identifier={m.id} />;
   if ((m = tryMatch('/playlist/:name/:id/DOCUMENT/:entryName/:entryId', path))) return <OldPlaylistEntry key={path} name={m.name} id={m.id} entryName={m.entryName} entryId={m.entryId} />;
   if ((m = match('/playlist/:name/:id/*', path))) return <PlaylistPage key={`${m.name}/${m.id}`} name={m.name} id={m.id} />;
   if ((m = tryMatch('/channel/:name/playlists', path))) return <OldChannelPlaylists key={path} name={m.name} />;
@@ -133,6 +152,8 @@ function Page() {
         <ScreenPersonPage key={`p:${m.name}/${m.identifier}`} name={m.name} identifier={m.identifier} />
       </Suspense>
     );
+  if (isMusicPath(path)) return <MusicPage path={path} />;
+  if (isPodcastPath(path)) return <PodcastsPage path={path} />;
   // Home's main feed on its own page: /feed/<mode>[/<category>].
   if ((m = tryMatch('/feed/:mode', path) || tryMatch('/feed/:mode/:cat', path))) return <FeedPage key={path} mode={m.mode} cat={m.cat ?? null} />;
   if ((m = tryMatch('/people/:displayName', path)))
@@ -164,6 +185,8 @@ function Page() {
       return <FeedPage key={path} mode={null} cat={null} />;
     case '/continue':
       return <ContinuePage />;
+    case '/continue/listening':
+      return <ListeningPage />;
     case '/superlikes':
       return <SuperlikesPage />;
     default:
@@ -172,6 +195,9 @@ function Page() {
 }
 
 const PAGE = <Page />;
+
+/** A trailer on a title's page (screen/title/ScreenTitlePage.tsx), not at its end yet. */
+const trailerOn = () => document.querySelector<HTMLVideoElement>('.scr-stage-trailer video')?.ended === false;
 
 function useAppearance() {
   const { ui, theme, accent, reduceMotion, listMode } = useSettings();
@@ -190,15 +216,24 @@ function useAppearance() {
   }, [ui, theme, accent, reduceMotion, host, listMode]);
 }
 
+// Before anything else: how a video that loads looks depends on it.
+void askStreams();
+
 // A download's save is tied to the page that asked for it (Up next waits there for the host's question).
 setSavePage(shownPage);
 
 /**
  * The video in the bar while the host's list has no page before this one: the phone's Back would
- * leave Q-Tube with it still playing out of sight, so that Back closes it instead.
+ * leave Q-Tube with it still playing out of sight, so that Back closes it instead. Music pauses,
+ * and keeps its queue.
  */
 function closeBarAtStart(): boolean {
-  if (usePlayerHost.getState().place !== 'mini' || !hostAtStart()) return false;
+  if (!hostAtStart()) return false;
+  if (useMusicPlayer.getState().on) {
+    pauseMusic();
+    return true;
+  }
+  if (usePlayerHost.getState().place !== 'mini') return false;
   closePlayer();
   return true;
 }
@@ -222,7 +257,7 @@ function useHostMessages() {
       } else if (d.action === 'THEME_CHANGED' && (d.theme === 'dark' || d.theme === 'light')) {
         setHostTheme(d.theme);
       } else if (d.action === 'LANGUAGE_CHANGED' && typeof d.language === 'string') {
-        (window as unknown as { _qdnLang?: string })._qdnLang = d.language;
+        setHostLanguage(d.language);
       }
     };
     window.addEventListener('message', onMessage);
@@ -235,6 +270,8 @@ function Root() {
   useHostMessages();
   useSessionReset();
   const studio = useUi((s) => s.studio);
+  // Another language: everything on screen is made again, in its words (Shell does it for the pages; what plays goes on).
+  const language = useLanguage((s) => s.language);
   useEffect(() => {
     if (hasQortal()) void signIn();
     // GO sends the phone's Back here first (ANDROID_BACK); a host that does not know this says no.
@@ -243,6 +280,9 @@ function Root() {
   // Hold and drag any sideways row with the mouse (shelves, Revs, Super Likes, chips).
   useEffect(() => installDragScroll(), []);
   useEffect(() => void preloadPages(), []);
+  // Being published or edited, or other work in a window: another language waits until that window is
+  // closed. So it does for what a page made anew would break off: full screen and a trailer.
+  useEffect(() => waitWhile(() => Boolean(useUi.getState().studio) || useQuickRev.getState().open || workOpen() || Boolean(document.fullscreenElement) || trailerOn()), []);
   // Hold a video anywhere for its menu; swipe from the left edge for the side panel, pull down to refresh.
   useEffect(() => installVideoActions(), []);
   useEffect(() => installTouchGestures({ busy: longPressActive }), []);
@@ -260,16 +300,18 @@ function Root() {
     <>
       <CategoryLight />
       <Shell>{PAGE}</Shell>
-      <Toasts />
-      <ConfirmHost />
-      <TooltipLayer />
-      <ManagedSubtitles />
-      {studio?.kind === 'playlist' && <PlaylistEditorLazy mode={studio.mode} name={studio.name} identifier={studio.identifier} addVideo={studio.addVideo} onClose={() => useUi.getState().openStudio(null)} />}
-      {studio && studio.kind !== 'playlist' && (
-        <Suspense fallback={<div className="studio-loading">Opening the editor…</div>}>
-          <Studio />
-        </Suspense>
-      )}
+      <Fragment key={language}>
+        <Toasts />
+        <ConfirmHost />
+        <TooltipLayer />
+        <ManagedSubtitles />
+        {studio?.kind === 'playlist' && <PlaylistEditorLazy mode={studio.mode} name={studio.name} identifier={studio.identifier} addVideo={studio.addVideo} start={studio.start} onClose={() => useUi.getState().openStudio(null)} />}
+        {studio && studio.kind !== 'playlist' && (
+          <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
+            <Studio />
+          </Suspense>
+        )}
+      </Fragment>
     </>
   );
 }

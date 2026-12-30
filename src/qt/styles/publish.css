@@ -31,6 +31,10 @@
   outline: none;
   animation: pop-in var(--t-slow) var(--ease-out);
 }
+/* A step is no wider than it needs: with the switch beside its heading it is, or Close would be cut off. */
+.pub:has(.pub-types) {
+  width: min(704px, 100%);
+}
 .pub.is-details {
   width: min(840px, 100%);
 }
@@ -518,6 +522,19 @@
   object-fit: cover;
   pointer-events: none;
 }
+/* A song's covers: whole, and no larger than a video's four frames. */
+.pub-thumb-row.song {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+.pub-thumb-row.song img {
+  object-fit: contain;
+}
+.pub-thumb-opt > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--text-2);
+}
 .pub-thumb-opt:hover {
   opacity: 1;
 }
@@ -650,7 +667,7 @@
   gap: 6px;
   min-width: 0;
 }
-.pub-field > label,
+.pub-field > :is(label, .pub-field-name),
 .pub-label-row > label {
   font-size: 12.5px;
   font-weight: 600;
@@ -746,6 +763,8 @@
 
 /* For all videos: category and "More options" */
 .pub-shared {
+  /* Its heading for screen readers stays inside, or the window itself could scroll. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1559,14 +1578,17 @@
   opacity: 0.5;
   cursor: default;
 }
-/* On phones the switch takes its own row under the heading, icons and short labels. */
-@media (max-width: 640px) {
+/* On small screens the switch takes its own row under the heading; on phones each icon stands over its
+   label, so that all of them fit. */
+@media (max-width: 720px) {
   .pub-head {
     flex-wrap: wrap;
   }
   .pub-head .pub-types {
     order: 3;
-    flex-basis: 100%;
+    /* As far from the right edge as from the left, where the heading starts. */
+    flex-basis: calc(100% - 10px);
+    margin-right: 10px;
     justify-content: space-between;
   }
   .pub-type {
@@ -1578,6 +1600,21 @@
   :root[data-ui-theme='lite'] .pub-head .pub-types {
     flex-basis: calc(100% - 16px);
     margin: 0 4px 8px 12px;
+  }
+}
+@media (max-width: 560px) {
+  .pub-type {
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    min-height: 46px;
+    padding: 5px 0 4px;
+    font-size: clamp(10px, 3vw, 12px);
+    line-height: 1.2;
+  }
+  .pub-type svg {
+    width: 18px;
+    height: 18px;
   }
 }
 

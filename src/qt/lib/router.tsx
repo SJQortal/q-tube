@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { isSubwireEpisode, listedBy } from './sources/subwire.ts';
 import { fixAddress, splitTail, startOf } from './startAt';
 import { clearTransition, keepsPlayer, withTransition } from './transitions';
 
@@ -306,7 +307,7 @@ function read(nav = 0): Route {
 let snapshot: Shown = { ...read(), layer: 0, kept: null, steps: 0 };
 let layers = 0;
 const subs = new Set<() => void>();
-const isWatch = (p: string) => p.startsWith('/video/') || p.startsWith('/playlist/');
+export const isWatch = (p: string): boolean => /^\/(video|playlist|(music|podcasts)\/video)\//.test(p);
 const scrollTops = new Map<string, number>();
 /** A new page: another path, or other words on the search page (it opens at the top; Back restores the old one). */
 const pageKey = (r: { path: string; query: URLSearchParams }) => (r.path === '/search' ? `/search?q=${(r.query.get('q') || '').trim().toLowerCase()}` : r.path);
@@ -432,8 +433,11 @@ let pendingScroll: number | null = null;
 let stopKeeping: (() => void) | null = null;
 /** The page shown was opened by a Back (the app's, the host's or the browser's), at its old spot. */
 let openedByBack = false;
-/** True while the page shown is one that a Back opened: it can show again what it showed before. */
+/** True while the page shown is one that a Back opened (or makeAnew): it can show again what it showed before. */
 export const cameBack = (): boolean => openedByBack;
+/** The page shown is being made anew (makeAnew): it is no other page, and its video plays already. */
+export const madeAnew = (): boolean => anew;
+let anew = false;
 
 function apply(at: Route, animate: boolean, restore?: number) {
   const from = snapshot.path;
@@ -471,6 +475,29 @@ function apply(at: Route, animate: boolean, restore?: number) {
 }
 
 /**
+ * Calls `set` again as what is on the page fills in, until it says that is enough, for a short
+ * while, and never against the user's own scrolling.
+ */
+function whileItFills(el: HTMLElement, set: () => boolean): () => void {
+  if (typeof ResizeObserver !== 'function') return () => undefined;
+  const ro = new ResizeObserver(() => {
+    if (set()) stop();
+  });
+  const userScroll = ['touchstart', 'wheel', 'keydown', 'pointerdown'] as const;
+  const stop = () => {
+    ro.disconnect();
+    clearTimeout(timer);
+    userScroll.forEach((t) => el.removeEventListener(t, stop));
+  };
+  const timer = setTimeout(stop, 4000);
+  // (What is on a watch page is longer than its `.page`.)
+  const page = el.firstElementChild;
+  for (const box of page ? [page, ...page.children] : []) ro.observe(box);
+  userScroll.forEach((t) => el.addEventListener(t, stop, { passive: true }));
+  return stop;
+}
+
+/**
  * Called by Shell right after a new page is committed (inside the view transition's update, so
  * the old page is never scrolled by mistake). Lists that fill in after the page shows (skeletons
  * first) are followed until the saved spot can be reached, for a short while, and never against
@@ -481,25 +508,84 @@ export function settleScroll(el: HTMLElement | null): void {
   pendingScroll = null;
   stopKeeping?.();
   if (!el || top == null) return;
-  const set = () => el.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
-  set();
-  if (top <= 0 || Math.abs(el.scrollTop - top) <= 1 || typeof ResizeObserver !== 'function') return;
-  const page = el.firstElementChild;
-  const ro = new ResizeObserver(() => {
-    set();
-    if (Math.abs(el.scrollTop - top) <= 1) stop();
-  });
-  const userScroll = ['touchstart', 'wheel', 'keydown', 'pointerdown'] as const;
-  const stop = () => {
-    ro.disconnect();
-    clearTimeout(timer);
-    userScroll.forEach((t) => el.removeEventListener(t, stop));
-    if (stopKeeping === stop) stopKeeping = null;
+  const set = () => {
+    el.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
+    return Math.abs(el.scrollTop - top) <= 1;
   };
-  const timer = setTimeout(stop, 4000);
-  if (page) ro.observe(page);
-  userScroll.forEach((t) => el.addEventListener(t, stop, { passive: true }));
-  stopKeeping = stop;
+  if (!set() && top > 0) stopKeeping = whileItFills(el, set);
+}
+
+/** The way from `root` down to `el`, child by child: on a page made anew it leads to the same thing. */
+function wayTo(root: Element, el: Element): number[] {
+  const way: number[] = [];
+  for (let at = el; at !== root; at = at.parentElement!) way.unshift([...at.parentElement!.children].indexOf(at));
+  return way;
+}
+const alongWay = (root: Element, way: number[]) => way.reduce<Element | undefined>((el, i) => el?.children[i], root);
+
+/** The first thing on a page that begins in view, or what covers its top. (Not what always stays there: a bar, a heading for screen readers.) */
+function firstInView(page: Element): Element {
+  const { top } = page.getBoundingClientRect();
+  let el = page.firstElementChild ?? page;
+  for (;;) {
+    const next = [...el.children].find((c) => c.getBoundingClientRect().bottom > top && /static|relative/.test(getComputedStyle(c).position));
+    if (!next) return el;
+    el = next;
+    if (el.matches('a, button') || el.getBoundingClientRect().top >= top) return el;
+  }
+}
+
+/**
+ * Where a page is, by what is at its top. `find`: the same thing on the page made anew, by its
+ * link, which is the same in every language (rows can come in later), or else by the way to it.
+ */
+function placeOf(page: HTMLElement) {
+  const first = firstInView(page);
+  const href = first.getAttribute('href');
+  const links = (p: Element) => [...p.querySelectorAll('a')].filter((a) => a.getAttribute('href') === href);
+  const nth = href ? links(page).indexOf(first as HTMLAnchorElement) : 0;
+  const way = wayTo(page, first);
+  return { top: page.scrollTop, at: first.getBoundingClientRect().top, find: (p: Element) => (href ? links(p)[nth] : alongWay(p, way)) };
+}
+
+/**
+ * `make` makes the pages anew where they are, at once (another language). As after a Back they show
+ * again what they showed before. Each has the same thing at its top, however long the words above it
+ * are now (one kept under a video too), and what had the focus has it again.
+ */
+export function makeAnew(make: () => void): void {
+  const root = document.getElementById('root')!;
+  const pages = () => [...document.querySelectorAll<HTMLElement>('.page-scroll')];
+  // Nothing is drawn yet: the first page is a new one.
+  if (!pages().length) return make();
+  const places = pages().map(placeOf);
+  const focused = document.activeElement;
+  const way = focused && root.contains(focused) ? wayTo(root, focused) : null;
+  openedByBack = anew = true;
+  try {
+    make();
+  } finally {
+    anew = false;
+  }
+  stopKeeping?.();
+  const stops = pages().map((page, i) => {
+    const place = places[i];
+    if (!place?.top) return;
+    const set = (top: number) => Math.abs(page.scrollTop - top) > 1 && page.scrollTo({ top, behavior: 'instant' });
+    // More than once: cards have their own height only once they were drawn, and rows come in later.
+    const back = () => {
+      const now = place.find(page);
+      set(now ? page.scrollTop + now.getBoundingClientRect().top - place.at : place.top);
+      return false;
+    };
+    set(place.top);
+    back();
+    return whileItFills(page, back);
+  });
+  stopKeeping = () => stops.forEach((stop) => stop?.());
+  // (The player only moved, and lost it on the way.)
+  const now = focused?.isConnected ? focused : way && alongWay(root, way);
+  if (way && now instanceof HTMLElement && now !== document.activeElement && now.tagName === focused!.tagName) now.focus({ preventScroll: true });
 }
 
 window.addEventListener('popstate', () => {
@@ -847,6 +933,7 @@ export function Link(props: React.ComponentProps<'a'> & { to: string }) {
   );
 }
 
-export const watchPath = (name: string, identifier: string) => `/video/${encodeURIComponent(name)}/${encodeURIComponent(identifier.endsWith('_metadata') ? identifier : `${identifier}_metadata`)}`;
+/** (An episode of only sound opens in Podcasts, from wherever.) */
+export const watchPath = (name: string, identifier: string) => `${isSubwireEpisode(identifier) ? '/podcasts' : ''}/video/${encodeURIComponent(name)}/${encodeURIComponent(listedBy(identifier))}`;
 export const channelPath = (name: string, section?: string) => `/channel/${encodeURIComponent(name)}${section ? `/${section}` : ''}`;
 export const playlistPath = (name: string, id: string) => `/playlist/${encodeURIComponent(name)}/${encodeURIComponent(id)}`;

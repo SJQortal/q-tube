@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { ShelfLink } from '../../components/ShelfLink';
+import { t, tc } from '../../lib/i18n.ts';
 import { useFirstInView } from '../../lib/rowSpot';
 import { scrollMotion } from '../../lib/motion';
 import { Button, IconButton } from '../../components/ui';
@@ -22,8 +23,8 @@ const COMING_CARDS = 3;
  * `busy` (a page on its way, the list being checked) goes off, so a page that added nothing to
  * the row is followed by the next one. `startLeft` opens the row scrolled that far (Back to its
  * page), once its cards are there; `onMove` is told where the row is as it scrolls. `onRemove`:
- * each card has an X (`removeLabel`) on its poster (Continue watching). Empty and not loading:
- * nothing.
+ * each card has an X (`removeLabel`) on its poster; `continued`: it is Continue watching, whose X is
+ * among a card's actions too (VideoActions). Empty and not loading: nothing.
  */
 export function PosterRow({
   title,
@@ -38,7 +39,8 @@ export function PosterRow({
   startLeft,
   onMove,
   onRemove,
-  removeLabel = 'Remove',
+  removeLabel = t('Remove'),
+  continued,
 }: {
   title: string;
   items: CatalogItem[];
@@ -53,6 +55,7 @@ export function PosterRow({
   onMove?: (left: number) => void;
   onRemove?: (item: CatalogItem) => void;
   removeLabel?: string;
+  continued?: boolean;
 }): JSX.Element {
   const track = useRef<HTMLDivElement>(null);
   const progress = useProgressMap();
@@ -106,21 +109,29 @@ export function PosterRow({
 
   if (!loading && !items.length) return <></>;
   return (
-    <section className="shelf scr-row" aria-label={title} data-continue={onRemove ? '' : undefined}>
+    <section className="shelf scr-row" aria-label={title} data-continue={continued ? '' : undefined}>
       <div className="shelf-head">
-        <h2>{more ? <ShelfLink onClick={more}>{title}</ShelfLink> : title}</h2>
+        {more ? (
+          <h2>
+            <ShelfLink onClick={more}>{title}</ShelfLink>
+          </h2>
+        ) : (
+          <h2 className="shelf-title" title={title}>
+            {title}
+          </h2>
+        )}
         <span className="grow" />
         {action}
         {more && (
-          <Button size="sm" variant="ghost" onClick={more} aria-label={`See all ${title}`}>
-            See all
+          <Button size="sm" variant="ghost" onClick={more} aria-label={t('See all {title}', { title })}>
+            {t('See all')}
           </Button>
         )}
         <span className="scr-row-arrows">
-          <IconButton label="Back" size="sm" disabled={edges.start} onClick={() => scroll(-1)}>
+          <IconButton label={tc('scroll', 'Back')} size="sm" disabled={edges.start} onClick={() => scroll(-1)}>
             <ChevronLeft />
           </IconButton>
-          <IconButton label="Forward" size="sm" disabled={edges.end} onClick={() => scroll(1)}>
+          <IconButton label={tc('scroll', 'Forward')} size="sm" disabled={edges.end} onClick={() => scroll(1)}>
             <ChevronRight />
           </IconButton>
         </span>

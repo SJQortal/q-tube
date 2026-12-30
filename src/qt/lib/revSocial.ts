@@ -43,6 +43,7 @@
 import { HOST, idb, qr, search, type SearchRow } from './core';
 import { commentText, comments } from './comments';
 import type { QComment } from './commentTree.ts';
+import { t } from './i18n.ts';
 import { REV_WINDOW } from './rev';
 import {
   consumeQueuedNames,
@@ -136,10 +137,9 @@ export function revActiveName(): string | null {
   return s ? s.activeName || s.primaryName || s.names[0] || null : null;
 }
 
-/** The active name (or `as`, one of yours); "Sign in with a Qortal name to …" without one. */
-function nameFor(what: string, as?: string | null): string {
-  if (!revActiveName())
-    throw new Error(noNameText(`Sign in with a Qortal name to ${what}.`));
+/** The active name (or `as`, one of yours); without one, `none` says what needs it. */
+function nameFor(none: string, as?: string | null): string {
+  if (!revActiveName()) throw new Error(noNameText(none));
   return asName(as).name;
 }
 
@@ -473,19 +473,21 @@ export async function likeRev(
   rev: RevRef,
   on: boolean
 ): Promise<'saved' | 'unqueued'> {
-  const name = nameFor('like a Rev');
-  if (isMine(rev.name)) throw new Error('You cannot like your own Rev.');
+  const name = nameFor(t('Sign in with a Qortal name to like a Rev.'));
+  if (isMine(rev.name)) throw new Error(t('You cannot like your own Rev.'));
   const queued = pendingOf(name).likes[rev.identifier];
   // It is in the save that runs now: it would be published anyway.
   if (queued && revPendingSaving(name))
-    throw new Error('This like is being saved now. Try again when it is done.');
+    throw new Error(
+      t('This like is being saved now. Try again when it is done.')
+    );
   if (queued && !on) {
     unqueueRevLike(name, rev.identifier);
     return 'unqueued';
   }
   const key = likeKey(name, rev.identifier);
   if (savingLikes.has(key))
-    throw new Error('Your last like of this Rev is still being saved.');
+    throw new Error(t('Your last like of this Rev is still being saved.'));
   savingLikes.set(key, on);
   changed();
   const identifier = revLikeId(rev.identifier);
@@ -849,12 +851,14 @@ export async function sendRevReply(
   as?: string | null,
   replyTo?: RevReplyTarget
 ): Promise<RevReply> {
-  const name = nameFor('reply', as);
-  if (!cleanReplyText(text)) throw new Error('Write a reply first.');
+  const name = nameFor(t('Sign in with a Qortal name to reply.'), as);
+  if (!cleanReplyText(text)) throw new Error(t('Write a reply first.'));
   if (!isTorqName(name))
-    throw new Error(`Replies from “${name}” cannot be shown in Torq.`);
+    throw new Error(
+      t('Replies from “{name}” cannot be shown in Torq.', { name })
+    );
   if (!isTorqName(rev.name) || !isTorqId(rev.identifier))
-    throw new Error('This Rev cannot take replies.');
+    throw new Error(t('This Rev cannot take replies.'));
   const identifier = newRevReplyId(rev.identifier);
   const { resource, reply: data } = revReplyResource(
     name,
@@ -899,7 +903,7 @@ export async function sendRevReply(
  */
 export async function deleteRevReply(rev: RevRef, r: RevReply): Promise<void> {
   if (r.source !== 'torq' || r.state || !isMine(r.name))
-    throw new Error('You can only delete your own replies.');
+    throw new Error(t('You can only delete your own replies.'));
   const { name } = asName(r.name);
   await qr({
     action: 'PUBLISH_MULTIPLE_QDN_RESOURCES',
@@ -947,10 +951,13 @@ export function queueRevReactionTap(
   emoji: string
 ): PendingReaction {
   const name = revActiveName();
-  if (!name) throw new Error(noNameText('Sign in with a Qortal name to react to a Rev.'));
-  if (isMine(rev.name)) throw new Error('You cannot react to your own Rev.');
+  if (!name)
+    throw new Error(
+      noNameText(t('Sign in with a Qortal name to react to a Rev.'))
+    );
+  if (isMine(rev.name)) throw new Error(t('You cannot react to your own Rev.'));
   if (!(QUICK_REACTIONS as readonly string[]).includes(emoji))
-    throw new Error('This reaction cannot be sent.');
+    throw new Error(t('This reaction cannot be sent.'));
   return queueRevReaction(name, rev, emoji);
 }
 
@@ -965,7 +972,7 @@ export function takeBackRevReactionTap(id: string): boolean {
     revPendingSaving(name) &&
     pendingOf(name).reactions.some((r) => r.id === id)
   )
-    throw new Error('This reaction is being saved now.');
+    throw new Error(t('This reaction is being saved now.'));
   return takeBackRevReaction(name, id);
 }
 
@@ -1003,7 +1010,7 @@ export async function saveRevPending(
     isDecline: isHubDecline,
     onSaved: noteSaved,
     timeoutMs: 300_000,
-    timeoutMessage: `No answer from ${HOST}. Try again.`,
+    timeoutMessage: t('No answer from {host}. Try again.', { host: HOST }),
   });
   if (out.result === 'saved') refreshSoon();
   return out;

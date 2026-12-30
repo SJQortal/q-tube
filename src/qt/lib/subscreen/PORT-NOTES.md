@@ -9,7 +9,8 @@ Internal notes, not shown in the app.
   in `eslint.config.js`; `import type`, `subscreen/types/*` and `subscreen/constants/*` stay allowed). Everything else goes
   through the facade `src/qt/lib/subscreen.ts` (dynamic `import()`), and React code through `src/qt/lib/screenQueries.ts`.
 - **Imports allowed in the port:** files inside `subscreen/**`, `../../core` (Q-Tube's tiny static `core.ts`: `isGo` and
-  `answerSearch` in `qdn.ts`, `qr` in `rating.ts`), `../../missingDetails` (`useMissingDetails` in `qdn.ts`), `../core`
+  `answerSearch` in `qdn.ts`, `qr` in `rating.ts`), `../../missingDetails` (`useMissingDetails` in `qdn.ts`),
+  `import type` from `../../hoverClip`, `../core`
   (`toBase64` in `qapp.ts`), and packages Q-Tube already
   has (`compressorjs`, `dompurify`, `short-unique-id`, and `import type` from `qapp-core`).
 
@@ -21,10 +22,10 @@ Internal notes, not shown in the app.
 
 ```sh
 S=<Subscreen checkout>; Q=<Q-Tube>/src/qt/lib/subscreen
-for f in constants/qdn constants/categories utils/hash utils/async utils/releaseYear utils/media utils/posterPick \
-  utils/seriesGroup utils/searchRank utils/playable utils/movieCopies utils/personName utils/peopleBrowse \
-  utils/catalogCache utils/trailer utils/seriesBundle utils/videoFormat utils/videoExtracts utils/html \
-  utils/publishBatches utils/ratingCache utils/titleOwnership utils/credits utils/names utils/watchHistory; do
+for f in constants/qdn constants/categories utils/hash utils/async utils/releaseYear utils/posterPick \
+  utils/searchRank utils/playable utils/movieCopies utils/personName utils/catalogCache utils/trailer \
+  utils/seriesBundle utils/videoExtracts utils/html utils/publishBatches utils/ratingCache \
+  utils/titleOwnership utils/names utils/watchHistory; do
   diff <(tail -n +2 "$Q/$f.ts") <(git -C "$S" show <commit>:src/$f.ts) >/dev/null || echo "differs: $f"
 done
 ```
@@ -35,10 +36,9 @@ done
 
 ### Verbatim (no change apart from the header line)
 
-`constants/qdn.ts`, `constants/categories.ts`, `utils/hash.ts`, `async.ts`, `releaseYear.ts`, `media.ts`, `posterPick.ts`,
-`seriesGroup.ts`, `searchRank.ts`, `playable.ts`, `movieCopies.ts`, `personName.ts`, `peopleBrowse.ts`, `catalogCache.ts`,
-`trailer.ts`, `seriesBundle.ts`, `videoFormat.ts`, `videoExtracts.ts`, `html.ts`, `publishBatches.ts`, `ratingCache.ts`,
-`titleOwnership.ts`, `credits.ts`, `names.ts`, `watchHistory.ts`.
+`constants/qdn.ts`, `constants/categories.ts`, `utils/hash.ts`, `async.ts`, `releaseYear.ts`, `posterPick.ts`,
+`searchRank.ts`, `playable.ts`, `movieCopies.ts`, `personName.ts`, `catalogCache.ts`, `trailer.ts`, `seriesBundle.ts`,
+`videoExtracts.ts`, `html.ts`, `publishBatches.ts`, `ratingCache.ts`, `titleOwnership.ts`, `names.ts`, `watchHistory.ts`.
 
 - `watchHistory.ts` imports `titlePath` from the rewritten `qortalLinks.ts`; the import line itself is unchanged.
 - `names.ts` and `watchHistory.ts` hold Subscreen storage keys (`subscreen.preferredName.*`, `subscreen.watchHistory.v1*`).
@@ -46,10 +46,16 @@ done
 
 ### Adapted (line numbers: Subscreen's original → the port, header line included)
 
+**The language on screen**: `utils/media.ts`, `seriesGroup.ts`, `peopleBrowse.ts`, `credits.ts`, `videoFormat.ts`,
+`catalogBrowse.ts`, `rating.ts` and `ratingFormat.ts` import `t`, `tn`, `tc`, `listed` or `locale` from `../../i18n.ts`, and
+their texts for people go through these (see `src/qt/locales/README.md`). The first five have no other change. Nothing that
+is published or compared is translated: `formatEpisodeCode` in `seriesGroup.ts` writes "Part 2" in every language.
+
 **`types/title.ts`**
 - after L1: `import type { WatchNextRef } from '../utils/qdnParse';` (type-only, so the cycle with qdnParse.ts is erased).
 - `CatalogItem` (after L85): `watchNext?: WatchNextRef[]` with a doc comment.
 - `VideoMetadataDocument` (after L113): `watchNext?: WatchNextRef[]` with a doc comment.
+- `CatalogItem`, after `extracts`: `hoverClip?: boolean` with a doc comment (its listing has a hover clip).
 
 **`types/publish.ts`** (new): the exported types of Subscreen `src/hooks/usePublishTitle.ts` L70-135 only
 (`EpisodeDraft`, `CreditDraft`, `PublishDraft`, `PublishResult`, `PartialPublish`, `PublishPlan`), with type imports
@@ -107,6 +113,11 @@ instead of the hook's value imports. Added: `PublishDraft.watchNext?: WatchNextR
   `dropDeletedTitles()` (after `setGoneHooks`) drops what `isDeletedResource` says from the per-tab catalog
   session (`patchCatalogSession`) and the grouped series (`groupedSeriesCache`, stored again); the facade calls
   it when Q-Tube finds a video or title deleted.
+- Hover clips (`lib/hoverClip.ts`): after `setGoneHooks` a `keepClip` hook and `setClipHook(hook)`, which the facade
+  sets to `clipStore.ts` `keepClip`. `hydrateResourceResult` hands it the listing as read (the parsed document has no
+  `hoverClip`) and puts its answer in `item.hoverClip`: the clip itself is never in a `CatalogItem`. In
+  `hydrateCatalogItemNow` the last merge keeps it only when the document read is the item's own, not its poster's
+  (`posterRef`). `CatalogItemPatch` has `'hoverClip'`. Without the hook nothing changes.
 
 **`utils/catalogBrowse.ts`**: L82-84 `export` added to `LENGTHS`, `PROGRESS`, `MIN_RATINGS`.
 
@@ -132,11 +143,15 @@ instead of the hook's value imports. Added: `PublishDraft.watchNext?: WatchNextR
   decline). The check after it throws on a text answer or no answer; any other answer counts as confirmed
   (Subscreen threw on any non-object answer, which would also reject a plain `true`).
 
-**`utils/ratingFormat.ts`** (new, no imports): copies of `RATING_MAX`, `RATING_GOLD`, `RATING_GOLD_FILL`, `RATING_WORDS`,
+**`utils/ratingFormat.ts`** (new, imports only `format.ts` and `i18n.ts`): copies of `RATING_MAX`, `RATING_GOLD`, `RATING_GOLD_FILL`, `RATING_WORDS`,
 `formatAverage`, `applyScore` from Subscreen `rating.ts`. `applyScore` takes and returns a structural
 `{ average; count; userScore? }` (the same shape as `RatingSummary`), so the file needs no import.
 
 **`utils/titleEdit.ts`, `utils/creditPeople.ts`**: L1 `objectToBase64` from `'../qapp'` instead of `'qapp-core'`.
+
+**`utils/titleEdit.ts`**: `import type { HoverClip } from '../../hoverClip';`. `VideoFileReplacement` has
+`hoverClip?: HoverClip | null`; `withReplacedVideoFile` writes it or, without one, deletes the old file's.
+`filePatchFromDocument` sets `hoverClip: false`.
 
 **`utils/tips.ts`** (reading and verification only)
 - Removed `publishTipRecord` (L209-256) and `findSentPayment` (L173-207) and what only they used: the imports of

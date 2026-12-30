@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Undo2 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { duration as fmt } from '../lib/format';
+import { t } from '../lib/i18n.ts';
 import '../styles/return-marker.css';
 
 // What shows of the way back after a jump (lib/returnPoint.ts, QPlayer.tsx): a thin mark on the
@@ -69,7 +70,7 @@ export function ReturnButton({ at, dur, away, preview, onBack }: { at: number | 
   const on = at != null && !away && !(preview && Math.abs(preview.x - pos.x) < preview.half + pos.half + 4);
   return (
     <div ref={line} className={clsx('qp-way', on && 'on')}>
-      <button ref={btn} type="button" className="qp-back" style={{ left: pos.x }} onClick={onBack} aria-label={`Go back to ${clock(place)}`} aria-keyshortcuts="Control+Z Meta+Z" data-tip="Back to where you were (Ctrl+Z)">
+      <button ref={btn} type="button" className="qp-back" style={{ left: pos.x }} onClick={onBack} aria-label={t('Go back to {time}', { time: clock(place) })} aria-keyshortcuts="Control+Z Meta+Z" data-tip={t('Back to where you were (Ctrl+Z)')}>
         <Undo2 />
         {clock(place)}
       </button>
@@ -81,7 +82,7 @@ export function ReturnButton({ at, dur, away, preview, onBack }: { at: number | 
 export function BackTo({ at, onBack }: { at: number; onBack: () => void }) {
   return (
     <button type="button" className={clsx('qp-chip primary qp-backto', at >= 3600 && 'long')} onClick={onBack}>
-      <Undo2 /> Back to {clock(at)}
+      <Undo2 /> {t('Back to {time}', { time: clock(at) })}
     </button>
   );
 }

@@ -2,6 +2,7 @@ import { Check, Clock, Keyboard, Link2, PictureInPicture2, Repeat } from 'lucide
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { copyAndSay } from '../lib/clipboard';
 import { duration } from '../lib/format';
+import { t, tc } from '../lib/i18n.ts';
 import { videoLink } from '../lib/startAt';
 import { toast } from '../lib/store';
 import '../styles/player-menu.css';
@@ -29,6 +30,8 @@ export interface PlayerMenuProps {
   isPicture: (t: Node) => boolean;
   /** The video playing, for its links. */
   video: { name: string; metadataId: string } | null;
+  /** It is an episode of only sound. */
+  sound: boolean;
   canLoop: boolean;
   looping: boolean;
   canPip: boolean;
@@ -43,7 +46,7 @@ export interface PlayerMenuProps {
 
 const clock = (s: number) => duration(Math.max(0, Math.floor(s))) || '0:00';
 
-export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop, looping, canPip, onLoop, onPip, onKeys, onClose, onClosedOnPicture }: PlayerMenuProps) {
+export default function PlayerMenu({ at, box, menuRef, isPicture, video, sound, canLoop, looping, canPip, onLoop, onPip, onKeys, onClose, onClosedOnPicture }: PlayerMenuProps) {
   // Placed inside the player (it flips at the right and bottom edges). The keyboard's menu opens it
   // in the middle with its first item focused; a right-click's has the keys (↓ goes to the first).
   const [pos, setPos] = useState<{ left: number; top: number; max: number } | null>(null);
@@ -108,8 +111,8 @@ export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop
   const copyLink = (moment?: number) => {
     if (!video) return;
     copyAndSay(videoLink(video.name, video.metadataId, moment), () => {
-      if (moment != null) toast.success(`Link at ${clock(moment)} copied`, 'It opens the video at this moment.');
-      else toast.success('Link copied', 'Paste it in Q-Chat, a Q-App or a message.');
+      if (moment != null) toast.success(t('Link at {time} copied', { time: clock(moment) }), t('It opens the video at this moment.'));
+      else toast.success(t('Link copied'), t('Paste it in Q-Chat, a Q-App or a message.'));
     });
   };
 
@@ -118,7 +121,7 @@ export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop
       ref={menuRef}
       className="qp-ctx"
       role="menu"
-      aria-label="Video"
+      aria-label={sound ? tc('podcast', 'Episode') : t('Video')}
       tabIndex={-1}
       onKeyDown={onKey}
       style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.max } : { left: 0, top: 0, visibility: 'hidden' }}
@@ -126,7 +129,7 @@ export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop
       {canLoop && (
         <button type="button" role="menuitemcheckbox" aria-checked={looping} tabIndex={-1} onClick={choose(onLoop)}>
           <Repeat />
-          <span>Loop</span>
+          <span>{tc('play it again and again', 'Loop')}</span>
           {looping && <Check className="qp-ctx-check" />}
         </button>
       )}
@@ -134,12 +137,12 @@ export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop
         <>
           <button type="button" role="menuitem" tabIndex={-1} onClick={choose(() => copyLink())}>
             <Link2 />
-            <span>Copy video link</span>
+            <span>{t('Copy video link')}</span>
           </button>
           {at.at >= 1 && (
             <button type="button" role="menuitem" tabIndex={-1} onClick={choose(() => copyLink(at.at))}>
               <Clock />
-              <span>Copy video link at {clock(at.at)}</span>
+              <span>{t('Copy video link at {time}', { time: clock(at.at) })}</span>
             </button>
           )}
         </>
@@ -147,12 +150,12 @@ export default function PlayerMenu({ at, box, menuRef, isPicture, video, canLoop
       {canPip && (
         <button type="button" role="menuitem" tabIndex={-1} onClick={choose(onPip)}>
           <PictureInPicture2 />
-          <span>Picture in picture</span>
+          <span>{t('Picture in picture')}</span>
         </button>
       )}
       <button type="button" role="menuitem" tabIndex={-1} onClick={choose(onKeys)}>
         <Keyboard />
-        <span>Keyboard shortcuts</span>
+        <span>{t('Keyboard shortcuts')}</span>
         <kbd>?</kbd>
       </button>
     </div>

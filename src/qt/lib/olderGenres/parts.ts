@@ -4,6 +4,7 @@ import { detailsOf, hasNoData, HttpError } from '../core';
 import { exactGenres, filedFrom, filedFromHeader, type Filed } from '../genres';
 import { GoneError } from '../gone';
 import { rowStamp } from '../goneRules';
+import { msg } from '../i18n.ts';
 import { fetchRawVideoDocument, listingRow } from '../metaDoc';
 import { listedAt } from '../publishVideo';
 import { playlistSource } from '../service';
@@ -27,6 +28,7 @@ const listedAs = (title?: string | null, description?: string | null) =>
 export const ownOf = (s: Source): Filed =>
   'playlist' in s ? fieldsOf(s.playlist) : filedFrom(s.raw);
 
+/** Its errors say why in English: the run keeps that, and the page translates it as it shows it. */
 export async function readPart(
   name: string,
   { service, identifier }: Part
@@ -34,10 +36,11 @@ export async function readPart(
   if (service === 'PLAYLIST') {
     const playlist = await playlistSource(name, identifier);
     const { row, removed, remembered } = playlist;
-    if (removed) throw new GoneError('This playlist was removed.');
+    if (removed) throw new GoneError(msg('This playlist was removed.'));
     // As a listing the node has no copy of: a Stop in GO may have deleted it.
-    if (remembered) throw new HttpError(404, 'This playlist was not found.');
-    if (!row) throw new Error('Your node did not answer. Try again.');
+    if (remembered)
+      throw new HttpError(404, msg('This playlist was not found.'));
+    if (!row) throw new Error(msg('Your node did not answer. Try again.'));
     const listed = listedAs(row.title, row.description);
     const at = row.updated ?? row.created;
     const source = { playlist };

@@ -118,13 +118,13 @@
 /* The player here is narrower than on the watch page: with Previous and Next both in its row, the
    buttons stand closer and only the time played shows, so that the last one is not cut off. */
 @container qp (max-width: 480px) {
-  .scr-stage .qp-row:has([aria-label='Previous video']):has([aria-label='Next video']) {
+  .scr-stage .qp-row:has(.qp-prev):has(.qp-next) {
     gap: 2px;
   }
-  .scr-stage .qp-row:has([aria-label='Previous video']):has([aria-label='Next video']) .qp-btn {
+  .scr-stage .qp-row:has(.qp-prev):has(.qp-next) .qp-btn {
     width: 36px;
   }
-  .scr-stage .qp-row:has([aria-label='Previous video']):has([aria-label='Next video']) .qp-time .faint {
+  .scr-stage .qp-row:has(.qp-prev):has(.qp-next) .qp-time .faint {
     display: none;
   }
 }
@@ -171,8 +171,8 @@
 .scr-stage-cover.is-none .scr-stage-shade {
   background: rgba(0, 0, 0, 0.6);
 }
-/* Pointing at the cover with a mouse plays the preview frames, as on video cards; the shade
-   lifts so they show, the button stays. */
+/* Pointing at the cover with a mouse plays its clip or its preview frames, as on video cards; the
+   shade lifts so they show, the button stays. */
 .scr-stage-frame {
   position: absolute;
   inset: 0;
@@ -189,7 +189,8 @@
 .scr-stage-shade {
   transition: opacity var(--t) var(--ease);
 }
-.scr-stage-cover.is-previewing .scr-stage-shade {
+.scr-stage-frame ~ .scr-stage-shade,
+.hover-clip.on ~ .scr-stage-shade {
   opacity: 0.45;
 }
 .scr-stage-bar {
@@ -201,6 +202,9 @@
   height: 4px;
   display: flex;
   gap: 2px;
+}
+.scr-stage-cover .clip-bar {
+  height: 4px;
 }
 .scr-stage-bar i {
   flex: 1;

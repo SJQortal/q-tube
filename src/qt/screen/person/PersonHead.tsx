@@ -2,13 +2,18 @@ import clsx from 'clsx';
 import { Copy } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { RichText } from '../../components/RichText';
+import { OpenInSource } from '../../components/SourceLink';
+import { T } from '../../components/T';
 import { Button, Skeleton } from '../../components/ui';
 import { copyAndSay } from '../../lib/clipboard';
+import { t, tc } from '../../lib/i18n.ts';
 import { channelPath, Link } from '../../lib/router';
+import { sourceTarget } from '../../lib/sources/links';
 import { toast } from '../../lib/store';
 import { CATEGORY_MOVIES, CATEGORY_SERIES } from '../../lib/subscreen';
 import { creditRoleLabel } from '../../lib/subscreen/utils/credits';
 import { personCreditLabel } from '../../lib/subscreen/utils/peopleBrowse';
+import { personNameKey } from '../../lib/subscreen/utils/personName';
 import { personQortalLink } from '../../lib/subscreen/utils/qortalLinks';
 import type { MergedPerson } from '../../lib/subscreen';
 import type { Film, PersonView } from './personLoad';
@@ -44,7 +49,7 @@ export function PersonHead({ view, films, wash, loading }: { view: PersonView; f
       <div className="prs-photo">{name ? <Portrait name={name} shape="tall" art={wash} eager /> : <span className="prs-portrait is-tall skeleton" aria-hidden="true" />}</div>
       <div className="prs-info">
         {name ? <h1 className={clsx('prs-name', name.length > 24 && 'is-long')}>{name}</h1> : <Skeleton className="prs-name-wait" w="min(340px, 80%)" h={34} />}
-        {view.aka.length > 0 && <p className="prs-aka">Also written {view.aka.join(', ')}</p>}
+        {view.aka.length > 0 && <p className="prs-aka">{tc('other spellings of a name', 'Also written {names}', { names: view.aka.join(', ') })}</p>}
         <div className="prs-roles" hidden={!lines}>
           {view.roles.map((r) => (
             <span key={r} className="prs-role">
@@ -68,10 +73,11 @@ export function PersonHead({ view, films, wash, loading }: { view: PersonView; f
             <Button
               size="sm"
               icon={<Copy />}
-              onClick={() => copyAndSay(personQortalLink(name), () => toast.success('Link copied', 'Paste it in Q-Chat, a Q-App or a message.'))}
+              onClick={() => copyAndSay(personQortalLink(name), () => toast.success(t('Link copied'), t('Paste it in Q-Chat, a Q-App or a message.')))}
             >
-              Copy link
+              {t('Copy link')}
             </Button>
+            <OpenInSource to={sourceTarget({ source: 'subscreen', person: personNameKey(name) })} />
           </div>
         )}
       </div>
@@ -112,12 +118,12 @@ function Bio({ text, by }: { text: string; by: string | null }) {
       <p className="prs-by">
         {long && (
           <button type="button" className="prs-read" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            {open ? 'Show less' : 'Read more'}
+            {open ? t('Show less') : t('Read more')}
           </button>
         )}
         {by && (
           <span>
-            Profile by <Link to={channelPath(by)}>{by}</Link>
+            <T text="Profile by <a>{name}</a>" tags={{ a: (x) => <Link to={channelPath(by)}>{x}</Link> }} vars={{ name: by }} />
           </span>
         )}
       </p>

@@ -1,6 +1,7 @@
 // Ported from Subscreen src/utils/catalogBrowse.ts @ ee4455e; keep in step with it.
 import {
   countGenres,
+  genreName,
   genresFor,
   inEveryGenre,
   kindOf,
@@ -8,6 +9,7 @@ import {
   readGenres,
   writeIds,
 } from '../../genres';
+import { t } from '../../i18n.ts';
 import { CATEGORY_MOVIES, CATEGORY_SERIES } from '../constants/qdn';
 import type { CatalogItem, RatingSummary } from '../types/title';
 import {
@@ -149,29 +151,29 @@ export function catalogQuality(item: BrowseItem) {
 
 export function sortsForKind(kind: CatalogKind) {
   const shared: { value: CatalogSort; label: string }[] = [
-    { value: 'newest', label: 'Newest' },
-    { value: 'oldest', label: 'Oldest' },
-    { value: 'name-asc', label: 'Name A–Z' },
-    { value: 'name-desc', label: 'Name Z–A' },
-    { value: 'rating-desc', label: 'Highest rated' },
-    { value: 'rating-asc', label: 'Lowest rated' },
-    { value: 'quality-desc', label: 'Highest quality' },
-    { value: 'year-desc', label: 'Release year: newest' },
-    { value: 'year-asc', label: 'Release year: oldest' },
+    { value: 'newest', label: t('Newest') },
+    { value: 'oldest', label: t('Oldest') },
+    { value: 'name-asc', label: t('Name A–Z') },
+    { value: 'name-desc', label: t('Name Z–A') },
+    { value: 'rating-desc', label: t('Highest rated') },
+    { value: 'rating-asc', label: t('Lowest rated') },
+    { value: 'quality-desc', label: t('Highest quality') },
+    { value: 'year-desc', label: t('Release year: newest') },
+    { value: 'year-asc', label: t('Release year: oldest') },
   ];
   if (kind === 'movies') {
     return [
       ...shared,
-      { value: 'duration-desc', label: 'Longest' },
-      { value: 'duration-asc', label: 'Shortest' },
+      { value: 'duration-desc', label: t('Longest') },
+      { value: 'duration-asc', label: t('Shortest') },
     ];
   }
   return [
     ...shared,
-    { value: 'episodes-desc', label: 'Most episodes' },
-    { value: 'episodes-asc', label: 'Fewest episodes' },
-    { value: 'duration-desc', label: 'Longest' },
-    { value: 'duration-asc', label: 'Shortest' },
+    { value: 'episodes-desc', label: t('Most episodes') },
+    { value: 'episodes-asc', label: t('Fewest episodes') },
+    { value: 'duration-desc', label: t('Longest') },
+    { value: 'duration-asc', label: t('Shortest') },
   ];
 }
 
@@ -272,13 +274,11 @@ export function presentGenres(
   exact?: ReadonlyMap<number, number>
 ) {
   const counts = countGenres(items);
-  return [...genresFor(kindOf(category)), { id: NO_GENRE, name: 'No genre' }].map((genre) => ({
-    id: genre.id,
-    name: genre.name,
-    exact: Boolean(exact?.has(genre.id)),
-    count:
-      exact?.get(genre.id) ??
-      Math.max(counts.get(genre.id) || 0, totals?.get(genre.id) || 0),
+  return [...genresFor(kindOf(category)).map((genre) => genre.id), NO_GENRE].map((id) => ({
+    id,
+    name: id === NO_GENRE ? t('No genre') : genreName(id),
+    exact: Boolean(exact?.has(id)),
+    count: exact?.get(id) ?? Math.max(counts.get(id) || 0, totals?.get(id) || 0),
   }));
 }
 

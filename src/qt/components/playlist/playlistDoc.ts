@@ -7,6 +7,10 @@ import { genreForWrite } from '../../lib/categories';
 import { limiter, search, toBase64 } from '../../lib/core';
 import { cleanCode as firstCode, codeFromHeader, cut, descriptionHtml, DOCUMENT_BUDGET, fullText, newPlaylistKeys, oneLine, playlistHeader, usesPublicNode } from '../../lib/publishVideo';
 import { filedFrom, filedFromHeader, genresKey, sameFiling, type Filed } from '../../lib/genres';
+import { t } from '../../lib/i18n.ts';
+import type { MusicFile, Song } from '../../lib/music/types.ts';
+import { isVideoSong, videoOfSong } from '../../lib/music/videoSong.ts';
+import { entryOfSong, isSameSong, placesOf, songOfEntry, unknownSong, withPlaces, type Placed } from '../../lib/playlistSongs.ts';
 import { htmlToPlainText, loadMeta } from '../../lib/service';
 import type { PlaylistSource } from '../../lib/types';
 import { SHRINK_STEPS, shrinkPicture } from '../publish/media';
@@ -26,19 +30,21 @@ export interface PlaylistFields extends Filed {
   image: string | null;
 }
 
-/** One video of the list in the editor. */
+/** One video or song of the list in the editor. */
 export interface DraftEntry {
   /** Stable while the list is edited (React keys, codes). */
   key: string;
   name: string;
-  /** `qtube_vid_…_metadata`. */
+  /** `qtube_vid_…_metadata`; a song's own identifier. */
   metadataId: string;
-  /** The playlist's own name for it (`label`, `episodeTitle`, `playlistTitle`), '' when it has none. */
+  /** The playlist's own name for it (`label`, `episodeTitle`, `playlistTitle`; a song's title), '' when it has none. */
   title: string;
-  /** The entry as the playlist has it; null for a video added in this editor. */
+  /** The entry as the playlist has it; null for one added in this editor. */
   original: Record<string, unknown> | null;
-  /** A title typed for it in the editor: written as `playlistTitle` (and `label` when the entry has one). */
+  /** A title typed for it in the editor: written as `playlistTitle` (and `label` when the entry has one), or as the song's title. */
   rename?: string;
+  /** It is this song, and no video. */
+  song?: Song;
 }
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -66,13 +72,17 @@ const titleSlot = limiter(4);
 let nextKey = 1;
 export const entryKey = () => `e${nextKey++}`;
 
-/** The videos of a published playlist, in its order (entries that name no video are left out). */
+/** The videos and songs of a published playlist, in its order (entries that name none are left out). */
 export function entriesOf(doc: Record<string, unknown> | null): DraftEntry[] {
-  const list = Array.isArray(doc?.videos) ? (doc.videos as unknown[]) : [];
   const out: DraftEntry[] = [];
-  for (const e of list) {
-    if (!e || typeof e !== 'object') continue;
-    const o = e as Record<string, unknown>;
+  for (const p of placesOf(doc)) {
+    if ('song' in p) {
+      const song = songOfEntry(p.song) ?? unknownSong(p.song);
+      if (song) out.push({ ...songDraft(song), original: p.song });
+      continue;
+    }
+    if (!p.video || typeof p.video !== 'object') continue;
+    const o = p.video as Record<string, unknown>;
     const name = text(o.name).trim();
     const identifier = text(o.identifier).trim();
     if (!name || !identifier) continue;
@@ -86,6 +96,11 @@ export function newEntry(v: { name: string; metadataId: string }): DraftEntry {
   return { key: entryKey(), name: v.name, metadataId: metaId(v.metadataId), title: '', original: null };
 }
 
+const songDraft = (song: Song): DraftEntry => ({ key: entryKey(), name: song.name, metadataId: song.identifier, title: song.title, original: null, song });
+
+/** What the music player plays, as an entry: a music video is one of the videos. */
+export const entryOfPlayed = (s: Song): DraftEntry => (isVideoSong(s) ? newEntry(videoOfSong(s)) : songDraft(s));
+
 /** A video's title as its listing has it; null when that cannot be read (the words of an identifier are cut off). */
 export async function videoTitle(name: string, metadataId: string): Promise<string | null> {
   const t = (await loadMeta(name, metadataId).catch(() => null))?.raw?.title;
@@ -96,8 +111,9 @@ export async function videoTitle(name: string, metadataId: string): Promise<stri
 const takesTitle = (existing: Record<string, unknown>[]) => existing.some((e) => typeof e.label === 'string' || e.season !== undefined || e.episode !== undefined);
 
 /** The real titles of the videos added in the editor, which go into the playlist when its entries have labels or episodes. */
-export async function newTitles(entries: DraftEntry[]): Promise<Map<string, string>> {
+export async function newTitles(all: DraftEntry[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  const entries = all.filter((e) => !e.song);
   if (!takesTitle(entries.flatMap((e) => (e.original ? [e.original] : [])))) return out;
   await Promise.all(
     entries
@@ -132,14 +148,22 @@ function fitIn(existing: Record<string, unknown>[], title: string): Record<strin
   return out;
 }
 
+/** A song's entry: everything it had, and its new title. */
+function songEntry(e: DraftEntry, song: Song): Record<string, unknown> {
+  const title = cut(oneLine(e.rename ?? '').trim(), ENTRY_TITLE_MAX);
+  return { ...(e.original ?? entryOfSong(song)), ...(title ? { title } : {}) };
+}
+
 /**
- * The body's `videos`: each entry keeps everything it had, with `identifier`, `service`, `name` and
- * a clean `code`; `order` follows the list when the entries have one.
+ * The body's entries, in the order of the list. Each video keeps everything it had, with
+ * `identifier`, `service`, `name` and a clean `code`; `order` follows the videos when they have one.
  */
-export function videosOf(entries: DraftEntry[], codes: ReadonlyMap<string, string>, titles?: ReadonlyMap<string, string>): Record<string, unknown>[] {
-  const originals = entries.flatMap((e) => (e.original ? [e.original] : []));
+export function placedOf(entries: DraftEntry[], codes: ReadonlyMap<string, string>, titles?: ReadonlyMap<string, string>): Placed[] {
+  const originals = entries.flatMap((e) => (e.original && !e.song ? [e.original] : []));
   const ordered = originals.some((o) => o.order !== undefined);
-  return entries.map((e, i) => {
+  let i = 0;
+  return entries.map((e) => {
+    if (e.song) return { song: songEntry(e, e.song) };
     const o = e.original;
     const v: Record<string, unknown> = o ? { ...o } : {};
     v.identifier = typeof o?.identifier === 'string' && o.identifier === e.metadataId ? o.identifier : e.metadataId;
@@ -148,6 +172,7 @@ export function videosOf(entries: DraftEntry[], codes: ReadonlyMap<string, strin
     v.code = codes.get(e.key) ?? cleanCode(o?.code);
     if (!o) Object.assign(v, fitIn(originals, titles?.get(e.key) ?? ''));
     if (ordered) v.order = i;
+    i++;
     if (e.rename !== undefined) {
       const t = cut(oneLine(e.rename).trim(), ENTRY_TITLE_MAX);
       if (t) {
@@ -155,7 +180,7 @@ export function videosOf(entries: DraftEntry[], codes: ReadonlyMap<string, strin
         if (typeof v.label === 'string') v.label = t;
       } else delete v.playlistTitle;
     }
-    return v;
+    return { video: v };
   });
 }
 
@@ -243,14 +268,14 @@ function writeFields(body: Record<string, unknown>, f: PlaylistFields, changed: 
 
 /**
  * A playlist's body. Editing: the body as published, with only the changed fields written over it
- * (`loaded` = the fields as they were read) and the new `videos`. New: the original editor's keys
+ * (`loaded` = the fields as they were read) and the new `entries`. New: the original editor's keys
  * in its order, with the comments id of `identifier`.
  */
 export function buildBody(o: {
   doc: Record<string, unknown> | null;
   loaded: PlaylistFields | null;
   fields: PlaylistFields;
-  videos: Record<string, unknown>[];
+  entries: readonly Placed[];
   /** For a new playlist: `qtube_playlist__cm_<id>`. */
   commentsId?: string;
 }): Record<string, unknown> {
@@ -263,9 +288,9 @@ export function buildBody(o: {
       htmlDescription: descriptionHtml(f.description),
     };
     if (f.image) body.image = f.image;
-    body.videos = o.videos;
-    if (o.commentsId) body.commentsId = o.commentsId;
-    return Object.assign(body, filing(f));
+    const listed = withPlaces(body, o.entries);
+    if (o.commentsId) Object.assign(listed, { commentsId: o.commentsId });
+    return Object.assign(listed, filing(f));
   }
   const body: Record<string, unknown> = { ...doc };
   writeFields(body, f, {
@@ -274,8 +299,7 @@ export function buildBody(o: {
     image: f.image !== loaded.image,
     category: !sameFiling(f, loaded),
   });
-  body.videos = o.videos;
-  return body;
+  return withPlaces(body, o.entries);
 }
 
 /** The QDN description: `**category:C;subcategory:S;c:<code>;…**` and the description as one line. */
@@ -287,6 +311,7 @@ export function headerOf(body: Record<string, unknown>, fallback?: Filed): strin
     subcategory: noCategory ? fallback?.subcategory : body.subcategory,
     genres: noCategory ? fallback?.genres : body.genres,
     videos: Array.isArray(body.videos) ? (body.videos as { code?: unknown }[]) : [],
+    songs: body.songs,
     text: plain,
   });
 }
@@ -323,6 +348,7 @@ export async function resolveCodes(entries: DraftEntry[], signal?: AbortSignal):
   const out = new Map<string, string>();
   const todo: DraftEntry[] = [];
   for (const e of entries) {
+    if (e.song) continue;
     const c = cleanCode(e.original?.code);
     if (c) out.set(e.key, c);
     else todo.push(e);
@@ -392,7 +418,11 @@ export async function preparePublish(o: ToPrepare): Promise<PlaylistPublish> {
       out = asIs(o, { ...o.body, image: await shrinkPicture(image, step) });
       if (!tooBig()) return out;
     }
-  throw new Error('This playlist is too big for a public node to take. Choose a smaller picture or list fewer videos, or publish it through your own Qortal node.');
+  throw new Error(
+    o.body.songs
+      ? t('This playlist is too big for a public node to take. Choose a smaller picture or list fewer songs and videos, or publish it through your own Qortal node.')
+      : t('This playlist is too big for a public node to take. Choose a smaller picture or list fewer videos, or publish it through your own Qortal node.'),
+  );
 }
 
 /** A new playlist's identifier and comments id. */
@@ -408,11 +438,19 @@ export function lists(doc: Record<string, unknown> | null, v: { name: string; me
   return Array.isArray(doc?.videos) && (doc.videos as Record<string, unknown>[]).some((e) => e && typeof e === 'object' && sameVideo(e, v));
 }
 
-/** The entries of a playlist as published, with clean codes (no lookups for them). */
-function keptEntries(doc: Record<string, unknown>): Record<string, unknown>[] {
-  return (Array.isArray(doc.videos) ? (doc.videos as unknown[]) : [])
-    .filter((e): e is Record<string, unknown> => Boolean(e) && typeof e === 'object')
-    .map((e) => ('code' in e ? { ...e, code: cleanCode(e.code) } : { ...e }));
+/** The same for a song. */
+export const listsSong = (doc: Record<string, unknown> | null, s: MusicFile): boolean => placesOf(doc).some((p) => 'song' in p && isSameSong(p.song, s));
+
+type Kept = { video: Record<string, unknown> } | { song: Record<string, unknown> };
+
+/** The entries of a playlist as published, the videos with clean codes (no lookups for them). */
+function keptEntries(doc: Record<string, unknown>): Kept[] {
+  return placesOf(doc).flatMap((p): Kept[] => {
+    if ('song' in p) return [p];
+    if (!p.video || typeof p.video !== 'object') return [];
+    const e = p.video as Record<string, unknown>;
+    return [{ video: 'code' in e ? { ...e, code: cleanCode(e.code) } : { ...e } }];
+  });
 }
 
 /** A published playlist with another body, under the QDN title it has. */
@@ -429,10 +467,12 @@ const republished = (src: PlaylistSource, body: Record<string, unknown>, fields:
  * codes cleaned (no lookups for the entries already there), the new entry with the video's code.
  */
 export async function withVideo(src: PlaylistSource, v: { name: string; metadataId: string }, add: boolean): Promise<PlaylistPublish> {
-  if (!src.doc || src.removed) throw new Error('This playlist was removed.');
+  if (!src.doc || src.removed) throw new Error(t('This playlist was removed.'));
   const doc = src.doc;
-  const before = keptEntries(doc);
-  const videos = add ? before : before.filter((e) => !sameVideo(e, v));
+  const entries = keptEntries(doc);
+  const before = entries.flatMap((e) => ('video' in e ? [e.video] : []));
+  const kept = entries.filter((e) => add || 'song' in e || !sameVideo(e.video, v));
+  const videos = kept.flatMap((e) => ('video' in e ? [e.video] : []));
   const ordered = videos.some((e) => e.order !== undefined);
   if (ordered && !add) videos.forEach((e, i) => (e.order = i));
   if (add && !before.some((e) => sameVideo(e, v))) {
@@ -440,17 +480,25 @@ export async function withVideo(src: PlaylistSource, v: { name: string; metadata
     // The title on the card may be cut off: the playlist gets the video's own, or none.
     if (takesTitle(before)) Object.assign(entry, fitIn(before, (await videoTitle(v.name, v.metadataId)) ?? ''));
     if (ordered) entry.order = videos.length;
-    videos.push(entry);
+    kept.push({ video: entry });
   }
-  return preparePublish(republished(src, { ...doc, videos }, fieldsOf(src)));
+  return preparePublish(republished(src, withPlaces(doc, kept), fieldsOf(src)));
+}
+
+/** A playlist with one song added at the end or taken out: everything else as published. */
+export async function withSong(src: PlaylistSource, s: Song, add: boolean): Promise<PlaylistPublish> {
+  if (!src.doc || src.removed) throw new Error(t('This playlist was removed.'));
+  const kept: Placed[] = keptEntries(src.doc).filter((e) => add || !('song' in e) || !isSameSong(e.song, s));
+  if (add && !listsSong(src.doc, s)) kept.push({ song: entryOfSong(s) });
+  return preparePublish(republished(src, withPlaces(src.doc, kept), fieldsOf(src)));
 }
 
 /** A playlist with other genres (or categories), as the editor writes them: everything else as published. */
 export async function withGenres(src: PlaylistSource, v: Filed): Promise<PlaylistPublish> {
-  if (!src.doc || src.removed) throw new Error('This playlist was removed.');
+  if (!src.doc || src.removed) throw new Error(t('This playlist was removed.'));
   const loaded = fieldsOf(src);
   const fields = { ...loaded, ...v };
-  return preparePublish(republished(src, buildBody({ doc: src.doc, loaded, fields, videos: keptEntries(src.doc) }), fields));
+  return preparePublish(republished(src, buildBody({ doc: src.doc, loaded, fields, entries: keptEntries(src.doc) }), fields));
 }
 
 /** The start two titles share, whatever the case of the letters. */
@@ -493,6 +541,8 @@ export async function tidiedTitles(entries: DraftEntry[], signal: AbortSignal): 
   };
   const todo: DraftEntry[] = [];
   for (const e of entries) {
+    // A song's title is its own: no start that the videos share.
+    if (e.song) continue;
     const own = e.rename?.trim() || e.title;
     if (own) take(e.key, own);
     else todo.push(e);
@@ -509,5 +559,5 @@ export async function tidiedTitles(entries: DraftEntry[], signal: AbortSignal): 
   if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
   const keys = [...known.keys()];
   const out = none ? null : tidyTitles([...known.values()]);
-  return { titles: out && new Map(keys.map((k, i) => [k, out[i]])), unread: none ? 0 : entries.length - known.size };
+  return { titles: out && new Map(keys.map((k, i) => [k, out[i]])), unread: none ? 0 : entries.filter((e) => !e.song).length - known.size };
 }

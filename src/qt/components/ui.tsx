@@ -4,7 +4,9 @@ import { cloneElement, forwardRef, isValidElement, useEffect, useId, useLayoutEf
 import { createPortal } from 'react-dom';
 import { avatarFailed, useAvatarAddress, watchAvatar } from '../lib/avatars';
 import { hostTop } from '../lib/hostBars';
+import { placeMenu, scrollToEntry, type MenuPlace } from '../lib/menuPlace';
 import { initials, nameShade } from '../lib/format';
+import { t } from '../lib/i18n.ts';
 import { openUserRevs, useRevRing } from '../lib/rev';
 import { useRoute } from '../lib/router';
 import { isTextField, useLayer, useUi } from '../lib/store';
@@ -220,12 +222,12 @@ export function Avatar({ name, size = 36, src, ring = 'mark', onPlay }: {
         ...(revs ? { '--rev-w': `${wide}px`, '--rev-gap': `${gap}px` } : {}),
       } as React.CSSProperties}
       aria-hidden={plays && ring === 'play' ? undefined : true}
-      {...(plays ? { 'data-rev-of': name.toLowerCase(), 'data-tip': 'Watch Revs', onClick: playRevs } : {})}
+      {...(plays ? { 'data-rev-of': name.toLowerCase(), 'data-tip': t('Watch Revs'), onClick: playRevs } : {})}
       {...(plays && ring === 'play'
         ? {
             role: 'button',
             tabIndex: 0,
-            'aria-label': `Watch ${name}’s Revs`,
+            'aria-label': t('Watch {name}’s Revs', { name }),
             onKeyDown: (e: React.KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && playRevs(e),
           }
         : {})}
@@ -301,6 +303,11 @@ function holdsWork(box: HTMLElement | null, typed: boolean, acted: boolean): boo
 const mayLeave = (o: { closeOnBackdrop: boolean; dirty?: boolean; pickOnly?: boolean }, box: HTMLElement | null, typed: boolean, acted: boolean) =>
   o.closeOnBackdrop && (Boolean(o.pickOnly) || (!o.dirty && !holdsWork(box, typed, acted)));
 
+/** The dialogs open now, each saying whether it may be left. */
+const openDialogs = new Set<() => boolean>();
+/** One of them holds work: nothing may take it away (another language makes the page anew). */
+export const workOpen = (): boolean => [...openDialogs].some((mayGo) => !mayGo());
+
 /**
  * A dialog. Escape, the X and the caller's own Cancel close it. A tap beside it, or a page change,
  * closes it only while it holds no work: no typed text, no running action and no action the user
@@ -333,6 +340,13 @@ export function Modal({ open, onClose, title, icon, tone, children, footer, wide
   const isTop = useLayer(open, onClose, () => {
     if (mayDismiss()) onClose();
   });
+
+  useEffect(() => {
+    if (!open) return;
+    const mayGo = () => mayLeave(latest.current, box.current, typed.current, acted.current);
+    openDialogs.add(mayGo);
+    return () => void openDialogs.delete(mayGo);
+  }, [open]);
 
   // Focus goes into the dialog (screen readers announce its title; no keyboard pops up on a
   // phone) and back to where it was once the dialog closes.
@@ -435,7 +449,7 @@ export function Modal({ open, onClose, title, icon, tone, children, footer, wide
         <div className="modal-head">
           {icon && <div className={clsx('modal-icon', tone)}>{icon}</div>}
           <h2 id={titleId}>{title}</h2>
-          <IconButton label="Close" size="sm" onClick={onClose}>
+          <IconButton label={t('Close')} size="sm" onClick={onClose}>
             <X />
           </IconButton>
         </div>
@@ -467,10 +481,10 @@ export function ConfirmHost() {
         // A prompt to delete or discard opens on Cancel: a second Enter changes nothing.
         <>
           <Button autoFocus={c.tone === 'danger'} variant="ghost" onClick={() => c.resolve({ ok: false, checked })}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button autoFocus={c.tone !== 'danger'} variant={c.tone === 'danger' ? 'solid-danger' : 'primary'} onClick={() => c.resolve({ ok: true, checked })}>
-            {c.confirmLabel || 'Continue'}
+            {c.confirmLabel || t('Continue')}
           </Button>
         </>
       }
@@ -496,25 +510,25 @@ export function Toasts() {
   if (placed.root !== root) setPlaced({ root, up: toasts.map((t) => t.id) });
   return createPortal(
     <div className="toasts" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={clsx('toast', t.kind, t.brief && 'brief')} style={placed.up.includes(t.id) ? { animation: 'none' } : undefined}>
-          {t.kind === 'success' ? <CheckCircle2 /> : t.kind === 'error' ? <XCircle /> : <Info />}
+      {toasts.map((x) => (
+        <div key={x.id} className={clsx('toast', x.kind, x.brief && 'brief')} style={placed.up.includes(x.id) ? { animation: 'none' } : undefined}>
+          {x.kind === 'success' ? <CheckCircle2 /> : x.kind === 'error' ? <XCircle /> : <Info />}
           <div className="grow">
-            <div className="toast-title">{t.title}</div>
-            {t.message && <div className="toast-msg">{t.message}</div>}
-            {t.action && (
+            <div className="toast-title">{x.title}</div>
+            {x.message && <div className="toast-msg">{x.message}</div>}
+            {x.action && (
               <button
                 className="btn btn-sm mt-8"
                 onClick={() => {
-                  t.action!.onClick();
-                  dismiss(t.id);
+                  x.action!.onClick();
+                  dismiss(x.id);
                 }}
               >
-                {t.action.label}
+                {x.action.label}
               </button>
             )}
           </div>
-          <IconButton label="Dismiss" size="sm" onClick={() => dismiss(t.id)}>
+          <IconButton label={t('Dismiss')} size="sm" onClick={() => dismiss(x.id)}>
             <X />
           </IconButton>
         </div>
@@ -550,7 +564,7 @@ export function Menu({
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<MenuPlace | null>(null);
   const [tick, setTick] = useState(0);
   const anchorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -586,27 +600,18 @@ export function Menu({
   }, [open]);
 
   // The menu floats above everything (lists and cards clip their overflow): measure, then place
-  // it below the trigger, or above when there is more room there. `tick` places it again.
+  // it below the trigger, or above when there is more room there. `tick` places it again, and so
+  // does its scroll bar, which can make it wider.
+  const scrolls = pos?.maxHeight !== undefined;
   useLayoutEffect(() => {
     if (!open) return;
-    const a = anchorRef.current?.getBoundingClientRect();
-    const m = menuRef.current?.getBoundingClientRect();
-    if (!a || !m) return;
-    // Not under the host's bar (GO's, over the top of the frame).
-    const edge = 8 + hostTop();
-    if (beside && a.left - 8 - m.width >= 8) {
-      const middle = (a.top + a.bottom - m.height) / 2;
-      setPos({ left: a.left - 8 - m.width, top: Math.max(edge, Math.min(middle, window.innerHeight - m.height - 8)) });
-      return;
-    }
-    const below = window.innerHeight - a.bottom - 8;
-    const above = a.top - edge;
-    const goUp = up ? above >= m.height || above > below : below < m.height + 8 && above > below;
-    const top = goUp ? Math.max(edge, a.top - 8 - m.height) : Math.min(a.bottom + 8, window.innerHeight - m.height - 8);
-    const at = align === 'right' ? a.right - m.width : align === 'center' ? (a.left + a.right - m.width) / 2 : a.left;
-    const left = Math.min(Math.max(8, at), window.innerWidth - m.width - 8);
-    setPos({ left, top });
-  }, [open, align, up, beside, tick]);
+    const button = anchorRef.current?.getBoundingClientRect();
+    const m = menuRef.current;
+    if (!button || !m) return;
+    // Its own size, not the one it opens from (pop-in), and all of it when it scrolls already.
+    const menu = { width: m.offsetWidth, height: m.offsetHeight + (scrolls ? m.scrollHeight - m.clientHeight : 0) };
+    setPos(placeMenu({ button, menu, page: { width: window.innerWidth, height: window.innerHeight }, hostTop: hostTop(), align, up, beside }));
+  }, [open, align, up, beside, tick, scrolls]);
 
   useEffect(() => {
     if (!open) return;
@@ -669,6 +674,7 @@ export function Menu({
     if (next < 0) return;
     e.preventDefault();
     items[next].focus({ preventScroll: true });
+    menuRef.current!.scrollTop += scrollToEntry(items[next].getBoundingClientRect(), menuRef.current!.getBoundingClientRect());
   };
 
   return (
@@ -679,7 +685,7 @@ export function Menu({
       }, open)}
       {open &&
         createPortal(
-          <div ref={menuRef} className={clsx('menu floating', className)} role="menu" aria-label={label} onKeyDown={onMenuKey} style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}>
+          <div ref={menuRef} className={clsx('menu floating', className)} role="menu" aria-label={label} onKeyDown={onMenuKey} style={pos ? { ...pos, overflowY: scrolls ? 'auto' : undefined } : { left: -9999, top: 0, visibility: 'hidden' }}>
             {children(closeBack)}
           </div>,
           root,

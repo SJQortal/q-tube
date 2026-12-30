@@ -8,6 +8,7 @@
 //             description ~rply{h14(rev name)}~,~rv{revId}~ and, while they fit, whom else it
 //             concerns: ~rto{h14(name)}~ who it answers, ~@{h14(name)}~ each one it mentions
 //   reaction  a reply whose text is one of the quick emoji
+import { t } from './i18n.ts';
 import { olderCommentKey } from './tqc1.ts';
 import {
   isTorqControl,
@@ -214,7 +215,7 @@ export function buildRevReplyBody(
   replyTo?: RevReplyTarget
 ): string {
   const clean = cleanReplyText(text);
-  if (!clean) throw new Error('Write a reply first.');
+  if (!clean) throw new Error(t('Write a reply first.'));
   const target = readRevReplyTarget(replyTo);
   return JSON.stringify({
     version: 1,

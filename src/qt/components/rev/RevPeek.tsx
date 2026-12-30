@@ -3,6 +3,7 @@
 import { Heart, MessageCircle } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hostTop } from '../../lib/hostBars';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { useActiveName } from '../../lib/queries';
 import type { Rev } from '../../lib/rev';
 import { useRevCounts, useRevLikes, useRevReplies } from '../../lib/revQueries';
@@ -87,7 +88,7 @@ export function RevPeek({
       className="rv-peek"
       data-talk="peek"
       role="dialog"
-      aria-label={tab === 'likes' ? 'Likes' : 'Replies'}
+      aria-label={t(tab === 'likes' ? 'Likes' : 'Replies')}
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
     >
@@ -111,11 +112,11 @@ function Likes({ rev, onAll }: { rev: Rev; onAll: () => void }) {
           {likeEmoji ?? <Heart />}
         </span>
         <h2>
-          {n ? `Liked by ${n === 1 ? '1 person' : `${n} people`}` : 'Likes'}
+          {n ? tn(n, 'Liked by {n} person', 'Liked by {n} people') : t('Likes')}
         </h2>
         {likes.likers.length > 0 && (
           <button type="button" onClick={onAll}>
-            See all
+            {t('See all')}
           </button>
         )}
       </div>
@@ -140,12 +141,17 @@ function Likes({ rev, onAll }: { rev: Rev; onAll: () => void }) {
       ) : likes.loading ? (
         <RevTalkWait what="likes" />
       ) : !likes.known ? (
-        <RevTalkEmpty title="The likes did not load" onRetry={likes.reload} />
+        <RevTalkEmpty
+          title={t('The likes did not load')}
+          onRetry={likes.reload}
+        />
       ) : (
-        <RevTalkEmpty title="No likes yet">
-          {likes.own
-            ? 'When people like this Rev, they show here.'
-            : 'Double-tap a Rev to like it.'}
+        <RevTalkEmpty title={t('No likes yet')}>
+          {t(
+            likes.own
+              ? 'When people like this Rev, they show here.'
+              : 'Double-tap a Rev to like it.'
+          )}
         </RevTalkEmpty>
       )}
     </>
@@ -192,17 +198,17 @@ function Replies({
     <>
       <div className="rv-peek-head">
         <MessageCircle aria-hidden />
-        <h2>{n ? (n === 1 ? '1 reply' : `${n} replies`) : 'Replies'}</h2>
+        <h2>{n ? tn(n, '{n} reply', '{n} replies') : t('Replies')}</h2>
         {Boolean(lines?.length) && (
           <button type="button" onClick={onAll}>
-            See all
+            {t('See all')}
           </button>
         )}
       </div>
       {!lines ? (
         replies.failed ? (
           <RevTalkEmpty
-            title="The replies did not load"
+            title={t('The replies did not load')}
             onRetry={replies.reload}
           />
         ) : (
@@ -223,14 +229,18 @@ function Replies({
           ))}
         </div>
       ) : (
-        <RevTalkEmpty title="No replies yet">
-          {own ? undefined : `Be the first to reply to ${rev.name}.`}
+        <RevTalkEmpty title={t('No replies yet')}>
+          {own
+            ? undefined
+            : t('Be the first to reply to {name}.', { name: rev.name })}
         </RevTalkEmpty>
       )}
       <RevReplyBox
         talk={talk}
         field={field}
-        placeholder={own ? 'Reply…' : `Reply to ${rev.name}…`}
+        placeholder={
+          own ? tc('verb', 'Reply…') : t('Reply to {name}…', { name: rev.name })
+        }
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />

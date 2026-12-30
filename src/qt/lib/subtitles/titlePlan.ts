@@ -1,6 +1,7 @@
 // The subtitle files of a movie or a series, added to its publish plan: sent after the last
 // listings, for the videos that count. The plan is changed in place (publishTitle.ts keeps
 // what it replaced under the plan itself), from its first state each time it is reviewed.
+import { t } from '../i18n.ts';
 import { plannedRequests, type TitlePlan } from '../publishTitle';
 import { resourceKey, type PublishResource } from '../publishVideo';
 import { draftsFor, type SubDraft } from './drafts';
@@ -30,8 +31,9 @@ export async function addSubtitles(plan: TitlePlan, drafts: readonly SubDraft[],
   for (const v of videos)
     for (const d of inSendOrder(draftsFor(v.file!, drafts))) {
       const resource = await subtitleResource(d, { name, video: { name: v.name, identifier: v.identifier } });
-      if (publicNode && tooLargeForPublicNode(resource)) tooBig.push(`${d.sourceName} is too large for a public node (about 330 KB of text at most).`);
-      labels[resourceKey(resource)] = videos.length > 1 ? `Subtitles: ${resource.title} for ${v.file!.name}` : `Subtitles: ${resource.title}`;
+      if (publicNode && tooLargeForPublicNode(resource)) tooBig.push(t('{file} is too large for a public node (about 330 KB of text at most).', { file: d.sourceName }));
+      const track = resource.title ?? '';
+      labels[resourceKey(resource)] = videos.length > 1 ? t('Subtitles: {track} for {file}', { track, file: v.file!.name }) : t('Subtitles: {track}', { track });
       tracks.push({ video: resourceKey(v), resource });
     }
   if (!tracks.length) return;

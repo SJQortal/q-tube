@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { setTexts } from '../src/qt/lib/i18n.ts';
 import * as r from '../src/qt/lib/notifyRules.ts';
 import { revKey } from '../src/qt/lib/revSocialFormat.ts';
 import {
@@ -959,7 +960,13 @@ test('mentions (~@:) in any app, on any subject', () => {
     created: 0,
   });
   assert.ok(r.isGroupedSeries(grouped));
-  assert.equal(r.untitled(grouped), 'a series');
+  assert.equal(
+    r.noteText({
+      kind: 'mention',
+      notes: [note('a', 'mention', NOW, { who: 'Ana', on: grouped })],
+    }),
+    'Ana mentioned you in a comment on a series'
+  );
   assert.equal(r.subjectTarget('app:q-mintership:Qabc', null), null);
   assert.deepEqual(
     r.withSubject(
@@ -1578,7 +1585,7 @@ test('what a note says', () => {
     'Ana replied to your reply on your Rev'
   );
   assert.equal(
-    r.noteVerb(
+    r.noteText(
       g(
         note('a', 'mention', NOW, {
           who: 'Ana',
@@ -1586,9 +1593,11 @@ test('what a note says', () => {
           to: 'Simon James',
         })
       ),
+      null,
+      null,
       isMine
     ),
-    'mentioned you in a comment on your Rev'
+    'Ana mentioned you in a comment on your Rev'
   );
   assert.equal(
     r.noteText(
@@ -1696,4 +1705,35 @@ test('Qortal Hub items', () => {
     ),
     '8fc4da4b1ae2'
   );
+});
+
+test('in another language: whole sentences, and what Hub shows', () => {
+  setTexts('de', {
+    '{a} and {b}': '{a} und {b}',
+    '<b>{name}</b> liked your video <i>{title}</i>':
+      '<b>{name}</b> hat dein Video <i>{title}</i> geliked',
+    '<b>{names}</b> liked your video <i>{title}</i>':
+      '<b>{names}</b> haben dein Video <i>{title}</i> geliked',
+    'Someone mentioned you in a comment': 'Du wurdest erwähnt',
+  });
+  try {
+    const like = (who) => note(who, 'like', NOW, { who });
+    const g = (...who) => ({ kind: 'like', notes: who.map(like) });
+    // A title is what it is, also with a <tag> or a {name} in it.
+    assert.equal(
+      r.noteText(g('Ana'), 'My <b>{name}</b>'),
+      'Ana hat dein Video My <b>{name}</b> geliked'
+    );
+    assert.equal(
+      r.noteText(g('Ben', 'Ana'), 'X'),
+      'Ben und Ana haben dein Video X geliked'
+    );
+    const off = { comment: false, reply: false, superlike: false };
+    assert.deepEqual(
+      r.hubItems(['A'], { ...ALL, ...off }, 'Q-Tube')[0].message,
+      { en: 'Someone mentioned you in a comment', de: 'Du wurdest erwähnt' }
+    );
+  } finally {
+    setTexts('en');
+  }
 });

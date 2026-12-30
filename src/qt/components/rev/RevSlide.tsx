@@ -9,6 +9,8 @@ import {
   type RefObject,
 } from 'react';
 import { useIsGone } from '../../lib/gone';
+import { t } from '../../lib/i18n.ts';
+import { useWords } from '../../lib/language';
 import { letGo } from '../../lib/letGo';
 import type { MediaClaim } from '../../lib/mediaKeys';
 import {
@@ -168,6 +170,7 @@ export const RevSlide = memo(function RevSlide({
   buttons?: ReactNode;
   rail?: ReactNode;
 }) {
+  useWords();
   const on = role === 'on';
   const poster = useRevPoster(rev).src;
   const doc = useRevDoc(rev);
@@ -554,7 +557,7 @@ export const RevSlide = memo(function RevSlide({
         )}
         {on && failed && (
           <div className="rv-note rv-note-failed" role="status">
-            This Rev isn’t available right now.
+            {t('This Rev isn’t available right now.')}
           </div>
         )}
       </div>
@@ -580,7 +583,7 @@ export const RevSlide = memo(function RevSlide({
             <button
               type="button"
               className="rv-face"
-              aria-label={`Open ${rev.name}’s channel`}
+              aria-label={t('Open {name}’s channel', { name: rev.name })}
               onClick={openChannel}
             >
               <Avatar name={rev.name} size={36} ring={false} />

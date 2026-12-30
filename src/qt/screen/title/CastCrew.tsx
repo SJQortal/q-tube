@@ -3,6 +3,7 @@
 import { Users } from 'lucide-react';
 import { useMemo, type JSX } from 'react';
 import { Skeleton } from '../../components/ui';
+import { t } from '../../lib/i18n.ts';
 import { Link } from '../../lib/router';
 import { screenPersonPath, type CreditEntry } from '../../lib/subscreen';
 import { groupCreditsByRole } from '../../lib/subscreen/utils/credits';
@@ -17,7 +18,7 @@ function Person({ c }: { c: CreditEntry }) {
       <Portrait name={c.displayName} shape="round" />
       <span className="scr-person-text">
         <b className="truncate">{c.displayName}</b>
-        {c.role === 'actor' && c.character ? <span className="truncate faint">as {c.character}</span> : null}
+        {c.role === 'actor' && c.character ? <span className="truncate faint">{t('as {character}', { character: c.character })}</span> : null}
       </span>
     </Link>
   );
@@ -27,9 +28,9 @@ export function CastCrew({ credits, loading }: { credits: CreditEntry[] | undefi
   const groups = useMemo(() => groupCreditsByRole(credits ?? []), [credits]);
   useWarmPeople();
   return (
-    <section className="scr-section scr-cast" aria-label="Cast and crew">
+    <section className="scr-section scr-cast" aria-label={t('Cast and crew')}>
       <h2 className="scr-section-title">
-        <Users aria-hidden="true" /> Cast &amp; crew
+        <Users aria-hidden="true" /> {t('Cast & crew')}
       </h2>
       {loading && !groups.length ? (
         <div className="scr-cast-list">
@@ -52,7 +53,7 @@ export function CastCrew({ credits, loading }: { credits: CreditEntry[] | undefi
           </div>
         ))
       ) : (
-        <p className="faint scr-empty-note">No cast or crew listed yet. Subscreen can add them from the title's page.</p>
+        <p className="faint scr-empty-note">{t("No cast or crew listed yet. Subscreen can add them from the title's page.")}</p>
       )}
     </section>
   );

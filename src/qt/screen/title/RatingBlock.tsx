@@ -5,8 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Star, X } from 'lucide-react';
 import { useState, type JSX, type KeyboardEvent } from 'react';
+import { T } from '../../components/T';
 import { Button, Spinner } from '../../components/ui';
 import { getText, HOST, search } from '../../lib/core';
+import { locale, t, tc, tn } from '../../lib/i18n.ts';
 import { useActiveName, useSession } from '../../lib/queries';
 import { useRateTitle, useRatingSummary } from '../../lib/screenQueries';
 import { noNameText, signIn } from '../../lib/service';
@@ -20,8 +22,8 @@ const SCORES = Array.from({ length: RATING_MAX }, (_, i) => i + 1);
 
 /** QDN's fee for one publish in QORT (0.01 when the node does not say). */
 async function publishFee(): Promise<number> {
-  const t = await getText('/transactions/unitfee?txType=ARBITRARY', 8000).catch(() => null);
-  const n = Number(t);
+  const said = await getText('/transactions/unitfee?txType=ARBITRARY', 8000).catch(() => null);
+  const n = Number(said);
   return Number.isFinite(n) && n > 0 ? n / 1e8 : 0.01;
 }
 
@@ -40,18 +42,18 @@ async function earlierScore(viewer: string, ref: TitleRef): Promise<number> {
   if (listed) return listed;
   const doc = await fetchResource<{ score?: unknown }>({ service: 'DOCUMENT', name: row.name, identifier }, { fresh: true });
   if (doc.status === 'deleted') return 0;
-  if (doc.status !== 'ok') throw new Error('You rated this title before, but your node has not got that rating yet. Try again in a minute.');
+  if (doc.status !== 'ok') throw new Error(t('You rated this title before, but your node has not got that rating yet. Try again in a minute.'));
   return Number(doc.data.score) || 0;
 }
 
-const qort = (n: number) => `${Number(n.toFixed(8))} QORT`;
+const qort = (n: number) => `${n.toLocaleString(locale(), { maximumFractionDigits: 8, useGrouping: false })} QORT`;
 
 export function RatingBlock({ titleRef }: { titleRef: TitleRef }): JSX.Element {
   const session = useSession();
   const viewer = session ? session.primaryName || session.names[0] || null : null;
   const active = useActiveName();
   // A rating goes out under the primary name (one score per account, as in Subscreen): said where that is not the name you publish as.
-  const as = viewer && active !== viewer ? <span className="truncate">· as {viewer}</span> : null;
+  const as = viewer && active !== viewer ? <span className="truncate">· {tc('published', 'as {name}', { name: viewer })}</span> : null;
   const summary = useRatingSummary(titleRef);
   const rate = useRateTitle(titleRef);
   const { data: fee = 0.01 } = useQuery({ queryKey: ['scr', 'unitFee'], queryFn: publishFee, staleTime: 30 * 60_000 });
@@ -80,7 +82,7 @@ export function RatingBlock({ titleRef }: { titleRef: TitleRef }): JSX.Element {
       try {
         earlier = await earlierScore(viewer, titleRef);
       } catch (e) {
-        toast.fail('Could not check for an earlier rating of yours', e);
+        toast.fail(t('Could not check for an earlier rating of yours'), e);
         return;
       } finally {
         setChecking(false);
@@ -92,8 +94,12 @@ export function RatingBlock({ titleRef }: { titleRef: TitleRef }): JSX.Element {
       setAsking(true);
       const r = await confirmDialog(
         score
-          ? { title: `Change your rating from ${earlier} to ${score}?`, body: `Your new rating replaces the old one on QDN under ${viewer}. Subscreen shows it too.`, confirmLabel: `Rate ${score}/10` }
-          : { title: `Clear your rating of ${earlier}?`, body: `An empty rating replaces yours on QDN under ${viewer}.`, confirmLabel: 'Clear rating', tone: 'danger' },
+          ? {
+              title: t('Change your rating from {old} to {score}?', { old: String(earlier), score: String(score) }),
+              body: t('Your new rating replaces the old one on QDN under {name}. Subscreen shows it too.', { name: viewer }),
+              confirmLabel: t('Rate {score}/10', { score: String(score) }),
+            }
+          : { title: t('Clear your rating of {score}?', { score: String(earlier) }), body: t('An empty rating replaces yours on QDN under {name}.', { name: viewer }), confirmLabel: t('Clear rating'), tone: 'danger' },
       );
       setAsking(false);
       if (!r.ok) return;
@@ -101,8 +107,8 @@ export function RatingBlock({ titleRef }: { titleRef: TitleRef }): JSX.Element {
     setHover(0);
     rate.mutate(score, {
       onSuccess: () => {
-        if (score) toast.success(`Rated ${score}/10`, 'It may take a minute to show for others.');
-        else toast.info('Rating cleared');
+        if (score) toast.success(t('Rated {score}/10', { score: String(score) }), t('It may take a minute to show for others.'));
+        else toast.info(t('Rating cleared'));
       },
     });
   };
@@ -119,36 +125,34 @@ export function RatingBlock({ titleRef }: { titleRef: TitleRef }): JSX.Element {
   };
 
   return (
-    <section className="scr-rate" aria-label="Rating" data-rating-busy={busy ? 'true' : undefined}>
+    <section className="scr-rate" aria-label={t('Rating')} data-rating-busy={busy ? 'true' : undefined}>
       <div className="scr-rate-head">
         <Star className="scr-rate-star" aria-hidden="true" />
         {summary.isLoading ? (
-          <span className="scr-rate-none">Loading ratings…</span>
+          <span className="scr-rate-none">{t('Loading ratings…')}</span>
         ) : s && s.count > 0 ? (
           <>
-            <b className="scr-rate-avg" data-rating-average={formatAverage(s.average)}>
+            <b className="scr-rate-avg" data-rating-average={String(Math.round(s.average * 10) / 10)}>
               {formatAverage(s.average)}
             </b>
             <span className="scr-rate-of">/10</span>
-            <span className="scr-rate-count">
-              {s.count} {s.count === 1 ? 'rating' : 'ratings'}
-            </span>
+            <span className="scr-rate-count">{tn(s.count, '{n} rating', '{n} ratings')}</span>
           </>
         ) : (
-          <span className="scr-rate-none">Not rated yet</span>
+          <span className="scr-rate-none">{t('Not rated yet')}</span>
         )}
       </div>
 
       {viewer ? (
         <>
-          <div className="scr-rate-picker" role="radiogroup" aria-label={price ? `Your rating (${price} to publish)` : 'Your rating'} onMouseLeave={() => setHover(0)} onKeyDown={onKey}>
+          <div className="scr-rate-picker" role="radiogroup" aria-label={price ? t('Your rating ({price} to publish)', { price }) : t('Your rating')} onMouseLeave={() => setHover(0)} onKeyDown={onKey}>
             {SCORES.map((n) => (
               <button
                 key={n}
                 type="button"
                 role="radio"
                 aria-checked={mine === n}
-                aria-label={`${n} out of 10 · ${RATING_WORDS[n]}`}
+                aria-label={`${t('{score} out of 10', { score: String(n) })} · ${RATING_WORDS[n]}`}
                 data-score={n}
                 className={clsx('scr-rate-pick', n <= shown && 'on', n === mine && 'mine')}
                 tabIndex={n === (stop || mine || 1) ? 0 : -1}
@@ -168,11 +172,11 @@ export function RatingBlock({ titleRef }: { titleRef: TitleRef }): JSX.Element {
           <div className="scr-rate-foot" aria-live="polite">
             {pending ? (
               <span className="scr-rate-label">
-                <Spinner /> Saving {rate.variables ? `${rate.variables}/10` : 'your rating'}… Confirm in {HOST} if asked.
+                <Spinner /> {rate.variables ? t('Saving {score}/10… Confirm in {host} if asked.', { score: String(rate.variables), host: HOST }) : t('Saving your rating… Confirm in {host} if asked.', { host: HOST })}
               </span>
             ) : checking ? (
               <span className="scr-rate-label">
-                <Spinner /> Checking for an earlier rating of yours…
+                <Spinner /> {t('Checking for an earlier rating of yours…')}
               </span>
             ) : hover ? (
               <span className="scr-rate-label">
@@ -180,23 +184,23 @@ export function RatingBlock({ titleRef }: { titleRef: TitleRef }): JSX.Element {
               </span>
             ) : mine ? (
               <span className="scr-rate-label">
-                You rated <b>{mine}</b> · {RATING_WORDS[mine]}
+                <T text="You rated <b>{score}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ score: String(mine) }} /> · {RATING_WORDS[mine]}
               </span>
             ) : (
-              <span className="scr-rate-label faint">{price ? `Rate · ${price}` : 'Your rating'} {as}</span>
+              <span className="scr-rate-label faint">{price ? `${tc('verb', 'Rate')} · ${price}` : t('Your rating')} {as}</span>
             )}
             {mine > 0 && !pending && (
               <Button size="sm" variant="ghost" icon={<X />} disabled={busy} onClick={() => void choose(0)}>
-                Clear
+                {tc('a rating', 'Clear')}
               </Button>
             )}
           </div>
         </>
       ) : session ? (
-        <p className="scr-rate-hint faint">{noNameText('Your account needs a Qortal name to rate.')}</p>
+        <p className="scr-rate-hint faint">{noNameText(t('Your account needs a Qortal name to rate.'))}</p>
       ) : (
-        <Button size="sm" icon={<Star />} onClick={() => void signIn().catch((e) => toast.fail('Could not sign in', e))}>
-          Sign in to rate
+        <Button size="sm" icon={<Star />} onClick={() => void signIn().catch((e) => toast.fail(t('Could not sign in'), e))}>
+          {t('Sign in to rate')}
         </Button>
       )}
     </section>

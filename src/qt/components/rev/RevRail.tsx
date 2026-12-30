@@ -12,6 +12,8 @@ import {
 import { memo, useState, type PointerEvent } from 'react';
 import { copyAndSay } from '../../lib/clipboard';
 import { compact } from '../../lib/format';
+import { t, tc } from '../../lib/i18n.ts';
+import { useWords } from '../../lib/language';
 import { revLink, type Rev } from '../../lib/rev';
 import {
   useRevCounts,
@@ -60,6 +62,7 @@ export const RevRail = memo(function RevRail({
   onPoint?: (tab: RevSheetTab, on: HTMLElement | null) => void;
   onHide: (name: string) => void;
 }) {
+  useWords();
   const likeEmoji = useRevDoc(rev)?.likeEmoji;
   const counts = useRevCounts(rev);
   const likes = useRevLikes(active ? rev : null, false);
@@ -87,7 +90,7 @@ export const RevRail = memo(function RevRail({
       const on = likes.known ? !liked : !(await revLikedNow(rev));
       if (on || likes.known) await like.mutateAsync(on).catch(() => undefined);
     } catch (e) {
-      toast.fail('Could not like this Rev', e);
+      toast.fail(t('Could not like this Rev'), e);
     } finally {
       setAsking(false);
       onHold('like', false);
@@ -114,10 +117,10 @@ export const RevRail = memo(function RevRail({
           className={clsx('rv-act', lit && 'on')}
           aria-label={
             own
-              ? `Likes${likeCount ? ` (${likeCount})` : ''}`
-              : liked
-                ? 'Unlike'
-                : 'Like'
+              ? likeCount
+                ? t('Likes ({count})', { count: likeCount })
+                : t('Likes')
+              : tc('verb', liked ? 'Unlike' : 'Like')
           }
           aria-pressed={own ? undefined : liked}
           aria-busy={asking || likes.saving || undefined}
@@ -138,7 +141,18 @@ export const RevRail = memo(function RevRail({
         <button
           type="button"
           className="rv-act"
-          aria-label={`${own ? 'Replies' : `Reply to ${rev.name}`}${replyCount ? ` (${replyCount})` : ''}`}
+          aria-label={
+            own
+              ? replyCount
+                ? t('Replies ({count})', { count: replyCount })
+                : t('Replies')
+              : replyCount
+                ? t('Reply to {name} ({count})', {
+                    name: rev.name,
+                    count: replyCount,
+                  })
+                : t('Reply to {name}', { name: rev.name })
+          }
           onClick={() => onSheet('replies', !own)}
         >
           <span className="rv-disc">
@@ -149,19 +163,19 @@ export const RevRail = memo(function RevRail({
       </span>
       <Menu
         beside
-        label="Share this Rev"
+        label={t('Share this Rev')}
         onOpenChange={(on) => onHold('share', on)}
         trigger={(toggle) => (
           <button
             type="button"
             className="rv-act"
-            aria-label="Share"
+            aria-label={tc('verb', 'Share')}
             onClick={toggle}
           >
             <span className="rv-disc">
               <Share2 />
             </span>
-            <span className="rv-act-label">Share</span>
+            <span className="rv-act-label">{tc('verb', 'Share')}</span>
           </button>
         )}
       >
@@ -172,11 +186,11 @@ export const RevRail = memo(function RevRail({
               onClick={() => {
                 close();
                 copyAndSay(link, () =>
-                  toast.info('Link copied', 'It opens this Rev in Torq.')
+                  toast.info(t('Link copied'), t('It opens this Rev in Torq.'))
                 );
               }}
             >
-              Copy link
+              {t('Copy link')}
             </MenuItem>
             <MenuItem
               icon={<ExternalLink />}
@@ -185,20 +199,20 @@ export const RevRail = memo(function RevRail({
                 open();
               }}
             >
-              Open in Torq
+              {t('Open in Torq')}
             </MenuItem>
           </>
         )}
       </Menu>
       <Menu
         beside
-        label="More for this Rev"
+        label={t('More for this Rev')}
         onOpenChange={(on) => onHold('more', on)}
         trigger={(toggle) => (
           <button
             type="button"
             className="rv-act"
-            aria-label="More"
+            aria-label={tc('more actions', 'More')}
             onClick={toggle}
           >
             <span className="rv-disc">
@@ -216,7 +230,7 @@ export const RevRail = memo(function RevRail({
                 open();
               }}
             >
-              Edit or delete in Torq
+              {t('Edit or delete in Torq')}
             </MenuItem>
           ) : (
             <MenuItem
@@ -226,7 +240,7 @@ export const RevRail = memo(function RevRail({
                 onHide(rev.name);
               }}
             >
-              Hide {rev.name}
+              {t('Hide {name}', { name: rev.name })}
             </MenuItem>
           )
         }

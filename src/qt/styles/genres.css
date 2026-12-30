@@ -38,12 +38,12 @@
   color: var(--text-2);
   font-size: 13.5px;
 }
-/* What it is (KindChoice.tsx): three equal tiles in the middle, each kind with its own colour. */
+/* What it is (KindChoice.tsx): equal tiles in the middle, each kind with its own colour. */
 .kind-choice {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  max-width: 480px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 520px;
   margin: 0 auto 12px;
 }
 .kind-tile {
@@ -54,16 +54,17 @@
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  padding: 9px 6px 8px;
+  padding: 9px 2px 8px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r);
   background: var(--surface-2);
   color: var(--text-2);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -76,6 +77,12 @@
 }
 .kind-tile[data-kind='series'] {
   --kind: var(--kind-series);
+}
+.kind-tile[data-kind='music'] {
+  --kind: var(--kind-music);
+}
+.kind-tile[data-kind='podcast'] {
+  --kind: var(--kind-podcast);
 }
 .kind-icon {
   display: grid;
@@ -124,8 +131,27 @@
   outline-offset: 2px;
 }
 
-/* On computers it opens under its field and scrolls inside. */
-.genre-pop {
+/* A podcast, an interview or both (TalkChoice.tsx). */
+.talk-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.genre-field + .talk-choice {
+  margin-top: 8px;
+}
+.kind-choice + .talk-choice {
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.talk-choice .chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* On computers it opens under its field and scrolls inside. (Both classes: names.css, whose panel this
+   is, may come after this file.) */
+.nameswitch-pop.genre-pop {
   width: min(480px, calc(100vw - 16px));
   padding: 12px;
 }
@@ -150,12 +176,33 @@
     flex: 1 1 auto;
   }
 }
+/* On narrow phones the longest name still fits into its tile. */
+@media (max-width: 400px) {
+  .kind-choice {
+    gap: 4px;
+  }
+  .kind-tile {
+    padding-inline: 0;
+    font-size: 11.5px;
+  }
+}
 /* A phone on its side: icon and name in one line, and more room for the list. */
 @media (max-height: 480px) {
+  .genre-pop .kind-choice + .genre-picker .genre-groups {
+    height: calc(46vh - 6px);
+  }
+}
+@media (max-height: 480px) and (min-width: 560px) {
+  .nameswitch-pop.genre-pop {
+    width: min(560px, calc(100vw - 16px));
+  }
+  .kind-choice {
+    grid-template-columns: repeat(5, minmax(max-content, 1fr));
+  }
   .kind-tile {
     flex-direction: row;
-    gap: 8px;
-    padding: 5px 8px;
+    gap: 6px;
+    padding: 5px 6px;
   }
   .kind-icon {
     width: 26px;
@@ -164,9 +211,6 @@
   .kind-icon svg {
     width: 15px;
     height: 15px;
-  }
-  .genre-pop .kind-choice + .genre-picker .genre-groups {
-    height: calc(46vh - 6px);
   }
 }
 

@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { t, tc } from '../../lib/i18n.ts';
 import { useActiveName } from '../../lib/queries';
 import { revReducedMotion, type Rev } from '../../lib/rev';
 import {
@@ -55,7 +56,7 @@ function Reactions({ rev }: { rev: Rev }) {
     try {
       queueRevReactionTap(rev, emoji);
     } catch (e) {
-      toast.error('Could not react', errorText(e));
+      toast.error(t('Could not react'), errorText(e));
       return;
     }
     setFlying((all) => [
@@ -69,12 +70,12 @@ function Reactions({ rev }: { rev: Rev }) {
     ]);
   };
   return (
-    <div className="rv-quick" role="group" aria-label="Quick reactions">
+    <div className="rv-quick" role="group" aria-label={t('Quick reactions')}>
       {QUICK_REACTIONS.map((emoji) => (
         <button
           key={emoji}
           type="button"
-          aria-label={`React with ${emoji}`}
+          aria-label={t('React with {emoji}', { emoji })}
           onClick={(e) => react(emoji, e.currentTarget)}
         >
           {emoji}
@@ -269,22 +270,30 @@ export function RevSheet({
     else if (likes.loading) rows = <RevTalkWait what="likes" />;
     else if (!likes.known)
       rows = (
-        <RevTalkEmpty title="The likes did not load" onRetry={likes.reload} />
+        <RevTalkEmpty
+          title={t('The likes did not load')}
+          onRetry={likes.reload}
+        />
       );
     else
       rows = (
         <RevTalkEmpty
           icon={likeEmoji ? <span aria-hidden>{likeEmoji}</span> : <Heart />}
-          title="No likes yet"
+          title={t('No likes yet')}
         >
-          {own
-            ? 'When people like this Rev, they show here.'
-            : 'Double-tap a Rev to like it.'}
+          {t(
+            own
+              ? 'When people like this Rev, they show here.'
+              : 'Double-tap a Rev to like it.'
+          )}
         </RevTalkEmpty>
       );
   } else if (!lines)
     rows = replies.failed ? (
-      <RevTalkEmpty title="The replies did not load" onRetry={replies.reload} />
+      <RevTalkEmpty
+        title={t('The replies did not load')}
+        onRetry={replies.reload}
+      />
     ) : (
       <RevTalkWait what="replies" />
     );
@@ -293,9 +302,9 @@ export function RevSheet({
       <>
         {replies.partial && (
           <div className="rt-partial">
-            Other replies did not load
+            {t('Other replies did not load')}
             <button type="button" onClick={replies.reload}>
-              Try again
+              {t('Try again')}
             </button>
           </div>
         )}
@@ -313,10 +322,13 @@ export function RevSheet({
               />
             ))
           : !replies.partial && (
-              <RevTalkEmpty icon={<MessageCircle />} title="No replies yet">
+              <RevTalkEmpty
+                icon={<MessageCircle />}
+                title={t('No replies yet')}
+              >
                 {own
-                  ? 'When people reply to this Rev, their replies show here.'
-                  : `Be the first to reply to ${rev.name}.`}
+                  ? t('When people reply to this Rev, their replies show here.')
+                  : t('Be the first to reply to {name}.', { name: rev.name })}
               </RevTalkEmpty>
             )}
       </>
@@ -338,7 +350,7 @@ export function RevSheet({
       ref={sheet}
       className="rv-sheet"
       role="dialog"
-      aria-label={tab === 'replies' ? 'Replies' : 'Likes'}
+      aria-label={t(tab === 'replies' ? 'Replies' : 'Likes')}
       onKeyDown={(e) => {
         if (e.key === 'Tab' && sheet.current) keepTabIn(e, sheet.current);
       }}
@@ -346,14 +358,18 @@ export function RevSheet({
       <div className="rv-grip" {...grip}>
         <i aria-hidden />
         <div className="rv-sheet-head">
-          <div className="rv-tabs" role="tablist" aria-label="Of this Rev">
-            {tabButton('replies', 'Replies', replyCount)}
-            {tabButton('likes', 'Likes', likeCount)}
+          <div
+            className="rv-tabs"
+            role="tablist"
+            aria-label={tc('its replies and likes', 'Of this Rev')}
+          >
+            {tabButton('replies', t('Replies'), replyCount)}
+            {tabButton('likes', t('Likes'), likeCount)}
           </div>
           <button
             type="button"
             className="rt-tool rv-sheet-x"
-            aria-label="Close"
+            aria-label={t('Close')}
             onClick={onClose}
           >
             <X />
@@ -365,7 +381,7 @@ export function RevSheet({
         className="rv-sheet-list"
         data-talk="sheet"
         role="tabpanel"
-        aria-label={tab === 'replies' ? 'Replies' : 'Likes'}
+        aria-label={t(tab === 'replies' ? 'Replies' : 'Likes')}
         tabIndex={-1}
       >
         {rows}
@@ -376,7 +392,11 @@ export function RevSheet({
           <RevReplyBox
             talk={talk}
             field={field}
-            placeholder={own ? 'Reply…' : `Reply to ${rev.name}…`}
+            placeholder={
+              own
+                ? tc('verb', 'Reply…')
+                : t('Reply to {name}…', { name: rev.name })
+            }
             face
             note
           />

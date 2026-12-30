@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Info, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChecked, useHold } from '../lib/gone';
 import { qortShort, superlikeSummary, timeAgo } from '../lib/format';
+import { listed, t, tc, tn } from '../lib/i18n.ts';
 import { scrollMotion } from '../lib/motion';
 import { useLikersCard } from '../lib/likers';
 import {
@@ -15,6 +16,7 @@ import { useFirstInView, useRowSpot } from '../lib/rowSpot';
 import { markTransition } from '../lib/transitions';
 import { LikersCard, LikersSheet } from './Likers';
 import { ShelfLink } from './ShelfLink';
+import { T } from './T';
 import { Avatar, IconButton, Skeleton } from './ui';
 import { Thumb, useVisible } from './VideoCard';
 
@@ -24,9 +26,8 @@ const MAX_CARDS = 12;
 /** "Ann", "Ann and Bob", "Ann, Bob and 3 more" */
 function supporters(names: string[]): string {
   const unique = [...new Set(names)];
-  if (unique.length === 1) return unique[0];
-  if (unique.length === 2) return `${unique[0]} and ${unique[1]}`;
-  return `${unique[0]}, ${unique[1]} and ${unique.length - 2} more`;
+  if (unique.length <= 2) return listed(unique);
+  return tn(unique.length - 2, '{a}, {b} and {n} more', '{a}, {b} and {n} more', { a: unique[0], b: unique[1] });
 }
 
 /** Videos people paid to Super Like lately, one card per video. A card shows once a payment checks out. */
@@ -63,24 +64,24 @@ export function SuperlikeStrip() {
     });
   };
   return (
-    <section className="shelf sl-section" aria-label="Super Likes">
+    <section className="shelf sl-section" aria-label={t('Super Likes')}>
       <div className="shelf-head sl-head">
         <span className="sl-head-icon" aria-hidden>
           <Zap />
         </span>
         <div className="sl-head-text">
           <h2>
-            <ShelfLink to="/superlikes">Super Likes</ShelfLink>
+            <ShelfLink to="/superlikes">{t('Super Likes')}</ShelfLink>
           </h2>
           <span className="sl-head-sub">
             {shown.length
               ? superlikeSummary(groups)
-              : 'Videos viewers tipped with QORT'}
+              : t('Videos viewers tipped with QORT')}
           </span>
         </div>
         <span className="grow" />
         <IconButton
-          label="What is a Super Like?"
+          label={t('What is a Super Like?')}
           size="sm"
           active={explain}
           aria-expanded={explain}
@@ -90,7 +91,7 @@ export function SuperlikeStrip() {
         </IconButton>
         <span className="sl-arrows">
           <IconButton
-            label="Back"
+            label={tc('along the row', 'Back')}
             size="sm"
             disabled={edges.start}
             onClick={() => scroll(-1)}
@@ -98,7 +99,7 @@ export function SuperlikeStrip() {
             <ChevronLeft />
           </IconButton>
           <IconButton
-            label="Forward"
+            label={tc('along the row', 'Forward')}
             size="sm"
             disabled={edges.end}
             onClick={() => scroll(1)}
@@ -132,10 +133,10 @@ export function SuperlikeStrip() {
 export function SuperlikeExplain() {
   return (
     <p className="sl-explain">
-      A Super Like is a tip in QORT that goes straight to the creator, with
-      an optional message that shows above the comments. Only Super Likes
-      whose payment checks out on the chain are shown. To send one, open a
-      video and tap <b>Super Like</b>.
+      <T
+        text="A Super Like is a tip in QORT that goes straight to the creator, with an optional message that shows above the comments. Only Super Likes whose payment checks out on the chain are shown. To send one, open a video and tap <b>Super Like</b>."
+        tags={{ b: (x) => <b>{x}</b> }}
+      />
     </p>
   );
 }
@@ -169,7 +170,7 @@ export function SuperlikeCard({ group }: { group: SuperlikeGroup }) {
   const faces = [
     ...new Map(likes.map((l) => [l.name.toLowerCase(), l.name])).values(),
   ].slice(0, 3);
-  const title = card?.title || 'Video';
+  const title = card?.title || t('Video');
   const from = supporters(likes.map((l) => l.name));
   // Who they are: beside the amount, the count and the faces when the mouse is on them, or from the
   // keyboard with Arrow Down. A tap on them opens the list, one anywhere else the video.
@@ -197,7 +198,7 @@ export function SuperlikeCard({ group }: { group: SuperlikeGroup }) {
       ref={ref}
       to={watchPath(video.name, video.metadataId)}
       className="sl-card"
-      aria-label={`${title}, by ${video.name}: ${qortShort(total)} in Super Likes from ${from}`}
+      aria-label={t('{title}, by {name}: {amount} in Super Likes from {people}', { title, name: video.name, amount: qortShort(total), people: from })}
       aria-keyshortcuts="ArrowDown"
       onClick={(e) => markTransition(e.currentTarget.querySelector('.vthumb'))}
       onKeyDown={anchorProps.onKeyDown}
@@ -210,6 +211,7 @@ export function SuperlikeCard({ group }: { group: SuperlikeGroup }) {
           visible={visible && !held}
           hoverable
           extracts={card?.extracts ?? 0}
+          clip={card?.clip}
         />
         <span className="sl-badge sl-spot" {...spot}>
           <Zap />
@@ -217,7 +219,7 @@ export function SuperlikeCard({ group }: { group: SuperlikeGroup }) {
         </span>
         {likes.length > 1 && (
           <span className="sl-count sl-spot" {...spot}>
-            {likes.length} Super Likes
+            {tn(likes.length, '{n} Super Like', '{n} Super Likes')}
           </span>
         )}
       </div>

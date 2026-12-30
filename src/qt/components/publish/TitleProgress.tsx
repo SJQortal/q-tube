@@ -3,9 +3,10 @@
 import clsx from 'clsx';
 import { AlertTriangle, Check } from 'lucide-react';
 import { HOST } from '../../lib/core';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { bodySize, orphanListings, type TitlePlan, type TitleRunResult, type TitleStep } from '../../lib/publishTitle';
 import { resourceKey, type PublishResource, type ResourceStatus } from '../../lib/publishVideo';
-import { SLOW_OK_HINT, useSlowOk } from './slowOk';
+import { slowOkHint, useSlowOk } from './slowOk';
 
 /** Rows shown before the list is summed up (a series can have a thousand episodes). */
 const ROWS = 60;
@@ -51,8 +52,17 @@ export function TitleProgress({
   const resources = plan.resources ?? [];
   const fraction = step && !result ? requestFraction(plan, step, statuses) : null;
   const pct = fraction == null ? null : Math.floor(fraction * 100);
-  const where = step && step.windows > 1 ? ` (window ${step.window + 1} of ${step.windows})` : '';
-  const part = step && step.requests > 1 ? `, part ${step.request + 1} of ${step.requests}` : '';
+  /** "Publishing (window 2 of 3), part 1 of 2": where it is in all there is to send. */
+  const withPlace = (what: string) => {
+    if (!step) return what;
+    const group = { step: what, window: step.window + 1, windows: step.windows };
+    const part = { part: step.request + 1, parts: step.requests };
+    if (step.windows > 1)
+      return step.requests > 1
+        ? tc('window: a group of episodes', '{step} (window {window} of {windows}), part {part} of {parts}', { ...group, ...part })
+        : tc('window: a group of episodes', '{step} (window {window} of {windows})', group);
+    return step.requests > 1 ? t('{step}, part {part} of {parts}', { step: what, ...part }) : what;
+  };
   // Before the first request, as planned.
   const together = step ? step.oneRequest : !plan.twoSteps;
   const files = !together && step?.step !== 2;
@@ -66,23 +76,23 @@ export function TitleProgress({
   const more = step ? step.request + 1 < step.requests || step.window + 1 < step.windows : (plan.confirmations ?? 1) > 1;
 
   const stateOf = (r: PublishResource, k: string): { state: RowState; text: string } => {
-    if (orphanKeys.has(k)) return { state: 'done', text: 'Sent · its file did not go through' };
+    if (orphanKeys.has(k)) return { state: 'done', text: t('Sent · its file did not go through') };
     // "Published" only once all of it is: a file shows on Q-Tube through its listing.
-    if (landed.has(k)) return { state: 'done', text: result?.ok ? 'Published' : r.service === 'VIDEO' ? 'File sent' : 'Sent' };
+    if (landed.has(k)) return { state: 'done', text: result?.ok ? t('Published') : r.service === 'VIDEO' ? t('File sent') : t('Sent') };
     if (result) {
       const why = result.failed[k];
       if (why) return { state: 'failed', text: why };
       const file = resourceKey({ ...r, service: 'VIDEO', identifier: r.identifier.replace(/_metadata$/, '') });
       const fileMissing = r.service === 'DOCUMENT' && planned.has(file) && !landed.has(file);
-      return { state: 'skipped', text: fileMissing && result.failed[file] && !result.unsure.includes(file) && !result.cancelled ? 'Not sent: its file did not go through' : 'Not sent yet' };
+      return { state: 'skipped', text: fileMissing && result.failed[file] && !result.unsure.includes(file) && !result.cancelled ? t('Not sent: its file did not go through') : t('Not sent yet') };
     }
     if (step?.keys.includes(k)) {
       const s = statuses[k];
-      if (step.waiting) return { state: 'wait', text: 'Waiting for the network' };
-      if (!s) return { state: 'wait', text: `Waiting for your OK in ${HOST}` };
-      return { state: 'busy', text: s.processed ? 'Sent' : `${Math.floor(fractionOf(s) * 100)}%` };
+      if (step.waiting) return { state: 'wait', text: t('Waiting for the network') };
+      if (!s) return { state: 'wait', text: t('Waiting for your OK in {host}', { host: HOST }) };
+      return { state: 'busy', text: s.processed ? t('Sent') : `${Math.floor(fractionOf(s) * 100)}%` };
     }
-    return { state: 'wait', text: 'Waiting' };
+    return { state: 'wait', text: t('Waiting') };
   };
 
   const rows = resources.map((r) => {
@@ -102,84 +112,88 @@ export function TitleProgress({
       <div className="pub-progress-head">
         {result ? (
           <>
-            <p className="pub-step">{result.ok ? 'Done' : result.cancelled ? 'Stopped' : 'Not everything went through'}</p>
+            <p className="pub-step">{result.ok ? t('Done') : result.cancelled ? t('Stopped') : t('Not everything went through')}</p>
             <p className="pub-progress-title" aria-live="polite">
-              {result.ok ? 'Published' : `${done} of ${rows.length} went through`}
+              {result.ok ? t('Published') : t('{done} of {total} went through', { done, total: rows.length })}
             </p>
             <p className="pub-hint">
               {result.ok
-                ? 'Others may need a minute or two to see it.'
+                ? t('Others may need a minute or two to see it.')
                 : result.unsure.length
-                  ? `${HOST} did not answer in time and may still be publishing. Wait a few minutes, then press Check again: what is on QDN by then is not sent again.`
+                  ? t('{host} did not answer in time and may still be publishing. Wait a few minutes, then press Check again: what is on QDN by then is not sent again.', { host: HOST })
                   : orphans.length
-                    ? `${orphans.length === 1 ? 'A listing is' : `${orphans.length} listings are`} published, but ${orphans.length === 1 ? 'its video file' : 'their video files'} did not go through: ${orphans.length === 1 ? 'it shows' : 'they show'} on Q-Tube and ${orphans.length === 1 ? 'does' : 'do'} not play. Try again sends only what has not gone through, under the same identifiers, so nothing is published twice.`
+                    ? tn(
+                        orphans.length,
+                        'A listing is published, but its video file did not go through: it shows on Q-Tube and does not play. Try again sends only what has not gone through, under the same identifiers, so nothing is published twice.',
+                        '{n} listings are published, but their video files did not go through: they show on Q-Tube and do not play. Try again sends only what has not gone through, under the same identifiers, so nothing is published twice.'
+                      )
                     : result.takenBack.length
-                      ? 'Publishing was stopped after some parts went through. They are on QDN without their data until Try again sends them again, under the same identifiers.'
-                      : 'Try again sends only what has not gone through, under the same identifiers, so nothing is published twice.'}
+                      ? t('Publishing was stopped after some parts went through. They are on QDN without their data until Try again sends them again, under the same identifiers.')
+                      : t('Try again sends only what has not gone through, under the same identifiers, so nothing is published twice.')}
             </p>
           </>
         ) : checking ? (
           <>
-            <p className="pub-step">Checking QDN</p>
+            <p className="pub-step">{t('Checking QDN')}</p>
             <p className="pub-progress-title" aria-live="polite">
-              Looking for what already went through…
+              {t('Looking for what already went through…')}
             </p>
-            <div className="pub-bar lg indeterminate" role="progressbar" aria-label="Checking QDN" aria-valuetext="Checking">
+            <div className="pub-bar lg indeterminate" role="progressbar" aria-label={t('Checking QDN')} aria-valuetext={t('Checking')}>
               <span />
             </div>
-            <p className="pub-hint">Only what is not on QDN yet is sent again.</p>
+            <p className="pub-hint">{t('Only what is not on QDN yet is sent again.')}</p>
           </>
         ) : (
           <>
             <p className="pub-step">
               {trailer
-                ? 'Trailer'
+                ? t('Trailer')
                 : together
-                  ? `Publishing${where}${part}`
+                  ? withPlace(t('Publishing'))
                   : files
-                    ? `Step 1 of 2 — publish the video files${where}${part}`
-                    : `Step 2 of 2 — publish the listings${where}${part}`}
+                    ? withPlace(t('Step 1 of 2 — publish the video files'))
+                    : withPlace(t('Step 2 of 2 — publish the listings'))}
             </p>
             <p className="pub-progress-title" aria-live="polite">
               {!step
-                ? 'Getting ready…'
+                ? t('Getting ready…')
                 : step.waiting
-                  ? 'Waiting for the network to confirm earlier transactions — about a minute…'
+                  ? t('Waiting for the network to confirm earlier transactions — about a minute…')
                   : pct == null
-                    ? `Waiting for your OK in ${HOST}`
+                    ? t('Waiting for your OK in {host}', { host: HOST })
                     : pct >= 100
-                      ? 'Almost done'
+                      ? t('Almost done')
                       : trailer
-                        ? `Publishing the trailer… ${pct}%`
+                        ? t('Publishing the trailer… {percent}%', { percent: pct })
                         : together
-                          ? `Publishing… ${pct}%`
+                          ? t('Publishing… {percent}%', { percent: pct })
                           : files
-                            ? `Publishing the video files… ${pct}%`
-                            : `Publishing the listings… ${pct}%`}
+                            ? t('Publishing the video files… {percent}%', { percent: pct })
+                            : t('Publishing the listings… {percent}%', { percent: pct })}
             </p>
             <div
               className={clsx('pub-bar lg', pct == null && 'indeterminate')}
               role="progressbar"
-              aria-label={trailer ? 'Publishing the trailer' : together ? 'Publishing' : files ? 'Publishing the video files' : 'Publishing the listings'}
+              aria-label={trailer ? t('Publishing the trailer') : together ? t('Publishing') : files ? t('Publishing the video files') : t('Publishing the listings')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct ?? undefined}
-              aria-valuetext={pct == null ? 'Waiting for confirmation' : `${pct}%`}
+              aria-valuetext={pct == null ? t('Waiting for confirmation') : `${pct}%`}
             >
               <span style={{ width: `${pct ?? 0}%` }} />
             </div>
             <p className="pub-hint">
               {together && !trailer
                 ? more
-                  ? `Keep Q-Tube open: the next part is sent from here once this one is done, and ${HOST} asks again for it.`
-                  : 'Keep Q-Tube open until it finishes. Big files take a while.'
+                  ? t('Keep Q-Tube open: the next part is sent from here once this one is done, and {host} asks again for it.', { host: HOST })
+                  : t('Keep Q-Tube open until it finishes. Big files take a while.')
                 : files && !trailer
-                  ? `Keep Q-Tube open: the listings are published from here once the files are sent. ${HOST} asks again for them.`
-                  : 'Almost there. Keep Q-Tube open until it finishes.'}
+                  ? t('Keep Q-Tube open: the listings are published from here once the files are sent. {host} asks again for them.', { host: HOST })
+                  : t('Almost there. Keep Q-Tube open until it finishes.')}
             </p>
             {slow && (
               <p className="pub-hint pub-slow-ok" role="status">
-                {SLOW_OK_HINT}
+                {slowOkHint()}
               </p>
             )}
           </>
@@ -195,7 +209,7 @@ export function TitleProgress({
             <span className="pub-tlist-state">{r.text}</span>
           </li>
         ))}
-        {ordered.length > shown.length && <li className="pub-tlist-more">and {ordered.length - shown.length} more</li>}
+        {ordered.length > shown.length && <li className="pub-tlist-more">{tn(ordered.length - shown.length, 'and {n} more', 'and {n} more')}</li>}
       </ul>
     </div>
   );

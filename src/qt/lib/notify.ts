@@ -24,6 +24,7 @@ import {
   type Target,
 } from './notifyState.ts';
 import { useKeep } from './gone';
+import { useLanguage } from './language';
 import { currentSession, onSessionChange } from './service';
 import { useSettings, type Settings } from './store';
 import { useHiddenNames } from './hidden';
@@ -226,10 +227,13 @@ export function startNotify(): () => void {
     // Turned on again: check for what came meanwhile.
     if (kinds && anyKindOn(s) && !anyKindOn(was)) void tick(0);
   });
+  // Hub keeps the words of what it shows: in the new language from now on.
+  const offLanguage = useLanguage.subscribe(hubAgain);
   void switchAccount();
   stop = () => {
     offSession();
     offSettings();
+    offLanguage();
     clearInterval(timer);
     document.removeEventListener('visibilitychange', onShown);
     stop = null;

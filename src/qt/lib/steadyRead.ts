@@ -3,6 +3,7 @@
 // reached again and asks for the rest from the byte it had reached, so nothing is read twice and
 // nobody has to start the download again. Pure (no page needed), so it can be tested on its own;
 // lib/service.ts reads the files to save with it.
+import { phrase, PhraseError } from './i18n.ts';
 
 export interface SteadyRead {
   url: string;
@@ -44,13 +45,16 @@ const LONGEST_WAIT_MS = 10_000;
  */
 const STILL_ASKS = 2;
 const STILL_MS = 1000;
-const NOT_SENT =
-  'The node could not send the rest of the file. Try again in a while.';
+const NOT_SENT = phrase(
+  'The node could not send the rest of the file. Try again in a while.'
+);
 
 /** The file is not the one it began to read (published again meanwhile): it has to start over. */
-export class FileChanged extends Error {
+export class FileChanged extends PhraseError {
   constructor() {
-    super('The video was published again while it downloaded. Try again.');
+    super(
+      phrase('The video was published again while it downloaded. Try again.')
+    );
   }
 }
 
@@ -205,7 +209,7 @@ export async function steadyBody(o: SteadyRead): Promise<SteadyBody> {
   /** Opens the rest, waiting as long as it takes for the connection (`atOnce`: no wait before the first try). */
   const reopen = async (atOnce: boolean): Promise<boolean> => {
     for (let now = atOnce; ; now = false) {
-      if (dry >= MAX_DRY) throw new Error(NOT_SENT);
+      if (dry >= MAX_DRY) throw new PhraseError(NOT_SENT);
       try {
         if (!now) {
           await wait(
@@ -239,7 +243,7 @@ export async function steadyBody(o: SteadyRead): Promise<SteadyBody> {
     // Two nodes in turn, one of them without the whole file.
     if (total < was && ++shrank >= MAX_DRY) {
       drop();
-      throw new Error(NOT_SENT);
+      throw new PhraseError(NOT_SENT);
     }
   }
   let over = !more;

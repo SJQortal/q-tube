@@ -2,28 +2,35 @@ import clsx from 'clsx';
 import { Captions, ChevronDown, Expand, FastForward, Gauge, Loader2, Maximize, Minimize, Minus, Pause, PictureInPicture2, Play, Plus, RectangleHorizontal, RefreshCcw, Repeat, RotateCcw, RotateCw, Shrink, SkipBack, SkipForward, StepBack, StepForward, Undo2, Volume1, Volume2, VolumeX, X } from 'lucide-react';
 import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { hostSaving } from '../lib/core';
-import { duration as fmt, type Chapter } from '../lib/format';
+import { hostSaving, videoFirst } from '../lib/core';
+import { duration as fmt, num, type Chapter } from '../lib/format';
+import { locale, t, tc, tn, tr } from '../lib/i18n.ts';
 import { useLetGo } from '../lib/letGo';
 import { holdOnPlayer } from '../lib/longPress';
 import { claimMediaKeys, type MediaClaim, type MediaHandlers } from '../lib/mediaKeys';
 import { attachFullSwipe, leaveWatch } from '../lib/minimize';
-import { carryPip, keepInBar } from '../lib/playerHost';
+import { carryPip, cutOff, keepInBar, startEarly, usePlayerHost } from '../lib/playerHost';
 import { chapterJump, chapterSpan, cleanRate, endsAt, endsText, FINE_AT, fineBand, fineClock, fineSteps, fineText, frameRate, frameStep, percentJump, type Pinch, pinchStep, RATE_MAX, RATE_MIN, rateText, type Scrub, scrubMove, SPEEDS, stepRate, tenthsClock, timeLeft, WHEEL_IDLE, WHEEL_VOLUME, type WheelRun, wheelStep } from '../lib/playerKeys';
-import { usePoster } from '../lib/queries';
+import { usePoster, warmNext } from '../lib/queries';
 import { CATCH, createReturnPoint, FAR, fingerIntent, LEAVE } from '../lib/returnPoint';
 import { useRevViewer } from '../lib/rev';
 import '../styles/player-taps.css';
 import '../styles/player-skip.css';
 import '../styles/player-keys.css';
-import { href } from '../lib/router';
-import { layerOpen, useLayer, useUi, writingOnPage } from '../lib/store';
+import { keyed, spacePresses, watchFocus } from '../lib/keyFocus';
+import { href, isWatch } from '../lib/router';
+import { startsFrom } from '../lib/startWait.ts';
+import { useNodeStreams } from '../lib/nodeStreams';
+import { greyParts } from '../lib/streaming.ts';
+import { isTextField, layerOpen, useLayer, useUi, writingOnPage } from '../lib/store';
+import { useLoadedParts } from '../lib/useStartWait.ts';
 import { heardNext, heardStart, type HeardVolume } from '../lib/volume.ts';
 import { openSubtitles, subtitlesWanted, useSubtitleRows } from '../lib/subtitles/find';
 import { useSubtitleTarget } from '../lib/subtitles/target';
 import '../styles/subtitles.css';
 import { QdnLoader } from './QdnLoader';
 import { BackTo, ReturnButton, ReturnTick } from './ReturnMarker';
+import { T } from './T';
 import type { PlayerMenuAt } from './PlayerMenu';
 import type { SubsCommand } from './subtitles/SubsLayer';
 
@@ -39,31 +46,6 @@ const PREFS_KEY = 'qt.player';
 /** A press held this long on the picture plays at 2× until it lets go; moving this far first makes it no hold. */
 const HOLD_MS = 500;
 const HOLD_SLOP = 8;
-/** Space presses these when the keyboard reached them; anywhere else it plays or pauses (a link is not pressed by Space). */
-const PRESSABLE = 'button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], summary';
-
-// Whether the focus came with the keyboard (Tab) or with a click. :focus-visible cannot tell in a
-// key's own event: Chromium turns it on for any key pressed. Three listeners for the whole app.
-let keyed = false;
-let focusByKey = false;
-let focusWatched = false;
-function watchFocus(): void {
-  if (focusWatched) return;
-  focusWatched = true;
-  const opts = { capture: true, passive: true };
-  window.addEventListener('keydown', () => (keyed = true), opts);
-  window.addEventListener(
-    'pointerdown',
-    (e) => {
-      keyed = false;
-      // A click on what has the focus: Space is no longer its key.
-      if (e.target instanceof Node && document.activeElement?.contains(e.target)) focusByKey = false;
-    },
-    opts,
-  );
-  window.addEventListener('focusin', () => (focusByKey = keyed), opts);
-}
-
 // Full screen goes on the page host (the Shell's .page), not on this player: the host stays
 // mounted while autoplay next, Next and playlists swap one player for the next, so full screen
 // (and the phone's landscape full-screen view in GO) carries on. Only the player shows in it
@@ -80,7 +62,7 @@ function onWatchRoute(): boolean {
   const base = href('/').replace(/\/$/, '');
   let path = location.pathname;
   if (base && path.startsWith(base)) path = path.slice(base.length);
-  return /^\/(video|playlist|title)\//.test(path);
+  return isWatch(path) || path.startsWith('/title/');
 }
 
 /** `remaining`: the clock shows the time left instead of the time played. */
@@ -105,12 +87,18 @@ function savePrefs(p: Prefs): void {
 
 /** Time as m:ss (or h:mm:ss); 0:00 for nothing. */
 const clock = (s: number) => fmt(Math.max(0, Math.floor(s))) || '0:00';
-/** A time of day as the system's clock shows it ("21:47" or "9:47 PM"), the last one kept; '' for no time. */
-let dayFmt: Intl.DateTimeFormat | null = null;
+/** So many seconds, short: "+10 s". */
+const inSeconds = (n: string) => t('{n} s', { n });
+/** A time of day as the system's clock shows it ("21:47" or "9:47 PM"; in another language than English, as that writes it), the last one kept; '' for no time. */
+let dayFmt: { language: string; it: Intl.DateTimeFormat } | null = null;
 let dayLast = { at: NaN, text: '' };
 const dayClock = (at: number) => {
   if (!Number.isFinite(at)) return '';
-  if (at !== dayLast.at) dayLast = { at, text: (dayFmt ??= new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })).format(at) };
+  if (dayFmt?.language !== locale()) {
+    dayFmt = { language: locale(), it: new Intl.DateTimeFormat(locale() === 'en' ? undefined : locale(), { hour: 'numeric', minute: '2-digit' }) };
+    dayLast = { at: NaN, text: '' };
+  }
+  if (at !== dayLast.at) dayLast = { at, text: dayFmt.it.format(at) };
   return dayLast.text;
 };
 
@@ -125,13 +113,15 @@ export interface QPlayerHandle {
 }
 
 export interface QPlayerProps {
-  /** Stream address; the player waits on the poster until the node has the video. */
+  /** Stream address; the player waits on the poster until the node can play the video. */
   src: string | null;
   poster: string;
   ready: boolean;
-  /** What the node is doing while the video is not ready yet. */
-  status?: ReactNode;
-  /** Network download progress 0…1 while not ready. */
+  /** The node has all of the video. It can be `ready` before that (lib/streaming.ts). */
+  complete?: boolean;
+  /** What to say when it is `failed`. */
+  problem?: ReactNode;
+  /** Network download progress 0…1 while not complete. */
   progress?: number | null;
   failed?: boolean;
   /** Preview frames for the seek bar (spread over the video). */
@@ -140,6 +130,8 @@ export interface QPlayerProps {
   startAt?: number;
   /** `startAt` is a link's moment (t=): used whatever it is, up to the end. */
   startExact?: boolean;
+  /** Seconds, as published: until the video itself says. */
+  length?: number | null;
   /** `startAt` may still change: the place saved last time was not read yet. Once it was, the video goes there, unless the viewer has moved it. */
   startUnread?: boolean;
   autoPlay?: boolean;
@@ -159,11 +151,14 @@ export interface QPlayerProps {
    * place of the "Up next in N" line. With `page` as well (the address that plays it), the mini
    * player's Next plays it there.
    */
-  upNext?: { title: string; play: () => void; name?: string; metadataId?: string; label?: string; page?: string } | null;
+  /** `mayChange`: the page still looks for a better one. */
+  upNext?: { title: string; play: () => void; name?: string; metadataId?: string; label?: string; page?: string; mayChange?: boolean } | null;
   /** What played before (a playlist): a Previous button beside Next and the media key. */
   previous?: { title: string; play: () => void; name?: string; metadataId?: string; page?: string } | null;
   /** The video being played, for features that need to know it (subtitles). */
   video?: { name: string; metadataId: string; mine: boolean } | null;
+  /** It is an episode of only sound: it is called that, and has no picture to float in a window. */
+  sound?: boolean;
   autoplayNext?: boolean;
   /** From the description: marks on the seek bar and the current one by the time. */
   chapters?: Chapter[];
@@ -181,6 +176,19 @@ function mediaKeys(claim: MediaClaim | null, handlers: MediaHandlers): () => voi
   return () => claim?.handle(Object.fromEntries(Object.keys(handlers).map((a) => [a, null])));
 }
 
+/** The next video is fetched once this one played for so long (s), or is so near its end. */
+const AHEAD_FROM = 5;
+const AHEAD_LEFT = 90;
+/** So long (s) the next video waits for a viewer who was busy at the end of this one. */
+const HOLD = 8;
+/** Words are typed in a field, or the search has its list open. */
+const isTyping = (): boolean => {
+  const at = document.activeElement;
+  return (isTextField(at) && at.value.trim() !== '') || document.querySelector('.sbox-panel') !== null;
+};
+/** A window or a menu is open, somebody types, or the host asks about a save: the next page would close it. */
+const isBusy = (): boolean => layerOpen() || Boolean(useUi.getState().studio) || hostSaving() || isTyping();
+
 /**
  * Plays the next or previous video, however it was asked for (the buttons, Shift+N / Shift+P, the
  * end card, Up next's countdown, the media keys): a video in the host's floating window goes on
@@ -192,8 +200,11 @@ function playStep(step: { play: () => void } | null | undefined): void {
   step.play();
 }
 
-/** A short sign over the picture. `long`: its text may be long (a chapter's title), cut to one line. */
-type Flash = { icon: ReactNode; text?: string; key: number; long?: boolean } | null;
+/**
+ * A short sign over the picture. `long`: its text may be long (a chapter's title), cut to one line.
+ * `side`: which way a jump went, for its place (its text cannot tell: Arabic has marks before the sign).
+ */
+type Flash = { icon: ReactNode; text?: string; key: number; long?: boolean; side?: 'back' | 'ahead' } | null;
 
 /**
  * A drag on the seek bar: where it went down, and for a finger where it points (`frac`; the mouse
@@ -234,11 +245,22 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const hideTimer = useRef<number | null>(null);
   const prefs = useRef(loadPrefs());
   const [started, setStarted] = useState(false);
+  /** It played at least once: `started` comes with its element, before anything of it is here. */
+  const [played, setPlayed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [time, setTime] = useState(0);
   const [dur, setDur] = useState(0);
-  const [buffered, setBuffered] = useState(0);
+  /** The stretch round the place where it plays that the browser holds, in seconds. */
+  const [inBrowser, setInBrowser] = useState({ from: 0, to: 0 });
+  const noteBuffer = ({ buffered: b, currentTime }: HTMLVideoElement) => {
+    for (let i = b.length - 1; i >= 0; i--) {
+      if (b.start(i) > currentTime + 0.5) continue;
+      const [from, to] = [b.start(i), b.end(i)];
+      setInBrowser((was) => (was.from === from && was.to === to ? was : { from, to }));
+      return;
+    }
+  };
   const [volume, setVolume] = useState(prefs.current.volume);
   const [muted, setMuted] = useState(prefs.current.muted);
   const [rate, setRate] = useState(prefs.current.rate);
@@ -321,7 +343,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // After a jump the controls stay up longer, until this moment.
   const longer = useRef(0);
 
-  const showFlash = (icon: ReactNode, text?: string, long = false) => setFlash({ icon, text, key: Date.now(), long });
+  const showFlash = (icon: ReactNode, text?: string, long = false, side?: 'back' | 'ahead') => setFlash({ icon, text, key: Date.now(), long, side });
   const persist = (patch: Partial<Prefs>) => {
     prefs.current = { ...prefs.current, ...patch };
     savePrefs(prefs.current);
@@ -420,11 +442,11 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     <button
       className={clsx('qp-btn qp-cc-btn', subsOn && 'on')}
       onClick={(e) => openSubs(mode, e.currentTarget)}
-      aria-label="Subtitles"
+      aria-label={t('Subtitles')}
       aria-pressed={subsOn}
       aria-haspopup="menu"
       aria-expanded={openMenu === 'subs' && subsMode === mode}
-      data-tip="Subtitles (c)"
+      data-tip={t('Subtitles (c)')}
       data-tip-pos={mode === 'sheet' ? 'bottom' : undefined}
     >
       <Captions />
@@ -531,6 +553,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   };
 
   const pendingSeek = useRef<number | null>(null);
+  /** The video while it is loaded anew (jumpsAgain): it keeps its place, its length and whether it plays. */
+  const again = useRef<HTMLVideoElement | null>(null);
   /** seekBy, for the handle (made before it). */
   const skipRef = useRef<(seconds: number) => void>(() => undefined);
   /** Where this video stopped with an error. */
@@ -544,7 +568,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       seek(seconds: number) {
         const el = v.current;
         setResumed(null);
-        if (el && el.readyState >= 1) {
+        if (el && (el.readyState >= 1 || again.current === el)) {
           jump(Math.max(0, Math.min(seconds, Number.isFinite(el.duration) ? el.duration - 0.25 : seconds)));
           setTime(el.currentTime);
           void el.play().catch(() => undefined);
@@ -565,7 +589,6 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     if (!(at > 5 && el.duration && at < el.duration - 10)) return;
     el.currentTime = at;
     setResumed(at);
-    window.setTimeout(() => setResumed(null), 6000);
   }, []);
   // The saved place came after the video had started.
   useEffect(() => {
@@ -583,7 +606,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       const el = v.current;
       if (!el || !Number.isFinite(el.duration)) return;
       jump(Math.min(el.duration, Math.max(0, el.currentTime + d)), true);
-      showFlash(d < 0 ? <RotateCcw /> : <RotateCw />, label ?? `${d > 0 ? '+' : ''}${d} s`);
+      showFlash(d < 0 ? <RotateCcw /> : <RotateCw />, label ?? inSeconds(`${d > 0 ? '+' : ''}${d}`), false, d < 0 ? 'back' : 'ahead');
       poke();
     },
     [poke, jump],
@@ -875,7 +898,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       el.currentTime = 0;
       void el.play().catch(() => undefined);
     }
-    showFlash(<Repeat />, on ? 'Loop on' : 'Loop off');
+    showFlash(<Repeat />, on ? t('Loop on') : t('Loop off'));
     poke();
   };
 
@@ -963,7 +986,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   keyHandler.current = (e: KeyboardEvent) => {
     // Autofill sends keydown events without a key.
     if (typeof e.key !== 'string') return;
-    const t = e.target as HTMLElement | null;
+    const on = e.target as HTMLElement | null;
     const k = e.key.toLowerCase();
     // Ctrl+Z (Cmd+Z) undoes a jump while its marker is there.
     const undo = mark != null && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'z';
@@ -971,14 +994,14 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     const byChapter = e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright');
     if (e.defaultPrevented || ((e.ctrlKey || e.metaKey || e.altKey) && !undo && !byChapter)) return;
     // Typing: the keys are the field's. A slider (speed, volume) keeps its arrows, Home and End.
-    if (t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t instanceof HTMLInputElement && t.type !== 'range'))) return;
-    if (t instanceof HTMLInputElement && /^(arrow|home$|end$|page)/.test(k)) return;
+    if (on && (on.isContentEditable || /^(TEXTAREA|SELECT)$/.test(on.tagName) || (on instanceof HTMLInputElement && on.type !== 'range'))) return;
+    if (on instanceof HTMLInputElement && /^(arrow|home$|end$|page)/.test(k)) return;
     // Not under a dialog (a window, a sheet, the Revs) or the player's own menu: their keys are their own.
     if (p.mini || ctx || document.querySelector('.modal-backdrop, [aria-modal="true"]')) return;
     // The subtitle menu has its own keys.
-    if (t?.closest?.('.qp-subs-menu, .qp-subs-sheet')) return;
+    if (on?.closest?.('.qp-subs-menu, .qp-subs-sheet, .qdl-panel')) return;
     // Space presses a button reached with the keyboard; after a click it plays or pauses.
-    if (k === ' ' && focusByKey && t?.closest?.(PRESSABLE)) return;
+    if (k === ' ' && spacePresses(on)) return;
     const el = v.current;
     const known = Boolean(el && Number.isFinite(el.duration) && el.readyState >= 1);
     const handled = (() => {
@@ -998,7 +1021,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             return true;
           }
           if (!subRows.length) {
-            showFlash(<Captions />, subRowsLoading ? 'Looking for subtitles…' : 'No subtitles for this video');
+            showFlash(<Captions />, subRowsLoading ? t('Looking for subtitles…') : t('No subtitles for this video'));
             return true;
           }
           setSubsAsked(true);
@@ -1045,7 +1068,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           return true;
         case 'home':
         case 'end':
-          if (!el || !known || !inView() || inOwnScroller(t)) return false;
+          if (!el || !known || !inView() || inOwnScroller(on)) return false;
           // The end is a slip there (lib/returnPoint.ts): not watched, and nothing plays next by itself.
           jump(k === 'home' ? 0 : el.duration);
           setTime(el.currentTime);
@@ -1124,6 +1147,31 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     if (p.ready && p.autoPlay && !started) start();
   }, [p.ready, p.autoPlay, started, start]);
 
+  // The browser ends one jump before it begins the next. One that waits for what the node has not
+  // downloaded yet would hold up the way back to what is there: the video is loaded anew for that.
+  const jumping = useRef({ on: false, timer: 0 });
+  const lengthOf = (el: HTMLVideoElement) => (again.current === el && !el.duration ? dur : el.duration);
+  const jumped = () => {
+    window.clearTimeout(jumping.current.timer);
+    jumping.current.on = false;
+  };
+  const jumpsAgain = (el: HTMLVideoElement) => {
+    const j = jumping.current;
+    window.clearTimeout(j.timer);
+    if (j.on)
+      j.timer = window.setTimeout(() => {
+        if (v.current !== el || !el.seeking) return;
+        const { currentTime, paused } = el;
+        again.current = el;
+        el.autoplay = false;
+        el.load();
+        // The browser takes these for when it knows the file again, and later ones (a jump, a pause) instead.
+        el.currentTime = currentTime;
+        if (!paused) void el.play().catch(() => undefined);
+      }, 700);
+    j.on = true;
+  };
+
   // The page hands a new up-next object whenever its lists refresh (Revs opening fetch more):
   // that neither restarts the count nor brings back a cancelled one. play() is the latest.
   const hasNext = Boolean(p.upNext);
@@ -1132,9 +1180,28 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const nextId = p.upNext?.metadataId ?? '';
   const nextPoster = usePoster(nextName, nextId, Boolean(ended && nextName && nextId));
   const nextThumb = Boolean(nextName && nextId) && !(nextPoster.isFetched && !nextPoster.data);
-  useEffect(() => {
+  // It is fetched while this one plays, so that it follows at once. Not while the node still
+  // downloads this one, up to near its end: they would share the line.
+  const playedFrom = useRef<number | null>(null);
+  const fetchNext = (el: HTMLVideoElement) => {
+    if (!p.autoplayNext || looping || !nextName || !nextId || el.paused) return;
+    // (Not the place in the video: it may go on from where it was left.)
+    playedFrom.current ??= Date.now();
+    const isSoon = p.complete && !p.upNext?.mayChange && Date.now() - playedFrom.current > AHEAD_FROM * 1000;
+    const isTime = isSoon || el.duration - el.currentTime < AHEAD_LEFT;
+    if (isTime) warmNext(nextName, nextId);
+  };
+  const endedAt = useRef(0);
+  useLayoutEffect(() => {
+    if (ended) endedAt.current = Date.now();
+  }, [ended]);
+  // (Before the first picture without it: the card would only flash.)
+  useLayoutEffect(() => {
     if (!ended || slip || !hasNext || !p.autoplayNext || cancelled) return setCountdown(null);
-    setCountdown(8);
+    // At once. The count is for a viewer who is at something that the next page would take away, and
+    // for one who turns Autoplay on later.
+    const isNow = Date.now() - endedAt.current < 1000;
+    setCountdown(!isNow || isBusy() || useRevViewer.getState().open || writingOnPage() ? HOLD : 0);
   }, [ended, slip, hasNext, p.autoplayNext, cancelled]);
   // Revs opened over the page hold the count: the next video would change the page under the
   // viewer and close it. The count starts again from the top once the viewer closes.
@@ -1149,7 +1216,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       // writer may want to see the comment, or the replies.
       if (writingOnPage()) {
         wrote.current = true;
-        setCountdown((c) => (c == null ? null : 8));
+        setCountdown((c) => (c == null ? null : HOLD));
       } else if (wrote.current) {
         wrote.current = false;
         setCancelled(true);
@@ -1157,7 +1224,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       }
       // The same for an open window or menu (subtitles, saving, a Super Like): the next page would close it.
       // And while a save asked on this page waits for the host: its question may be open over the page.
-      else setCountdown((c) => (c == null ? null : layerOpen() || useUi.getState().studio || hostSaving() ? 8 : c - 1));
+      else setCountdown((c) => (c == null ? null : isBusy() ? HOLD : c - 1));
     }, 1000);
     return () => {
       clearInterval(t);
@@ -1167,7 +1234,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   useEffect(
     () =>
       useRevViewer.subscribe((s, before) => {
-        if (s.open && !before.open) setCountdown((c) => (c == null ? null : 8));
+        if (s.open && !before.open) setCountdown((c) => (c == null ? null : HOLD));
       }),
     [],
   );
@@ -1195,8 +1262,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   };
   const seekTo = (frac: number) => {
     const el = v.current;
-    if (el && Number.isFinite(el.duration)) {
-      el.currentTime = frac * el.duration;
+    if (el && Number.isFinite(lengthOf(el))) {
+      el.currentTime = frac * lengthOf(el);
       setTime(el.currentTime);
     }
   };
@@ -1244,8 +1311,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     const el = v.current;
     if (e.pointerType === 'mouse') landed();
     // Let go on the place it came from, where the video still is: nothing to do.
-    else if (commit && f != null && el && Number.isFinite(el.duration) && (back == null || back === trip.place)) {
-      jump(f * el.duration);
+    else if (commit && f != null && el && Number.isFinite(lengthOf(el)) && (back == null || back === trip.place)) {
+      jump(f * lengthOf(el));
       setTime(el.currentTime);
     } else {
       trip.release();
@@ -1283,6 +1350,14 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // middle shows the spinner, not a button that says Play.
   const [able, setAble] = useState<string | null>(null);
   const starting = byTouch && !playing && able !== p.src;
+  // It can start before the node has all of it: the loading screen stays until its first picture.
+  const opening = started && p.ready && !p.complete && !error && able !== p.src;
+  // "Resumed at …" goes after a moment, but not before the picture is there.
+  useEffect(() => {
+    if (resumed == null || opening) return;
+    const t = window.setTimeout(() => setResumed(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [resumed, opening]);
   const settleTap = () => {
     const f = tap.current.first;
     window.clearTimeout(tap.current.timer);
@@ -1342,7 +1417,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
     if (s && side === s.side && now < s.until) {
       s.until = now + 700;
       s.total += step;
-      seekBy(side * step, `${side > 0 ? '+' : '-'}${s.total} s`);
+      seekBy(side * step, inSeconds(`${side > 0 ? '+' : '-'}${s.total}`));
       return;
     }
     t.streak = undefined;
@@ -1547,7 +1622,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
       if (next.fill !== pinch.fill) {
         setFill(next.fill);
         persist({ fill: next.fill });
-        showFlash(next.fill ? <Expand /> : <Shrink />, next.fill ? 'Zoomed to fill' : 'Original');
+        showFlash(next.fill ? <Expand /> : <Shrink />, next.fill ? t('Zoomed to fill') : tc('the picture as it is', 'Original'));
       }
       pinch = next;
     };
@@ -1581,23 +1656,25 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   const metaArtist = meta?.artist ?? '';
   const metaArt = meta?.artwork ?? '';
   // The player's claim on them (lib/mediaKeys.ts): what opens over it (the Revs) takes them for a
-  // while and gives them back as they were. Made before the effects below that use it.
+  // while and gives them back as they were. Made before the effects below that use it, and only once
+  // the video has played: until then they stay with the music that plays.
   const keys = useRef<MediaClaim | null>(null);
   useEffect(() => {
+    if (!played) return;
     const claim = claimMediaKeys(0);
     keys.current = claim;
     return () => {
       keys.current = null;
       claim.release();
     };
-  }, []);
+  }, [played]);
   // The card is cleared only once the player closes (its claim lets go).
   useEffect(() => {
-    if (!hasMeta || !started) return;
+    if (!hasMeta || !played) return;
     keys.current?.card({ title: metaTitle, artist: metaArtist, album: 'Q-Tube', artwork: metaArt || null, artSize: '512x288' });
-  }, [hasMeta, metaTitle, metaArtist, metaArt, started]);
+  }, [hasMeta, metaTitle, metaArtist, metaArt, played]);
   useEffect(() => {
-    if (!hasMeta || !started) return;
+    if (!hasMeta || !played) return;
     return mediaKeys(keys.current, {
       play: () => void v.current?.play().catch(() => undefined),
       pause: () => v.current?.pause(),
@@ -1607,16 +1684,16 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
         if (d.seekTime != null) jump(d.seekTime);
       },
     });
-  }, [hasMeta, started, step, seekBy, jump]);
+  }, [hasMeta, played, step, seekBy, jump]);
   // On their own: they come and go with what the page (or the mini player) has to play next.
   // Pressed in the floating window, the next video goes on there.
   useEffect(() => {
-    if (!hasMeta || !started) return;
+    if (!hasMeta || !played) return;
     return mediaKeys(keys.current, {
       nexttrack: hasNext ? () => playStep(upNext.current) : null,
       previoustrack: hasPrevious ? () => playStep(previous.current) : null,
     });
-  }, [hasMeta, started, hasNext, hasPrevious]);
+  }, [hasMeta, played, hasNext, hasPrevious]);
 
   const chapters = p.chapters ?? [];
   const chapterAt = (t: number) => {
@@ -1659,12 +1736,16 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   // A length the file does not give (a recording's WebM) is Infinity: no end to count to.
   const known = Number.isFinite(dur) && dur > 0;
   const hoverChap = hover && known ? chapterSpan(chapters, hover.t, dur) : null;
-  const bufPct = dur ? (buffered / dur) * 100 : 0;
+  const streams = useNodeStreams();
+  const browser = known ? { from: inBrowser.from / dur, to: inBrowser.to / dur } : null;
+  // What the node has. One that does not stream has all of it by now: there it is what the browser loaded.
+  const loaded = useLoadedParts(p.src);
+  const grey = streams ? greyParts(loaded, browser) : browser ? [{ from: 0, to: browser.to }] : [];
   const silent = muted || volume === 0;
   const VolIcon = silent ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   const menuOpen = openMenu !== null;
   const showControls = controls || (!playing && !tapHidden) || dragging || menuOpen || ctx != null;
-  const showCentre = showControls && !menuOpen && !starting;
+  const showCentre = showControls && !menuOpen && !starting && !opening;
   // The controls wait for an open menu; once a finger has closed it, wherever it did, they go
   // again after their usual time.
   const menuWas = useRef(false);
@@ -1674,6 +1755,11 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
   }, [menuOpen, poke]);
   // Not playable yet: the look's own loading screen over the poster.
   const fetching = !error && !p.failed && !p.ready;
+  // The lists of the page step back until the video has what it waits for. Not while a node that
+  // does not stream downloads all of it, which takes long.
+  const isWanting = (streams && fetching) || (started && p.ready && !error && (waiting || able !== p.src));
+  useEffect(() => (isWanting ? videoFirst() : undefined), [isWanting]);
+  const cut = usePlayerHost((s) => Boolean(s.session?.cut));
 
   return (
     <div
@@ -1709,6 +1795,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           loop={looping}
           onClick={onVideoClick}
           onDoubleClick={() => Date.now() - tap.current.touchAt > 700 && toggleFull()}
+          onLoadStart={jumped}
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
             el.volume = volume;
@@ -1718,6 +1805,9 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             const stopped = failedAt.current;
             const pend = pendingSeek.current ?? (stopped && stopped.src === p.src && stopped.time > 1 ? stopped.time : null);
             pendingSeek.current = failedAt.current = null;
+            const anew = again.current === el;
+            again.current = null;
+            if (anew && pend == null) return;
             early.current = Boolean(p.startUnread) && pend == null;
             const at = p.startAt ?? 0;
             if (pend != null && el.duration) {
@@ -1727,17 +1817,30 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             } else resumeAt(el, at);
             trip.moved(el.currentTime);
             setMark(trip.place);
+            startEarly(el);
           }}
           // Moved without a jump of the viewer's (those are noted at once): played again from the end.
           onSeeking={(e) => {
+            if (!p.complete) {
+              jumpsAgain(e.currentTarget);
+              // Paused, the browser says nothing of a wait for what the node does not have yet.
+              if (e.currentTarget.readyState < 3) setWaiting(true);
+              // Nor does it tell the time until the jump ends.
+              if (!drag.current.on) setTime(e.currentTarget.currentTime);
+            }
             if (drag.current.on || Math.abs(e.currentTarget.currentTime - trip.at) < 1) return;
             early.current = false; // (the mini player's seek bar)
             trip.moved(e.currentTarget.currentTime);
             setMark(trip.place);
           }}
+          onSeeked={(e) => {
+            jumped();
+            if (e.currentTarget.paused) setWaiting(false);
+          }}
           onPlay={() => {
             playOn.current = false;
             setPlaying(true);
+            setPlayed(true);
             setEnded(false);
             setCancelled(false);
             poke();
@@ -1746,31 +1849,30 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             hold.current?.end();
             setPlaying(false);
             setControls(true);
-            p.onPause?.(trip.saved(e.currentTarget.currentTime), e.currentTarget.duration || 0);
+            p.onPause?.(trip.saved(e.currentTarget.currentTime), lengthOf(e.currentTarget) || 0);
           }}
           onTimeUpdate={(e) => {
             const el = e.currentTarget;
             if (!dragging) setTime(el.currentTime);
+            noteBuffer(el);
             trip.tick(el.currentTime, el.playbackRate);
             setMark(trip.place);
             p.onTime?.(trip.saved(el.currentTime), el.duration || 0);
+            fetchNext(el);
           }}
-          onProgress={(e) => {
-            const el = e.currentTarget;
-            const b = el.buffered;
-            for (let i = 0; i < b.length; i++) {
-              if (b.start(i) <= el.currentTime + 0.5) setBuffered(b.end(i));
-            }
-          }}
+          onProgress={(e) => noteBuffer(e.currentTarget)}
           onDurationChange={(e) => setDur(e.currentTarget.duration || 0)}
           onWaiting={() => setWaiting(true)}
           onPlaying={(e) => {
             setWaiting(false);
             measureFps(e.currentTarget);
           }}
-          onCanPlay={() => {
+          onCanPlay={(e) => {
+            // Said of the beginning, heard after the jump to the saved place: that one is still to come.
+            if (e.currentTarget.readyState < 3) return;
             setWaiting(false);
             setAble(p.src);
+            startEarly(e.currentTarget);
           }}
           onEnded={() => {
             // A drag that passes the end is not over yet.
@@ -1778,29 +1880,45 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             else finish();
           }}
           onError={(e) => {
-            // "Try again" goes on from here, not from where this visit started.
-            failedAt.current = { src: p.src, time: e.currentTarget.currentTime };
-            setError(true);
+            // Held on the seek bar, which goes now: nothing tells it when it is let go.
+            if (drag.current.on) {
+              drag.current = NO_DRAG;
+              trip.release();
+              setDragging(false);
+              setDragMark(null);
+              setFine(0);
+            }
+            setHover(null);
+            again.current = null;
+            // "Try again" goes on from here, not from where this visit started. (A place still kept is
+            // the last one: this time it did not get as far as that.)
+            if (failedAt.current?.src !== p.src) failedAt.current = { src: p.src, time: e.currentTarget.currentTime };
+            if (!cutOff(e.currentTarget)) return setError(true);
+            // It broke off before the node had all of it: back to the loading screen until then.
+            setStarted(false);
+            setPlaying(false);
+            setWaiting(false);
+            setAble(null);
           }}
         />
       ) : (
         <div className={clsx('qp-cover', fetching && 'qp-cover-loading')} style={{ backgroundImage: `url("${p.poster}")` }}>
           {fetching ? (
-            <QdnLoader status={p.status} progress={p.progress} />
+            <QdnLoader src={p.src} whole={cut} from={startsFrom(p)} unread={p.startUnread} auto={p.autoPlay} sound={p.sound} withPeers={!p.mini} />
           ) : (
             <div className="qp-cover-inner">
               {error || p.failed ? (
                 <>
                   <X className="qp-cover-icon" />
-                  <div className="qp-cover-text">{error ? 'Your node could not play this video.' : p.status}</div>
+                  <div className="qp-cover-text">{error ? (p.sound ? t('Your node could not play this episode.') : t('Your node could not play this video.')) : typeof p.problem === 'string' ? tr(p.problem) : p.problem}</div>
                   {error && (
                     <button className="qp-chip" onClick={() => setError(false)}>
-                      <RotateCw /> Try again
+                      <RotateCw /> {t('Try again')}
                     </button>
                   )}
                 </>
               ) : (
-                <button className="qp-bigplay" onClick={start} aria-label="Play">
+                <button className="qp-bigplay" onClick={start} aria-label={tc('verb', 'Play')}>
                   <Play fill="currentColor" />
                 </button>
               )}
@@ -1809,10 +1927,16 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
         </div>
       )}
 
+      {opening && (
+        <div className="qp-cover qp-cover-loading" style={{ backgroundImage: `url("${p.poster}")` }}>
+          <QdnLoader src={p.src} from={startsFrom(p)} unread={p.startUnread} sound={p.sound} withPeers={!p.mini} />
+        </div>
+      )}
+
       {/* Full screen (and a phone's landscape view, styles/player-touch.css): what is playing, and
           a way out that also shows over the loading and error screens. */}
       {(full || p.meta || ccShown) && (
-        <div className={clsx('qp-top', ccShown && 'qp-has-cc', (showControls || error || p.failed || !p.ready || !started) && 'show')}>
+        <div className={clsx('qp-top', ccShown && 'qp-has-cc', (showControls || error || p.failed || !p.ready || !started || opening) && 'show')}>
           {full && (
             <>
               {/* On a touch screen the whole strip leaves full screen (player-taps.css), and a tap on
@@ -1825,7 +1949,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   if (!tooSoon() && document.fullscreenElement) toggleFull();
                 }}
               />
-              <button className="qp-btn" onClick={toggleFull} aria-label="Exit full screen" aria-keyshortcuts="f">
+              <button className="qp-btn" onClick={toggleFull} aria-label={t('Exit full screen')} aria-keyshortcuts="f">
                 <ChevronDown />
               </button>
             </>
@@ -1867,10 +1991,21 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           {/* Waiting for data, it shows only once the wait is longer than a moment (qtube.css), so a
               seek within what is loaded does not flash it. Before a finger's first play it stands
               in for the middle button at once. */}
-          {(waiting || starting) && (
+          {(waiting || starting) && !opening && (
             <div className={clsx('qp-spinner', !starting && 'late')}>
               <Loader2 />
+              {/* Past what the node has of the video so far. */}
+              {!p.complete && p.progress ? (
+                <span className="qp-spinner-note" aria-hidden="true">
+                  {t('{n}% downloaded', { n: Math.floor(p.progress * 100) })}
+                </span>
+              ) : null}
             </div>
+          )}
+          {!p.complete && (
+            <span className="sr-only" role="status">
+              {waiting && !opening ? t('Waiting for the download') : ''}
+            </span>
           )}
           {/* Used with a finger: play and pause in the middle, with the controls (player-taps.css).
               Its taps count as the video's (onTap), so a double tap is full screen here too. It makes
@@ -1880,7 +2015,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               ref={centre}
               className={clsx('qp-center', showCentre && 'show')}
               onClick={(e) => (e.detail ? onTap(e) : toggle())}
-              aria-label={playing && !pausing ? 'Pause' : ended ? 'Replay' : 'Play'}
+              aria-label={playing && !pausing ? tc('verb', 'Pause') : ended ? tc('verb', 'Replay') : tc('verb', 'Play')}
             >
               {playing && !pausing ? <Pause fill="currentColor" /> : ended ? <RefreshCcw /> : <Play fill="currentColor" className="qp-nudge" />}
             </button>
@@ -1897,25 +2032,25 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   e.stopPropagation();
                   // Finger taps here join the double-tap seek's run (tap-tap-tap): the flash keeps the
                   // running total, and taps on the picture beside it carry the run on.
-                  const t = tap.current;
+                  const taps = tap.current;
                   const now = Date.now();
                   if (e.detail && lastPointer.current !== 'mouse') {
-                    t.touchAt = now;
-                    const s = t.streak;
+                    taps.touchAt = now;
+                    const s = taps.streak;
                     if (s && s.side === d && now < s.until) {
                       s.until = now + 700;
                       s.total += step;
-                      seekBy(d * step, `${d > 0 ? '+' : '-'}${s.total} s`);
+                      seekBy(d * step, inSeconds(`${d > 0 ? '+' : '-'}${s.total}`));
                       return;
                     }
-                    t.streak = { side: d, until: now + 700, total: step };
+                    taps.streak = { side: d, until: now + 700, total: step };
                   }
                   seekBy(d * step);
                 }}
                 onFocus={poke}
-                aria-label={d < 0 ? `Back ${step} seconds` : `Forward ${step} seconds`}
+                aria-label={d < 0 ? tn(step, 'Back {n} second', 'Back {n} seconds') : tn(step, 'Forward {n} second', 'Forward {n} seconds')}
                 aria-keyshortcuts={d < 0 ? 'j' : 'l'}
-                data-tip={d < 0 ? `Back ${step} s (j)` : `Forward ${step} s (l)`}
+                data-tip={d < 0 ? t('Back {n} s (j)', { n: step }) : t('Forward {n} s (l)', { n: step })}
               >
                 {d < 0 ? <RotateCcw /> : <RotateCw />}
                 <span aria-hidden="true">{step}</span>
@@ -1928,7 +2063,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             </div>
           )}
           {flash && (
-            <div key={flash.key} className={clsx('qp-flash', flash.text?.startsWith('-') && 'back', flash.text?.startsWith('+') && 'ahead', flash.long && 'long')}>
+            <div key={flash.key} className={clsx('qp-flash', flash.side, flash.long && 'long')}>
               {flash.icon}
               {flash.text && <span>{flash.text}</span>}
             </div>
@@ -1936,7 +2071,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
           {/* (Not under the preview of a finger seeking finer, which sits at the top then.) */}
           {resumed != null && !hover?.pin && (
             <div className="qp-resume">
-              Resumed at {clock(resumed)}
+              {t('Resumed at {time}', { time: clock(resumed) })}
               <button
                 onClick={() => {
                   if (v.current) v.current.currentTime = 0;
@@ -1944,7 +2079,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   setResumed(null);
                 }}
               >
-                Start over
+                {t('Start over')}
               </button>
             </div>
           )}
@@ -1953,7 +2088,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               <BackTo at={slip.back} onBack={goBack} />
             </div>
           )}
-          {ended && p.upNext && (
+          {ended && p.upNext && countdown !== 0 && (
             <div className={clsx('qp-upnext', nextThumb && 'has-thumb', p.upNext.label && 'has-label')}>
               {nextThumb && (
                 <button className="qp-upnext-thumb" onClick={() => playStep(p.upNext)} tabIndex={-1} aria-hidden="true">
@@ -1962,7 +2097,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               )}
               <div className="qp-upnext-body">
                 <div className="qp-upnext-head truncate">
-                  <span className="faint">Up next{countdown != null && countdown > 0 ? ` in ${countdown}` : ''}</span>
+                  <span className="faint">{countdown != null && countdown > 0 ? tc('seconds until it starts', 'Up next in {n}', { n: countdown }) : t('Up next')}</span>
                 </div>
                 {/* Who picked the video, on its own line. A phone's player has no height for it:
                     there it takes the line above and the count shows in Play now (qtube.css). */}
@@ -1971,7 +2106,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 <div className="row gap-8">
                   {slip?.back != null && <BackTo at={slip.back} onBack={goBack} />}
                   <button className={clsx('qp-chip', slip?.back == null && 'primary')} onClick={() => playStep(p.upNext)}>
-                    <SkipForward /> Play now
+                    <SkipForward /> {t('Play now')}
                     {p.upNext.label && countdown != null && countdown > 0 && (
                       <span className="qp-upnext-count">· {countdown}</span>
                     )}
@@ -1984,7 +2119,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                         setCountdown(null);
                       }}
                     >
-                      Cancel
+                      {t('Cancel')}
                     </button>
                   )}
                 </div>
@@ -2059,7 +2194,9 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {/* Behind the track, which shows brighter there. */}
               {hoverChap && <i className="qp-chap-on" style={{ left: `${(hoverChap.chapter.start / dur) * 100}%`, width: `${((hoverChap.end - hoverChap.chapter.start) / dur) * 100}%` }} />}
               <div className="qp-track">
-                <div className="qp-buffer" style={{ width: `${bufPct}%` }} />
+                {grey.map((part) => (
+                  <div key={part.from} className={clsx('qp-buffer', streams && 'on-node')} style={{ left: `${part.from * 100}%`, width: `${(part.to - part.from) * 100}%` }} />
+                ))}
                 <div className="qp-played" style={{ width: `${pct}%` }} />
                 {hover && <div className="qp-hoverfill" style={{ width: `${(hover.t / (dur || 1)) * 100}%` }} />}
                 {dur > 0 && chapters.slice(1).map((c) => <i key={c.start} className="qp-chap" style={{ left: `${(c.start / dur) * 100}%` }} />)}
@@ -2070,7 +2207,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 <div className={clsx('qp-preview', hover.pin && 'pinned')} style={hover.pin ? { left: hover.pin.left, top: hover.pin.top, bottom: 'auto' } : { left: previewX(hover.x) }}>
                   {p.frames && p.frames.length > 0 && !hover.pin?.short && <img src={p.frames[Math.min(p.frames.length - 1, Math.floor((hover.t / dur) * p.frames.length))]} alt="" />}
                   {chapters.length > 0 && <b className="qp-preview-chap truncate">{chapterAt(hover.t)?.title}</b>}
-                  {fine > 0 && <b className="qp-preview-fine">Precise · {fineText(fine)}</b>}
+                  {fine > 0 && <b className="qp-preview-fine">{tc('finer seeking', 'Precise')} · {fineText(fine)}</b>}
                   <span>
                     {hover.back && <Undo2 />}
                     {fine > 0 ? tenthsClock(hover.t) : clock(hover.t)}
@@ -2087,24 +2224,24 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             />
             <div className="qp-row">
               {/* At the end it plays the video again from the start (toggle does), and says so. */}
-              <button className="qp-btn" onClick={toggle} aria-label={playing ? 'Pause (k)' : ended ? 'Replay (k)' : 'Play (k)'} data-tip={playing ? 'Pause (k)' : ended ? 'Replay (k)' : 'Play (k)'}>
+              <button className="qp-btn" onClick={toggle} aria-label={playing ? tc('verb', 'Pause (k)') : ended ? tc('verb', 'Replay (k)') : tc('verb', 'Play (k)')} data-tip={playing ? tc('verb', 'Pause (k)') : ended ? tc('verb', 'Replay (k)') : tc('verb', 'Play (k)')}>
                 {playing ? <Pause fill="currentColor" /> : ended ? <RefreshCcw /> : <Play fill="currentColor" />}
               </button>
               {p.previous && (
-                <button className="qp-btn" onClick={() => playStep(p.previous)} aria-label="Previous video" aria-keyshortcuts="Shift+P" data-tip={`Previous (Shift+P): ${p.previous.title}`}>
+                <button className="qp-btn qp-prev" onClick={() => playStep(p.previous)} aria-label={p.sound ? t('Previous episode') : t('Previous video')} aria-keyshortcuts="Shift+P" data-tip={t('Previous (Shift+P): {title}', { title: p.previous.title })}>
                   <SkipBack fill="currentColor" />
                 </button>
               )}
               {p.upNext && (
-                <button className="qp-btn" onClick={() => playStep(p.upNext)} aria-label="Next video" aria-keyshortcuts="Shift+N" data-tip={`Next (Shift+N): ${p.upNext.title}`}>
+                <button className="qp-btn qp-next" onClick={() => playStep(p.upNext)} aria-label={p.sound ? t('Next episode') : t('Next video')} aria-keyshortcuts="Shift+N" data-tip={t('Next (Shift+N): {title}', { title: p.upNext.title })}>
                   <SkipForward fill="currentColor" />
                 </button>
               )}
               <div className="qp-volume" ref={setVolBox}>
-                <button className="qp-btn" onClick={toggleMute} aria-label={silent ? 'Unmute (m)' : 'Mute (m)'} data-tip={silent ? 'Unmute (m)' : 'Mute (m)'}>
+                <button className="qp-btn" onClick={toggleMute} aria-label={silent ? t('Unmute (m)') : t('Mute (m)')} data-tip={silent ? t('Unmute (m)') : t('Mute (m)')}>
                   <VolIcon />
                 </button>
-                <input type="range" min={0} max={1} step={0.02} value={muted ? 0 : volume} onChange={(e) => setVol(Number(e.target.value))} aria-label="Volume" style={{ ['--v' as string]: `${(muted ? 0 : volume) * 100}%` }} />
+                <input type="range" min={0} max={1} step={0.02} value={muted ? 0 : volume} onChange={(e) => setVol(Number(e.target.value))} aria-label={t('Volume')} style={{ ['--v' as string]: `${(muted ? 0 : volume) * 100}%` }} />
               </div>
               {/* Played and the length, or the time left; the tip says when the video ends at this speed. */}
               <button
@@ -2112,8 +2249,8 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                 onClick={toggleRemaining}
                 onPointerEnter={() => clockSeen(Date.now())}
                 onFocus={() => clockSeen(Date.now())}
-                aria-label={remaining && known ? `${clock(timeLeft(dur, time))} left` : known ? `${clock(time)} of ${clock(dur)}` : clock(time)}
-                aria-description="Switches between the time played and the time left"
+                aria-label={remaining && known ? t('{time} left', { time: clock(timeLeft(dur, time)) }) : known ? tc('the time played', '{time} of {length}', { time: clock(time), length: clock(dur) }) : clock(time)}
+                aria-description={t('Switches between the time played and the time left')}
                 aria-pressed={remaining}
                 data-tip={known ? endsText(dayClock(endsAt(Date.now(), dur, time, rate)), rate) : undefined}
               >
@@ -2128,11 +2265,11 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               {/* The chapter playing; pressed, the list of all of them. */}
               {chapter && (
                 <div className="qp-chapters" ref={chapBox}>
-                  <button ref={chapBtn} className="qp-chapter truncate" onClick={(e) => openChapters(e.detail === 0)} aria-haspopup="menu" aria-expanded={chapOpen} data-tip="Chapters">
+                  <button ref={chapBtn} className="qp-chapter truncate" onClick={(e) => openChapters(e.detail === 0)} aria-haspopup="menu" aria-expanded={chapOpen} data-tip={t('Chapters')}>
                     {chapter.title}
                   </button>
                   {chapOpen && (
-                    <div ref={chapMenu} className="qp-menu qp-chap-menu" role="menu" aria-label="Chapters" style={{ maxHeight: menuMax, maxWidth: chapW }} onKeyDown={onChapKey}>
+                    <div ref={chapMenu} className="qp-menu qp-chap-menu" role="menu" aria-label={t('Chapters')} style={{ maxHeight: menuMax, maxWidth: chapW }} onKeyDown={onChapKey}>
                       {chapters.map((c) => (
                         <button key={c.start} role="menuitemradio" aria-checked={c === chapter} onClick={() => pickChapter(c)}>
                           <span className="qp-chap-at">{clock(c.start)}</span>
@@ -2146,7 +2283,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
               <span className="grow" />
               {/* Loop is turned on in the right-click menu: while on, it shows here, and a press turns it off. */}
               {looping && (
-                <button className="qp-btn on qp-loop" onClick={toggleLoop} aria-label="Loop" aria-pressed="true" data-tip="Loop is on · press to turn it off">
+                <button className="qp-btn on qp-loop" onClick={toggleLoop} aria-label={tc('play it again and again', 'Loop')} aria-pressed="true" data-tip={t('Loop is on · press to turn it off')}>
                   <Repeat />
                 </button>
               )}
@@ -2169,17 +2306,17 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                     showSpeed(!speedOpen);
                     poke();
                   }}
-                  aria-label="Playback speed"
+                  aria-label={t('Playback speed')}
                   aria-expanded={speedOpen}
-                  data-tip="Speed (< >)"
+                  data-tip={t('Speed (< >)')}
                 >
                   {rate !== 1 ? <b className="qp-rate">{rateText(rate)}</b> : <Gauge />}
                 </button>
                 {speedOpen && (
-                  <div className="qp-menu qp-speed-menu" role="menu" aria-label="Playback speed" style={{ maxHeight: menuMax }}>
+                  <div className="qp-menu qp-speed-menu" role="menu" aria-label={t('Playback speed')} style={{ maxHeight: menuMax }}>
                     {SPEEDS.map((s) => (
                       <button key={s} role="menuitemradio" aria-checked={s === rate} onClick={() => setSpeed(s)}>
-                        {s === 1 ? 'Normal' : rateText(s)}
+                        {s === 1 ? tc('playback speed', 'Normal') : rateText(s)}
                       </button>
                     ))}
                     {/* Any speed in 0.05 steps, saved like the others; it changes as the slider moves.
@@ -2188,17 +2325,17 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                     <label className={clsx('qp-speed-custom', !SPEEDS.includes(rate) && 'on', byTouch && 'stepper')}>
                       {byTouch ? (
                         <>
-                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(-1)} disabled={rate <= RATE_MIN} aria-label="Slower by 0.05">
+                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(-1)} disabled={rate <= RATE_MIN} aria-label={t('Slower by {n}', { n: num(0.05) })}>
                             <Minus />
                           </button>
                           <b>{rateText(rate)}</b>
-                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(1)} disabled={rate >= RATE_MAX} aria-label="Faster by 0.05">
+                          <button type="button" className="qp-speed-nudge" onClick={() => nudgeRate(1)} disabled={rate >= RATE_MAX} aria-label={t('Faster by {n}', { n: num(0.05) })}>
                             <Plus />
                           </button>
                         </>
                       ) : (
                         <span>
-                          Custom <b>{rateText(rate)}</b>
+                          <T text="Custom <b>{speed}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ speed: rateText(rate) }} />
                         </span>
                       )}
                       <input
@@ -2211,7 +2348,7 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                           applyRate(Number(e.target.value));
                           poke();
                         }}
-                        aria-label="Custom speed"
+                        aria-label={t('Custom speed')}
                         aria-valuetext={rateText(rate)}
                         style={{ ['--v' as string]: `${((rate - RATE_MIN) / (RATE_MAX - RATE_MIN)) * 100}%` }}
                       />
@@ -2219,17 +2356,17 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
                   </div>
                 )}
               </div>
-              {document.pictureInPictureEnabled && (
-                <button className="qp-btn qp-wide-only" onClick={() => void togglePip()} aria-label="Picture in picture" data-tip="Picture in picture">
+              {document.pictureInPictureEnabled && !p.sound && (
+                <button className="qp-btn qp-wide-only" onClick={() => void togglePip()} aria-label={t('Picture in picture')} data-tip={t('Picture in picture')}>
                   <PictureInPicture2 />
                 </button>
               )}
               {!full && (
-                <button className={clsx('qp-btn qp-wide-only qp-theater', p.theater && 'on')} onClick={p.onTheater} aria-label="Theater mode (t)" data-tip="Theater mode (t)">
+                <button className={clsx('qp-btn qp-wide-only qp-theater', p.theater && 'on')} onClick={p.onTheater} aria-label={t('Theater mode (t)')} data-tip={t('Theater mode (t)')}>
                   <RectangleHorizontal />
                 </button>
               )}
-              <button className="qp-btn" onClick={toggleFull} aria-label="Full screen (f)" data-tip="Full screen (f)">
+              <button className="qp-btn" onClick={toggleFull} aria-label={t('Full screen (f)')} data-tip={t('Full screen (f)')}>
                 {full ? <Minimize /> : <Maximize />}
               </button>
             </div>
@@ -2244,9 +2381,10 @@ export const QPlayer = forwardRef<QPlayerHandle, QPlayerProps>(function QPlayer(
             menuRef={ctxBox}
             isPicture={onPicture}
             video={p.video ?? null}
+            sound={Boolean(p.sound)}
             canLoop={Boolean(videoEl && started && !error)}
             looping={looping}
-            canPip={Boolean(videoEl && document.pictureInPictureEnabled)}
+            canPip={Boolean(videoEl && document.pictureInPictureEnabled && !p.sound)}
             onLoop={toggleLoop}
             onPip={togglePipVoid}
             onKeys={openKeys}

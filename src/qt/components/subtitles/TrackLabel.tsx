@@ -1,23 +1,24 @@
+import { locale, t } from '../../lib/i18n.ts';
 import type { Track } from '../../lib/subtitles/describe';
-import { trackName } from '../../lib/subtitles/languages';
+import { capital, trackName } from '../../lib/subtitles/languages';
 import { KindIcon, kindInfo } from './KindIcon';
 
 /** "English (India), for deaf and hard of hearing, by Simon James": the row's spoken label. */
-export function trackAria(t: Track, opts: { community?: boolean } = {}): string {
-  const n = trackName(t.tag);
-  const k = kindInfo(t.kind, t.auto, t.from);
-  return [n.title, k.spoken, t.label ? `“${t.label}”` : '', opts.community ? `by ${t.name}` : ''].filter(Boolean).join(', ');
+export function trackAria(track: Track, opts: { community?: boolean } = {}): string {
+  const n = trackName(track.tag);
+  const k = kindInfo(track.kind, track.auto, track.from);
+  return [capital(n.title), k.spoken, track.label ? `“${track.label}”` : '', opts.community ? t('by {name}', { name: track.name }) : ''].filter(Boolean).join(', ');
 }
 
 /** "English (India) · CC": for the flash and short mentions. */
-export function trackShort(t: Track): string {
-  const k = kindInfo(t.kind, t.auto, t.from);
-  return [trackName(t.tag).name, k.pill].filter(Boolean).join(' · ');
+export function trackShort(track: Track): string {
+  const k = kindInfo(track.kind, track.auto, track.from);
+  return [trackName(track.tag).name, k.pill].filter(Boolean).join(' · ');
 }
 
 const when = (ms: number) => {
   try {
-    return new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    return new Date(ms).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
   } catch {
     return '';
   }
@@ -30,14 +31,14 @@ const when = (ms: number) => {
 export function TrackLabel({ track, community, showDate, compact }: { track: Track; community?: boolean; showDate?: boolean; compact?: boolean }) {
   const n = trackName(track.tag);
   const k = kindInfo(track.kind, track.auto, track.from);
-  const by = community ? `by ${track.name}` : '';
+  const by = community ? t('by {name}', { name: track.name }) : '';
   const date = showDate ? when(track.updated ?? track.created) : '';
   const line2 = !compact && (n.autonym || track.label || by || date);
   return (
     <span className="qp-subs-label">
       <span className="qp-subs-l1">
         <KindIcon kind={track.kind} auto={track.auto} />
-        <span className="qp-subs-name">{n.name}</span>
+        <span className="qp-subs-name">{capital(n.name)}</span>
         {n.pills.map((p) => (
           <span key={p} className="qp-subs-pill" aria-hidden="true">
             {p}

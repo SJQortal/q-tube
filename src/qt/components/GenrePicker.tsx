@@ -1,5 +1,6 @@
-// Every genre of a movie or series, or every category of a video, to pick several from: a search, then
-// all of them as chips. Used by the publish forms (GenreField.tsx) and Home's list of all categories.
+// Every genre of a movie or series, or every category of a video (the kinds of music of a music video,
+// the topics of a podcast), to pick several from: a search, then all of them as chips. Used by the
+// publish forms (GenreField.tsx) and Home's list of all categories.
 import { Search } from 'lucide-react';
 import {
   useEffect,
@@ -9,14 +10,19 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  findGenres,
+  findIn,
+  GENRE_WORDS,
   genreName,
   GENRES_MAX,
   genresFor,
+  kindWith,
+  MUSIC_VIDEO_GENRES,
+  shownGenre,
   VIDEO_GROUPS,
+  type FiledKind,
   type Genre,
-  type GenreKind,
 } from '../lib/genres';
+import { t, tr } from '../lib/i18n.ts';
 import { CategoryIcon } from './CategoryIcon';
 import '../styles/genres.css';
 
@@ -25,14 +31,20 @@ export function GenrePicker({
   value,
   onChange,
   ranked,
+  max = GENRES_MAX,
+  onKind,
   focus,
   children,
 }: {
-  kind: GenreKind;
+  kind: FiledKind;
   value: readonly number[];
   onChange: (next: number[]) => void;
   /** Their order counts: the first is the main one. */
   ranked?: boolean;
+  /** How many there can be, when something else takes a place too. */
+  max?: number;
+  /** Music, a kind of music, Podcast or Interview picked for a video: it is of that kind then. */
+  onKind?: (kind: FiledKind, by: number) => void;
   /** The search has the focus from the start (not on touch screens: the keyboard would cover the list). */
   focus?: boolean;
   /** Above the list. */
@@ -48,19 +60,29 @@ export function GenrePicker({
     return () => cancelAnimationFrame(raf);
   }, [focus]);
 
-  const word = kind === 'video' ? 'category' : 'genre';
-  const words = kind === 'video' ? 'categories' : 'genres';
-  const full = value.length >= GENRES_MAX;
+  const words = GENRE_WORDS[kind];
+  const full = value.length >= max;
+  const picked = t('{n} of {max}', { n: value.length, max });
+  const other = (id: number) =>
+    onKind && kind === 'video' ? kindWith(id) : null;
   const toggle = (id: number) => {
+    const to = other(id);
     if (value.includes(id)) onChange(value.filter((x) => x !== id));
+    else if (to) onKind?.(to, id);
     else if (!full) onChange([...value, id]);
   };
-  const found = typed.trim() ? findGenres(genresFor(kind), typed) : null;
+  const kindsOfMusic =
+    onKind && kind === 'video'
+      ? MUSIC_VIDEO_GENRES.filter((g) => g.name !== 'Other')
+      : [];
+  const { found, first } = typed.trim()
+    ? findIn(genresFor(kind), kindsOfMusic, typed)
+    : {};
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (!found?.length) return;
-      toggle(found[0].id);
+      if (!first) return;
+      toggle(first.id);
       setTyped('');
     } else if (e.key === 'Backspace' && !typed && value.length)
       onChange(value.slice(0, -1));
@@ -81,10 +103,10 @@ export function GenrePicker({
             type="button"
             className="chip"
             aria-pressed={on}
-            disabled={!on && full}
+            disabled={!on && full && !other(g.id)}
             onClick={() => toggle(g.id)}
           >
-            <CategoryIcon id={g.id} /> {g.name}
+            <CategoryIcon id={g.id} /> {shownGenre(g.name)}
           </button>
         );
       })}
@@ -103,8 +125,8 @@ export function GenrePicker({
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          placeholder={`Find a ${word}`}
-          aria-label={`Find a ${word}`}
+          placeholder={words.find}
+          aria-label={words.find}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={onKeyDown}
@@ -113,26 +135,24 @@ export function GenrePicker({
       {children}
       <p className="genre-status" role="status">
         {full
-          ? `${GENRES_MAX} is the most. Take one off to pick another.`
+          ? t('{max} is the most. Take one off to pick another.', { max })
           : value.length === 0
-            ? `Pick up to ${GENRES_MAX} ${words}.`
+            ? words.upTo(max)
             : ranked && value.length > 1
-              ? `${value.length} of ${GENRES_MAX} · ${genreName(value[0])} is the main one`
-              : `${value.length} of ${GENRES_MAX}`}
+              ? `${picked} · ${t('{genre} is the main one', { genre: genreName(value[0]) })}`
+              : picked}
       </p>
       <div className="genre-groups">
         {found ? (
           found.length ? (
             chips(found)
           ) : (
-            <p className="genre-none">
-              No {word} is called “{typed.trim()}”.
-            </p>
+            <p className="genre-none">{words.none(typed.trim())}</p>
           )
         ) : kind === 'video' ? (
           VIDEO_GROUPS.map((group) => (
-            <section key={group.name} aria-label={group.name}>
-              <h4>{group.name}</h4>
+            <section key={group.name} aria-label={tr(group.name)}>
+              <h4>{tr(group.name)}</h4>
               {chips(group.genres)}
             </section>
           ))

@@ -1,6 +1,8 @@
 // Waiting for the node to have a file before it is saved (lib/saves.ts). The node gathers the
 // pieces on its own; the page only asks how far it is. Time without a connection does not count:
 // the wait goes on by itself once the node answers again. Pure, so it can be tested on its own.
+import { num } from './format.ts';
+import { phrase, PhraseError, t, tn } from './i18n.ts';
 
 /** What the node says of a file (GET /arbitrary/resource/status). */
 export interface FileStatus {
@@ -50,7 +52,7 @@ const CANNOT_HAVE = new Set([
 ]);
 
 /** An end that trying again by itself does not change. */
-export class CannotSave extends Error {
+export class CannotSave extends PhraseError {
   final = true;
 }
 
@@ -60,20 +62,22 @@ function wordsFor(s: FileStatus): Pick<WaitState, 'note' | 'detail'> {
     s.status === 'DOWNLOADED' ||
     s.status === 'BUILT'
   )
-    return { note: 'Preparing the video…' };
+    return { note: t('Preparing the video…') };
   const detail = s.totalChunkCount
-    ? `${s.localChunkCount ?? 0} of ${s.totalChunkCount} pieces`
+    ? tn(s.totalChunkCount, '{have} of {n} pieces', '{have} of {n} pieces', {
+        have: num(s.localChunkCount ?? 0),
+      })
     : undefined;
   if (s.status === 'MISSING_DATA')
-    return { note: 'Some pieces are missing · still trying', detail };
-  return { note: 'Fetching from the network', detail };
+    return { note: t('Some pieces are missing · still trying'), detail };
+  return { note: t('Fetching from the network'), detail };
 }
 
 /** Resolves once the node has the whole file, however long the connection is away meanwhile. */
 export async function waitForFile(o: WaitOptions): Promise<void> {
   const now = o.now ?? Date.now;
   let state: WaitState = {
-    note: 'Contacting your node…',
+    note: t('Contacting your node…'),
     frac: null,
     held: false,
   };
@@ -96,19 +100,23 @@ export async function waitForFile(o: WaitOptions): Promise<void> {
       if (gone >= GONE_TWICE)
         throw new CannotSave(
           s.status === 'NOT_PUBLISHED'
-            ? 'This video is not on the network (it may have been removed).'
-            : 'Your node could not get this video.'
+            ? phrase(
+                'This video is not on the network (it may have been removed).'
+              )
+            : phrase('Your node could not get this video.')
         );
       // Any change is a step on: another node (a phone may change it) can have fewer pieces.
       const is = `${s.status} ${s.localChunkCount ?? 0}`;
-      const t = now();
+      const at = now();
       if (is !== was) stuck = 0;
-      else if (answered) stuck += Math.min(t - answered, LONGEST_STEP_MS);
+      else if (answered) stuck += Math.min(at - answered, LONGEST_STEP_MS);
       was = is;
-      answered = t;
+      answered = at;
       if (stuck >= STUCK_MS)
         throw new CannotSave(
-          'Your node got no further with the video for 5 minutes. Try again in a while.'
+          phrase(
+            'Your node got no further with the video for 5 minutes. Try again in a while.'
+          )
         );
       o.fetchIt();
       state = {
@@ -122,7 +130,9 @@ export async function waitForFile(o: WaitOptions): Promise<void> {
       // How far it was stays: it goes on from there.
       state = {
         ...state,
-        note: `${o.offline?.() ? 'No connection' : 'Your node does not answer'} · goes on by itself`,
+        note: o.offline?.()
+          ? t('No connection · goes on by itself')
+          : t('Your node does not answer · goes on by itself'),
         held: true,
       };
     }

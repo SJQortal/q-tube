@@ -13,11 +13,13 @@ import {
 } from '../core';
 import {
   cleanGenres,
-  exactGenres,
   filedFromHeader,
   genresOf,
+  genreNameEn,
   genreTags,
+  isExact,
   kindOf,
+  MUSIC,
   oldChoice,
   pickedGenres,
   SERIES,
@@ -73,7 +75,7 @@ function halvesOf(v: Filed): number[] {
   return now.length > 1 ? now : [];
 }
 export const wasOf = (v: Filed): Was | null =>
-  exactGenres(v)
+  isExact(v)
     ? null
     : halvesOf(v).length
       ? 'double'
@@ -82,6 +84,9 @@ export const wasOf = (v: Filed): Was | null =>
         : 'none';
 /** Something has to be picked for it, or it stays under both halves of its old genre, or under none. */
 export const needsPick = (t: OlderTitle): boolean => t.was !== 'clear';
+/** Music from before: it says that it is, and not which kind of music. */
+export const isPlainMusic = (t: OlderTitle): boolean =>
+  t.kind === 'video' && t.has.includes(MUSIC);
 
 const filedOf = (r: SearchRow): Filed =>
   filedFromHeader(r.metadata?.description);
@@ -94,7 +99,7 @@ function aboutOf(r: SearchRow) {
       kind: kindOf(filed.category),
       text: stripCategoryHeader(r.metadata?.description),
       was,
-      old: genreTags(filed)[0]?.name ?? '',
+      old: genreNameEn(genreTags(filed)[0]?.id),
       halves: halvesOf(filed),
       has: pickedGenres(filed),
     }

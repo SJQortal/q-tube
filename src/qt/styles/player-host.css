@@ -21,7 +21,7 @@
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse), (max-height: 500px) and (hover: none) {
   :root .mini-player .mini-tap { right: auto; width: auto; height: 100%; aspect-ratio: 16 / 9; }
 }
-/* Messages at the bottom go above the mini player, never over it (MiniPlayer.tsx measures it). Not
+/* Messages at the bottom go above the bar of what plays, never over it (lib/barClear.ts measures it). Not
    where they sit elsewhere: at the top over Revs or a full-screen video, at the bottom with the
    keyboard or search open (the bar is hidden then). */
 :root[data-mini]:not(.kb-open, .revs-open, [data-search='open']) .toasts:not(.page:fullscreen > .toasts) {

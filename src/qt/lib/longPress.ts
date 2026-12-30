@@ -5,6 +5,7 @@
 // results, the Super Like strip) or an element with `data-video` (items that are not such a link:
 // the mini player, playlist entries, screen-mode posters, Revs). The actions themselves are loaded
 // on first use (components/VideoActions.tsx).
+import { t } from './i18n.ts';
 import { href } from './router';
 import { toast } from './store';
 
@@ -91,8 +92,9 @@ function fromHref(a: HTMLAnchorElement): VideoTarget | null {
   }
   const base = href('/').slice(0, -1);
   if (base && !path.startsWith(`${base}/`)) return null;
-  // /video/<name>/<id>, or /video/<name>/<id>/<comment> (a link to a comment).
+  // /video/<name>/<id>, /video/<name>/<id>/<comment> (a link to a comment), or /music/video/<name>/<id>, /podcasts/video/<name>/<id>.
   const s = path.slice(base.length).split('/').filter(Boolean);
+  if ((s[0] === 'music' || s[0] === 'podcasts') && s.length === 4) s.shift();
   if (s[0] !== 'video' || (s.length !== 3 && s.length !== 4)) return null;
   const p = pair(s[1], s[2]);
   return p ? { kind: 'video', ...p } : null;
@@ -143,7 +145,7 @@ export function openVideoActions(req: VideoActionsRequest): void {
     () => {
       if (mine !== turn) return;
       failed = true;
-      toast.error('Could not open the video’s actions', 'Reload Q-Tube and try again.');
+      toast.error(t('Could not open the video’s actions'), t('Reload Q-Tube and try again.'));
     },
   );
 }

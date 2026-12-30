@@ -15,8 +15,11 @@ import { genreForWrite } from './categories';
 import { genresKey, headerCodes, qdnDescription } from './genres';
 import { getJson, getText, query, randomSuffix, search, toBase64, type SearchRow } from './core';
 import { clearGone } from './gone';
+import type { HoverClip } from './hoverClip';
+import { t } from './i18n.ts';
 import { forgetMissing } from './missingDetails';
 import type { WatchNextRef } from './metaDoc';
+import { addVideos, keepVideos, songsHeader } from './playlistSongs.ts';
 import { withFooterLink } from './videoLinks';
 
 export const VIDEO_BASE = 'qtube_vid_';
@@ -192,6 +195,8 @@ export interface VideoInput {
   watchNext?: WatchNextRef[];
   /** A checked link (lib/videoLinks), written as the description's last line. */
   link?: string | null;
+  /** Its hover clip, when one could be made. */
+  hoverClip?: HoverClip | null;
 }
 
 /** The metadata DOCUMENT's JSON, keys in the original editor's order. */
@@ -202,6 +207,7 @@ export interface VideoMetadata {
   fullDescription: string;
   htmlDescription: string;
   videoImage: string;
+  /** Its file: the one published with it, or one that was on QDN before (buildLinked). */
   videoReference: { name: string; identifier: string; service: 'VIDEO' };
   extracts: string[];
   commentsId: string;
@@ -216,12 +222,14 @@ export interface VideoMetadata {
   duration: number;
   /** Up to two listings that play next, chosen by the publisher (absent when none). */
   watchNext?: WatchNextRef[];
+  /** A short silent clip for the hover preview (absent when there is none; lib/hoverClip.ts). */
+  hoverClip?: HoverClip;
 }
 
 export interface PublishResource {
   action: 'PUBLISH_QDN_RESOURCE';
   name: string;
-  service: 'VIDEO' | 'DOCUMENT' | 'PLAYLIST' | 'FILE';
+  service: 'VIDEO' | 'DOCUMENT' | 'PLAYLIST' | 'FILE' | 'THUMBNAIL';
   identifier: string;
   title: string;
   description: string;
@@ -275,6 +283,9 @@ export interface PlannedVideo {
   subtitles: PublishResource[];
 }
 
+/** What a playlist needs of a video it is to list. */
+export type ListedVideo = Pick<PlannedVideo, 'title' | 'metadataId' | 'code'>;
+
 type PlaylistVideo = {
   identifier: string;
   service: string;
@@ -302,6 +313,15 @@ export interface PlannedPlaylist {
   subcategory: unknown;
   genres: unknown;
   text: string;
+}
+
+/** A video file that is on QDN already: anybody's, under any identifier. */
+export interface LinkedFile {
+  name: string;
+  identifier: string;
+  size: number;
+  /** Its type ("video/webm"), when the node knows it. */
+  type: string;
 }
 
 export interface PublishPlan {
@@ -362,6 +382,8 @@ export function playlistHeader(p: {
   genres?: unknown;
   /** The entries in play order. */
   videos: readonly { code?: unknown }[];
+  /** The body's songs. */
+  songs?: unknown;
   /** The playlist's description. */
   text: string;
 }): string {
@@ -369,93 +391,122 @@ export function playlistHeader(p: {
     .slice(0, PLAYLIST_HEADER_CODES)
     .map((v) => `c:${cleanCode(v.code)};`)
     .join('');
-  return qdnDescription(headerCodes(p) + codes, plainDescription(p.text, PLAYLIST_DESCRIPTION_MAX));
+  return qdnDescription(headerCodes(p) + songsHeader(p.songs) + codes, plainDescription(p.text, PLAYLIST_DESCRIPTION_MAX));
 }
 
-/** Builds every request the publish sends, without sending anything. */
-export function buildPlan(input: PlanInput): PublishPlan {
-  const name = input.name.trim();
-  if (!name) throw new Error('Your account needs a Qortal name to publish.');
-  if (!input.videos.length) throw new Error('Add a video first.');
-  const randomId = input.randomId ?? (() => randomSuffix(ID_LENGTH));
-  const randomCode = input.randomCode ?? (() => randomSuffix(CODE_LENGTH));
-  const category = input.category;
+/** How it is filed, as every listing and playlist says it. */
+function filing(input: Pick<PlanInput, 'category' | 'subcategory' | 'genres'>) {
   // Subscreen's "Other" genres (116 / 216) are written as classic Q-Tube's 199 / 299.
   const subcategory: number | '' = genreForWrite(input.subcategory) ?? '';
-  const filed = { category, subcategory, ...genresKey(input.genres) };
+  return { category: input.category, subcategory, ...genresKey(input.genres) };
+}
 
-  const videos = input.videos.map((v): PlannedVideo => {
-    const title = oneLine(v.title).trim();
-    if (!title) throw new Error('Every video needs a title.');
-    if (!v.cover) throw new Error(`Choose a thumbnail for “${title}”.`);
-    const keys = v.keys ?? newVideoKeys(title, randomId, randomCode);
-    const { identifier, id, code } = keys;
-    // The link goes only into the description viewers read: QDN's short description (for search)
-    // keeps the user's own words.
-    const text = v.link ? withFooterLink(v.description, v.link) : v.description;
-    const metadata: VideoMetadata = {
-      title,
-      version: 1,
-      fullDescription: fullText(text),
-      htmlDescription: descriptionHtml(text),
-      videoImage: v.cover,
-      videoReference: { name, identifier, service: 'VIDEO' },
-      extracts: v.extracts,
-      commentsId: `${VIDEO_BASE}_cm_${id}`,
-      ...filed,
-      code,
-      videoType: v.file.type || 'video/mp4',
-      filename: `${fileNameSafe(title).trim()}.${extensionOf(v.file.name)}`,
-      fileSize: v.file.size,
-      duration: v.duration,
-      ...(v.watchNext?.length ? { watchNext: v.watchNext.slice(0, 2).map((p) => ({ service: 'DOCUMENT' as const, name: p.name, identifier: p.identifier })) } : {}),
-    };
-    const description = qdnDescription(`${headerCodes(filed)}code:${code}`, plainDescription(v.description));
-    const qdnTitle = cut(title, QDN_TITLE_MAX);
-    const document: PublishResource = {
+/** A video's listing. `file`: where its file is, and what is said of it. */
+function listingOf(
+  name: string,
+  filed: ReturnType<typeof filing>,
+  v: Omit<VideoInput, 'file' | 'keys'> & { keys: VideoKeys },
+  file: { ref: { name: string; identifier: string }; type: string; extension: string; size: number }
+): { title: string; metadata: VideoMetadata; description: string; document: PublishResource } {
+  const title = oneLine(v.title).trim();
+  if (!title) throw new Error(t('Every video needs a title.'));
+  if (!v.cover) throw new Error(t('Choose a thumbnail for “{title}”.', { title }));
+  const { identifier, id, code } = v.keys;
+  // The link goes only into the description viewers read: QDN's short description (for search)
+  // keeps the user's own words.
+  const text = v.link ? withFooterLink(v.description, v.link) : v.description;
+  const metadata: VideoMetadata = {
+    title,
+    version: 1,
+    fullDescription: fullText(text),
+    htmlDescription: descriptionHtml(text),
+    videoImage: v.cover,
+    videoReference: { name: file.ref.name, identifier: file.ref.identifier, service: 'VIDEO' },
+    extracts: v.extracts,
+    commentsId: `${VIDEO_BASE}_cm_${id}`,
+    ...filed,
+    code,
+    videoType: file.type || 'video/mp4',
+    filename: `${fileNameSafe(title).trim()}.${file.extension}`,
+    fileSize: file.size,
+    duration: v.duration,
+    ...(v.watchNext?.length ? { watchNext: v.watchNext.slice(0, 2).map((p) => ({ service: 'DOCUMENT' as const, name: p.name, identifier: p.identifier })) } : {}),
+    ...(v.hoverClip ? { hoverClip: v.hoverClip } : {}),
+  };
+  const description = qdnDescription(`${headerCodes(filed)}code:${code}`, plainDescription(v.description));
+  return {
+    title,
+    metadata,
+    description,
+    document: {
       action: 'PUBLISH_QDN_RESOURCE',
       name,
       service: 'DOCUMENT',
       data64: toBase64(JSON.stringify(metadata)),
-      title: qdnTitle,
+      title: cut(title, QDN_TITLE_MAX),
       description,
       identifier: `${identifier}_metadata`,
       tag1: VIDEO_BASE,
       filename: METADATA_FILENAME,
       code,
-    };
-    const video: PublishResource = {
-      action: 'PUBLISH_QDN_RESOURCE',
-      name,
-      service: 'VIDEO',
-      file: v.file,
-      title: qdnTitle,
-      description,
-      identifier,
-      filename: v.file.name,
-      tag1: VIDEO_BASE,
-    };
-    return {
-      title,
-      identifier,
-      metadataId: `${identifier}_metadata`,
-      keys,
-      code,
-      metadata,
-      video,
-      document,
-      subtitles: [],
-    };
-  });
+    },
+  };
+}
 
-  let playlist: PlannedPlaylist | null = null;
-  const choice = input.playlist;
+const EXTENSIONS: Record<string, string> = { 'video/webm': 'webm', 'video/ogg': 'ogv', 'video/quicktime': 'mov' };
+
+/** The listing of a video file that is on QDN already. */
+export interface PlannedLink extends ListedVideo {
+  name: string;
+  metadata: VideoMetadata;
+  document: PublishResource;
+  playlist: PlannedPlaylist | null;
+}
+
+/**
+ * The listing of a video file that is on QDN already, and the playlist it goes in: the file itself is
+ * not published again.
+ */
+export function buildLinked(
+  input: Omit<PlanInput, 'videos'> & {
+    video: Omit<VideoInput, 'file' | 'keys'> & { keys: VideoKeys };
+    file: LinkedFile;
+  }
+): PlannedLink {
+  const name = input.name.trim();
+  if (!name) throw new Error(t('Your account needs a Qortal name to publish.'));
+  const { file } = input;
+  const filed = filing(input);
+  const { title, metadata, document } = listingOf(name, filed, input.video, {
+    ref: file,
+    type: file.type,
+    extension: EXTENSIONS[file.type] ?? 'mp4',
+    size: file.size,
+  });
+  return {
+    name,
+    title,
+    metadataId: document.identifier,
+    code: input.video.keys.code,
+    metadata,
+    document,
+    playlist: planPlaylist(input.playlist, filed, input.randomId),
+  };
+}
+
+/** The playlist a publish adds its videos to. */
+export function planPlaylist(
+  choice: PlaylistChoice,
+  filed: ReturnType<typeof filing>,
+  randomId: () => string = () => randomSuffix(ID_LENGTH)
+): PlannedPlaylist | null {
+  const { category, subcategory } = filed;
   if (choice.kind === 'new') {
     const title = oneLine(choice.title).trim();
-    if (!title) throw new Error('Give the new playlist a name.');
+    if (!title) throw new Error(t('Give the new playlist a name.'));
     const text = plainDescription(choice.description);
     const keys = choice.keys ?? newPlaylistKeys(title, randomId);
-    playlist = {
+    return {
       kind: 'new',
       identifier: keys.identifier,
       title,
@@ -478,7 +529,7 @@ export function buildPlan(input: PlanInput): PublishPlan {
       text,
     };
   } else if (choice.kind === 'existing') {
-    playlist = {
+    return {
       kind: 'existing',
       identifier: choice.identifier,
       title: String(choice.doc.title ?? ''),
@@ -493,7 +544,52 @@ export function buildPlan(input: PlanInput): PublishPlan {
       text: String(choice.doc.description ?? ''),
     };
   }
-  return { name, videos, playlist };
+  return null;
+}
+
+/** Builds every request the publish sends, without sending anything. */
+export function buildPlan(input: PlanInput): PublishPlan {
+  const name = input.name.trim();
+  if (!name) throw new Error(t('Your account needs a Qortal name to publish.'));
+  if (!input.videos.length) throw new Error(t('Add a video first.'));
+  const randomId = input.randomId ?? (() => randomSuffix(ID_LENGTH));
+  const randomCode = input.randomCode ?? (() => randomSuffix(CODE_LENGTH));
+  const filed = filing(input);
+
+  const videos = input.videos.map((v): PlannedVideo => {
+    const keys = v.keys ?? newVideoKeys(oneLine(v.title).trim(), randomId, randomCode);
+    const { identifier, code } = keys;
+    const { title, metadata, description, document } = listingOf(name, filed, { ...v, keys }, {
+      ref: { name, identifier },
+      type: v.file.type,
+      extension: extensionOf(v.file.name),
+      size: v.file.size,
+    });
+    const video: PublishResource = {
+      action: 'PUBLISH_QDN_RESOURCE',
+      name,
+      service: 'VIDEO',
+      file: v.file,
+      title: document.title,
+      description,
+      identifier,
+      filename: v.file.name,
+      tag1: VIDEO_BASE,
+    };
+    return {
+      title,
+      identifier,
+      metadataId: `${identifier}_metadata`,
+      keys,
+      code,
+      metadata,
+      video,
+      document,
+      subtitles: [],
+    };
+  });
+
+  return { name, videos, playlist: planPlaylist(input.playlist, filed, randomId) };
 }
 
 /** The playlist's resource key (the same however many videos it lists). */
@@ -525,11 +621,11 @@ const SEASON_EPISODE = /\bS(\d{1,3})\s*E(\d{1,4})\b/i;
 
 /** The playlist's JSON as published: what it listed before, then `listed` (in plan order). */
 export function playlistBody(
-  plan: PublishPlan,
-  listed: PlannedVideo[]
+  plan: Pick<PublishPlan, 'name' | 'playlist'>,
+  listed: ListedVideo[]
 ): Record<string, unknown> & { videos: PlaylistVideo[] } {
   const pl = plan.playlist;
-  if (!pl) throw new Error('This publish has no playlist.');
+  if (!pl) throw new Error(t('This publish has no playlist.'));
   // A Subscreen series or collection numbers and names its entries: new ones follow suit, when
   // the entries it has carry these fields. Its entries are never changed.
   const before = pl.before;
@@ -559,16 +655,16 @@ export function playlistBody(
     if (ordered) entry.order = next++;
     return entry;
   });
-  return { ...pl.doc, videos: [...before, ...added] };
+  return addVideos({ ...pl.doc, videos: before }, added) as Record<string, unknown> & { videos: PlaylistVideo[] };
 }
 
 /** The playlist as published (playlistBody). */
 export function playlistResource(
-  plan: PublishPlan,
-  listed: PlannedVideo[]
+  plan: Pick<PublishPlan, 'name' | 'playlist'>,
+  listed: ListedVideo[]
 ): PublishResource {
   const pl = plan.playlist;
-  if (!pl) throw new Error('This publish has no playlist.');
+  if (!pl) throw new Error(t('This publish has no playlist.'));
   const body = playlistBody(plan, listed);
   return {
     action: 'PUBLISH_QDN_RESOURCE',
@@ -581,6 +677,7 @@ export function playlistResource(
       subcategory: pl.subcategory,
       genres: pl.genres,
       videos: body.videos,
+      songs: body.songs,
       text: pl.text,
     }),
     identifier: pl.identifier,
@@ -599,16 +696,13 @@ export function refreshPlaylist(
   const pl = plan.playlist;
   if (!pl || pl.kind !== 'existing') return;
   if (!doc || !Array.isArray(doc.videos))
-    throw new Error('Could not read that playlist. Try again in a moment.');
+    throw new Error(t('Could not read that playlist. Try again in a moment.'));
   const own = new Set(plan.videos.map((v) => v.metadataId));
-  pl.doc = doc;
-  pl.before = (doc.videos as PlaylistVideo[]).filter(
-    (b) =>
-      !(
-        own.has(b?.identifier) &&
-        String(b?.name).toLowerCase() === plan.name.toLowerCase()
-      )
-  );
+  pl.doc = keepVideos(doc, (x) => {
+    const b = x as PlaylistVideo | null;
+    return !(b && own.has(b.identifier) && String(b.name).toLowerCase() === plan.name.toLowerCase());
+  });
+  pl.before = pl.doc.videos as PlaylistVideo[];
   pl.title = String(doc.title ?? '');
   pl.category = doc.category;
   pl.subcategory = doc.subcategory;
@@ -671,10 +765,10 @@ export function packRequests<T extends { file?: Blob }>(
 
 /** QDN's fee for one publish, in QORT. */
 export async function unitFee(): Promise<number> {
-  const t = await getText('/transactions/unitfee?txType=ARBITRARY', 8000).catch(
+  const fee = await getText('/transactions/unitfee?txType=ARBITRARY', 8000).catch(
     () => null
   );
-  const n = Number(t);
+  const n = Number(fee);
   return Number.isFinite(n) && n > 0 ? n / 1e8 : DEFAULT_UNIT_FEE;
 }
 
@@ -757,7 +851,7 @@ function errorMessage(err: unknown): string {
   const e = err as { message?: unknown; error?: unknown } | null;
   if (typeof e?.message === 'string' && e.message) return e.message;
   if (typeof e?.error === 'string' && e.error) return e.error;
-  return 'Publishing failed.';
+  return t('Publishing failed.');
 }
 
 /** Hub's answer to a request that did not fully go through, matched to the resources sent. */
@@ -785,7 +879,7 @@ function outcomeOf(err: unknown, resources: (PublishResource | Tombstone)[]): Pu
           x.identifier === f.identifier &&
           (!f.name || x.name.toLowerCase() === f.name.toLowerCase())
       );
-      if (r) failed[resourceKey(r)] = f.reason || 'Not published';
+      if (r) failed[resourceKey(r)] = f.reason || t('Not published');
     }
   }
   const message = errorMessage(err);
@@ -828,7 +922,7 @@ export async function publishResources(
       ok: false,
       cancelled: false,
       timedOut: false,
-      message: 'Open Q-Tube in Qortal Hub or Qortal GO to publish.',
+      message: t('Open Q-Tube in Qortal Hub or Qortal GO to publish.'),
       failed: {},
     };
   const known = new Set(resources.map(resourceKey));

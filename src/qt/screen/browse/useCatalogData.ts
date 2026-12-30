@@ -8,6 +8,7 @@ import { useDismissed } from '../../lib/continueDismissed';
 import { isGo } from '../../lib/core';
 import { countGenres, genreName, genresAlong, inEveryGenre } from '../../lib/genres';
 import { useKeep } from '../../lib/gone';
+import { t } from '../../lib/i18n.ts';
 import { useMissingDetails } from '../../lib/missingDetails';
 import { useHistory } from '../../lib/queries';
 import { cameBack } from '../../lib/router';
@@ -61,8 +62,8 @@ export function useAfterFirstPaint(waitOnGo: boolean, timeout = 2500): boolean {
       const id = window.requestIdleCallback(go, { timeout });
       return () => window.cancelIdleCallback(id);
     }
-    const t = window.setTimeout(go, timeout);
-    return () => clearTimeout(t);
+    const timer = window.setTimeout(go, timeout);
+    return () => clearTimeout(timer);
   }, [ready, timeout]);
   return ready;
 }
@@ -403,7 +404,7 @@ export function useCatalogData(kind: CatalogKind, browse: CatalogBrowse, extraMa
   const allTitles = useMemo(() => allMovies && shown(allMovies), [allMovies, shown]);
 
   const checking = needsHydration && firstPass;
-  const checkingLabel = checking ? (needsQuality ? 'Checking quality…' : kind === 'movies' ? 'Checking runtimes…' : 'Checking episodes…') : '';
+  const checkingLabel = checking ? (needsQuality ? t('Checking quality…') : kind === 'movies' ? t('Checking runtimes…') : t('Checking episodes…')) : '';
   const loading = main.loading || ordering;
   const error = main.error || (byGenre ? tagged.error : null);
   const refreshing = main.refreshing || (byGenre && tagged.refreshing);

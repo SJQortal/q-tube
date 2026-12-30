@@ -2,23 +2,35 @@
 // the signed-in account and the local library. Reads Q-Tube's QDN formats exactly as the original
 // app (and LinQ / YT-LinQ) write them, so all of them show the same videos and conversations.
 import { parseCategoryHeader } from './categories';
-import { filedFrom, filedFromHeader, genreSearches, inEveryGenre } from './genres';
+import { keepClip } from './clipStore';
+import { filedFrom, filedFromHeader, genreSearches, inEveryGenre, isMusicFiled, MUSIC } from './genres';
 import { newestOlderComments, newestSharedComments } from './commentIndex';
 import { fileNameFor, goFolderFor, goKeepsAName, goLocationName, goSettledName, mediaFormat } from './fileName';
 import { check as checkGone, GoneError, isGone, markGone, onGone } from './gone';
 import { isGoneText } from './goneRules';
+import type { HoverClip } from './hoverClip';
+import { msg, phrase, PhraseError, t, tr } from './i18n.ts';
 import { likeTypeOf, newestReactions, noteLike, sentReactions } from './likeIndex';
 import { forgetMissing } from './missingDetails';
 import { parseWatchNext } from './metaDoc';
 import { askAgainIn, firstNames, ownNames, sameNames, type OwnNames } from './ownNames.ts';
 import type { Tombstone } from './publishVideo';
 import { errorText, isHubDecline } from './store';
+import type { RowPage } from './podcasts/rows.ts';
+import { isAskedFor, type RowSearch } from './podcasts/searches.ts';
+import { besideTitle, isOnlySound, saidIn, videoIn, type FoundRow, type KeptEpisodes, type SubwireAsk } from './podcasts/subwire.ts';
+import { episodeMark, isSubwireEpisode, listedBy, readSubwireEpisode, SUBWIRE_EPISODES, SUBWIRE_SOUNDS, type SubwireEpisode } from './sources/subwire.ts';
 import * as sync from './sync';
 import { isPeek, joinHistory, joinLists, joinProgress } from './takeOver.ts';
 import { forgetMeta, rememberMeta, textDescriptionMax } from './textLog';
 import { videoThread } from './threads';
 import { putBack } from './putBack.ts';
 import { steadyBody } from './steadyRead.ts';
+import type { PeerAnswer } from './peers.ts';
+import { headerSongs, readPlaces } from './playlistSongs.ts';
+import { NoAnswer, PUBLISH_WITHIN_MS, saysNoAnswer, type NewSuperlike, type Payment } from './superlikes.ts';
+import { noteStreams, noteUnstreamed } from './nodeStreams';
+import { askAnew, canStart } from './streaming.ts';
 import { isDeletedRow, parseCommentIdentifier, threadKey } from './tqc1.ts';
 import {
   atMost,
@@ -37,6 +49,7 @@ import {
   Lru,
   qr,
   qtubeHash,
+  qtubeHashNow,
   randomSuffix,
   request,
   resourceUrl,
@@ -83,7 +96,7 @@ export const SUPERLIKE_MESSAGE_MAX = 200;
 /** What Q-Tube publishes over a deleted video's listing and file: one byte ("D"). */
 const DELETED_DATA64 = 'RA==';
 
-const metaIdOf = (identifier: string) => (identifier.endsWith('_metadata') ? identifier : `${identifier}_metadata`);
+const metaIdOf = listedBy;
 export const videoIdOf = (identifier: string) => identifier.replace(/_metadata$/, '');
 
 export function prettyTitle(identifier: string): string {
@@ -283,9 +296,10 @@ function watchNames(): void {
   window.addEventListener('focus', onShown);
 }
 
-export const NAMES_UNREAD = 'Reading your names from your node…';
+/** Marked only: what noNameText gives is tr(NAMES_UNREAD). */
+export const NAMES_UNREAD = msg('Reading your names from your node…');
 /** `text` for an account without a name; while its names are not read yet, that instead. */
-export const noNameText = (text: string): string => (session?.namesUnread ? NAMES_UNREAD : text);
+export const noNameText = (text: string): string => (session?.namesUnread ? tr(NAMES_UNREAD) : text);
 
 /** The names this account used last (newest first, at most five). */
 export function recentNames(): string[] {
@@ -303,7 +317,7 @@ export function recentNames(): string[] {
  * account). Does not restart sync: subscriptions stay on the primary name.
  */
 export function setActiveName(name: string): void {
-  if (!session || !session.names.includes(name)) throw new Error(`“${name}” is not one of your names.`);
+  if (!session || !session.names.includes(name)) throw new Error(t('“{name}” is not one of your names.', { name }));
   const recent = [name, ...recentNames().filter((n) => n !== name)].slice(0, 5);
   writeLocal(activeKey(session.address), name);
   writeLocal(recentKey(session.address), JSON.stringify(recent));
@@ -317,18 +331,18 @@ function myName(): string | null {
 }
 
 function me(): { name: string; address: string } {
-  if (!session) throw new Error('Sign in first.');
+  if (!session) throw new Error(t('Sign in first.'));
   const name = myName();
-  if (!name) throw new Error(noNameText('Your account needs a Qortal name to do this.'));
+  if (!name) throw new Error(noNameText(t('Your account needs a Qortal name to do this.')));
   return { name, address: session.address };
 }
 
 /** One of the account's names, as given, or the active name: what a publish uses. */
 export function asName(name?: string | null): { name: string; address: string } {
   if (!name) return me();
-  if (!session) throw new Error('Sign in first.');
+  if (!session) throw new Error(t('Sign in first.'));
   const own = session.names.find((n) => n.toLowerCase() === name.toLowerCase());
-  if (!own) throw new Error(`“${name}” is not one of your names.`);
+  if (!own) throw new Error(t('“{name}” is not one of your names.', { name }));
   return { name: own, address: session.address };
 }
 
@@ -336,9 +350,11 @@ export function isMine(name: string): boolean {
   return Boolean(session?.names.some((n) => n.toLowerCase() === name.toLowerCase()));
 }
 
-export async function publish(spec: Record<string, unknown>): Promise<void> {
-  await qr({ action: 'PUBLISH_QDN_RESOURCE', ...spec });
+/** Gives back what the host says of it: the transaction, from Hub. */
+export async function publish(spec: Record<string, unknown>): Promise<unknown> {
+  const done = await qr({ action: 'PUBLISH_QDN_RESOURCE', ...spec });
   forgetMissing({ service: String(spec.service), name: String(spec.name), identifier: String(spec.identifier) });
+  return done;
 }
 
 // ================================================================ feeds
@@ -418,16 +434,92 @@ export async function feed(q: FeedQuery): Promise<FeedPage> {
   return { items: out, nextBefore: exhausted ? null : (before ?? null) };
 }
 
+/** A video as the node lists it, with the beginning of its description. */
+export interface VideoWithAbout {
+  v: VideoCard;
+  about: string;
+}
+/** The videos that these searches find, each once, the newest first. */
+async function videosFound(searches: readonly Record<string, string | number | boolean | string[] | undefined>[], wanted?: (r: SearchRow) => boolean): Promise<VideoWithAbout[]> {
+  const lists = await Promise.all(searches.map((one) => search({ service: 'DOCUMENT', identifier: VIDEO_PREFIX, ...one, includemetadata: true, reverse: true })));
+  const rows = new Map(lists.flat().map((r) => [`${r.name}/${r.identifier}`, r]));
+  return [...rows.values()]
+    .filter((r) => isVideoRow(r) && (!wanted || wanted(r)))
+    .sort((a, b) => b.created - a.created)
+    .map((r) => withAbout(r));
+}
+const isVideoRow = (r: SearchRow): boolean => r.size > 64 && r.identifier.endsWith('_metadata');
+const withAbout = (r: SearchRow, card = cardFromRow): VideoWithAbout => ({
+  v: card(r),
+  about: (r.metadata?.description ?? '').replace(/^\s*\*\*category:[^*]*\*\*/, '').trim(),
+});
+
+/** More than there are: these are read whole, so that they can be searched and sorted. */
+const LISTED_MAX = 5000;
+/** Every video in the category Music. */
+export const musicVideos = () =>
+  videosFound(
+    genreSearches([MUSIC]).map((one) => ({ ...one, limit: LISTED_MAX })),
+    (r) => isMusicFiled(filedFromHeader(r.metadata?.description)),
+  );
+/**
+ * Videos that may be podcasts or interviews (lib/podcasts/episodes.ts knows which of them are), the
+ * newest first. `later`: older ones, behind everything that a page asks for.
+ */
+export async function podcastPage(one: RowSearch, later: boolean): Promise<RowPage<VideoWithAbout>> {
+  const rows = await search({ service: 'DOCUMENT', identifier: VIDEO_PREFIX, ...one, includemetadata: true, reverse: true }, { lane: later ? 'background' : 'page' });
+  return {
+    // (Thousands of older ones would push the titles of the pages that were open out of the hints.)
+    rows: rows.filter((r) => isVideoRow(r) && isAskedFor(r)).map((r) => withAbout(r, later ? cardOf : cardFromRow)),
+    last: rows.at(-1)?.created ?? null,
+    more: rows.length >= one.limit,
+  };
+}
+/** Every video of a channel, or those with `title` in their titles. */
+export const videosOfChannel = (name: string, title?: string) => videosFound([{ name, exactmatchnames: true, title, limit: LISTED_MAX }]);
+
+/**
+ * SubWire's episodes for Podcasts (lib/podcasts/subwire.ts), all behind what the page itself asks for.
+ * One search at a time: the other place of the background lane stays free for the older episodes, also
+ * when the node is slow to answer about SubWire, or does not.
+ */
+const subwireSlot = limiter(1, true);
+const searchSubwire = (params: Parameters<typeof search>[0]) => subwireSlot(() => search(params, { lane: 'background' }));
+const SUBWIRE_KEPT = 'subwire-v1';
+export const askSubwire: SubwireAsk<VideoWithAbout> = {
+  episodes: (after) => searchSubwire({ service: 'DOCUMENT', identifier: SUBWIRE_EPISODES, prefix: true, includemetadata: true, reverse: true, after, limit: LISTED_MAX }),
+  sounds: () => searchSubwire({ service: 'AUDIO', identifier: SUBWIRE_SOUNDS, prefix: true, reverse: true, limit: LISTED_MAX }),
+  videos: async (at) => {
+    const which = 'identifier' in at ? { identifier: at.identifier } : { identifier: VIDEO_PREFIX, after: at.after, before: at.before };
+    const rows = await searchSubwire({ service: 'DOCUMENT', name: at.name, exactmatchnames: true, ...which, includemetadata: true, reverse: true, limit: LISTED_MAX });
+    return rows.filter((r) => r.identifier.endsWith('_metadata'));
+  },
+  read: async ({ name, identifier }) => saidIn(await subwireEpisode(name, identifier)),
+  kept: () => idb.get<KeptEpisodes>(SUBWIRE_KEPT),
+  keep: (what) => {
+    // (The rows of the node have more than what is read of them.)
+    const rows = (of: readonly FoundRow[]) => of.map(({ name, identifier, size, created, updated, metadata: m }) => ({ name, identifier, size, created, updated, metadata: m && { title: m.title, description: m.description } }));
+    void idb.set(SUBWIRE_KEPT, { ...what, episodes: rows(what.episodes), sounds: rows(what.sounds), videos: rows(what.videos) } satisfies KeptEpisodes);
+  },
+  item: (row: FoundRow, episode: FoundRow) => {
+    const { v, about } = withAbout({ service: 'DOCUMENT', ...row });
+    return { v: { ...v, source: 'subwire', sourceId: episode.identifier, ...besideTitle(v, episode) }, about };
+  },
+};
+
 export function cardFromRow(r: SearchRow): VideoCard {
-  const metadataId = r.identifier;
-  const title = r.metadata?.title?.trim() || prettyTitle(metadataId);
+  const v = cardOf(r);
   // Remember the listing's title: history and Watch later show it before the card loads.
-  titleHints.set(`${r.name}/${metadataId}`, title);
+  titleHints.set(`${v.name}/${v.metadataId}`, v.title);
+  return v;
+}
+function cardOf(r: SearchRow): VideoCard {
+  const metadataId = r.identifier;
   return {
     name: r.name,
     identifier: videoIdOf(metadataId),
     metadataId,
-    title,
+    title: r.metadata?.title?.trim() || prettyTitle(metadataId),
     created: r.created,
     updated: r.updated,
     ...parseCategoryHeader(r.metadata?.description),
@@ -470,10 +562,12 @@ interface MetaRecord {
   videoRef: { name: string; identifier: string; service: string };
   poster: string | null;
   extracts: number;
+  /** It has a hover clip, kept apart as the frames are. */
+  clip: boolean;
   raw: Record<string, unknown>;
 }
 
-const RECORD_VERSION = 4;
+const RECORD_VERSION = 5;
 const metaMem = new Lru<string, MetaRecord>(400);
 const metaInflight = new Map<string, Promise<MetaRecord | null>>();
 const docSlot = limiter(6);
@@ -481,17 +575,17 @@ const posterUrls = new Lru<string, string>(800);
 /** When each document was fetched from the network in this session: newest version as of then. */
 const fetchedNow = new Map<string, number>();
 
-async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | null> {
+/** A listing as it is published; null when it was deleted or cannot be read, undefined when the node does not have it (yet). */
+async function fetchListing(name: string, metadataId: string): Promise<unknown> {
   let text: string;
-  const asked = Date.now();
   try {
     text = await docSlot(async () => {
       const res = await request(`/arbitrary/DOCUMENT/${enc(name)}/${enc(metadataId)}`, 60_000);
-      if (!res.ok) throw new HttpError(res.status, `The node answered ${res.status}.`);
+      if (!res.ok) throw new HttpError(res.status, t('The node answered {status}.', { status: res.status }));
       return res.text();
     });
   } catch (err) {
-    if (err instanceof HttpError) return null;
+    if (err instanceof HttpError) return undefined;
     throw err;
   }
   // The placeholder its publisher put over it: deleted (a slow or missing body is not).
@@ -499,17 +593,76 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
     markGone(name, metadataId);
     return null;
   }
-  let doc: MetaDoc;
   try {
-    doc = JSON.parse(text) as MetaDoc;
+    return JSON.parse(text);
   } catch {
     return null;
   }
+}
+
+/** An episode as SubWire published it, with its show notes and its cover; null when there is nothing in it to show. Throws while the node does not have it, so that this is not kept as the answer. */
+export async function subwireEpisode(name: string, identifier: string): Promise<SubwireEpisode | null> {
+  const doc = await fetchListing(name, identifier);
+  if (doc === undefined) throw new Error('The node does not have this episode yet.');
+  return readSubwireEpisode(doc, name);
+}
+
+/** Whether an episode of SubWire is only sound: then it is one here, too. Another one is a video of Q-Tube. */
+export async function isSoundEpisode(episode: { name: string; identifier: string }, lane: Lane): Promise<boolean> {
+  const sounds = `${SUBWIRE_SOUNDS}${episodeMark(episode.identifier)}-`;
+  return isOnlySound(episode, await search({ service: 'AUDIO', name: episode.name, exactmatchnames: true, identifier: sounds, prefix: true, limit: 20 }, { lane }));
+}
+
+/**
+ * An episode of only sound, kept and played like a video: its cover is the picture. The sound has a
+ * listing of its own, too. It is not asked for: all that it said so far was how large the file is, and
+ * where no node had it any more, that was known after 15 seconds, for each card.
+ */
+async function fetchSound(name: string, episodeId: string): Promise<MetaRecord | null> {
+  const asked = Date.now();
+  const e = readSubwireEpisode(await fetchListing(name, episodeId), name);
+  const video = videoIn(e);
+  if (video) {
+    // Its publisher put a video in the place of the sound: then it is that video here, also where it
+    // was kept as sound.
+    const key = `${name}/${episodeId}`;
+    metaMem.delete(key);
+    posterUrls.delete(key);
+    void idb.del(`m:${key}`);
+    throw new MovedError(video);
+  }
+  if (!e?.media.sound) return null;
+  const rec: MetaRecord = {
+    v: RECORD_VERSION,
+    title: e.title || 'Episode',
+    description: [e.subtitle, e.notes].filter(Boolean).join('\n\n'),
+    category: null,
+    subcategory: null,
+    duration: null,
+    fileSize: null,
+    videoType: e.media.mimeType,
+    // (The sound and its listing have the same identifier.)
+    videoRef: { service: 'AUDIO', name, identifier: e.media.identifier },
+    poster: e.cover,
+    extracts: 0,
+    clip: false,
+    raw: {},
+  };
+  const key = `${name}/${episodeId}`;
+  fetchedNow.set(key, asked);
+  void idb.set(`m:${key}`, rec);
+  return rec;
+}
+
+async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | null> {
+  if (isSubwireEpisode(metadataId)) return fetchSound(name, metadataId);
+  const asked = Date.now();
+  const doc = (await fetchListing(name, metadataId)) as MetaDoc | null | undefined;
   if (!doc || typeof doc !== 'object' || !('title' in doc || 'videoReference' in doc)) return null;
   const extracts = (Array.isArray(doc.extracts) ? doc.extracts : []).filter((x) => typeof x === 'string' && x.startsWith('data:image')).slice(0, 6);
   const num = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { videoImage: _poster, extracts: _x, ...raw } = doc as MetaDoc & Record<string, unknown>;
+  const { videoImage: _poster, extracts: _x, hoverClip: _clip, ...raw } = doc as MetaDoc & Record<string, unknown>;
   // The original editor cut fullDescription to 150 characters on one line; its whole text, line
   // breaks included, is in htmlDescription. LinQ and the new editor keep the whole text in both.
   // A tie goes to the HTML text: a short text from the original editor is as long in both, with
@@ -530,6 +683,7 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
     videoRef: doc.videoReference?.identifier ? doc.videoReference : { name, identifier: videoIdOf(metadataId), service: 'VIDEO' },
     poster: typeof doc.videoImage === 'string' && doc.videoImage.startsWith('data:image') ? doc.videoImage : null,
     extracts: extracts.length,
+    clip: keepClip(name, metadataId, doc),
     raw,
   };
   const key = `${name}/${metadataId}`;
@@ -537,8 +691,17 @@ async function fetchDoc(name: string, metadataId: string): Promise<MetaRecord | 
   void idb.set(`m:${key}`, rec);
   if (extracts.length) void idb.set(`x:${key}`, extracts);
   else void idb.del(`x:${key}`);
+  if (!rec.clip) void idb.del(`c:${key}`);
   logText(name, metadataId, rec);
   return rec;
+}
+
+/** A listing kept before clips were known: as it would be kept now, without asking the node for it again. */
+function withClipApart(name: string, metadataId: string, rec: MetaRecord): MetaRecord {
+  const { hoverClip, ...raw } = rec.raw;
+  const now = { ...rec, v: RECORD_VERSION, raw, clip: keepClip(name, metadataId, { hoverClip, fileSize: rec.fileSize }) };
+  void idb.set(`m:${name}/${metadataId}`, now);
+  return now;
 }
 
 /** A release year as Subscreen reads it: a whole number from 1888 to next year. */
@@ -550,6 +713,8 @@ const finiteOrNull = (v: unknown): number | null => (v === '' || v == null || ty
 
 /** Keep the listing's words for deep search (textLog.ts). */
 function logText(name: string, metadataId: string, rec: MetaRecord): void {
+  // (That search is for videos.)
+  if (isSubwireEpisode(metadataId)) return;
   rememberMeta(name, metadataId, {
     t: rec.title,
     d: rec.description.slice(0, textDescriptionMax()),
@@ -575,7 +740,8 @@ export function loadMeta(name: string, metadataId: string, opts: { fresh?: boole
   if (!p) {
     p = (async () => {
       if (!opts.fresh) {
-        const disk = await idb.get<MetaRecord>(`m:${key}`);
+        let disk = await idb.get<MetaRecord>(`m:${key}`);
+        if (disk?.v === 4) disk = withClipApart(name, metadataId, disk);
         if (disk && disk.v === RECORD_VERSION) {
           logText(name, metadataId, disk);
           return disk;
@@ -596,16 +762,22 @@ export function loadMeta(name: string, metadataId: string, opts: { fresh?: boole
 
 /** A listing's details for its card; throws while the node has none (a 404 can mean "not fetched yet"), so that is not kept as the answer. */
 async function listed(name: string, metadataId: string): Promise<MetaRecord> {
-  const rec = await loadMeta(name, metadataId);
+  const rec = await loadMeta(name, metadataId).catch(async (err) => {
+    if (!(err instanceof MovedError)) throw err;
+    // An episode of a list of this device that is a video now: it looks like that one, which its page
+    // leads to. (The frames and the clip are kept under the video's own id.)
+    const now = await loadMeta(name, err.to);
+    return now && { ...now, extracts: 0, clip: false };
+  });
   if (!rec && isGone(name, metadataId)) throw new GoneError();
-  if (!rec) throw new Error('The node does not have this listing yet.');
+  if (!rec) throw new Error(t('The node does not have this listing yet.'));
   return rec;
 }
 
 /** Card details (title, duration, category) for a visible thumbnail. */
 export async function card(name: string, metadataId: string): Promise<CardMeta> {
   const rec = await listed(name, metadataId);
-  return { title: rec.title, duration: rec.duration, year: validYear(rec.raw.year), ...filedFrom(rec.raw), category: rec.category, extracts: rec.extracts };
+  return { title: rec.title, duration: rec.duration, year: validYear(rec.raw.year), ...filedFrom(rec.raw), category: rec.category, extracts: rec.extracts, clip: rec.clip };
 }
 
 /** The poster as an object URL (null when the video has none). */
@@ -634,6 +806,22 @@ export async function extracts(name: string, metadataId: string): Promise<string
   return urls;
 }
 
+/** The hover clip of a listing, or null: from IndexedDB, or its metadata document when that was not read yet. */
+export async function hoverClip(name: string, metadataId: string): Promise<HoverClip | null> {
+  const key = `${name}/${metadataId}`;
+  const kept = await idb.get<HoverClip>(`c:${key}`);
+  if (kept) return kept;
+  const rec = await loadMeta(name, metadataId);
+  return (rec?.clip && (await idb.get<HoverClip>(`c:${key}`))) || null;
+}
+
+/** What is at an address is shown at another one: `to`, a video of the same publisher. */
+export class MovedError extends Error {
+  constructor(readonly to: string) {
+    super('This is another video now.');
+  }
+}
+
 export async function video(name: string, identifier: string): Promise<VideoDetail> {
   const metadataId = metaIdOf(identifier);
   if (isGone(name, metadataId)) throw new GoneError();
@@ -652,7 +840,13 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
   if (meta && row?.updated && stamp !== row.updated) {
     // Edited since it was cached: fetch the new version, unless this session did well after the
     // edit (right after one, a node can still give the old text).
-    const fresh = (fetchedNow.get(key) ?? 0) > row.updated + 120_000 ? meta : await loadMeta(name, metadataId, { fresh: true }).catch(() => null);
+    const fresh =
+      (fetchedNow.get(key) ?? 0) > row.updated + 120_000
+        ? meta
+        : await loadMeta(name, metadataId, { fresh: true }).catch((err) => {
+            if (err instanceof MovedError) throw err;
+            return null;
+          });
     if (fresh) {
       // Read that soon after the edit it shows, but does not count as the new version for good.
       if ((fetchedNow.get(key) ?? 0) > row.updated + 120_000) {
@@ -663,7 +857,8 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
       meta = fresh;
     }
   }
-  if (!meta) throw new Error(row ? 'This video’s details are not available from the network right now.' : 'This video could not be found.');
+  if (!meta && isSubwireEpisode(metadataId)) throw new Error(row ? t('The details of this episode are not available from the network right now.') : t('This episode could not be found.'));
+  if (!meta) throw new Error(row ? t('This video’s details are not available from the network right now.') : t('This video could not be found.'));
   const sourceUrl = /Source:\s*(https:\/\/[^\s<>"]+)/.exec(meta.description)?.[1] ?? null;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { __updated: _u, ...raw } = meta.raw as Record<string, unknown>;
@@ -687,6 +882,7 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
     commentsId: meta.commentsId,
     videoType: meta.videoType,
     extracts: meta.extracts,
+    clip: meta.clip,
     sourceUrl,
     raw,
     videoRef: meta.videoRef,
@@ -700,8 +896,14 @@ export async function video(name: string, identifier: string): Promise<VideoDeta
 // ================================================================ playback
 
 /** Where the node is with a file; `build` asks it to fetch and assemble it. */
+let streams = false; // this node said of a file that it streams it (lib/streaming.ts)
 export async function status(service: string, name: string, identifier: string, build = true, lane: Lane = 'page'): Promise<ResourceStatus> {
-  return getJson<ResourceStatus>(`/arbitrary/resource/status/${service}/${enc(name)}/${enc(identifier)}${build ? '?build=true' : ''}`, 15_000, lane);
+  const s = await getJson<ResourceStatus>(`/arbitrary/resource/status/${service}/${enc(name)}/${enc(identifier)}${build ? '?build=true' : ''}`, 15_000, lane);
+  if (s.streamable !== undefined) {
+    streams = true;
+    noteStreams();
+  } else if (s.status === 'DOWNLOADING' && (service === 'VIDEO' || service === 'AUDIO')) noteUnstreamed(`${name}/${identifier}`);
+  return s;
 }
 
 const building = new Map<string, Promise<ResourceStatus>>();
@@ -763,12 +965,13 @@ const BUILD_EVERY = 15_000;
  * READY. Nothing is asked while the page is hidden, and that time does not count.
  * `background`: for checks nobody is waiting on. One request at a time, in the background lane
  * (lib/core.ts), the build request at most every 15 s, and every 3 s after `slowAfterMs`.
+ * `canStart`: it is enough that the node has what a player needs to start (lib/streaming.ts).
  */
 export async function waitForResource(
   service: string,
   name: string,
   identifier: string,
-  opts: { timeoutMs: number; signal?: AbortSignal; onProgress?: (pct: number) => void; slowAfterMs?: number; background?: boolean }
+  opts: { timeoutMs: number; signal?: AbortSignal; onProgress?: (pct: number) => void; slowAfterMs?: number; background?: boolean; canStart?: boolean }
 ): Promise<boolean> {
   const { signal, background } = opts;
   let spent = 0;
@@ -794,7 +997,7 @@ export async function waitForResource(
         busy = s.status === 'DOWNLOADED' || s.status === 'BUILDING';
       } else {
         const s = await status(service, name, identifier, false);
-        if (s.status === 'READY') return true;
+        if (s.status === 'READY' || (opts.canStart && canStart(s))) return true;
         if (CANNOT_HAVE.has(s.status)) {
           const built = await buildStatus(service, name, identifier);
           if (built.status === 'READY') return true;
@@ -821,32 +1024,25 @@ export async function waitForResource(
   return false;
 }
 
-const kicked = new Set<string>();
-/** Ask the node to start downloading a file in the background (once per session). */
-export function startDownload(service: string, name: string, identifier: string): void {
+const kicked = new Map<string, number>();
+/**
+ * Ask the node to start downloading a file in the background, and to stream it if it can. Cheap to
+ * repeat: it is asked once, and again only after a while when `now` says that it has to be.
+ */
+export function startDownload(service: string, name: string, identifier: string, now?: ResourceStatus): void {
   const k = `${service}/${name}/${identifier}`;
-  if (kicked.has(k)) return;
-  kicked.add(k);
+  const at = kicked.get(k);
+  if (at != null && !(now && askAnew(now, streams) && Date.now() - at >= BUILD_EVERY)) return;
+  kicked.set(k, Date.now());
   void request(resourceUrl(service, name, identifier, { async: true }), 30_000)
     .then((r) => r.body?.cancel()) // only the kick matters, never the bytes
     .catch(() => kicked.delete(k));
 }
 
-const warmed = new Set<string>();
-/** Have the node fetch a video ahead of time (the next one while this one plays). */
-export async function warmVideo(ref: { service: string; name: string; identifier: string }): Promise<void> {
-  const k = `${ref.service}/${ref.name}/${ref.identifier}`;
-  if (warmed.has(k)) return;
-  warmed.add(k);
-  try {
-    const s = await status(ref.service, ref.name, ref.identifier, true);
-    if (s.status !== 'READY' && s.status !== 'NOT_PUBLISHED') startDownload(ref.service, ref.name, ref.identifier);
-  } catch {
-    warmed.delete(k);
-  }
-}
-
 export const videoSrc = (ref: { name: string; identifier: string; service?: string }) => resourceUrl(ref.service || 'VIDEO', ref.name, ref.identifier);
+/** The peers that the node knows for a file it downloads, by the file's address. */
+export const peersOf = async (src: string): Promise<PeerAnswer[]> =>
+  (await getJson<{ peers?: PeerAnswer[] | null }>(src.replace(/^.*?\/arbitrary\//, '/arbitrary/resource/request/peers/').replace(/\?.*$/, ''))).peers ?? [];
 
 // ================================================================ channels
 
@@ -904,7 +1100,7 @@ export async function channelDescriptionToEdit(name: string): Promise<string> {
   const res = await request(`/arbitrary/DOCUMENT/${enc(name)}/${CHANNEL_DESCRIPTION_ID}`, 15_000);
   if (res.ok) return parseChannelDescription(await res.text()) ?? '';
   if (res.status === 404) return '';
-  throw new HttpError(res.status, `The node answered ${res.status}.`);
+  throw new HttpError(res.status, t('The node answered {status}.', { status: res.status }));
 }
 
 /**
@@ -914,7 +1110,7 @@ export async function channelDescriptionToEdit(name: string): Promise<string> {
  */
 export async function saveChannelDescription(name: string, text: string): Promise<boolean> {
   const own = session?.names.find((n) => n.toLowerCase() === name.toLowerCase());
-  if (!own || !isMine(name)) throw new Error(`“${name}” is not one of your names.`);
+  if (!own || !isMine(name)) throw new Error(t('“{name}” is not one of your names.', { name }));
   const next = String(text ?? '').replace(/\r\n?/g, '\n').trim();
   const current = await getText(`/arbitrary/DOCUMENT/${enc(own)}/${CHANNEL_DESCRIPTION_ID}`, 10_000);
   if ((parseChannelDescription(current) ?? '') === next) return false;
@@ -972,8 +1168,8 @@ export function setSubscribed(name: string, on: boolean): Promise<string[]> {
 
 /**
  * How many videos a playlist's QDN header lists (`**category:C;subcategory:S;c:<code>;…**`; classic
- * lists at most 10, so 10 means "10 or more"). Null when the header cannot tell: none, no codes,
- * cut by the node (no closing `**`), or damaged by the classic editor (text glued to a code, so
+ * lists at most 10, so 10 means "10 or more"). Null when the header cannot tell: none, no codes
+ * (unless it says that there are songs), cut by the node (no closing `**`), or damaged by the classic editor (text glued to a code, so
  * more codes follow the header).
  */
 export function playlistHeaderCount(description: string | null | undefined): number | null {
@@ -982,10 +1178,19 @@ export function playlistHeaderCount(description: string | null | undefined): num
   if (!m) return null;
   const rest = d.slice(m[0].length);
   if (/(^|;)c:/.test(rest)) return null;
-  return (m[1].match(/(?:^|;)c:[^;]*/g) ?? []).length || null;
+  return (m[1].match(/(?:^|;)c:[^;]*/g) ?? []).length || (headerSongs(d) ? 0 : null);
 }
 
-function playlistRows(q: { query?: string; names?: string[]; limit?: number; offset?: number }): Promise<SearchRow[]> {
+interface PlaylistQuery {
+  query?: string;
+  names?: string[];
+  /** Filed under this category (genres.ts), or also under it. */
+  category?: number;
+  limit?: number;
+  offset?: number;
+}
+
+function playlistRows(q: PlaylistQuery): Promise<SearchRow[]> {
   const names = (q.names || []).filter(Boolean);
   return search({
     service: 'PLAYLIST',
@@ -993,6 +1198,7 @@ function playlistRows(q: { query?: string; names?: string[]; limit?: number; off
     query: q.query?.trim() || undefined,
     name: names.length ? names : undefined,
     exactmatchnames: names.length ? true : undefined,
+    description: q.category === undefined ? undefined : `category:${q.category};`,
     includemetadata: true,
     reverse: true,
     limit: q.limit ?? 24,
@@ -1009,13 +1215,14 @@ function playlistCard(r: SearchRow): PlaylistCard {
     created: r.created,
     updated: r.updated,
     count: playlistHeaderCount(r.metadata?.description),
+    songs: headerSongs(r.metadata?.description),
     // QDN titles are cut to 50 characters: the playlist's own title is the whole one.
     titleGuessed: !qdnTitle || qdnTitle.length >= 50,
     ...parseCategoryHeader(r.metadata?.description),
   };
 }
 
-export async function playlists(q: { query?: string; names?: string[]; limit?: number; offset?: number }): Promise<PlaylistCard[]> {
+export async function playlists(q: PlaylistQuery): Promise<PlaylistCard[]> {
   return (await playlistRows(q)).filter((r) => r.size > 64).map(playlistCard);
 }
 
@@ -1035,16 +1242,16 @@ type PlaylistBody = Record<string, unknown> & { videos?: unknown };
 /** A playlist's body; `removed` when it is a deleted placeholder ("D"). */
 async function playlistBody(name: string, identifier: string): Promise<{ doc: PlaylistBody | null; removed: boolean }> {
   const res = await request(`/arbitrary/PLAYLIST/${enc(name)}/${enc(identifier)}`, 45_000);
-  if (!res.ok) throw new HttpError(res.status, res.status === 404 ? 'This playlist could not be found.' : `The node answered ${res.status}.`);
+  if (!res.ok) throw new HttpError(res.status, res.status === 404 ? t('This playlist could not be found.') : t('The node answered {status}.', { status: res.status }));
   const text = (await res.text()).trim();
   if (!text || text === 'D' || text === 'RA==') return { doc: null, removed: true };
   let doc: unknown;
   try {
     doc = JSON.parse(text);
   } catch {
-    throw new Error('This playlist could not be read.');
+    throw new Error(t('This playlist could not be read.'));
   }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('This playlist could not be read.');
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error(t('This playlist could not be read.'));
   if ((doc as { deleted?: unknown }).deleted === true) return { doc: null, removed: true };
   return { doc: doc as PlaylistBody, removed: false };
 }
@@ -1084,11 +1291,7 @@ function playlistItem(e: unknown): PlaylistItem | null {
   return item;
 }
 
-const playlistItems = (doc: PlaylistBody | null): PlaylistItem[] =>
-  (Array.isArray(doc?.videos) ? doc.videos : [])
-    .slice(0, 1000)
-    .map(playlistItem)
-    .filter((x): x is PlaylistItem => x !== null);
+const playlistItems = (doc: PlaylistBody | null) => readPlaces(doc, playlistItem);
 
 export async function playlist(name: string, identifier: string): Promise<Playlist> {
   const [{ doc, removed }, row] = await Promise.all([
@@ -1098,6 +1301,7 @@ export async function playlist(name: string, identifier: string): Promise<Playli
       .catch(() => undefined),
   ]);
   const num = (v: unknown) => finiteOrNull(v);
+  const { videos, songs } = playlistItems(doc);
   return {
     name,
     identifier,
@@ -1105,7 +1309,8 @@ export async function playlist(name: string, identifier: string): Promise<Playli
     description: String(doc?.description || (typeof doc?.htmlDescription === 'string' ? htmlToPlainText(doc.htmlDescription) : '')),
     image: typeof doc?.image === 'string' && doc.image.startsWith('data:image') ? doc.image : null,
     created: row?.created ?? null,
-    videos: playlistItems(doc),
+    videos,
+    ...(songs.length ? { songs } : {}),
     raw: (doc ?? {}) as Record<string, unknown>,
     removed: removed || undefined,
     category: num(doc?.category),
@@ -1127,6 +1332,8 @@ interface SummaryRecord {
 const summaryMem = new Lru<string, PlaylistSummary>(300);
 const summarySlot = limiter(3);
 const COVER_MAX = 480;
+/** What is kept of a playlist that changed since then says how many songs it has. */
+const SONGS_SINCE = Date.UTC(2026, 11, 27);
 
 /** A data: image URL as a webp of at most 480 px on its longer side (small ones stay as they are). */
 async function smallCover(dataUrl: string): Promise<string | null> {
@@ -1161,10 +1368,10 @@ async function smallCover(dataUrl: string): Promise<string | null> {
 async function summaryRecord(name: string, identifier: string, stamp: number): Promise<SummaryRecord> {
   const key = `${name}/${identifier}`;
   const kept = await idb.get<SummaryRecord>(`pl:${key}`);
-  if (kept && kept.stamp === stamp && Array.isArray(kept.refs)) return kept;
+  if (kept && kept.stamp === stamp && Array.isArray(kept.refs) && (kept.s.songs !== undefined || stamp < SONGS_SINCE)) return kept;
   return summarySlot(async () => {
     const { doc, removed } = await playlistBody(name, identifier);
-    const items = playlistItems(doc);
+    const { videos: items, songs } = playlistItems(doc);
     const category = finiteOrNull(doc?.category);
     const seasons = new Set(items.map((i) => i.season).filter((x) => x !== undefined)).size;
     const episodic = items.some((i) => i.season !== undefined || i.episode !== undefined);
@@ -1175,6 +1382,8 @@ async function summaryRecord(name: string, identifier: string, stamp: number): P
       s: {
         title: String(doc?.title || '').trim(),
         count: items.length,
+        songs: songs.length,
+        songCover: songs[0]?.at === 0 ? songs.find((x) => x.song.cover)?.song.cover : null,
         totalSec: Math.round(items.reduce((n, i) => n + (i.duration ?? 0), 0)),
         description: String(doc?.description || (typeof doc?.htmlDescription === 'string' ? htmlToPlainText(doc.htmlDescription) : '')).slice(0, 2000),
         first: items[0] ? { name: items[0].name, metadataId: items[0].metadataId } : null,
@@ -1197,7 +1406,7 @@ export const playlistVideos = async (name: string, identifier: string, stamp: nu
 /**
  * A playlist card's picture, exact count, length and kind, from one read of the playlist; kept on
  * this device until the playlist changes (`stamp` = its `updated`, else `created`). The cover is
- * the playlist's picture, else the first video's poster.
+ * the playlist's picture, else the first video's poster (`songCover`: the first song's picture).
  */
 export async function playlistSummary(name: string, identifier: string, stamp: number): Promise<PlaylistSummary> {
   const memKey = `${name}/${identifier}/${stamp}`;
@@ -1216,9 +1425,10 @@ export async function playlistSummary(name: string, identifier: string, stamp: n
   const first = left[0] ? { name: left[0].name, metadataId: left[0].metadataId } : refs.length ? null : rec.s.first;
   const count = refs.length ? rec.s.count - (refs.length - left.length) : rec.s.count;
   let image = rec.cover ? dataUrlToObjectUrl(rec.cover) : null;
+  const songCover = image ? null : rec.s.songCover;
   let late = false;
-  if (!image && first) image = await poster(first.name, first.metadataId).catch(() => ((late = true), null));
-  const out: PlaylistSummary = { ...rec.s, count, first, image };
+  if (!image && !songCover && first) image = await poster(first.name, first.metadataId).catch(() => ((late = true), null));
+  const out: PlaylistSummary = { ...rec.s, count, first, image, songCover };
   // Without its first video's picture yet: not kept, so the next look asks again.
   if (!late) summaryMem.set(memKey, out);
   return out;
@@ -1330,7 +1540,7 @@ interface PlaylistToPublish {
 /** The PLAYLIST resource of one of your playlists (`tag1: 'qtube_vid_'`). */
 export function playlistToSend(r: PlaylistToPublish) {
   const { name } = asName(r.name);
-  if (!r.identifier.startsWith(PLAYLIST_PREFIX)) throw new Error('That is not a Q-Tube playlist.');
+  if (!r.identifier.startsWith(PLAYLIST_PREFIX)) throw new Error(t('That is not a Q-Tube playlist.'));
   return { action: 'PUBLISH_QDN_RESOURCE' as const, name, service: 'PLAYLIST' as const, identifier: r.identifier, title: r.title, description: r.description, tag1: VIDEO_PREFIX, data64: r.data64 };
 }
 
@@ -1350,7 +1560,7 @@ export async function publishPlaylist(r: PlaylistToPublish): Promise<void> {
 /** Delete one of your playlists: an empty placeholder (`D`) under its owner, as Q-Tube deletes. The videos stay. */
 export async function deletePlaylist(name: string, identifier: string): Promise<void> {
   const own = asName(name);
-  if (!identifier.startsWith(PLAYLIST_PREFIX)) throw new Error('That is not a Q-Tube playlist.');
+  if (!identifier.startsWith(PLAYLIST_PREFIX)) throw new Error(t('That is not a Q-Tube playlist.'));
   await publish({ name: own.name, service: 'PLAYLIST', identifier, data64: DELETED_DATA64 });
   rememberPlaylist(own.name, identifier, null);
   forgetPlaylist(own.name, identifier);
@@ -1472,7 +1682,7 @@ export async function recentVideos(): Promise<RecentVideo[]> {
   const list = [...added, ...kept].sort((a, b) => b.created - a.created).slice(0, 6000);
   if (added.length || list.length !== kept.length) void idb.set('recent-videos-v2', list);
   // After a failed search the list is used as it is, and asked for again next time.
-  if (failed && !list.length) throw new Error('The node did not answer.');
+  if (failed && !list.length) throw new Error(t('The node did not answer.'));
   if (!failed) recentMemo = { at: Date.now(), list };
   return list;
 }
@@ -1500,17 +1710,19 @@ export async function likes(v: VideoRefInput): Promise<LikeSummary> {
   }
   const mine = myName()?.toLowerCase();
   const likers = all.filter((r) => r.type === 'LIKE').sort((a, b) => b.at - a.at).map(({ name, at }) => ({ name, at }));
+  const dislikers = all.filter((r) => r.type === 'DISLIKE').map((r) => r.name);
   return {
     likes: likers.length,
     likers,
-    dislikes: all.filter((r) => r.type === 'DISLIKE').length,
+    dislikes: dislikers.length,
+    dislikers,
     mine: (mine && all.find((r) => r.name.toLowerCase() === mine)?.type) || 'NEUTRAL',
   };
 }
 
 export async function like(v: VideoRefInput, type: LikeType): Promise<void> {
   const m = me();
-  if (type !== 'NEUTRAL' && isMine(v.name)) throw new Error('You cannot like your own video.');
+  if (type !== 'NEUTRAL' && isMine(v.name)) throw new Error(t('You cannot like your own video.'));
   const identifier = await likeIdentifier(v);
   await publish({ name: m.name, service: 'CHAIN_COMMENT', identifier, data64: toBase64(JSON.stringify({ likeType: type })), filename: 'like_metadata.json' });
   noteLike(identifier, m.name, type);
@@ -1555,7 +1767,7 @@ function sigOf(description: string | undefined | null): string | null {
 }
 
 const paidFor = (p: { amount: number; recipient?: string; timestamp: number }, creator: string | null, postedAt: number): boolean =>
-  Boolean(creator) && p.amount >= SUPERLIKE_MIN && p.recipient === creator && Math.abs(p.timestamp - postedAt) <= 180_000;
+  Boolean(creator) && p.amount >= SUPERLIKE_MIN && p.recipient === creator && Math.abs(p.timestamp - postedAt) <= PUBLISH_WITHIN_MS;
 
 async function readSuperlike(r: SearchRow, creator: string | null): Promise<SuperLike | null> {
   return (await readSuperlikeFull(r, creator))?.s ?? null;
@@ -1678,11 +1890,12 @@ export async function superlikeListings(v: VideoRefInput, strict = false): Promi
 /**
  * A video's Super Likes (all of them, up to SUPERLIKES_MOST), each checked against its payment, newest
  * first. With more than a page of them, the newest page is checked first and handed to `first`, so
- * they can show while the older ones are checked (each is a payment and a message to read).
+ * they can show while the older ones are checked (each is a payment and a message to read). With
+ * `strict` a search that fails throws: it does not mean that there are none.
  */
-export async function superlikes(v: VideoRefInput, first?: (newest: SuperLike[]) => void): Promise<SuperLike[]> {
+export async function superlikes(v: VideoRefInput, first?: (newest: SuperLike[]) => void, strict = false): Promise<SuperLike[]> {
   const creator = await ownerForCheck(v.name);
-  const rows = await superlikeListings(v);
+  const rows = await superlikeListings(v, strict);
   const check = async ({ r, legacy }: { r: SearchRow; legacy: boolean }): Promise<SuperLike | null> => {
     const x = await readSuperlikeFull(r, creator);
     // 39 characters can be shared by two videos of one slug: an old-key Super Like counts only
@@ -1718,47 +1931,67 @@ export async function resolveSuperlike(r: SearchRow): Promise<SuperLike | null> 
   return s && s.video ? s : null;
 }
 
-export async function sendSuperlike(v: VideoRefInput & { amount: number; comment: string; paid?: string | null; as?: string | null }): Promise<SuperLike> {
-  const m = asName(v.as);
+/** A Super Like for `v` from `as` (else the active name), ready to be sent. Throws when it cannot be sent at all. */
+export function newSuperlike(v: VideoRefInput, x: { amount: number; comment: string; as?: string | null }): NewSuperlike {
+  const { name, address } = asName(x.as);
   // Any of your names: the QORT would go back to your own account.
-  if (isMine(v.name)) throw new Error('You cannot Super Like your own video.');
-  const amount = Math.round(Number(v.amount) * 1e8) / 1e8;
-  if (!(amount >= SUPERLIKE_MIN)) throw new Error(`A Super Like is at least ${SUPERLIKE_MIN} QORT.`);
-  const comment = String(v.comment || '').trim().slice(0, SUPERLIKE_MESSAGE_MAX);
-  const creator = (await nameData(v.name))?.owner;
-  if (!creator) throw new Error(`“${v.name}” is not a registered name.`);
-  let signature = v.paid || '';
-  if (!signature) {
-    const tx = await qr<{ signature?: string }>({ action: 'SEND_COIN', coin: 'QORT', recipient: creator, amount });
-    signature = String(tx?.signature || '');
-    if (!signature) throw new Error('The payment did not go through.');
+  if (isMine(v.name)) throw new Error(t('You cannot Super Like your own video.'));
+  const amount = Math.round(Number(x.amount) * 1e8) / 1e8;
+  if (!(amount >= SUPERLIKE_MIN)) throw new Error(t('A Super Like is at least {n} QORT.', { n: SUPERLIKE_MIN }));
+  return {
+    identifier: `${SUPERLIKE_PREFIX}${qtubeHashNow(v.metadataId)}_${randomSuffix()}`,
+    address,
+    name,
+    video: { name: v.name, metadataId: v.metadataId },
+    amount,
+    comment: String(x.comment || '').trim().slice(0, SUPERLIKE_MESSAGE_MAX),
+  };
+}
+
+/** Pays for a Super Like: straight to the creator's account, once the user said yes in the host. */
+export async function paySuperlike({ video, amount }: NewSuperlike): Promise<Payment> {
+  let of = await nameData(video.name);
+  if (!of) {
+    // A node that did not answer is asked again, not remembered as "no such name".
+    nameDataCache.delete(video.name.toLowerCase());
+    of = await nameData(video.name);
   }
-  try {
-    const identifier = `${SUPERLIKE_PREFIX}${await qtubeHash(v.metadataId)}_${randomSuffix()}`;
-    await publish({
-      name: m.name,
-      service: 'BLOG_COMMENT',
-      identifier,
-      title: '',
-      description: `**sig:${signature};${SUPERLIKE_FOR}:${v.name}_${SUPERLIKE_SUFFIX};nm:${v.name.slice(0, 20)}**`,
-      tags: [SUPERLIKE_PREFIX],
-      filename: 'superlike_metadata.json',
-      data64: toBase64(
-        JSON.stringify({
-          comment,
-          transactionReference: signature,
-          notificationInformation: { name: v.name, identifier: v.metadataId, for: `${v.name}_${SUPERLIKE_SUFFIX}` },
-          about:
-            "Super likes are a way to support your favorite content creators. Attach a message to the Super like and have your message seen before normal comments. There is a minimum superLikeAmount for a Super like. Each Super like is verified before displaying to make there aren't any non-paid Super likes",
-        }),
-      ),
-    });
-    return { name: m.name, identifier, amount, comment, created: Date.now(), signature };
-  } catch (err) {
-    const e = new Error(`Your ${amount} QORT reached ${v.name}, but the Super Like message was not published: ${errorText(err)}`) as Error & { paid?: string };
-    e.paid = signature;
-    throw e;
-  }
+  if (!of?.owner) throw new PhraseError(phrase('“{name}” is not a registered name.', { name: video.name }));
+  const asked = Date.now();
+  const tx = await qr<{ signature?: string; timestamp?: number }>({ action: 'SEND_COIN', coin: 'QORT', recipient: of.owner, amount }).catch((e: unknown) => {
+    // It may have gone out all the same.
+    throw saysNoAnswer(errorText(e)) ? new NoAnswer(errorText(e)) : e;
+  });
+  const signature = String(tx?.signature || '');
+  // The host said yes, but not to what: nobody can tell from here that nothing was paid.
+  if (!signature) throw new NoAnswer('no signature');
+  // The time to publish the message runs from the payment's own time, where the host tells it.
+  const at = Number(tx?.timestamp);
+  const now = Date.now();
+  return { signature, at: at > asked - 60_000 && at <= now ? at : now };
+}
+
+/** Publishes the message of a paid Super Like. Gives back the time it has on QDN. */
+export async function publishSuperlike({ identifier, name, video, comment, paid }: NewSuperlike & { paid: Payment }): Promise<number> {
+  const done = await publish({
+    name: asName(name).name,
+    service: 'BLOG_COMMENT',
+    identifier,
+    title: '',
+    description: `**sig:${paid.signature};${SUPERLIKE_FOR}:${video.name}_${SUPERLIKE_SUFFIX};nm:${video.name.slice(0, 20)}**`,
+    tags: [SUPERLIKE_PREFIX],
+    filename: 'superlike_metadata.json',
+    data64: toBase64(
+      JSON.stringify({
+        comment,
+        transactionReference: paid.signature,
+        notificationInformation: { name: video.name, identifier: video.metadataId, for: `${video.name}_${SUPERLIKE_SUFFIX}` },
+        about:
+          "Super likes are a way to support your favorite content creators. Attach a message to the Super like and have your message seen before normal comments. There is a minimum superLikeAmount for a Super like. Each Super like is verified before displaying to make there aren't any non-paid Super likes",
+      }),
+    ),
+  });
+  return Number((done as { timestamp?: unknown } | null)?.timestamp) || Date.now();
 }
 
 export async function balance(): Promise<number | null> {
@@ -1770,7 +2003,7 @@ export async function balance(): Promise<number | null> {
 // ================================================================ deleting your own video
 
 export async function deleteVideo(v: { name: string; identifier: string }): Promise<void> {
-  if (!isMine(v.name)) throw new Error(`“${v.name}” is not one of your names.`);
+  if (!isMine(v.name)) throw new Error(t('“{name}” is not one of your names.', { name: v.name }));
   const metadataId = metaIdOf(v.identifier);
   const rec = await loadMeta(v.name, metadataId).catch(() => null);
   const ref = rec?.videoRef;
@@ -1799,7 +2032,7 @@ export function forgetPictures(name: string, metadataId: string): void {
   extractMem.delete(key);
 }
 
-/** Drops what this device keeps of a listing that was deleted: its details, poster and frames. */
+/** Drops what this device keeps of a listing that was deleted: its details, poster, frames and clip. */
 export function forgetListing(name: string, metadataId: string): void {
   const key = `${name}/${metadataId}`;
   metaMem.delete(key);
@@ -1808,6 +2041,7 @@ export function forgetListing(name: string, metadataId: string): void {
   forgetPictures(name, metadataId);
   void idb.del(`m:${key}`);
   void idb.del(`x:${key}`);
+  void idb.del(`c:${key}`);
 }
 
 // Found deleted anywhere: what this device keeps of it goes (lists filter it out themselves). One
@@ -1843,6 +2077,8 @@ interface Progress {
   cat?: number | null;
   sub?: number | null;
   genres?: readonly number[] | null;
+  /** It was opened in Podcasts: to go on with it is to listen (lib/continueListening.ts). */
+  pod?: boolean;
 }
 interface BookmarkVideo {
   name: string;
@@ -1889,7 +2125,7 @@ export async function history(): Promise<HistoryEntry[]> {
   return (list ?? []).filter((h) => !isGone(h.name, h.identifier)).map((h) => {
     const metadataId = metaIdOf(h.identifier);
     const p = prog[`${h.name}/${metadataId}`];
-    return { name: h.name, identifier: videoIdOf(metadataId), metadataId, title: p?.title || titleHint(h.name, metadataId) || prettyTitle(metadataId), position: p?.position ?? 0, duration: p?.duration ?? null, watchedAt: Math.max(h.watchedAt, p?.at ?? 0), category: p?.cat ?? null, subcategory: p?.sub, genres: p?.genres, published: publishedOf(h.created, h.watchedAt) };
+    return { name: h.name, identifier: videoIdOf(metadataId), metadataId, title: p?.title || titleHint(h.name, metadataId) || prettyTitle(metadataId), position: p?.position ?? 0, duration: p?.duration ?? null, watchedAt: Math.max(h.watchedAt, p?.at ?? 0), category: p?.cat ?? null, subcategory: p?.sub, genres: p?.genres, podcast: p?.pod, published: publishedOf(h.created, h.watchedAt) };
   });
 }
 
@@ -1905,7 +2141,7 @@ function inHistoryOrder<T>(job: () => Promise<T>): Promise<T> {
 const begunSignedOut = new Set<string>();
 
 let progressTimer: number | null = null;
-export async function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null }): Promise<HistoryEntry> {
+export async function saveProgress(v: LibraryVideo & { position: number; duration: number | null; created?: number | null; category?: number | null; podcast?: boolean }): Promise<HistoryEntry> {
   // Whose history it goes to is settled now: a sign-in may come in between.
   const progressKey = scoped('progress');
   const historyKey = scoped('watched-v1');
@@ -1919,7 +2155,8 @@ export async function saveProgress(v: LibraryVideo & { position: number; duratio
   if (signedOut) begunSignedOut.add(key);
   else if (!(was && was.position > v.position && isPeek(v))) begunSignedOut.delete(key);
   else if (begunSignedOut.has(key)) v = { ...v, position: was.position, duration: was.duration ?? v.duration };
-  prog[key] = { position: v.position, duration: v.duration, at: Date.now(), title: v.title, cat: v.category ?? was?.cat ?? null, sub: filed.subcategory ?? undefined, genres: filed.genres?.length ? filed.genres : undefined };
+  const now: Progress = { position: v.position, duration: v.duration, at: Date.now(), title: v.title, cat: v.category ?? was?.cat ?? null, sub: filed.subcategory ?? undefined, genres: filed.genres?.length ? filed.genres : undefined, pod: v.podcast || was?.pod || undefined };
+  prog[key] = now;
   // Keep the newest 400 resume points.
   const keys = Object.keys(prog);
   if (keys.length > 400) keys.sort((a, b) => prog[a].at - prog[b].at).slice(0, keys.length - 400).forEach((k) => delete prog[k]);
@@ -1933,7 +2170,7 @@ export async function saveProgress(v: LibraryVideo & { position: number; duratio
       await legacy.set(historyKey, [entry, ...list.filter((h) => !(h.name === v.name && metaIdOf(h.identifier) === v.metadataId))].slice(0, 200));
     }
   });
-  return { ...v, watchedAt: Date.now() };
+  return { ...v, category: now.cat, subcategory: now.sub, genres: now.genres, podcast: now.pod, watchedAt: Date.now() };
 }
 
 /** Takes videos out of the watch history (one, several at once, or all), with their resume points. */
@@ -2045,6 +2282,8 @@ export interface SavedList {
   title: string;
   videos: LibraryVideo[];
 }
+/** What a list is called on screen: Watch later is Q-Tube's own, so its name follows the language. */
+export const listTitle = (l: SavedList): string => (l.id === WATCH_LATER ? t('Watch later') : l.title);
 
 /** Watch later and your other saved lists (the original app's bookmark lists). */
 export async function savedLists(): Promise<SavedList[]> {
@@ -2225,9 +2464,9 @@ export interface SaveResult {
 }
 
 /** The browser could not keep the whole file (no room left on the device). */
-class NoRoom extends Error {
+class NoRoom extends PhraseError {
   constructor() {
-    super('This device has no room left to hold the whole file.');
+    super(phrase('This device has no room left to hold the whole file.'));
   }
 }
 
@@ -2298,22 +2537,22 @@ async function wholeFile(reader: ReadableStreamDefaultReader<Uint8Array>, first:
   return blob;
 }
 
-/** A video's sound as an .m4a file (MP4 videos with AAC sound; no re-encoding), titled inside as the video is. */
+/** A video's sound as a file of its own (MP4 videos, no re-encoding: .m4a, for songs also .mp3, .flac and .opus), titled inside as the video is. */
 export async function saveAudioFile(v: SaveRequest): Promise<SaveResult> {
   const url = videoSrc(v);
   v.onStage?.('fetch');
   v.onProgress?.(null);
   const { body, total } = await readFile(url, v);
-  const { mp4ToM4a } = await import('./audio');
-  const bytes = await mp4ToM4a(body, total || v.size || 0, v.onProgress, async (from) => new Response((await readFile(url, v, from)).body).arrayBuffer(), { title: v.title, artist: v.name });
+  const { soundOf } = await import('./audio');
+  const { bytes, ext, type } = await soundOf(body, total || v.size || 0, v.onProgress, async (from) => new Response((await readFile(url, v, from)).body).arrayBuffer(), { title: v.title, artist: v.name });
   const go = isGo();
-  const filename = fileNameFor(v.title, 'm4a', { host: go ? 'go' : 'hub', fallback: `Sound by ${v.name}` });
+  const filename = fileNameFor(v.title, ext, { host: go ? 'go' : 'hub', fallback: `Sound by ${v.name}` });
   // Cancelled while the sound was being put together: the host is not asked.
   if (v.signal?.aborted) throw aborted();
   v.onStage?.('save');
   v.onProgress?.(null);
-  await saveBlob(new Blob([bytes as BlobPart], { type: 'audio/mp4' }), filename);
-  return { filename, where: go ? goFolderFor('audio/mp4') : null, hostNotes: go && bytes.length > GO_NOTES_ABOVE, written: false };
+  await saveBlob(new Blob([bytes as BlobPart], { type }), filename);
+  return { filename, where: go ? goFolderFor(type) : null, hostNotes: go && bytes.length > GO_NOTES_ABOVE, written: false };
 }
 
 const videoFallback = (v: { name: string }) => `Video by ${v.name}`;

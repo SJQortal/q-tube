@@ -1,4 +1,5 @@
 // Ported from Subscreen src/utils/titleEdit.ts @ ee4455e; keep in step with it.
+import type { HoverClip } from '../../hoverClip';
 import { objectToBase64 } from '../qapp';
 import { isQtubeCategory, isSubscreenCategory } from '../constants/categories';
 import { QTUBE_VIDEO_BASE } from '../constants/qdn';
@@ -280,6 +281,8 @@ export interface VideoFileReplacement {
   /** New hover frames; empty when none could be read (the cover is used, like a fresh publish). */
   extracts: string[];
   readable: boolean;
+  /** Q-Tube: the new file's hover clip (lib/hoverClip.ts), when one could be made. */
+  hoverClip?: HoverClip | null;
 }
 
 export type VideoFileTarget = { ok: true; ref: TitleRef } | { ok: false; message: string };
@@ -334,7 +337,7 @@ function fileExtension(file: File) {
  * else in `edited` is kept. The cover stays unless it was the old first hover frame
  * (an automatic cover) and the user did not pick a new one in this edit. With no
  * readable frames the old file's snapshots are dropped for copies of the cover (as a
- * fresh publish does), and the runtime is unknown (0).
+ * fresh publish does), and the runtime is unknown (0). Q-Tube: the old file's hover clip goes.
  */
 export function withReplacedVideoFile(
   raw: EditedVideoDocument,
@@ -350,6 +353,8 @@ export function withReplacedVideoFile(
   next.duration = replacement.duration > 0 ? replacement.duration : 0;
   if (replacement.quality) next.quality = replacement.quality;
   else delete next.quality;
+  if (replacement.hoverClip) next.hoverClip = replacement.hoverClip;
+  else delete next.hoverClip;
   const frames = replacement.extracts.filter((frame) => typeof frame === 'string' && frame);
   if (frames.length) {
     next.extracts = frames;
@@ -430,6 +435,8 @@ export function filePatchFromDocument(next: EditedVideoDocument): CatalogItemPat
     quality: finiteOrUndefined(next.quality),
     listedQuality: listingQuality(next),
     videoCodec: rawText(next.videoCodec).trim().toLowerCase() || undefined,
+    // Q-Tube: the clip kept here is the old file's until the listing is read again.
+    hoverClip: false,
     ...(extracts.length ? { extracts } : {}),
   };
 }

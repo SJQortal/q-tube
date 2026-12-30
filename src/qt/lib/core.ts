@@ -2,6 +2,7 @@
 // (no request round-trip through the UI that hosts the app), writes go through qortalRequest so the
 // user approves them. Everything here is cached, de-duplicated and rate limited.
 import { createStore, del, get, set, type UseStore } from 'idb-keyval';
+import { t } from './i18n.ts';
 import { nodeFetch } from './nodeFetch.ts';
 import { sha256 } from './sha256.ts';
 
@@ -38,15 +39,16 @@ export class Lru<K, V> {
  * Run at most `n` tasks at once; the rest wait their turn: newest first, so what you look at now
  * wins, or with `oldestFirst` in the order asked.
  */
-export function limiter(n: number, oldestFirst = false) {
+export function limiter(n: number | (() => number), oldestFirst = false) {
   let active = 0;
   const queue: (() => void)[] = [];
   const next = () => {
-    if (active >= n) return;
-    const job = oldestFirst ? queue.shift() : queue.pop();
-    if (!job) return;
-    active++;
-    job();
+    const most = typeof n === 'number' ? n : n();
+    while (active < most && queue.length) {
+      const job = oldestFirst ? queue.shift()! : queue.pop()!;
+      active++;
+      job();
+    }
   };
   return <T>(fn: () => Promise<T>): Promise<T> =>
     new Promise<T>((resolve, reject) => {
@@ -85,7 +87,19 @@ export const atMost = (ms: number, p: Promise<unknown>): Promise<void> =>
     p.then(done, done);
   });
 
-const readSlot = limiter(8);
+let waitingVideos = 0;
+/**
+ * A video waits for its bytes: until the returned function is called, the page asks for less at once.
+ * A browser opens six connections to a host, and gives the video the last one: behind a list of a
+ * thousand small requests and its pictures it would start much later on a slow node.
+ */
+export function videoFirst(): () => void {
+  waitingVideos++;
+  return () => {
+    waitingVideos--;
+  };
+}
+const readSlot = limiter(() => (waitingVideos ? 3 : 5));
 /**
  * Work in the background (Revs made ready on Home) has four places of its own, so a node slow to
  * fetch files never holds up what the page itself reads (a browser opens six connections to a
@@ -102,21 +116,21 @@ export type Lane = 'page' | 'background' | 'check';
 /** GET from the node with a timeout. */
 export async function request(path: string, timeoutMs = 20_000): Promise<Response> {
   const ctrl = new AbortController();
-  const t = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     return await nodeFetch(path, { signal: ctrl.signal });
   } catch (e) {
-    if (ctrl.signal.aborted) throw new Error('The node did not answer in time.', { cause: e });
+    if (ctrl.signal.aborted) throw new Error(t('The node did not answer in time.'), { cause: e });
     throw e;
   } finally {
-    clearTimeout(t);
+    clearTimeout(timer);
   }
 }
 
 export async function getJson<T>(path: string, timeoutMs?: number, lane: Lane = 'page'): Promise<T> {
   return (lane === 'background' ? backgroundSlot : readSlot)(async () => {
     const res = await request(path, timeoutMs);
-    if (!res.ok) throw new HttpError(res.status, `The node answered ${res.status}.`);
+    if (!res.ok) throw new HttpError(res.status, t('The node answered {status}.', { status: res.status }));
     return (await res.json()) as T;
   });
 }
@@ -217,6 +231,8 @@ export function search(params: Record<string, string | number | boolean | string
   if (searchInflight.size > 200) searchInflight.delete(searchInflight.keys().next().value as string);
   return p;
 }
+/** Something was published: what was found just before it does not have it, and is no answer any more. */
+export const searchAnew = (): void => searchInflight.clear();
 
 /** A node that has them answers at once. One that takes longer is looking for them on the network. */
 const DETAILS_MS = 8_000;
@@ -324,7 +340,7 @@ const FETCH_LIMIT_MS = 48 * 3600_000;
 
 export async function qr<T = unknown>(req: Record<string, unknown>): Promise<T> {
   let fn = qortalFn();
-  if (!fn) throw new Error('Open Q-Tube in Qortal Hub or Qortal GO to do this.');
+  if (!fn) throw new Error(t('Open Q-Tube in Qortal Hub or Qortal GO to do this.'));
   if (req.action === 'SAVE_FILE' && req.location && typeof qortalRequestWithTimeout === 'function') {
     fn = (r) => qortalRequestWithTimeout(r as never, FETCH_LIMIT_MS);
   }
@@ -337,7 +353,7 @@ export async function qr<T = unknown>(req: Record<string, unknown>): Promise<T> 
       if (typeof e === 'string') throw new Error(e);
       if (e && typeof e === 'object' && e.cancelled) throw new Error('Cancelled');
       // (What the host says about the files of a publish goes along.)
-      throw Object.assign(new Error(typeof e?.message === 'string' && e.message ? e.message : typeof (r as { message?: unknown }).message === 'string' ? String((r as { message?: unknown }).message) : `${HOST} did not do this request.`), { error: e });
+      throw Object.assign(new Error(typeof e?.message === 'string' && e.message ? e.message : typeof (r as { message?: unknown }).message === 'string' ? String((r as { message?: unknown }).message) : t('{app} did not do this request.', { app: HOST })), { error: e });
     }
     return r;
   } finally {
@@ -354,7 +370,10 @@ export function toBase64(text: string): string {
 
 // ---------------------------------------------------------------- hashing (same as qapp-core)
 
-export async function qtubeHash(text: string, length = 20): Promise<string> {
+export const qtubeHash = async (text: string, length = 20): Promise<string> => qtubeHashNow(text, length);
+
+/** The same, for what cannot wait. */
+export function qtubeHashNow(text: string, length = 20): string {
   let s = '';
   sha256(text).forEach((b) => (s += String.fromCharCode(b)));
   return btoa(s).replace(/\+/g, '.').replace(/\//g, '~').replace(/_/g, '!').replace(/=+$/, '').slice(0, length);
@@ -382,7 +401,10 @@ export function dataUrlToObjectUrl(dataUrl: string | undefined | null): string |
   }
 }
 
+/** A piece of an address, which anybody can have written. ("." and ".." would lead to another one.) */
+const piece = (x: string) => (/^\.\.?$/.test(x) ? `${x}%20` : enc(x));
+
 /** The node's address for a file, for <video src> and <img src>. */
 export function resourceUrl(service: string, name: string, identifier: string, opts: { async?: boolean } = {}): string {
-  return `/arbitrary/${service}/${enc(name)}/${enc(identifier)}${opts.async ? '?async=true' : ''}`;
+  return `/arbitrary/${piece(service)}/${piece(name)}/${piece(identifier)}${opts.async ? '?async=true' : ''}`;
 }

@@ -5,23 +5,30 @@
 // the playlist itself, so links and Back keep working while shuffled.
 import { videoAttr } from '../lib/longPress';
 import clsx from 'clsx';
-import { ChevronDown, ChevronUp, ListVideo, Pencil, Play, Repeat, RotateCcw, Share2, Shuffle, SkipForward, Tv } from 'lucide-react';
+import { ChevronDown, ChevronUp, Headphones, ListMusic, ListVideo, Pencil, Play, Repeat, RotateCcw, Share2, Shuffle, SkipForward, Tv } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { duration } from '../lib/format';
+import { inEveryGenre, MUSIC } from '../lib/genres';
 import { useHold, useKeep } from '../lib/gone';
+import { t, tc, tn } from '../lib/i18n.ts';
+import { playSongs } from '../lib/music/player';
+import { songOfVideo } from '../lib/music/videoSong';
+import { playlistLink } from './playlist/actions';
+import { playlistCount } from '../lib/playlistSongs.ts';
 import { listedPlace, shownOrder } from '../lib/playlistOrder.ts';
 import { goOnTo } from '../lib/startPlace.ts';
 import { useCard, useHistory, usePlaceState } from '../lib/queries';
 import { copyAndSay } from '../lib/clipboard';
 import { channelPath, Link, navigate, playlistPath, setQuery, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
-import { isMine } from '../lib/service';
-import { toast, useUi, writingOnPage } from '../lib/store';
+import { isMine, titleHint } from '../lib/service';
+import { toast, useUi } from '../lib/store';
 import { useRunsPast } from '../lib/useRunsPast';
 import type { HistoryEntry, Playlist, PlaylistItem } from '../lib/types';
 import { WatchPage } from '../pages/Watch';
 import { CommentCount } from './CommentCount';
 import { LikeCount } from './LikeCount';
+import { T } from './T';
 import { Avatar, Button, Switch } from './ui';
 import { Thumb, useVisible } from './VideoCard';
 import '../styles/upnext.css';
@@ -84,7 +91,6 @@ export interface PlaylistUi {
   Queue: (p: { nav: PlaylistNav; actions?: ReactNode }) => ReactNode;
   Bar: (p: { nav: PlaylistNav; actions?: ReactNode }) => ReactNode;
   End: (p: { nav: PlaylistNav; onClose: () => void }) => ReactNode;
-  Skip: (p: { onSkip: () => void; onCancel: () => void }) => ReactNode;
 }
 
 /**
@@ -214,10 +220,10 @@ function watchedLast(pl: Playlist, history: HistoryEntry[], opened: number): num
   let best: number | null = null;
   let newest = 0;
   pl.videos.forEach((v, i) => {
-    const t = at.get(`${v.name.toLowerCase()}/${v.metadataId}`);
-    if (t == null || t <= newest || (i === 0 && opened === 0)) return;
+    const when = at.get(`${v.name.toLowerCase()}/${v.metadataId}`);
+    if (when == null || when <= newest || (i === 0 && opened === 0)) return;
     best = i;
-    newest = t;
+    newest = when;
   });
   return best === opened ? null : best;
 }
@@ -237,18 +243,27 @@ function entryTitle(v: PlaylistItem, cardTitle?: string | null): string {
   return v.label || v.episodeTitle || v.playlistTitle || cardTitle || v.title;
 }
 
-const playlistShareLink = (pl: Playlist, index: number) => `qortal://APP/Q-Tube/playlist/${encodeURIComponent(pl.name)}/${encodeURIComponent(pl.identifier)}?i=${index}`;
+const playlistShareLink = (pl: Playlist, index: number) => `${playlistLink(pl, pl.songs?.length)}?i=${index}`;
 
 /** The playlist header's Share: the playlist's link, at the video playing. */
 function copyPlaylistLink(pl: Playlist, index: number) {
-  copyAndSay(playlistShareLink(pl, index), () => toast.success('Playlist link copied', 'It opens the playlist at this video.'));
+  copyAndSay(playlistShareLink(pl, index), () => toast.success(t('Playlist link copied'), t('It opens the playlist at this video.')));
 }
 
 /** "S1 · E3" for an entry of a series (null when it names no season or episode). */
 function episodeTag(v: PlaylistItem): string | null {
   if (v.season == null && v.episode == null) return null;
-  const kind = v.episodeKind === 'chapter' ? 'Ch' : v.episodeKind === 'part' ? 'Pt' : 'E';
-  return [v.season != null ? `S${v.season}` : null, v.episode != null ? `${kind}${v.episode}` : null].filter(Boolean).join(' · ');
+  const n = v.episode ?? '';
+  const episode = v.episodeKind === 'chapter' ? tc('short for chapter', 'Ch{n}', { n }) : v.episodeKind === 'part' ? tc('short for part', 'Pt{n}', { n }) : `E${n}`;
+  return [v.season != null ? `S${v.season}` : null, v.episode != null ? episode : null].filter(Boolean).join(' · ');
+}
+
+/** The playlist in the music player, from the open video on (deleted ones, not in `videos`, left out). */
+function listen({ pl, index }: PlaylistNav, videos: readonly PlaylistItem[]) {
+  playSongs(
+    videos.map((v) => songOfVideo({ name: v.name, metadataId: v.metadataId, title: entryTitle(v, titleHint(v.name, v.metadataId)) })),
+    { start: Math.max(0, videos.indexOf(pl.videos[index])) },
+  );
 }
 
 /** Opens the Premium playlist editor on this playlist (the request shape of its studio kind). */
@@ -288,8 +303,8 @@ function PlaylistHeader({ nav, actions }: { nav: PlaylistNav; actions?: ReactNod
           <span className="truncate">{pl.name}</span>
         </Link>
         <div className="pl-head-meta faint">
-          {seasons >= 2 ? `${seasons} seasons · ` : ''}
-          {count === 1 ? '1 video' : `${count} videos`}
+          {seasons >= 2 ? `${tn(seasons, '{n} season', '{n} seasons')} · ` : ''}
+          {playlistCount(count, pl.songs?.length)}
           {totalSec > 0 ? ` · ${duration(totalSec)}` : ''}
           {pl.year ? ` · ${pl.year}` : ''}
         </div>
@@ -300,33 +315,44 @@ function PlaylistHeader({ nav, actions }: { nav: PlaylistNav; actions?: ReactNod
         )}
         {descLong && (
           <button type="button" className="pl-head-more" onClick={() => setMore((v) => !v)}>
-            {more ? 'Show less' : 'Show more'}
+            {more ? t('Show less') : t('Show more')}
           </button>
         )}
       </div>
       <div className="pl-head-actions">
         {resume != null ? (
           <Button size="sm" variant="primary" icon={<Play />} onClick={() => nav.go(resume, { resume: true })}>
-            {resumeAt ? `Continue at ${resumeAt}` : 'Continue'}
+            {resumeAt ? tc('its number in the playlist', 'Continue at {n}', { n: resumeAt }) : t('Continue')}
           </Button>
         ) : (
           <Button size="sm" variant="primary" icon={<Play />} onClick={() => nav.go(firstPlayable(nav, keep))}>
-            Play all
+            {t('Play all')}
           </Button>
         )}
         <Button size="sm" icon={<Shuffle />} className={clsx(nav.shuffle && 'on')} aria-pressed={Boolean(nav.shuffle)} onClick={() => nav.setShuffle(!nav.shuffle)}>
-          Shuffle
+          {t('Shuffle')}
         </Button>
         <Button size="sm" icon={<Repeat />} className={clsx(nav.loop && 'on')} aria-pressed={nav.loop} onClick={() => nav.setLoop(!nav.loop)}>
-          Loop
+          {tc('play it again and again', 'Loop')}
         </Button>
-        <Button size="sm" icon={<Share2 />} aria-label="Share: copy playlist link" data-tip="Copy playlist link" onClick={() => nav.copyLink()}>
-          Share
+        {pl.songs?.length ? (
+          <Button size="sm" icon={<ListMusic />} onClick={() => navigate(playlistPath(pl.name, pl.identifier))}>
+            {t('Open this playlist')}
+          </Button>
+        ) : (
+          inEveryGenre(pl, [MUSIC]) && (
+            <Button size="sm" icon={<Headphones />} data-tip={t('Play it in the music player')} onClick={() => listen(nav, videos)}>
+              {tc('verb', 'Listen')}
+            </Button>
+          )
+        )}
+        <Button size="sm" icon={<Share2 />} aria-label={t('Share: copy playlist link')} data-tip={t('Copy playlist link')} onClick={() => nav.copyLink()}>
+          {tc('verb', 'Share')}
         </Button>
         {actions}
         {isMine(pl.name) && (
           <Button size="sm" icon={<Pencil />} onClick={() => editPlaylist(pl)}>
-            Edit
+            {tc('verb', 'Edit')}
           </Button>
         )}
       </div>
@@ -350,7 +376,7 @@ function QueueEntry({ nav, i, n, current, activeRef }: { nav: PlaylistNav; i: nu
     <Link ref={current ? activeRef : undefined} to={nav.pathOf(i)} className={clsx('side-item', current && 'current')} aria-current={current ? 'true' : undefined} data-i={i} data-video={videoAttr(v.name, v.metadataId)} onClick={nav.markMoved}>
       <span className="queue-n">{current ? '▶' : n}</span>
       <div ref={thumb}>
-        <Thumb name={v.name} metadataId={v.metadataId} visible={visible && !held} hoverable extracts={card?.extracts ?? 0} durationSec={v.duration ?? card?.duration} />
+        <Thumb name={v.name} metadataId={v.metadataId} visible={visible && !held} hoverable extracts={card?.extracts ?? 0} clip={card?.clip} durationSec={v.duration ?? card?.duration} />
       </div>
       <div style={{ minWidth: 0 }}>
         <div className="t clamp-2">{entryTitle(v, card?.title)}</div>
@@ -396,10 +422,10 @@ function QueueList({ nav }: { nav: PlaylistNav }) {
   return (
     <>
       {grouped && (
-        <div className="chips pl-seasons" role="group" aria-label="Seasons">
+        <div className="chips pl-seasons" role="group" aria-label={t('Seasons')}>
           {seasons.map((s) => (
             <button key={s} type="button" className="chip" aria-pressed={pl.videos[index]?.season === s} onClick={() => jump(s)}>
-              Season {s}
+              {t('Season {n}', { n: s })}
             </button>
           ))}
         </div>
@@ -413,7 +439,7 @@ function QueueList({ nav }: { nav: PlaylistNav }) {
             <div key={`${v.name}/${v.metadataId}/${i}`} className="pl-row">
               {head != null && (
                 <div className="side-sep pl-season" data-season={head}>
-                  Season {head}
+                  {t('Season {n}', { n: head })}
                 </div>
               )}
               <QueueEntry nav={nav} i={i} n={k + 1} current={i === index} activeRef={active} />
@@ -431,20 +457,20 @@ function QueueHead({ nav }: { nav: PlaylistNav }) {
     <div className="queue-head">
       <ListVideo />
       <div style={{ minWidth: 0 }} className="grow">
-        <b style={{ display: 'block', lineHeight: 1.25 }}>Up next in this playlist</b>
+        <b style={{ display: 'block', lineHeight: 1.25 }}>{t('Up next in this playlist')}</b>
         <span className="faint" style={{ fontSize: 12 }}>
           {at + 1}/{shown.length}
-          {nav.shuffle ? ' · shuffled' : ''}
-          {nav.loop ? ' · loop' : ''}
+          {nav.shuffle ? ` · ${t('shuffled')}` : ''}
+          {nav.loop ? ` · ${tc('is on', 'loop')}` : ''}
         </span>
       </div>
-      <span className="row gap-6 faint" style={{ fontSize: 12.5 }} data-tip="Play the next video of the playlist when one ends">
-        Autoplay
-        <Switch checked={nav.autoplay} onChange={nav.setAutoplay} label="Autoplay the playlist" />
+      <span className="row gap-6 faint" style={{ fontSize: 12.5 }} data-tip={t('Play the next video of the playlist when one ends')}>
+        {t('Autoplay')}
+        <Switch checked={nav.autoplay} onChange={nav.setAutoplay} label={t('Autoplay the playlist')} />
       </span>
       {next != null && (
-        <Button size="sm" variant="ghost" icon={<SkipForward />} onClick={() => nav.go(next)} aria-label="Next video">
-          Next
+        <Button size="sm" variant="ghost" icon={<SkipForward />} onClick={() => nav.go(next)} aria-label={t('Next video')}>
+          {t('Next')}
         </Button>
       )}
     </div>
@@ -509,21 +535,21 @@ function PlaylistEnd({ nav, onClose }: { nav: PlaylistNav; onClose: () => void }
   const { pl } = nav;
   const keep = useKeep();
   return (
-    <div className="pl-end" role="dialog" aria-label="End of the playlist">
+    <div className="pl-end" role="dialog" aria-label={t('End of the playlist')}>
       <div className="pl-end-card">
-        <div className="faint">End of the playlist</div>
+        <div className="faint">{t('End of the playlist')}</div>
         <div className="pl-end-title clamp-2">{pl.title}</div>
         <div className="pl-end-actions">
-          <Button size="sm" variant="primary" icon={<RotateCcw />} aria-label="Replay playlist" onClick={() => nav.go(firstPlayable(nav, keep))}>
+          <Button size="sm" variant="primary" icon={<RotateCcw />} aria-label={t('Replay playlist')} onClick={() => nav.go(firstPlayable(nav, keep))}>
             <span>
-              Replay<span className="pl-end-long"> playlist</span>
+              <T text="Replay<long> playlist</long>" tags={{ long: (x) => <span className="pl-end-long">{x}</span> }} />
             </span>
           </Button>
           <Button size="sm" icon={<Tv />} className="pl-end-from" onClick={() => navigate(channelPath(pl.name))}>
-            <span className="truncate">More from {pl.name}</span>
+            <span className="truncate">{t('More from {name}', { name: pl.name })}</span>
           </Button>
-          <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close">
-            Close
+          <Button size="sm" variant="ghost" onClick={onClose} aria-label={t('Close')}>
+            {t('Close')}
           </Button>
         </div>
       </div>
@@ -531,47 +557,7 @@ function PlaylistEnd({ nav, onClose }: { nav: PlaylistNav; onClose: () => void }
   );
 }
 
-/** "Skipping unavailable video · Cancel", counting down over the player. */
-function SkipNotice({ onSkip, onCancel }: { onSkip: () => void; onCancel: () => void }) {
-  const [left, setLeft] = useState(SKIP_AFTER_S);
-  const skip = useRef(onSkip);
-  const cancel = useRef(onCancel);
-  useEffect(() => {
-    skip.current = onSkip;
-    cancel.current = onCancel;
-  });
-  useEffect(() => {
-    // As at the end of a video: a comment being written holds the count (the next entry would put
-    // its comments in place of these), and once it is posted or left the playlist waits.
-    let wrote = false;
-    const t = window.setInterval(() => {
-      if (writingOnPage()) {
-        wrote = true;
-        setLeft(SKIP_AFTER_S);
-      } else if (wrote) {
-        clearInterval(t);
-        cancel.current();
-      } else setLeft((n) => n - 1);
-    }, 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    if (left <= 0) skip.current();
-  }, [left]);
-  return (
-    <div className="pl-skip" role="status">
-      <span>Skipping unavailable video{left > 0 ? ` in ${left}` : '…'}</span>
-      <Button size="sm" variant="ghost" onClick={onCancel}>
-        Cancel
-      </Button>
-    </div>
-  );
-}
-
-/** An unavailable entry is skipped after this long. */
-const SKIP_AFTER_S = 6;
-
-const UI: PlaylistUi = { Queue: PlaylistQueue, Bar: PlaylistBar, End: PlaylistEnd, Skip: SkipNotice };
+const UI: PlaylistUi = { Queue: PlaylistQueue, Bar: PlaylistBar, End: PlaylistEnd };
 
 /** The Watch page of the playlist's entry `index` (see usePlaylistNav). */
 export function PlaylistWatch({ pl, index, at = null, listed = pl.videos.length }: { pl: Playlist; index: number; at?: readonly number[] | null; listed?: number }) {

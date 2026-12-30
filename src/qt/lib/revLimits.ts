@@ -1,6 +1,7 @@
 // How long and how big a video Rev may be, as Torq sets it, and how Quick Rev records one that
 // fits. Pure (no page, no node), so scripts/test-rev-limits.mjs tests it on its own; lib/rev.ts
 // uses it when it reads Revs and when it checks a video before posting.
+import { locale, t } from './i18n.ts';
 
 /** A video Rev is up to 3 minutes long. */
 export const REV_MAX_MS = 180_000;
@@ -35,8 +36,13 @@ export const revLengthAllowed = (ms: number) =>
  */
 export function sizeText(size: number): string {
   const mb = Math.max(0, size) / (1024 * 1024);
-  if (mb >= 1024) return `${(Math.ceil((mb / 1024) * 10) / 10).toFixed(1)} GB`;
-  return `${(Math.ceil(mb * 10) / 10).toFixed(1)} MB`;
+  const tenths = (n: number) =>
+    (Math.ceil(n * 10) / 10).toLocaleString(locale(), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+      useGrouping: false,
+    });
+  return mb >= 1024 ? `${tenths(mb / 1024)} GB` : `${tenths(mb)} MB`;
 }
 
 /**
@@ -59,14 +65,28 @@ export function revVideoProblem(v: {
   size: number;
 }): string | null {
   if (!Number.isFinite(v.durationMs) || v.durationMs <= 0)
-    return "This video's length couldn't be read. Try another video.";
+    return t("This video's length couldn't be read. Try another video.");
   if (v.durationMs > REV_HARD_MAX_MS)
-    return `This video is ${clock(v.durationMs)} long. A Rev can be up to ${clock(REV_MAX_MS)}.`;
+    return t('This video is {length} long. A Rev can be up to {most}.', {
+      length: clock(v.durationMs),
+      most: clock(REV_MAX_MS),
+    });
   if (v.size > REV_MAX_BYTES) {
     const fit = revFitMs(v);
-    const fits =
-      fit >= 1000 ? `, which at this quality is about ${clock(fit)}` : '';
-    return `This video is ${clock(v.durationMs)} long and ${sizeText(v.size)}. A Rev can be at most ${Math.round(REV_MAX_BYTES / 1024 / 1024)} MB${fits}. Record a shorter clip or a lower resolution.`;
+    const is = {
+      length: clock(v.durationMs),
+      size: sizeText(v.size),
+      most: `${Math.round(REV_MAX_BYTES / 1024 / 1024)} MB`,
+    };
+    return fit >= 1000
+      ? t(
+          'This video is {length} long and {size}. A Rev can be at most {most}, which at this quality is about {fit}. Record a shorter clip or a lower resolution.',
+          { ...is, fit: clock(fit) }
+        )
+      : t(
+          'This video is {length} long and {size}. A Rev can be at most {most}. Record a shorter clip or a lower resolution.',
+          is
+        );
   }
   return null;
 }

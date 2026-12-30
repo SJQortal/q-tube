@@ -4,34 +4,41 @@
 // tips and comment threads are Subscreen's, so both apps show the same ones.
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, Clock, Copy, Download, Film, Layers, Loader2, Pause, Pencil, Play, RotateCcw, RotateCw, Tags, Tv, Video, X } from 'lucide-react';
+import { Captions, Check, Clock, Copy, Download, Film, Layers, Loader2, Pause, Pencil, Play, RotateCcw, RotateCw, Tags, Tv, Video, X } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { HoverClip } from '../../components/HoverClip';
 import { QdnLoader } from '../../components/QdnLoader';
 import { LikersLine } from '../../components/Likers';
 import { PagePlayer } from '../../components/PagePlayer';
 import type { QPlayerHandle } from '../../components/QPlayer';
 import { Comments, LikeBar, SuperLikeButton, SuperLikes, type SupportItem } from '../../components/QSocial';
 import { RichText } from '../../components/RichText';
+import { OpenInSource } from '../../components/SourceLink';
+import { canHover, useHover } from '../../lib/useHover';
 import { useRunsPast } from '../../lib/useRunsPast';
 import { openPlaylistEditor } from '../../components/playlist/actions';
 import { Avatar, Banner, Button, Skeleton } from '../../components/ui';
 import { copyAndSay } from '../../lib/clipboard';
 import { isGo } from '../../lib/core';
 import { downloadVideo } from '../../lib/downloadVideo';
-import { parseChapters } from '../../lib/format';
+import { shownTitle } from '../../lib/episodeCode';
+import { bytes, parseChapters } from '../../lib/format';
+import { t, tc, tn } from '../../lib/i18n.ts';
 import { scrollMotion } from '../../lib/motion';
 import { fetchRawVideoDocument } from '../../lib/metaDoc';
 import { leaveWatch, useMinimizeGesture } from '../../lib/minimize';
 import { setActivePlayer } from '../../lib/playerBus';
-import { keepInBar, usePlayerHost } from '../../lib/playerHost';
+import { holdBack, keepInBar, usePlayerHost } from '../../lib/playerHost';
 import { useCard, useResourceStatus, useSession, useToggleSaved, useWatchLater } from '../../lib/queries';
 import { useKeep } from '../../lib/gone';
 import { letGoRef } from '../../lib/letGo';
-import { channelPath, Link, navigate, setQuery, watchPath } from '../../lib/router';
+import { channelPath, Link, madeAnew, navigate, playlistPath, setQuery, useRoute, watchPath } from '../../lib/router';
 import { useTitleTips, useTrailer } from '../../lib/screenQueries';
 import type { SaveStage } from '../../lib/saveNotes';
 import { isMine, videoSrc } from '../../lib/service';
+import { sourceTarget } from '../../lib/sources/links';
 import { errorText, toast, useSettings, useUi } from '../../lib/store';
+import { canStart } from '../../lib/streaming.ts';
 import { CATEGORY_MOVIES, CATEGORY_SERIES, isScreenCategory, peekGroupedSeries, screenTitlePath, seriesForEpisode, titleKey, videoTitleRef, type CatalogItem, type TitleRef, type VideoRef } from '../../lib/subscreen';
 import { genreTags } from '../../lib/genres';
 import { formatDuration, formatQuality, formatTimeLeft, resolveCatalogQuality, titleRuntime } from '../../lib/subscreen/utils/media';
@@ -43,6 +50,8 @@ import { episodeRef, sameDocument } from '../../lib/subscreen/utils/titleOwnersh
 import { threadFor, type CommentThread, type ThreadSource } from '../../lib/threads';
 import type { VideoDetail } from '../../lib/types';
 import { goOnTo, startPlace } from '../../lib/startPlace.ts';
+import { openSubtitles, useSubtitleRows } from '../../lib/subtitles/find';
+import { useSubtitleTarget } from '../../lib/subtitles/target';
 import { watchedShare } from '../../lib/watched.ts';
 import { queueKey, useWatchQueue, type QueuedVideo, type WatchQueue } from '../../lib/watchQueue';
 import { PosterArt, progressFor, useProgressMap } from '../shared';
@@ -50,7 +59,7 @@ import { CastCrew } from './CastCrew';
 import { EpisodeGrid } from './EpisodeGrid';
 import { CollectionRows, MoreInCategory, MoreLikeThis, MoreSeriesOnTap } from './MoreLikeThis';
 import { RatingBlock } from './RatingBlock';
-import { bareVideo, episodeCode, episodeName, listingKey, listingOfEpisode, listingOfRef, useImageShape, useResumeEpisode, useTitleCredits, useTitleResult } from './titleData';
+import { bareVideo, episodeCode, episodeName, isOnlyCode, listingKey, listingOfEpisode, listingOfRef, useImageShape, useResumeEpisode, useTitleCredits, useTitleResult } from './titleData';
 import { useStagePlayback, type StagePlayback, type StageTarget } from './useStagePlayback';
 import '../../styles/screen.css';
 import '../../styles/screen-title.css';
@@ -65,51 +74,27 @@ const realPublishers = (item: CatalogItem) => publisherNames(item).filter((n) =>
 /** "12 min left"; "Watched · 1 min left" for one whose card shows it as finished but that was not left in its last seconds. */
 function timeLeftOf(resume: { position: number; duration: number | null }): string {
   const left = resume.duration ? formatTimeLeft(resume.duration - resume.position) : '';
-  return left && watchedShare(resume.position, resume.duration) === 1 ? `Watched · ${left}` : left || '';
+  return left && watchedShare(resume.position, resume.duration) === 1 ? `${tc('a video', 'Watched')} · ${left}` : left || '';
 }
 
 // ---------------------------------------------------------------- the stage (player and backdrop)
 
-const canHover = () => Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
-
 /**
  * The picture behind the play button: the poster when it is wider than tall; else the first
  * preview frame; else the poster blurred and dimmed. A tall poster is never stretched over 16:9.
- * With a mouse, pointing at it plays the preview frames, as on video cards (they are read with
- * the listing already: nothing more is fetched).
+ * Its preview is as on video cards: the clip of `listing`, or the preview frames when it is pointed
+ * at (they are read with the listing already: nothing more is fetched).
  */
-function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStartOver }: { poster: string | null; frame: string | null; frames: string[]; label: string; busy: boolean; resume: { ratio: number; caption: string } | null; onPlay(): void; onStartOver?: () => void }) {
+function StageCover({ poster, frame, frames, listing, clip, label, busy, resume, onPlay, onStartOver }: { poster: string | null; frame: string | null; frames: string[]; listing: { name: string; metadataId: string } | null; clip: boolean; label: string; busy: boolean; resume: { ratio: number; caption: string } | null; onPlay(): void; onStartOver?: () => void }) {
   const shape = useImageShape(poster);
   const mode = poster && shape === 'landscape' ? 'poster' : poster && shape === undefined ? 'wait' : frame ? 'frame' : poster ? 'blur' : 'none';
   const src = mode === 'poster' || mode === 'blur' ? poster : mode === 'frame' ? frame : null;
-  const [hovering, setHovering] = useState(false);
-  const [tick, setTick] = useState(0);
-  const delay = useRef<number | null>(null);
-  useEffect(() => {
-    if (!hovering || frames.length < 2) return;
-    const t = window.setInterval(() => setTick((n) => n + 1), 650);
-    return () => clearInterval(t);
-  }, [hovering, frames.length]);
-  useEffect(() => () => void (delay.current && clearTimeout(delay.current)), []);
-  const shown = hovering && frames.length > 1 ? tick % frames.length : -1;
+  const box = useRef<HTMLDivElement>(null);
+  const hover = useHover(canHover);
   return (
-    <div
-      className={clsx('scr-stage-cover', `is-${mode}`, shown >= 0 && 'is-previewing')}
-      data-backdrop={mode}
-      onMouseEnter={() => {
-        if (!canHover()) return;
-        delay.current = window.setTimeout(() => {
-          setTick(0);
-          setHovering(true);
-        }, 350);
-      }}
-      onMouseLeave={() => {
-        if (delay.current) clearTimeout(delay.current);
-        setHovering(false);
-      }}
-    >
+    <div ref={box} className={clsx('scr-stage-cover', `is-${mode}`)} data-backdrop={mode} {...hover.props}>
       {src && <img className="scr-stage-img" src={src} alt="" aria-hidden="true" decoding="async" draggable={false} />}
-      {shown >= 0 && frames.map((f, n) => <img key={n} className={clsx('scr-stage-frame', shown === n && 'show')} src={f} alt="" aria-hidden="true" draggable={false} />)}
+      <HoverClip name={listing?.name} metadataId={listing?.metadataId} clip={clip} frames={frames} hover={hover} box={box} look="stage" />
       <div className="scr-stage-shade" aria-hidden="true" />
       <div className="scr-stage-center">
         <button type="button" className="scr-stage-play" onClick={onPlay} disabled={busy} aria-label={label}>
@@ -120,19 +105,12 @@ function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStar
       </div>
       {onStartOver && (
         <button type="button" className="qp-chip scr-stage-over" onClick={onStartOver}>
-          <RotateCcw /> Start over
+          <RotateCcw /> {t('Start over')}
         </button>
       )}
       {resume && resume.ratio > 0 && (
         <div className="scr-stage-progress" aria-hidden="true">
           <i style={{ width: `${Math.round(Math.min(1, resume.ratio) * 100)}%` }} />
-        </div>
-      )}
-      {shown >= 0 && (
-        <div className="scr-stage-bar" aria-hidden="true">
-          {frames.map((_, n) => (
-            <i key={n} className={shown === n ? 'on' : undefined} />
-          ))}
         </div>
       )}
     </div>
@@ -143,19 +121,60 @@ function StageCover({ poster, frame, frames, label, busy, resume, onPlay, onStar
 function TrailerStage({ video, onClose }: { video: { name: string; identifier: string; service: string }; onClose(): void }) {
   const status = useResourceStatus(video);
   const st = status.data?.status;
-  const ready = st === 'READY';
-  const text = !status.data ? 'Contacting your node…' : st === 'NOT_PUBLISHED' ? 'This trailer is not on the network.' : 'Fetching the trailer…';
+  const complete = st === 'READY';
+  // It can start before the node has all of it, and stays then, whatever the node says next. If it
+  // breaks off, it goes on from there once the rest is here.
+  const [began, setBegan] = useState<'early' | 'whole' | null>(null);
+  if (!began && canStart(status.data)) setBegan(complete ? 'whole' : 'early');
+  const [cut, setCut] = useState<Pick<HTMLVideoElement, 'currentTime' | 'muted' | 'volume' | 'playbackRate'> & { paused: boolean } | null>(null);
+  const begun = useRef(false);
+  const ready = cut ? complete : Boolean(began);
+  const early = began === 'early' && !cut;
   return (
     <div className="scr-stage-trailer">
       {ready ? (
-        <video ref={letGoRef} src={videoSrc(video)} muted autoPlay playsInline controls aria-label="Trailer (muted)" />
+        <video
+          key={cut ? 'rest' : 'start'}
+          ref={letGoRef}
+          src={videoSrc(video)}
+          muted
+          autoPlay={!cut?.paused}
+          playsInline
+          controls
+          aria-label={t('Trailer (muted)')}
+          onPlay={() => {
+            begun.current = true;
+          }}
+          // autoPlay alone waits until the browser expects to reach the end without a break.
+          onCanPlay={(e) => {
+            if (early && !begun.current) void e.currentTarget.play().catch(() => undefined);
+          }}
+          onLoadedMetadata={(e) => {
+            if (!cut) return;
+            const { currentTime, muted, volume, playbackRate } = cut;
+            Object.assign(e.currentTarget, { currentTime, muted, volume, playbackRate });
+          }}
+          onError={(e) => {
+            if (!early) return;
+            const { currentTime, muted, volume, playbackRate, paused } = e.currentTarget;
+            setCut({ currentTime, muted, volume, playbackRate, paused: paused && begun.current });
+          }}
+        />
+      ) : st === 'NOT_PUBLISHED' ? (
+        <div className="qp-cover">
+          <div className="qp-cover-inner">
+            <div className="qp-cover-text" role="status">
+              {t('This trailer is not on the network.')}
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="qp-cover qp-cover-loading">
-          <QdnLoader status={text} progress={(status.data?.percentLoaded ?? 0) / 100} />
+          <QdnLoader src={videoSrc(video)} whole={Boolean(cut)} fetching={t('Fetching the trailer…')} />
         </div>
       )}
       <button type="button" className="qp-chip scr-stage-close" onClick={onClose}>
-        <X /> Close trailer
+        <X /> {t('Close trailer')}
       </button>
     </div>
   );
@@ -171,15 +190,15 @@ function Notice({ title, children, onRetry }: { title?: string; children: React.
   return (
     <div className="scr-title-notice">
       {title && <h1 className="scr-title-name">{title}</h1>}
-      <Banner tone="info" action={onRetry ? <Button size="sm" icon={<RotateCw />} onClick={onRetry}>Try again</Button> : undefined}>
+      <Banner tone="info" action={onRetry ? <Button size="sm" icon={<RotateCw />} onClick={onRetry}>{t('Try again')}</Button> : undefined}>
         {children}
       </Banner>
       <div className="row gap-8 wrap mt-16">
         <Button size="sm" icon={<Film />} onClick={() => navigate('/?cat=1')}>
-          Movies
+          {t('Movies')}
         </Button>
         <Button size="sm" icon={<Tv />} onClick={() => navigate('/?cat=2')}>
-          TV Series
+          {t('TV Series')}
         </Button>
       </div>
     </div>
@@ -188,7 +207,7 @@ function Notice({ title, children, onRetry }: { title?: string; children: React.
 
 function TitleSkeleton() {
   return (
-    <div className="scr-title" role="status" aria-label="Loading">
+    <div className="scr-title" role="status" aria-label={t('Loading')}>
       <div className="scr-title-grid">
         <div className="scr-title-stage">
           <Skeleton style={{ aspectRatio: '16 / 9', height: 'auto' }} r={14} />
@@ -218,7 +237,7 @@ function Description({ text, label }: { text: string; label?: string }) {
       </div>
       {long && (
         <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)}>
-          {open ? 'Show less' : 'Show more'}
+          {open ? t('Show less') : t('Show more')}
         </Button>
       )}
     </div>
@@ -230,8 +249,8 @@ function SaveLater({ v }: { v: { name: string; identifier: string; metadataId: s
   const toggle = useToggleSaved();
   const saved = Boolean(v && later?.some((x) => x.name.toLowerCase() === v.name.toLowerCase() && x.metadataId === v.metadataId));
   return (
-    <Button size="sm" icon={saved ? <Check /> : <Clock />} className={clsx(saved && 'on')} disabled={!v} onClick={() => v && toggle.mutate({ video: v })} data-tip={saved ? 'Remove from Watch later' : 'Save to Watch later'}>
-      {saved ? 'Saved' : 'Save'}
+    <Button size="sm" icon={saved ? <Check /> : <Clock />} className={clsx(saved && 'on')} disabled={!v} onClick={() => v && toggle.mutate({ video: v })} data-tip={saved ? t('Remove from Watch later') : t('Save to Watch later')}>
+      {saved ? t('Saved') : t('Save')}
     </Button>
   );
 }
@@ -300,8 +319,20 @@ function DownloadFile({ detail: d, code }: { detail: VideoDetail | null; code: s
     });
   };
   const done = !job && Boolean(key) && saved === key;
-  const of = job && job.key !== key && job.code ? ` ${job.code}` : '';
-  const label = !job ? (done ? 'Downloaded' : 'Download') : stage === 'wait' ? `Preparing${of}…` : progress != null ? `${of ? `${of.trim()} · ` : ''}${Math.round(progress * 100)}%` : `Saving${of}…`;
+  const of = job && job.key !== key ? job.code : '';
+  const label = !job
+    ? done
+      ? t('Downloaded')
+      : t('Download')
+    : stage === 'wait'
+      ? of
+        ? t('Preparing {episode}…', { episode: of })
+        : t('Preparing…')
+      : progress != null
+        ? `${of ? `${of} · ` : ''}${Math.round(progress * 100)}%`
+        : of
+          ? t('Saving {episode}…', { episode: of })
+          : t('Saving…');
   // While it saves the button keeps the focus (only marked unavailable, a press does nothing), and
   // the end is read out to screen readers (a failure is, in its message).
   return (
@@ -317,12 +348,12 @@ function DownloadFile({ detail: d, code }: { detail: VideoDetail | null; code: s
           setSaved(null);
           start({ key, code, ref: d.videoRef, title: d.title, size: d.fileSize ?? undefined, mimeType: d.videoType, listingName: d.rowName, metadataId: d.metadataId, open: screenTitlePath(videoTitleRef(d.rowName, d.metadataId)) });
         }}
-        data-tip={done ? 'Saved on this device · Press to save it again' : 'Save the video file'}
+        data-tip={done ? tc('the video', 'Saved on this device · Press to save it again') : t('Save the video file')}
       >
         {label}
       </Button>
       <span className="sr-only" role="status">
-        {done ? (code ? `${code} downloaded` : 'Video downloaded') : ''}
+        {done ? (code ? t('{episode} downloaded', { episode: code }) : t('Video downloaded')) : ''}
       </span>
     </>
   );
@@ -348,13 +379,13 @@ function EditListing({ detail }: { detail: VideoDetail }) {
       const raw = await fetchRawVideoDocument(detail.rowName, detail.metadataId);
       if (here.current) openStudio({ kind: 'edit', video: { ...raw, id: detail.metadataId, user: detail.rowName, created: detail.created, updated: detail.updated } });
     } catch (e) {
-      if (here.current) toast.fail('Could not open the editor', e);
+      if (here.current) toast.fail(t('Could not open the editor'), e);
     }
     setReading(false);
   };
   return (
     <Button size="sm" icon={<Pencil />} loading={reading} onClick={() => void open()}>
-      Edit
+      {tc('verb', 'Edit')}
     </Button>
   );
 }
@@ -363,6 +394,17 @@ interface VideoInput {
   name: string;
   metadataId: string;
   created: number | null;
+}
+
+/** Beside the likes of a video without subtitles: opens the window to add them. */
+function AddSubtitles({ video, title }: { video: VideoInput; title: string }) {
+  const { none } = useSubtitleRows(useSubtitleTarget(video));
+  if (!none) return null;
+  return (
+    <Button size="sm" icon={<Captions />} onClick={() => openSubtitles({ name: video.name, metadataId: video.metadataId, title })} data-tip={tc('the video', 'It has no subtitles yet: add a subtitle file')}>
+      {t('Add subtitles')}
+    </Button>
+  );
 }
 
 // The subtitle languages in one line; it brings their names with it.
@@ -439,7 +481,7 @@ function usePickUpNext(stage: StagePlayback, enabled: boolean, here: string) {
       title: card.title,
       name: pick.name,
       metadataId: pick.metadataId,
-      label: `Picked by ${pick.by}`.trim(),
+      label: t('Picked by {name}', { name: pick.by }).trim(),
       page,
       play: () => {
         useWatchQueue.getState().arm(pick, picks.slice(at + 1), [...queue.played.filter((p) => p !== here), here]);
@@ -476,8 +518,12 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const item = loaded?.status === 'ok' ? loaded.item : null;
   const category = item?.category ?? 0;
   const playlistRoute = titleRef.service === 'PLAYLIST';
-  // Neither a movie nor an episode (a link made by hand): its page is the watch page.
-  const plainPath = titleRef.service === 'DOCUMENT' && category > 0 && !isScreenCategory(category) ? watchPath(titleRef.name, titleRef.identifier) : null;
+  // Neither a movie nor an episode (a link made by hand): its page is the watch page. A playlist with
+  // songs has a page of its own (a note about a comment on it leads here, `c`).
+  const { query } = useRoute();
+  const comment = query.get('c');
+  const songsPath = playlistRoute && item?.songs && !isScreenCategory(category) ? `${playlistPath(titleRef.name, titleRef.identifier)}${comment ? `?c=${encodeURIComponent(comment)}` : ''}` : null;
+  const plainPath = songsPath ?? (titleRef.service === 'DOCUMENT' && category > 0 && !isScreenCategory(category) ? watchPath(titleRef.name, titleRef.identifier) : null);
   useEffect(() => {
     if (plainPath) navigate(plainPath, { replace: true });
   }, [plainPath]);
@@ -485,7 +531,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   // ------------------------------------------------------------ an episode opened on its own: its series
 
   // You pressed play (or picked an episode); `?play=1` plays as soon as the title is known.
-  const [started, setStarted] = useState(false);
+  // (Made anew in another language, it was playing here already.)
+  const [started, setStarted] = useState(() => madeAnew() && usePlayerHost.getState().place === 'page');
   // Putting the series together reads every TV listing: on a phone only after a tap, here or on
   // "More series like this".
   const [scanAsked, setScanAsked] = useState(false);
@@ -571,6 +618,8 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   };
   const canPlay = Boolean(target?.listing || target?.direct);
   const broken = usePlayerHost((s) => s.broken) && active && !trailerOn;
+  // Once it can play it stays so, unless it breaks off before the node has all of it (lib/playerHost.ts).
+  const playerReady = usePlayerHost((s) => Boolean(s.session?.player.ready));
   const toggleTrailer = () => {
     if (!trailerOn) stage.hold();
     setTrailer(!trailerOn);
@@ -580,10 +629,15 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
     if (!active || trailerOn) return start(false);
     if (broken) return player.current?.retry();
     const el = player.current?.video;
-    if (el && !el.paused && !el.ended) return el.pause();
+    // Not while it waits for its first picture: the button still says Play then.
+    if (el && !el.paused && !el.ended) return stage.phase ? el.pause() : undefined;
     if (el?.ended) player.current?.seek(0);
     else if (el) void el.play().catch(() => undefined);
-    else stage.play();
+    else {
+      stage.play();
+      // Paused in the small player, or before it broke off: that is over now.
+      if (player.current) holdBack(false);
+    }
     stageBox.current?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   };
   const selectEpisode = useCallback(
@@ -638,10 +692,10 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const publishers = useMemo(() => (item ? realPublishers(item) : []), [item]);
   const titlePublishers = useMemo(() => (titleItem ? realPublishers(titleItem) : []), [titleItem]);
   const tips = useTitleTips(canonical, titlePublishers);
-  const tipItems = useMemo<SupportItem[]>(
-    () => (tips.data ?? []).filter((t) => !t.pending).map((t) => ({ kind: 'tip', name: t.from, amount: t.amount, comment: t.message ?? '', created: t.created ?? 0, signature: t.signature })),
-    [tips.data],
-  );
+  const tipItems = useMemo<SupportItem[]>(() => {
+    const from = canonical && sourceTarget({ source: 'subscreen', ...canonical });
+    return (tips.data ?? []).filter((tip) => !tip.pending).map((tip) => ({ kind: 'tip', name: tip.from, amount: tip.amount, comment: tip.message ?? '', created: tip.created ?? 0, signature: tip.signature, from }));
+  }, [tips.data, canonical]);
   const videoInput = useMemo<VideoInput | null>(() => (detail ? { name: detail.rowName, metadataId: detail.metadataId, created: detail.created } : null), [detail]);
   const thread = useMemo(() => {
     if (!item) return undefined;
@@ -649,7 +703,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
     if (item.ref.service === 'PLAYLIST') return threadFor(item, null, groupedIdOf(item));
     if (target?.listing && !detail && !stage.detailError) return undefined; // the selected video is still loading
     const playing: ThreadSource | null = detail ? { ref: { service: 'DOCUMENT', name: detail.rowName, identifier: detail.metadataId }, commentsId: detail.commentsId, created: detail.created } : null;
-    return threadFor(item, playing);
+    return threadFor({ ...item, screen: true }, playing);
   }, [item, target?.listing, detail, stage.detailError]);
 
   // ------------------------------------------------------------ up next
@@ -664,7 +718,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
       const code = episodeCode(episodes[i], i, category);
       const name = episodeName(episodes[i]);
       return {
-        title: name && name !== code ? `${code} · ${name}` : code,
+        title: name && name !== code && !isOnlyCode(episodes[i], name) ? `${code} · ${name}` : code,
         name: l?.name,
         metadataId: l?.metadataId,
         page: screenTitlePath(titleRef, { episode: i, play: true }),
@@ -684,8 +738,11 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
 
   // Kept between renders: a new `meta` sets the system's media controls up again.
   const code = selectedEp ? episodeCode(selectedEp, selected, category) : '';
+  // The episode's own name; '' when it is only its number, which is shown beside it.
+  const epName = selectedEp ? episodeName(selectedEp, detail?.title) : '';
+  const ownName = selectedEp && epName !== code && !isOnlyCode(selectedEp, epName) ? epName : '';
   const ownerName = detail?.rowName ?? publishers[0] ?? titleRef.name;
-  const mediaTitle = item ? (code ? `${item.title} · ${code}` : item.title) : '';
+  const mediaTitle = item ? (code ? `${shownTitle(item.title)} · ${code}` : shownTitle(item.title)) : '';
   const meta = useMemo(() => ({ title: mediaTitle, artist: ownerName, artwork: stage.poster }), [mediaTitle, ownerName, stage.poster]);
   const chapters = useMemo(() => parseChapters(detail?.description || '', detail?.duration), [detail?.description, detail?.duration]);
   const mineVideo = Boolean(detail && isMine(detail.rowName));
@@ -700,7 +757,7 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   const ownSeries = isSeries && canonical?.service === 'PLAYLIST' && isMine(canonical.name) ? canonical : null;
   const [genres, setGenres] = useState(false);
   useEffect(() => {
-    if (item?.title) document.title = `${item.title} · Q-Tube`;
+    if (item?.title) document.title = `${shownTitle(item.title)} · Q-Tube`;
     return () => {
       document.title = 'Q-Tube';
     };
@@ -723,15 +780,16 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
     if (result.isError) return <Notice onRetry={() => void result.refetch()}>{errorText(result.error)}</Notice>;
     return <TitleSkeleton />;
   }
-  if (loaded.status === 'removed') return <Notice title={loaded.placeholder?.title}>This title was removed by its publisher.</Notice>;
+  const placeholderTitle = loaded.placeholder && shownTitle(loaded.placeholder.title);
+  if (loaded.status === 'removed') return <Notice title={placeholderTitle}>{tc('a movie or series', 'This title was removed by its publisher.')}</Notice>;
   if (!item) {
     if (result.retrying) return <TitleSkeleton />;
     return loaded.status === 'unavailable' ? (
-      <Notice title={loaded.placeholder?.title} onRetry={() => void result.refetch()}>
-        This title is not on your node yet. It may still be on its way from other nodes: try again in a minute.
+      <Notice title={placeholderTitle} onRetry={() => void result.refetch()}>
+        {tc('a movie or series', 'This title is not on your node yet. It may still be on its way from other nodes: try again in a minute.')}
       </Notice>
     ) : (
-      <Notice onRetry={() => void result.refetch()}>This title could not be found. It may have been removed, or it has not reached your node yet.</Notice>
+      <Notice onRetry={() => void result.refetch()}>{tc('a movie or series', 'This title could not be found. It may have been removed, or it has not reached your node yet.')}</Notice>
     );
   }
 
@@ -739,18 +797,23 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
 
   const year = titleYear(item);
   const kind = item.category === CATEGORY_SERIES ? 'series' : item.kind === 'playlist' && item.category === CATEGORY_MOVIES ? 'collection' : 'movie';
-  const runtime = isSeries ? (kind === 'collection' ? `${episodes.length} ${episodes.length === 1 ? 'movie' : 'movies'}` : formatSeriesCatalogMeta(episodes)) : formatDuration(titleRuntime(item) || detail?.duration || undefined);
+  const runtime = isSeries ? (kind === 'collection' ? tn(episodes.length, '{n} movie', '{n} movies') : formatSeriesCatalogMeta(episodes)) : formatDuration(titleRuntime(item) || detail?.duration || undefined);
   const quality = formatQuality(resolveCatalogQuality(item));
+  // The file Download saves: of a series, the selected episode's.
+  const fileSize = detail?.fileSize || (isSeries ? null : item.fileSize);
   const resume = stage.resume;
   const resumable = settings.resume && startPlace(resume) > 5;
   const finished = Boolean(resume) && startPlace(resume) === 0;
-  const playLabel = resumable ? (code ? `Continue ${code}` : 'Resume') : finished ? (code ? `Watch ${code} again` : 'Watch again') : code ? `Play ${code}` : 'Play';
+  const continueText = code ? t('Continue {episode}', { episode: code }) : tc('verb', 'Resume');
+  const againText = code ? t('Watch {episode} again', { episode: code }) : t('Watch again');
+  const playLabel = resumable ? continueText : finished ? againText : code ? t('Play {episode}', { episode: code }) : tc('verb', 'Play');
   const coverResume = resumable && resume ? { ratio: resume.duration ? resume.position / resume.duration : 0, caption: timeLeftOf(resume) } : null;
   const phase = trailerOn || broken ? null : stage.phase;
-  const pressLabel = broken ? 'Try again' : phase === 'playing' ? 'Pause' : phase === 'paused' ? (code ? `Continue ${code}` : 'Resume') : phase === 'ended' ? (code ? `Watch ${code} again` : 'Watch again') : playLabel;
-  const fetching = active && !trailerOn && !stage.ready && !stage.failed;
+  const pressLabel = broken ? t('Try again') : phase === 'playing' ? tc('verb', 'Pause') : phase === 'paused' ? continueText : phase === 'ended' ? againText : playLabel;
+  const fetching = active && !trailerOn && !playerReady && !stage.failed;
   const v = detail ? { name: detail.rowName, identifier: detail.metadataId.replace(/_metadata$/, ''), metadataId: detail.metadataId, title: detail.title, created: detail.created } : null;
   const link = titleQortalLink(ownRef ?? titleRef, isSeries ? { episode: selected, series: item } : undefined);
+  const there = sourceTarget({ source: 'subscreen', ...(ownRef ?? titleRef), episode: isSeries ? selected : undefined });
   const description = isSeries ? item.description : detail?.description || item.description;
   const episodeText = isSeries && detail?.description && detail.description.trim() !== item.description.trim() ? detail.description : '';
   const trailer = trailerQ.data ?? null;
@@ -763,20 +826,20 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
   return (
     <div className="scr-title" data-title-kind={kind}>
       {lonelyEpisode && !seriesItem && (
-        <Banner tone="info" icon={<Layers />} action={!noSeries && !series.isFetching ? <Button size="sm" onClick={() => (scan ? void series.refetch() : setScanAsked(true))}>Show the whole series</Button> : undefined}>
-          {series.isFetching ? 'Looking for the rest of this series…' : 'This is one episode of a series.'}
+        <Banner tone="info" icon={<Layers />} action={!noSeries && !series.isFetching ? <Button size="sm" onClick={() => (scan ? void series.refetch() : setScanAsked(true))}>{t('Show the whole series')}</Button> : undefined}>
+          {series.isFetching ? t('Looking for the rest of this series…') : t('This is one episode of a series.')}
         </Banner>
       )}
       {lonelyEpisode && seriesItem && seriesTarget && (
-        <Banner tone="info" icon={<Layers />} action={<Button size="sm" onClick={() => navigate(seriesTarget)}>Open the series</Button>}>
-          Part of “{seriesItem.title}”.
+        <Banner tone="info" icon={<Layers />} action={<Button size="sm" onClick={() => navigate(seriesTarget)}>{t('Open the series')}</Button>}>
+          {tc('an episode', 'Part of “{title}”.', { title: shownTitle(seriesItem.title) })}
         </Banner>
       )}
       <div className={clsx('scr-title-grid', settings.theater && 'is-wide')}>
         <div className="scr-title-stage" ref={stageBox} data-title-stage="">
           <div className="scr-stage">
             {trailerOn && trailer ? (
-              <TrailerStage video={trailer.video} onClose={() => setTrailer(false)} />
+              <TrailerStage key={`${trailer.video.name}/${trailer.video.identifier}`} video={trailer.video} onClose={() => setTrailer(false)} />
             ) : active && canPlay ? (
               <PagePlayer
                 item={{
@@ -794,12 +857,14 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
                 src={stage.src}
                 poster={stage.poster ?? ''}
                 ready={stage.ready}
+                complete={stage.complete}
                 failed={stage.failed}
-                status={stage.status}
+                problem={stage.problem}
                 progress={stage.progress}
                 frames={stage.frames}
                 startAt={stage.startAt}
                 startExact={stage.startExact}
+                length={stage.length}
                 startUnread={stage.startUnread}
                 autoPlay={stage.autoPlay}
                 theater={settings.theater}
@@ -820,7 +885,9 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
                 poster={stage.poster}
                 frame={frame}
                 frames={coverFrames}
-                label={canPlay ? playLabel : 'Not playable'}
+                listing={target?.listing ?? null}
+                clip={detail ? detail.clip : !isSeries && Boolean(item.hoverClip)}
+                label={canPlay ? playLabel : t('Not playable')}
                 busy={resolving && play}
                 resume={coverResume}
                 onPlay={() => canPlay && start(false)}
@@ -835,9 +902,9 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
         </div>
 
         <div className="scr-title-info">
-          <h1 className="scr-title-name">{item.title}</h1>
+          <h1 className="scr-title-name">{shownTitle(item.title)}</h1>
           <div className="scr-tags">
-            <span className="scr-tag">{kind === 'series' ? 'TV Series' : kind === 'collection' ? 'Collection' : 'Movie'}</span>
+            <span className="scr-tag">{kind === 'series' ? tc('one series', 'TV Series') : kind === 'collection' ? tc('of movies', 'Collection') : t('Movie')}</span>
             {genreTags(item).map((g) => (
               <Link key={g.id} className="scr-tag is-link" to={`/?cat=${item.category}&genre=${g.id}`}>
                 {g.name}
@@ -851,8 +918,9 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
             {runtime && <span className="scr-tag">{runtime}</span>}
             {quality && <span className="scr-tag">{quality}</span>}
             {code && <span className="scr-tag is-accent">{code}</span>}
+            {fileSize ? <span className="scr-tag">{bytes(fileSize)}</span> : null}
           </div>
-          {selectedEp && episodeName(selectedEp, detail?.title) && episodeName(selectedEp, detail?.title) !== code && <div className="scr-ep-now-title">{episodeName(selectedEp, detail?.title)}</div>}
+          {ownName && <div className="scr-ep-now-title">{ownName}</div>}
           <div className="scr-publishers">
             {publishers.map((n) => (
               <Link key={n} to={channelPath(n)} className="scr-publisher">
@@ -868,26 +936,28 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
             {pressLabel}
           </Button>
           {trailer && (
-            <Button size="sm" icon={<Video />} className={clsx(trailerOn && 'on')} onClick={toggleTrailer} data-tip="Plays muted on the stage">
-              Trailer
+            <Button size="sm" icon={<Video />} className={clsx(trailerOn && 'on')} onClick={toggleTrailer} data-tip={tc('the stage is the player', 'Plays muted on the stage')}>
+              {t('Trailer')}
             </Button>
           )}
           <SaveLater v={v} />
           <Button
             size="sm"
             icon={<Copy />}
-            onClick={() => copyAndSay(link, () => toast.success('Link copied', 'Paste it in Q-Chat, a Q-App or a message.'))}
+            onClick={() => copyAndSay(link, () => toast.success(t('Link copied'), t('Paste it in Q-Chat, a Q-App or a message.')))}
           >
-            {isSeries ? `Copy link to ${code}` : 'Copy link'}
+            {isSeries ? t('Copy link to {episode}', { episode: code }) : t('Copy link')}
           </Button>
+          <OpenInSource to={there} />
           <DownloadFile detail={detail} code={code} />
           {videoInput && <LikeBar v={videoInput} />}
+          {videoInput && detail && <AddSubtitles video={videoInput} title={detail.title} />}
           {videoInput && session && <SuperLikeButton v={videoInput} disabled={isMine(videoInput.name)} extra={{ items: tipItems, loading: tips.isLoading }} />}
           {canEdit && detail && (
             <>
               <EditListing detail={detail} />
               <Button size="sm" icon={<Tags />} onClick={() => setGenres(true)}>
-                Genres
+                {t('Genres')}
               </Button>
               {genres && (
                 <Suspense fallback={null}>
@@ -898,12 +968,12 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
           )}
           {ownSeries && (
             <Button size="sm" icon={<Pencil />} onClick={() => openPlaylistEditor({ mode: 'edit', name: ownSeries.name, identifier: ownSeries.identifier })}>
-              Edit series
+              {tc('one series', 'Edit series')}
             </Button>
           )}
           {mineTitle && canonical && trailerQ.isSuccess && !trailer && (
             <Button size="sm" icon={<Video />} onClick={() => openStudio({ kind: 'upload', type: 'trailer', titleRef: canonical })}>
-              Add trailer
+              {t('Add trailer')}
             </Button>
           )}
           {videoInput && <LikersLine v={videoInput} />}
@@ -915,13 +985,13 @@ export default function ScreenTitlePage({ titleRef, episode, play }: { titleRef:
           ) : titleItem ? (
             <Skeleton h={64} r={12} />
           ) : (
-            <p className="scr-rate scr-rate-hint faint">{series.isFetching ? 'Looking for the series: its rating shows here.' : 'The rating is on the page of the whole series.'}</p>
+            <p className="scr-rate scr-rate-hint faint">{series.isFetching ? t('Looking for the series: its rating shows here.') : t('The rating is on the page of the whole series.')}</p>
           )}
         </div>
 
         <div className="scr-title-desc">
           <Description text={description} />
-          {episodeText && <Description text={episodeText} label={code ? `${code}${episodeName(selectedEp, detail?.title) ? ` · ${episodeName(selectedEp, detail?.title)}` : ''}` : undefined} />}
+          {episodeText && <Description text={episodeText} label={code ? `${code}${ownName ? ` · ${ownName}` : ''}` : undefined} />}
           <Suspense fallback={null}>
             <SubsLine video={videoInput} className="faint scr-empty-note" />
           </Suspense>

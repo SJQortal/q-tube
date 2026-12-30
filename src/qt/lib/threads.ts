@@ -27,6 +27,8 @@ export interface CommentThread {
   extra?: string[];
   /** The resource's QDN `created` (ms). null, undefined or ≤ 0 = unknown: no legacy key then. */
   created?: number | null;
+  /** It is about a movie, a series or a collection: Subscreen has a page of it too. */
+  screen?: boolean;
 }
 export const COMMENT_BASE = 'qc_v1_qtube_';
 export const LEGACY_COMMENT_BASE = 'qcomment_v1_qtube_';
@@ -66,6 +68,8 @@ export interface ThreadSource {
   created?: number | null;
   /** A series put together from several publications: its playlists. */
   sources?: ThreadRef[];
+  /** A video that is a movie or an episode of a series (isScreenCategory). */
+  screen?: boolean;
 }
 interface ThreadRef { service: string; name: string; identifier: string }
 
@@ -95,6 +99,7 @@ export function threadFor(item: ThreadSource, playing?: ThreadSource | null, gro
       primary: '',
       also: [...also].sort(([a], [b]) => (a < b ? -1 : 1)).map(([subject, publisher]) => ({ subject, publisher })),
       created: null,
+      screen: true,
     };
   }
   if (item.ref.service === 'PLAYLIST') {
@@ -109,6 +114,7 @@ export function threadFor(item: ThreadSource, playing?: ThreadSource | null, gro
       extra: published ? [identifier] : [],
       also: groupId ? [{ subject: groupedSeriesSubject(groupId), publisher: '' }] : [],
       created: null,
+      screen: true,
     };
   }
   const source = playing ?? item;
@@ -120,13 +126,14 @@ export function threadFor(item: ThreadSource, playing?: ThreadSource | null, gro
     primary: ref.identifier,
     commentsId: source.commentsId || deriveCommentsId(ref.identifier, 'video'),
     created: source.created ?? null,
+    screen: Boolean(item.screen || source.screen),
   };
 }
 
 /** The thread of a video listing (what a Watch page shows), from its metadataId alone. */
-export function videoThread(v: { name: string; metadataId: string; commentsId?: string | null; created?: number | null }): CommentThread {
+export function videoThread(v: { name: string; metadataId: string; commentsId?: string | null; created?: number | null; screen?: boolean }): CommentThread {
   return (
-    threadFor({ ref: { service: 'DOCUMENT', name: v.name, identifier: v.metadataId }, commentsId: v.commentsId, created: v.created }) ?? {
+    threadFor({ ref: { service: 'DOCUMENT', name: v.name, identifier: v.metadataId }, commentsId: v.commentsId, created: v.created, screen: v.screen }) ?? {
       subject: qdnSubject('DOCUMENT', v.name, v.metadataId),
       publisher: v.name,
       primary: v.metadataId,

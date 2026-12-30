@@ -2,6 +2,7 @@
 // Subscreen show the same thread; Q-Tube's older ones are read next to them and never written.
 import { buildThread, hashtagsOf, joinOwners, mentionKeysOf, OLDER_SERVICE, rowKey, type CommentTree, type QComment, type ThreadRows } from './commentTree.ts';
 import { Lru, qr, search, toBase64, type SearchRow } from './core';
+import { t, tn } from './i18n.ts';
 import { asName, isMine, publish, rowText } from './service';
 import { isHubDecline } from './store';
 import { LEGACY_COMMENTS_UNTIL, threadPrefixes, type CommentThread } from './threads';
@@ -77,8 +78,8 @@ function withSent(S: string, rows: SearchRow[]): Row[] {
 }
 
 function assemble(S: string): CommentsData | undefined {
-  const t = threads.get(S);
-  return t && { ...buildThread({ ...t, rows: [S, ...(t.also ?? [])].reduce((rows, key) => withSent(key, rows), t.rows as SearchRow[]) }), partial: t.partial };
+  const read = threads.get(S);
+  return read && { ...buildThread({ ...read, rows: [S, ...(read.also ?? [])].reduce((rows, key) => withSent(key, rows), read.rows as SearchRow[]) }), partial: read.partial };
 }
 /** A list as it is now, with what was sent from here, when the comment `identifier` belongs in it (a series has its playlists' too); nothing before it loaded or something was sent. */
 export function threadNow(subject: string, identifier: string): CommentsData | undefined {
@@ -140,10 +141,10 @@ export async function comments(thread: CommentThread): Promise<CommentsData> {
 /** A comment's whole text; throws while the node does not have it. */
 export async function commentText(c: QComment): Promise<{ text: string; media: CommentMedia[] }> {
   const raw = sentBodies.get(textKey(c)) ?? (await rowText(c.service, { ...c, size: 0 }));
-  if (raw === null) throw new Error('This comment is not on your node yet.');
+  if (raw === null) throw new Error(t('This comment is not on your node yet.'));
   if (c.legacy) return { text: raw.trim() === 'D' ? '' : raw.trim(), media: [] };
   const body = parseBody(raw);
-  if (!body) throw new Error('This comment cannot be read.');
+  if (!body) throw new Error(t('This comment cannot be read.'));
   const media = Array.isArray(body.media) ? body.media.filter((m) => m && typeof m.service === 'string' && typeof m.identifier === 'string') : [];
   return { text: body.text, media };
 }
@@ -195,11 +196,11 @@ const opening = new Set<string>();
  */
 export function postComment(thread: CommentThread, v: CommentDraft): { identifier: string; done: Promise<void> } {
   const text = v.text.trim();
-  if (!text) throw new Error('Write something first.');
-  if (text.length > COMMENT_TEXT_MAX) throw new Error(`Comments can be at most ${COMMENT_TEXT_MAX.toLocaleString()} characters.`);
+  if (!text) throw new Error(t('Write something first.'));
+  if (text.length > COMMENT_TEXT_MAX) throw new Error(tn(COMMENT_TEXT_MAX, 'Comments can be at most {n} character.', 'Comments can be at most {n} characters.'));
   const c = v.edit;
-  if (c?.legacy) throw new Error('Comments from before can be answered, not changed.');
-  if (c && !isMine(c.name)) throw new Error('You can only edit your own comments.');
+  if (c?.legacy) throw new Error(t('Comments from before can be answered, not changed.'));
+  if (c && !isMine(c.name)) throw new Error(t('You can only edit your own comments.'));
   const { name } = asName(c ? c.name : v.as);
   const S = threadKey(thread.subject);
   const answered = c ?? v.replyTo;
@@ -239,7 +240,7 @@ export function postComment(thread: CommentThread, v: CommentDraft): { identifie
   const change = async (old: QComment) => {
     // What another app put in it (pictures, its own extras) stays.
     const was = parseBody(sentBodies.get(textKey(old)) ?? (await rowText(old.service, { ...old, size: 0 })));
-    if (!was && old.more) throw new Error('This comment is not on your node yet. Try again in a minute.');
+    if (!was && old.more) throw new Error(t('This comment is not on your node yet. Try again in a minute.'));
     const content = buildBody({ ...was, text, parent: was?.parent ?? parentOf(old.parent), edited: now });
     const says = buildDescription({ ...about, hasMedia: Boolean(was?.media?.length) });
     await publish({ name, service: TQC1_SERVICE, identifier, data64: toBase64(content), description: says });
@@ -294,7 +295,7 @@ export const discardUnsent = (c: QComment): void => void pending.delete(rowKey(c
  * It is gone from the call on, and back when the deletion was not published.
  */
 export function deleteComment(thread: CommentThread, c: QComment): Promise<void> {
-  if (c.legacy || !isMine(c.name)) throw new Error('You can only delete your own comments.');
+  if (c.legacy || !isMine(c.name)) throw new Error(t('You can only delete your own comments.'));
   const S = threadOf(c.identifier, threadKey(thread.subject));
   const { name } = asName(c.name);
   const at = Date.now();

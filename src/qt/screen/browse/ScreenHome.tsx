@@ -1,13 +1,15 @@
 // Movies (/?cat=1) and TV Series (/?cat=2) as a poster catalogue: Subscreen's browse (the same
-// lists, filters and sorts) in Q-Tube's looks. Unfiltered: rows (Continue watching, Newest, Top
-// rated, the biggest genres) above the whole list; filtered or sorted: the whole list of what
+// lists, filters and sorts) in Q-Tube's looks. Unfiltered: rows (Continue watching, Recently watched,
+// titles like the last one, Newest, Top rated, the biggest genres) above the whole list; filtered or sorted: the whole list of what
 // matches only, read on as you scroll.
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Film, Tv } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Banner, Button, EmptyState, IconButton, Spinner } from '../../components/ui';
 import { removeFromContinue, useDismissed } from '../../lib/continueDismissed';
-import { qk, useHistory } from '../../lib/queries';
+import { shownTitle } from '../../lib/episodeCode';
+import { t, tc, tr } from '../../lib/i18n.ts';
+import { qk, useHistory, usePersonal } from '../../lib/queries';
 import { cameBack, pageScroll, useIsShown } from '../../lib/router';
 import { removeHistory } from '../../lib/service';
 import { confirmDialog, toast } from '../../lib/store';
@@ -21,7 +23,7 @@ import { PosterGrid, PosterRow, useFitFilter } from '../shared';
 import { CatalogToolbar } from './CatalogToolbar';
 import { useWarmPeople } from '../person/personLink';
 import { PeopleRow } from './PeopleRow';
-import { clearedSeriesHistory, continueHistory, noteClearedEpisodes, ROW_MAX, useContinueRow, useGenreRows, useTextSearchExtras, useTopRated } from './rows';
+import { clearedSeriesHistory, continueHistory, noteClearedEpisodes, ROW_MAX, useBecauseRow, useContinueRow, useGenreRows, useSeenRow, useTextSearchExtras, useTopRated } from './rows';
 import { useAfterFirstPaint, useCatalogData, useHiddenFilter } from './useCatalogData';
 import { useBrowse } from './useBrowse';
 import '../../styles/screen.css';
@@ -49,22 +51,25 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
     forgetCatalogSearches();
     return Promise.all([d.retry(), refetchShown('scr', 'history')]);
   });
-  const label = kind === 'movies' ? 'movies' : 'series';
   const pageCats = useMemo(() => [d.category], [d.category]);
-  const heading = kind === 'movies' ? 'Movies' : 'TV Series';
+  const heading = kind === 'movies' ? t('Movies') : t('TV Series');
 
   // Rows only on the plain list (no filter, the default sort).
   const plain = !d.filtered && browse.sort === DEFAULT_BROWSE.sort;
   const settled = useAfterFirstPaint(true, 3000);
   useWarmPeople();
   const { data: history } = useHistory();
-  // These two rows also show titles the list has not loaded: hidden channels stay out of them too.
+  // These rows also show titles the list has not loaded: hidden channels stay out of them too.
   const shown = useHiddenFilter();
   const fit = useFitFilter();
   const dismissed = useDismissed();
   const started = useContinueRow(kind, d.pool, history, d.history, dismissed);
   const continueAll = useMemo(() => fit(shown(started)), [fit, shown, started]);
   const continueRow = useMemo(() => continueAll.slice(0, ROW_MAX), [continueAll]);
+  const seen = useSeenRow(kind, d.pool, history, d.history, dismissed);
+  const seenRow = useMemo(() => fit(shown(seen)).slice(0, ROW_MAX), [fit, shown, seen]);
+  const personal = usePersonal();
+  const because = useBecauseRow(kind, d.pool, d.allTitles, d.history, plain && personal && d.genresKnown);
   const best = useTopRated(kind, d.pool, d.ratingIndex, plain && settled);
   const topRated = useMemo(() => shown(best), [best, shown]);
   const genreRows = useGenreRows(kind, d.pool, d.allTitles, plain && d.genresKnown);
@@ -116,26 +121,26 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
     const gone = continueHistory(kind, continueAll, history);
     if (!gone.length) return;
     const r = await confirmDialog({
-      title: kind === 'movies' ? 'Clear your movie history?' : 'Clear your series history?',
+      title: kind === 'movies' ? t('Clear your movie history?') : t('Clear your series history?'),
       body:
         kind === 'movies'
-          ? 'The movies under Continue watching leave your watch history, with their resume points. Other videos stay. This cannot be undone.'
-          : 'The series under Continue watching leave your watch history, with the resume points of their episodes. Other videos stay. This cannot be undone.',
-      confirmLabel: 'Clear history',
+          ? t('The movies under Continue watching leave your watch history, with their resume points. Other videos stay. This cannot be undone.')
+          : t('The series under Continue watching leave your watch history, with the resume points of their episodes. Other videos stay. This cannot be undone.'),
+      confirmLabel: t('Clear history'),
       tone: 'danger',
     });
     if (!r.ok) return;
     try {
       await removeHistory(gone);
     } catch (e) {
-      toast.fail('Could not clear the history', e);
+      toast.fail(t('Could not clear the history'), e);
       return;
     }
     if (kind === 'series') noteClearedEpisodes(continueAll);
     forget(gone);
-    toast.success(kind === 'movies' ? 'Movie history cleared' : 'Series history cleared');
+    toast.success(kind === 'movies' ? t('Movie history cleared') : t('Series history cleared'));
     // The button goes with its row: the next row's title takes the focus.
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.scr-row:not([aria-label="Continue watching"]) .shelf-link')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.scr-row:not([data-continue]) .shelf-link')?.focus({ preventScroll: true }));
   };
   // An episode cleared while it stood for itself: once its series is listed, the rest of that
   // series' history goes too.
@@ -205,7 +210,7 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
       <Categories cats={pageCats} />
       {fromRow ? (
         <div className="scr-heading-row">
-          <IconButton className="scr-rows-back" label="Back" onClick={backToRows}>
+          <IconButton className="scr-rows-back" label={t('Back')} onClick={backToRows}>
             <ArrowLeft />
           </IconButton>
           {title}
@@ -237,13 +242,13 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
       {browse.q.trim().length >= 2 && <PeopleRow q={browse.q} people={text.people} />}
       {text.loading && (
         <p className="scr-note" role="status">
-          <Spinner /> Looking through cast and crew…
+          <Spinner /> {t('Looking through cast and crew…')}
         </p>
       )}
 
       {d.refreshing && !d.loading && (
         <p className="scr-note" role="status">
-          <Spinner /> Updating…
+          <Spinner /> {t('Updating…')}
         </p>
       )}
       {d.error && (
@@ -251,33 +256,43 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
           tone="warning"
           action={
             <Button size="sm" onClick={() => void d.retry()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
-          {d.error}
+          {tr(d.error)}
         </Banner>
       )}
 
       {plain && d.items.length > 0 && (
         <>
           <PosterRow
-            title="Continue watching"
+            title={t('Continue watching')}
             items={continueRow}
             ratings={d.ratingIndex}
             more={() => showAll({ progress: 'continue' })}
-            onRemove={(item) => removeFromContinue([watchKey(item.ref.name, item.ref.identifier)], item.title)}
-            removeLabel="Remove from Continue watching"
+            onRemove={(item) => removeFromContinue([watchKey(item.ref.name, item.ref.identifier)], shownTitle(item.title))}
+            removeLabel={t('Remove from Continue watching')}
+            continued
             action={
               // "Clear" on phones, so "Continue watching" keeps its whole title next to See all.
-              <Button size="sm" variant="ghost" onClick={() => void clearContinue()} aria-label="Clear history">
-                <span className="hide-sm">Clear history</span>
-                <span className="show-sm">Clear</span>
+              <Button size="sm" variant="ghost" onClick={() => void clearContinue()} aria-label={t('Clear history')}>
+                <span className="hide-sm">{t('Clear history')}</span>
+                <span className="show-sm">{tc('history', 'Clear')}</span>
               </Button>
             }
           />
           <PosterRow
-            title="Newest"
+            title={t('Recently watched')}
+            items={seenRow}
+            ratings={d.ratingIndex}
+            more={() => showAll({ progress: 'watched' })}
+            onRemove={(item) => removeFromContinue([watchKey(item.ref.name, item.ref.identifier)], shownTitle(item.title), 'recent')}
+            removeLabel={t('Remove from this list')}
+          />
+          {because && <PosterRow title={t('Because you watched “{title}”', { title: shownTitle(because.title) })} items={because.items} ratings={d.ratingIndex} />}
+          <PosterRow
+            title={tc('titles', 'Newest')}
             items={newest}
             ratings={d.ratingIndex}
             more={toAll}
@@ -287,12 +302,12 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
             startLeft={newestSpot.get(kind)?.left}
             onMove={(left) => keepNewest(kind, { left })}
           />
-          <PosterRow title="Top rated" items={topRated} ratings={d.ratingIndex} more={() => showAll({ sort: 'rating-desc' })} />
+          <PosterRow title={t('Top rated')} items={topRated} ratings={d.ratingIndex} more={() => showAll({ sort: 'rating-desc' })} />
           {genreRows.map((g) => (
             <PosterRow key={g.id} title={g.name} items={g.items} ratings={d.ratingIndex} more={() => showAll({ genres: [g.id] })} />
           ))}
           <h2 ref={allHeading} tabIndex={-1} className="scr-section-title">
-            {kind === 'movies' ? 'All movies' : 'All series'}
+            {kind === 'movies' ? t('All movies') : t('All series')}
           </h2>
         </>
       )}
@@ -300,14 +315,14 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
       {!d.loading && !d.error && d.items.length === 0 && (
         <EmptyState
           icon={kind === 'movies' ? <Film /> : <Tv />}
-          title={kind === 'movies' ? 'No movies yet' : 'No series yet'}
+          title={kind === 'movies' ? t('No movies yet') : t('No series yet')}
           action={
             <Button variant="secondary" onClick={() => void d.retry()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
-          Nothing was found on the network. Try again in a moment.
+          {t('Nothing was found on the network. Try again in a moment.')}
         </EmptyState>
       )}
       {checkingFirst && (
@@ -318,12 +333,12 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
       {!d.loading && d.items.length > 0 && d.visible.length === 0 && !d.checking && !text.loading && !lookingOn && (
         <div className="scr-empty">
           <p>
-            {d.filtered ? (d.hasMore ? 'No loaded titles match these filters yet.' : 'No titles match these filters.') : 'Nothing here yet.'}
-            {d.withoutQuality > 0 && ' Titles without quality info are hidden.'}
+            {d.filtered ? (d.hasMore ? t('No loaded titles match these filters yet.') : t('No titles match these filters.')) : t('Nothing here yet.')}
+            {d.withoutQuality > 0 && ` ${t('Titles without quality info are hidden.')}`}
           </p>
           {d.filtered && (
             <Button variant="secondary" onClick={resetFilters}>
-              Clear filters
+              {t('Clear filters')}
             </Button>
           )}
         </div>
@@ -333,15 +348,15 @@ export default function ScreenHome({ kind }: { kind: CatalogKind }) {
       <PosterGrid items={d.cards} ratings={d.ratingIndex} onEnd={d.drawMore ?? d.loadMore} loading={(d.loading && d.visible.length === 0) || (d.loadingMore && !d.filtered)} done={!(d.drawMore ? onScreen : canLoad)} />
       {lookingOn && !checkingFirst && (
         <p className="scr-note scr-list-note" role="status">
-          <Spinner /> Looking for more {label} that match…
+          <Spinner /> {kind === 'movies' ? t('Looking for more movies that match…') : t('Looking for more series that match…')}
         </p>
       )}
-      {atEnd && <p className="scr-note scr-list-note faint">You have reached the end.</p>}
+      {atEnd && <p className="scr-note scr-list-note faint">{t('You have reached the end.')}</p>}
 
       {showLoadMore && (
         <div className="scr-more">
           <Button variant="secondary" onClick={d.loadMore} loading={d.loadingMore} disabled={d.loadingMore}>
-            {d.loadingMore ? 'Loading…' : `Load more ${label}`}
+            {d.loadingMore ? t('Loading…') : kind === 'movies' ? t('Load more movies') : t('Load more series')}
           </Button>
         </div>
       )}

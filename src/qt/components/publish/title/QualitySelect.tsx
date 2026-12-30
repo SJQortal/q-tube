@@ -1,5 +1,6 @@
 // A file's quality: read from the video's frame size with its snapshots (Subscreen
 // qualityFromDimensions), and editable once read.
+import { tc } from '../../../lib/i18n.ts';
 import type { VideoFrames } from '../../../lib/subscreen/utils/videoExtracts';
 import type { TitlePort } from './port';
 
@@ -12,10 +13,10 @@ export function QualitySelect({ port, frames, disabled, label, onChange }: { por
       aria-label={label}
       value={value ?? ''}
       disabled={disabled || !ready}
-      title={ready ? undefined : 'Read from the file with its snapshots'}
+      title={ready ? undefined : tc('the quality is', 'Read from the file with its snapshots')}
       onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}
     >
-      <option value="">{ready ? 'Unknown' : 'Reading…'}</option>
+      <option value="">{ready ? tc('quality', 'Unknown') : tc('the file', 'Reading…')}</option>
       {port.media.QUALITY_STEPS.map((q) => (
         <option key={q} value={q}>
           {port.media.formatQuality(q)}

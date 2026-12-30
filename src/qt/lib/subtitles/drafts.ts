@@ -3,6 +3,7 @@
 // the video files they belong to. The window clears them when it closes.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { randomSuffix } from '../core';
+import { t, tn, tr } from '../i18n.ts';
 import { NO_CUES, parseCues, toPublishText, type Cue, type SubFormat } from './cues';
 import { decodeSubtitleFile } from './decode';
 import type { AutoKind } from './describe';
@@ -34,7 +35,7 @@ export interface SubDraft {
   label: string;
   removeAds: boolean;
   target: SubTarget | null;
-  /** Why it cannot be published. */
+  /** Why it cannot be published, in English: tr() where it is shown. */
   problem?: string;
 }
 
@@ -78,12 +79,12 @@ const labelOf = (enc: string) => enc.toLowerCase();
 
 /** The fields that follow from the text (again after another encoding is chosen). */
 function readText(text: string): Pick<SubDraft, 'text' | 'format' | 'cues' | 'problem'> {
-  const t = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const clean = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   try {
-    const cues = parseCues(t);
-    return { text: t, format: toPublishText(t).format, cues, problem: cues.length ? undefined : NO_CUES };
+    const cues = parseCues(clean);
+    return { text: clean, format: toPublishText(clean).format, cues, problem: cues.length ? undefined : NO_CUES };
   } catch (e) {
-    return { text: t, format: 'srt', cues: [], problem: e instanceof Error ? e.message : NO_CUES };
+    return { text: clean, format: 'srt', cues: [], problem: e instanceof Error ? e.message : NO_CUES };
   }
 }
 
@@ -117,13 +118,13 @@ export async function addSubtitleFiles(files: readonly File[], target: SubTarget
   const refused: string[] = [];
   const made: SubDraft[] = [];
   for (const f of files) {
-    if (!isSubtitleFile(f)) refused.push(`${f.name}: not a subtitle file (.srt, .vtt, .ass)`);
-    else if (f.size > SUBTITLE_MAX) refused.push(`${f.name}: too large (max 2 MB)`);
+    if (!isSubtitleFile(f)) refused.push(t('{file}: not a subtitle file (.srt, .vtt, .ass)', { file: f.name }));
+    else if (f.size > SUBTITLE_MAX) refused.push(t('{file}: too large (max 2 MB)', { file: f.name }));
     else
       try {
         made.push(await readFile(f, target));
       } catch {
-        refused.push(`${f.name}: could not be read`);
+        refused.push(t('{file}: could not be read', { file: f.name }));
       }
   }
   if (made.length) set([...drafts, ...made]);
@@ -201,10 +202,10 @@ export function useMatchedDrafts(videos: readonly SubVideo[]): readonly SubDraft
 /** What still has to be done before these can be published, in words; null when nothing is. */
 export function draftsNeed(list: readonly SubDraft[]): string | null {
   const loose = list.filter((d) => !d.target).length;
-  if (loose) return loose === 1 ? 'Choose a video for the subtitle file.' : `Choose a video for ${loose} subtitle files.`;
+  if (loose) return loose === 1 ? t('Choose a video for the subtitle file.') : tn(loose, 'Choose a video for {n} subtitle file.', 'Choose a video for {n} subtitle files.');
   const bad = list.find((d) => d.problem);
-  if (bad) return `${bad.sourceName} can’t be published: ${bad.problem}. Remove it or choose another file.`;
+  if (bad) return t('{file} can’t be published: {reason}. Remove it or choose another file.', { file: bad.sourceName, reason: tr(bad.problem ?? '') });
   const unnamed = list.filter((d) => !d.tag).length;
-  if (unnamed) return unnamed === 1 ? 'Choose the language of the subtitles.' : `Choose the language of ${unnamed} subtitle files.`;
+  if (unnamed) return unnamed === 1 ? t('Choose the language of the subtitles.') : tn(unnamed, 'Choose the language of {n} subtitle file.', 'Choose the language of {n} subtitle files.');
   return null;
 }

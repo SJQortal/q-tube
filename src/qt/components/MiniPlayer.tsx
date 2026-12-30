@@ -1,16 +1,25 @@
 import { Loader2, Maximize2, Pause, Play, RotateCcw, RotateCw, SkipForward, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { keepMessagesClear } from '../lib/barClear';
 import { duration as fmt } from '../lib/format';
 import { videoAttr } from '../lib/longPress';
 import { attachBarSwipe, BAR, useRouteTrail } from '../lib/minimize';
-import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, patch, retry, usePlayerHost, type Session } from '../lib/playerHost';
-import { useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
+import { useLanguage } from '../lib/language';
+import { t, tc, tn } from '../lib/i18n.ts';
+import { movedInList } from '../lib/music/videoList';
+import { attachBar, close, expand, holdBack, hostEl, hostHooks, inPip, livePlayer, moveInBar, patch, patchFile, retry, usePlayerHost, type Session } from '../lib/playerHost';
+import { useNodeStreams } from '../lib/nodeStreams';
+import { cardsAnew, useHistory, usePlaceState, usePoster, useResourceStatus, useVideo } from '../lib/queries';
 import { videoKey } from '../lib/recommend';
 import { navigate } from '../lib/router';
-import { isMine, videoSrc } from '../lib/service';
+import { isMine, MovedError, videoSrc } from '../lib/service';
+import { isSubwireEpisode } from '../lib/sources/subwire.ts';
 import { goOnTo, placeIn, startPlace, wentOnTo } from '../lib/startPlace.ts';
+import { shortWait, startsFrom } from '../lib/startWait.ts';
 import { useSettings } from '../lib/store';
+import { canStart } from '../lib/streaming.ts';
+import { useStartWait } from '../lib/useStartWait.ts';
 import { QPlayer } from './QPlayer';
 import '../styles/player-host.css';
 import '../styles/mini-player.css';
@@ -22,6 +31,8 @@ import '../styles/mini-player.css';
  * rest of its controls. Always mounted by Shell.
  */
 export function MiniPlayer() {
+  // Its own words in another language; the video goes on.
+  const language = useLanguage((s) => s.language);
   const { session, place, broken, carrying } = usePlayerHost();
   const theater = useSettings((s) => s.theater);
   // Where minimizing a video goes back to (lib/minimize.ts).
@@ -30,76 +41,67 @@ export function MiniPlayer() {
   return (
     <>
       {createPortal(session ? <QPlayer key={session.id} ref={livePlayer} {...session.player} {...hostHooks} theater={theater} mini={mini} /> : null, hostEl)}
-      {session && mini && <MiniFrame key={session.id} session={session} broken={broken} carrying={carrying} />}
+      {session && mini && <MiniFrame key={`${session.id}-${language}`} session={session} broken={broken} carrying={carrying} />}
     </>
   );
 }
 
-/** What the page had not loaded yet when it closed: the listing, the picture, the file on the node. */
+/** What the page had not loaded yet when it closed: the listing, the picture, the file (or the rest of it) on the node. */
 function Follow({ session }: { session: Session }) {
   const { item, player } = session;
   const known = Boolean(item.metadataId);
   const listing = useVideo(item.name, item.metadataId, known && !item.videoRef);
   const d = listing.data;
+  const moved = listing.error instanceof MovedError ? listing.error.to : null;
   const poster = usePoster(item.name, item.metadataId, known && !player.poster).data;
   const ref = item.videoRef;
   const st = useResourceStatus(ref).data;
   useEffect(() => {
-    if (!d || ref) return;
+    if (!moved || ref) return;
+    cardsAnew(item.name, item.metadataId);
+    // (Its page goes on with the list that it was played from.)
+    movedInList(videoKey({ name: item.name, metadataId: item.metadataId }), videoKey({ name: item.name, metadataId: moved }));
+    moveInBar(moved);
+  }, [moved, ref, item.name, item.metadataId]);
+  useEffect(() => {
+    if (!d || ref || moved) return;
     patch(
-      { video: { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined } },
+      { video: isSubwireEpisode(d.metadataId) ? null : { name: d.rowName, metadataId: d.metadataId, mine: isMine(d.rowName) }, meta: { title: d.title, artist: item.name, artwork: player.poster || undefined }, ...(d.duration && { length: d.duration }) },
       { title: d.title, created: d.created, category: d.category, videoRef: d.videoRef },
     );
-  }, [d, ref, item.name, player.poster]);
+  }, [d, ref, moved, item.name, player.poster]);
   useEffect(() => {
     if (poster && !player.poster) patch({ poster, meta: player.meta && { ...player.meta, artwork: poster } });
   }, [poster, player.poster, player.meta]);
   useEffect(() => {
-    if (listing.isError && !ref) patch({ failed: true });
-    else if (st) patch({ src: player.src ?? (ref ? videoSrc(ref) : null), ready: st.status === 'READY', failed: st.status === 'NOT_PUBLISHED', progress: (st.percentLoaded ?? 0) / 100 });
-  }, [listing.isError, st, ref, player.src]);
+    if (listing.isError && !ref && !moved) patch({ failed: true });
+    else if (st) {
+      patchFile(
+        { ready: canStart(st), complete: st.status === 'READY', failed: st.status === 'NOT_PUBLISHED' },
+        { src: player.src ?? (ref ? videoSrc(ref) : null), progress: (st.percentLoaded ?? 0) / 100 },
+      );
+    }
+  }, [listing.isError, moved, st, ref, player.src]);
   return null;
 }
 
 /**
  * The place saved last time, for a video that Next started here, or whose page closed before it
- * could be read: the video goes there once it is.
+ * could be read: the video goes there once it is. One that was only sound before goes to `startAt`,
+ * where that was left, unless it has a place itself.
  */
-function LatePlace({ item }: { item: Session['item'] }) {
+function LatePlace({ item, startAt = 0, length }: { item: Session['item']; startAt: number | undefined; length: number | null | undefined }) {
   const resume = useSettings((s) => s.resume);
   const [goesOn] = useState(() => wentOnTo(videoKey(item)));
   useEffect(() => goOnTo(''), []);
   const place = usePlaceState();
   const { data: history } = useHistory();
   useEffect(() => {
-    if (place === 'read') patch({ startUnread: false, startAt: resume ? startPlace(placeIn(history, item.name, item.metadataId), goesOn) : 0 });
-  }, [place, history, item.name, item.metadataId, resume, goesOn]);
+    if (place !== 'read') return;
+    const was = placeIn(history, item.name, item.metadataId);
+    patch({ startUnread: false, startAt: !resume ? 0 : was ? startPlace(was, goesOn) : startAt, length: length ?? was?.duration });
+  }, [place, history, item.name, item.metadataId, resume, goesOn, startAt, length]);
   return null;
-}
-
-/**
- * Messages at the bottom go above the mini player instead of over it (player-host.css): its top
- * edge, as the distance from the bottom of the window, in --qt-mini-clear. Where it sits depends on
- * the screen and the look; its own movements (a swipe, its entry) do not count.
- */
-function keepMessagesClear(el: HTMLElement): () => void {
-  const root = document.documentElement;
-  const place = () => root.style.setProperty('--qt-mini-clear', `${Math.max(0, Math.round(window.innerHeight - el.offsetTop))}px`);
-  place();
-  root.setAttribute('data-mini', '');
-  const sized = new ResizeObserver(place);
-  sized.observe(el);
-  // The look changes the bar's place (lite sits lower).
-  const looks = new MutationObserver(place);
-  looks.observe(root, { attributes: true, attributeFilter: ['data-ui-theme'] });
-  window.addEventListener('resize', place);
-  return () => {
-    sized.disconnect();
-    looks.disconnect();
-    window.removeEventListener('resize', place);
-    root.removeAttribute('data-mini');
-    root.style.removeProperty('--qt-mini-clear');
-  };
 }
 
 /** How long the controls stay up after the mouse last moved or a finger tapped. */
@@ -113,6 +115,12 @@ const onBarLayout = (cb: () => void) => {
 };
 const clock = (s: number) => fmt(Math.max(0, Math.floor(s))) || '0:00';
 const known = (d: number) => d > 0 && Number.isFinite(d);
+
+/** Until the video starts: the seconds, or the pieces when it is later than these said. On its own, as it changes every second. */
+function TimeLeft({ player, whole }: { player: Session['player']; whole: boolean }) {
+  const left = shortWait(useStartWait(player.src, { whole, from: startsFrom(player), unread: player.startUnread }));
+  return left && <span aria-hidden="true">{left}</span>;
+}
 
 /**
  * The mini player's own controls, in the player's look (mini-player.css). In the corner: open and
@@ -137,6 +145,8 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   const timeEl = useRef<HTMLSpanElement>(null);
   const [playing, setPlaying] = useState(() => livePlayer.current?.video?.paused === false);
   const [waiting, setWaiting] = useState(false);
+  /** Its first picture is there. */
+  const [able, setAble] = useState(() => (livePlayer.current?.video?.readyState ?? 0) >= 3);
   const [inWindow, setInWindow] = useState(inPip);
   // Also while Next's video is still on its way into the window.
   const floating = inWindow || carrying;
@@ -147,19 +157,19 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   const hideTimer = useRef(0);
   const drag = useRef<{ id: number; left: number; width: number; mouse: boolean; frac: number } | null>(null);
 
-  /** The seek bar, the thin line and the time at `t` of `d` (without a render). */
-  const draw = useCallback((t: number, d: number) => {
-    const f = known(d) ? Math.min(1, Math.max(0, t / d)) : 0;
+  /** The seek bar, the thin line and the time at `at` of `d` (without a render). */
+  const draw = useCallback((at: number, d: number) => {
+    const f = known(d) ? Math.min(1, Math.max(0, at / d)) : 0;
     if (line.current) line.current.style.transform = `scaleX(${f})`;
     if (played.current) played.current.style.transform = `scaleX(${f})`;
     if (handle.current) handle.current.style.left = `${f * 100}%`;
-    const text = known(d) ? `${clock(t)} / ${clock(d)}` : clock(t);
+    const text = known(d) ? `${clock(at)} / ${clock(d)}` : clock(at);
     if (timeEl.current && timeEl.current.textContent !== text) timeEl.current.textContent = text;
     const s = seekEl.current;
     if (s) {
-      s.setAttribute('aria-valuenow', String(Math.floor(t)));
+      s.setAttribute('aria-valuenow', String(Math.floor(at)));
       s.setAttribute('aria-valuemax', String(known(d) ? Math.floor(d) : 0));
-      s.setAttribute('aria-valuetext', known(d) ? `${clock(t)} of ${clock(d)}` : clock(t));
+      s.setAttribute('aria-valuetext', known(d) ? tc('the time played', '{time} of {length}', { time: clock(at), length: clock(d) }) : clock(at));
     }
   }, []);
   const redraw = useCallback(() => {
@@ -184,11 +194,20 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
           return setInWindow(inPip());
         case 'waiting':
           return setWaiting(true);
+        case 'error':
+          // It goes away, and the seek bar with it: held then, nothing tells it when it is let go.
+          drag.current = null;
+          return setSeeking(false);
+        case 'loadstart':
+          return setAble(false);
+        case 'canplay':
+          // Not one of the beginning, heard after the jump to the saved place.
+          return v.readyState >= 3 ? setAble(true) : undefined;
       }
       setWaiting(false);
       setPlaying(!v.paused);
     };
-    const types = ['play', 'pause', 'playing', 'waiting', 'timeupdate', 'durationchange', 'loadedmetadata', 'seeked', 'enterpictureinpicture', 'leavepictureinpicture'];
+    const types = ['play', 'pause', 'playing', 'waiting', 'timeupdate', 'durationchange', 'loadedmetadata', 'seeked', 'enterpictureinpicture', 'leavepictureinpicture', 'loadstart', 'canplay', 'error'];
     types.forEach((t) => hostEl.addEventListener(t, on, true));
     return () => types.forEach((t) => hostEl.removeEventListener(t, on, true));
   }, [redraw]);
@@ -302,10 +321,13 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
   };
 
   const failed = player.failed || broken;
-  const loading = !player.ready && !failed;
-  const pct = loading && player.progress ? Math.round(player.progress * 100) : null;
+  // Also while one that starts before the node has all of it waits for its first picture.
+  const loading = !failed && (!player.ready || (!player.complete && !able && Boolean(v || player.autoPlay)));
+  // How much of it is here; until it starts only on a node that does not stream, which cannot tell the seconds.
+  const streams = useNodeStreams();
+  const pct = !player.complete && player.progress ? Math.round(player.progress * 100) : null;
   const next = failed ? null : player.upNext;
-  const playLabel = broken ? 'Try again' : on ? 'Pause' : 'Play';
+  const playLabel = broken ? t('Try again') : on ? tc('verb', 'Pause') : tc('verb', 'Play');
   const playIcon = broken ? <RotateCw /> : on ? <Pause fill="currentColor" /> : <Play fill="currentColor" className="mini-nudge" />;
   return (
     <div
@@ -317,7 +339,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
       data-seeking={seeking ? '' : undefined}
       data-pip={floating ? '' : undefined}
       role="region"
-      aria-label="Mini player"
+      aria-label={t('Mini player')}
       onPointerDownCapture={(e) => {
         pointer.current = e.pointerType;
       }}
@@ -328,8 +350,8 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
         if (e.pointerType === 'mouse' && !drag.current) hide();
       }}
     >
-      {!player.ready && <Follow session={session} />}
-      {player.startUnread && <LatePlace item={item} />}
+      {!(player.ready && player.complete) && <Follow session={session} />}
+      {player.startUnread && <LatePlace item={item} startAt={player.startAt} length={player.length} />}
       <div
         className="mini-video"
         onDoubleClick={() => {
@@ -340,13 +362,13 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
         <button className="mini-tap" onClick={onPicture} tabIndex={-1} aria-hidden="true" />
         {failed ? (
           <div className="mini-loading failed" role="status">
-            Not available
+            {t('Not available')}
           </div>
         ) : (
           (loading || (waiting && on)) && (
-            <div className="mini-loading" role="status" aria-label="Loading the video">
+            <div className="mini-loading" role="status" aria-label={player.sound ? t('Loading the episode') : t('Loading the video')}>
               <Loader2 aria-hidden />
-              {pct != null && <span>{pct}%</span>}
+              {loading && streams ? <TimeLeft player={player} whole={Boolean(session.cut)} /> : pct != null && <span aria-hidden="true">{pct}%</span>}
             </div>
           )
         )}
@@ -357,15 +379,15 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
             if (e.target === e.currentTarget) poke();
           }}
         >
-          <button className="mini-btn mini-open" onClick={open} aria-label="Open the video" aria-keyshortcuts="i" data-tip="Open (i)">
+          <button className="mini-btn mini-open" onClick={open} aria-label={player.sound ? t('Open the episode') : t('Open the video')} aria-keyshortcuts="i" data-tip={tc('verb', 'Open (i)')}>
             <Maximize2 />
           </button>
-          <button className="mini-btn mini-close" onClick={close} aria-label="Close" data-tip="Close">
+          <button className="mini-btn mini-close" onClick={close} aria-label={t('Close')} data-tip={t('Close')}>
             <X />
           </button>
           {/* Back and forward by the player's step, around play. */}
           {v && !failed && (
-            <button className="mini-skip back" onClick={() => skip(-step)} aria-label={`Back ${step} seconds`} data-tip={`Back ${step} s`}>
+            <button className="mini-skip back" onClick={() => skip(-step)} aria-label={tn(step, 'Back {n} second', 'Back {n} seconds')} data-tip={t('Back {n} s', { n: step })}>
               <RotateCcw />
               <span aria-hidden="true">{step}</span>
             </button>
@@ -374,13 +396,13 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
             {playIcon}
           </button>
           {v && !failed && (
-            <button className="mini-skip ahead" onClick={() => skip(step)} aria-label={`Forward ${step} seconds`} data-tip={`Forward ${step} s`}>
+            <button className="mini-skip ahead" onClick={() => skip(step)} aria-label={tn(step, 'Forward {n} second', 'Forward {n} seconds')} data-tip={t('Forward {n} s', { n: step })}>
               <RotateCw />
               <span aria-hidden="true">{step}</span>
             </button>
           )}
           {next && (
-            <button className="mini-btn mini-next" onClick={next.play} aria-label={`Next: ${next.title}`} data-tip={`Next: ${next.title}`}>
+            <button className="mini-btn mini-next" onClick={next.play} aria-label={t('Next: {title}', { title: next.title })} data-tip={t('Next: {title}', { title: next.title })}>
               <SkipForward fill="currentColor" />
             </button>
           )}
@@ -391,7 +413,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
                 ref={seekEl}
                 role="slider"
                 tabIndex={0}
-                aria-label="Seek"
+                aria-label={tc('move to another moment', 'Seek')}
                 aria-valuemin={0}
                 onPointerDown={onSeekDown}
                 onPointerMove={(e) => {
@@ -418,7 +440,7 @@ function MiniFrame({ session, broken, carrying }: { session: Session; broken: bo
         </div>
       </div>
       <button className="mini-meta" onClick={open}>
-        <b className="truncate">{item.title || 'Loading…'}</b>
+        <b className="truncate">{item.title || t('Loading…')}</b>
         <span className="faint truncate">{item.name}</span>
       </button>
     </div>

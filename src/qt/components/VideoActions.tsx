@@ -7,19 +7,23 @@
 /* eslint-disable react-refresh/only-export-components */
 import { QueryClientProvider } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, Clock, Film, Heart, Link2, ListPlus, MessageCircle, Music, X } from 'lucide-react';
+import { Check, Clock, Film, Heart, Link2, ListEnd, ListPlus, ListStart, MessageCircle, Music, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { bytes, duration } from '../lib/format';
+import { isMusicFiled } from '../lib/genres';
 import { hostTop } from '../lib/hostBars';
+import { locale, t, tc, tp } from '../lib/i18n.ts';
 import { REV_REPLY_EVENT, type VideoActionsRequest } from '../lib/longPress';
+import { addVideoToQueue, playVideoNext } from '../lib/music/queueVideo';
 import { queryClient, useActiveName, useCard, usePoster } from '../lib/queries';
 import { askRevReplies, clock, revAgo, revPosterId } from '../lib/rev';
 import { useRevLike, useRevLikes } from '../lib/revQueries';
 import { useRoute } from '../lib/router';
 import { prettyTitle, titleHint } from '../lib/service';
+import { isSubwireEpisode } from '../lib/sources/subwire';
 import { errorText, useLayer } from '../lib/store';
 import { containerOf, copyLink, download, resolveItem, soundUnavailable, useFileInfo, useSaveForLater, type ActionItem, type FileInfo } from '../lib/videoActions';
 import { SaveMenuLazy } from './playlist/lazy';
@@ -64,7 +68,7 @@ function Layer() {
   return (
     <>
       {req && <Actions key={n} req={req} onClose={close} onSave={openSave} />}
-      {save && save.nav === nav && <SaveMenuLazy video={save.video} anchor={save.anchor} onClose={() => setSave(null)} />}
+      {save && save.nav === nav && <SaveMenuLazy save={save.video} anchor={save.anchor} onClose={() => setSave(null)} />}
     </>
   );
 }
@@ -95,11 +99,20 @@ function focusTarget(el: HTMLElement): HTMLElement | null {
   return el.matches(FOCUSABLE) ? el : el.querySelector<HTMLElement>(FOCUSABLE);
 }
 
-/** The day of the <time> in the pressed item (a card's date: components/Ago.tsx), as "Mar 12, 2026"; '' for none. */
+/** The <time> in the pressed item (a card's date: components/Ago.tsx); NaN for none. */
+const timeOf = (el: HTMLElement): number => Date.parse(el.querySelector('time[datetime]')?.getAttribute('datetime') ?? '');
+/** The same as "Mar 12, 2026"; '' for none. */
 function dayOf(el: HTMLElement): string {
-  const t = Date.parse(el.querySelector('time[datetime]')?.getAttribute('datetime') ?? '');
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const at = timeOf(el);
+  return Number.isFinite(at) ? new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 }
+
+/** The pressed item is one of Music's own. */
+const inMusic = (el: HTMLElement): boolean => el.matches(MUSIC_VIDEO) || Boolean(el.querySelector(MUSIC_VIDEO));
+const MUSIC_VIDEO = 'a[href*="/music/video/"]';
+
+/** When a Rev was posted, as "3 h ago". */
+const revWhen = (created: number): string => (Date.now() - created < 60_000 ? t('just now') : t('{time} ago', { time: revAgo(created) }));
 
 /** The header: picture, title, channel and length (from the cards' own caches), and the card's date (`day`). */
 function useHead(item: ActionItem, info: FileInfo | null, day: string) {
@@ -115,14 +128,15 @@ function useHead(item: ActionItem, info: FileInfo | null, day: string) {
       sub: [item.name, length, day].filter(Boolean).join(' · '),
       picture: poster ?? null,
       portrait: false,
+      music: Boolean(card && isMusicFiled(card)),
     };
   }
-  const ago = item.rev ? revAgo(item.rev.created) : '';
   return {
-    title: `Rev by ${item.name}`,
-    sub: item.rev ? `${clock(item.rev.durationMs)} · ${ago === 'now' ? 'just now' : `${ago} ago`}` : item.name,
+    title: t('Rev by {name}', { name: item.name }),
+    sub: item.rev ? `${clock(item.rev.durationMs)} · ${revWhen(item.rev.created)}` : item.name,
     picture: revPicture,
     portrait: true,
+    music: false,
   };
 }
 
@@ -151,7 +165,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
   const me = useActiveName();
   const likes = useRevLikes(rev, true);
   const like = useRevLike(rev);
-  // A card of Continue watching (a row or its page): its X is offered here too, and does the same.
+  // A card of Continue watching or listening (a row or its page): its X is offered here too, and does the same.
   const [removeBtn] = useState(() => (req.el.closest('[data-continue]') ? (req.el.closest('.removable')?.querySelector<HTMLButtonElement>(':scope > .remove-btn') ?? null) : null));
 
   // Escape closes it (the top layer first), and so does a page change.
@@ -241,14 +255,16 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
   }, [sheet, req, onClose]);
 
   const info = file.info;
-  const waiting = file.loading ? 'Reading the video’s details…' : !info ? errorText(file.error) || 'Its details are not available right now.' : undefined;
+  const waiting = file.loading ? t('Reading the video’s details…') : !info ? errorText(file.error) || t('Its details are not available right now.') : undefined;
   const soundWhy = info ? soundUnavailable(info.mimeType) : null;
   const entries: Entry[] = [];
+  // An episode of only sound: playlists and downloads are for videos.
+  const onlySound = item.kind === 'video' && isSubwireEpisode(item.metadataId);
   if (removeBtn)
     entries.push({
       key: 'continue',
       icon: <X />,
-      label: 'Remove from Continue watching',
+      label: removeBtn.getAttribute('aria-label') || t('Remove from Continue watching'),
       run: () => {
         onClose();
         if (removeBtn.isConnected) removeBtn.click();
@@ -258,7 +274,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
     entries.push({
       key: 'like',
       icon: <Heart className={likes.liked ? 'va-liked' : undefined} />,
-      label: likes.liked ? 'Unlike' : 'Like',
+      label: likes.liked ? t('Unlike') : tc('verb', 'Like'),
       // Until it is known, a like could be one on top of another.
       disabled: Boolean(me) && (!likes.known || likes.saving),
       run: () => {
@@ -270,7 +286,7 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
     entries.push({
       key: 'reply',
       icon: <MessageCircle />,
-      label: 'Reply',
+      label: tc('verb', 'Reply'),
       run: () => {
         onClose();
         const ask = new CustomEvent(REV_REPLY_EVENT, { bubbles: true, cancelable: true, detail: rev.identifier });
@@ -280,10 +296,19 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
       },
     });
   if (item.kind === 'video') {
+    if (head.music || inMusic(req.el)) {
+      const add = (how: typeof playVideoNext) => () => {
+        onClose();
+        how({ name: item.name, metadataId: item.metadataId, title: head.title, created: info?.created ?? (timeOf(req.el) || null) });
+      };
+      // The page of a music video has a queue of its own: this one is the music player's.
+      const note = t('Music player');
+      entries.push({ key: 'next', icon: <ListStart />, label: t('Play next'), note, run: add(playVideoNext) }, { key: 'queue', icon: <ListEnd />, label: t('Add to queue'), note, run: add(addVideoToQueue) });
+    }
     entries.push({
       key: 'later',
       icon: later.saved ? <Check /> : <Clock />,
-      label: later.saved ? 'Remove from Saved' : 'Save for later',
+      label: later.saved ? t('Remove from Saved') : t('Save for later'),
       on: later.saved,
       disabled: !later.ready,
       run: () => {
@@ -291,44 +316,48 @@ function Actions({ req, onClose, onSave }: { req: VideoActionsRequest; onClose: 
         onClose();
       },
     });
-    entries.push({
-      key: 'playlist',
-      icon: <ListPlus />,
-      label: 'Save to playlist…',
-      run: () => onSave({ name: item.name, identifier: item.identifier, metadataId: item.metadataId, title: head.title, created: info?.created }),
-    });
+    if (!onlySound)
+      entries.push({
+        key: 'playlist',
+        icon: <ListPlus />,
+        label: t('Save to playlist…'),
+        run: () => onSave({ name: item.name, identifier: item.identifier, metadataId: item.metadataId, title: head.title, created: info?.created }),
+      });
   }
   entries.push({
     key: 'link',
     icon: <Link2 />,
-    label: 'Copy link',
+    label: t('Copy link'),
     run: () => {
       onClose();
       copyLink(item);
     },
   });
-  entries.push({
-    key: 'video',
-    icon: <Film />,
-    label: info ? `Download video (${containerOf(info.mimeType)})` : 'Download video',
-    note: waiting ?? (info?.size ? bytes(info.size) : undefined),
-    disabled: !info,
-    run: () => {
-      onClose();
-      void download(item, 'video', info);
-    },
-  });
-  entries.push({
-    key: 'audio',
-    icon: <Music />,
-    label: 'Download sound (M4A)',
-    note: waiting ?? soundWhy ?? undefined,
-    disabled: !info || Boolean(soundWhy),
-    run: () => {
-      onClose();
-      void download(item, 'audio', info);
-    },
-  });
+  if (!onlySound)
+    entries.push(
+      {
+        key: 'video',
+        icon: <Film />,
+        label: info ? t('Download video ({format})', { format: containerOf(info.mimeType) }) : t('Download video'),
+        note: waiting ?? (info?.size ? bytes(info.size) : undefined),
+        disabled: !info,
+        run: () => {
+          onClose();
+          void download(item, 'video', info);
+        },
+      },
+      {
+        key: 'audio',
+        icon: <Music />,
+        label: t('Download sound'),
+        note: waiting ?? (soundWhy ? tp(soundWhy) : undefined),
+        disabled: !info || Boolean(soundWhy),
+        run: () => {
+          onClose();
+          void download(item, 'audio', info);
+        },
+      },
+    );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     // Keys pressed here are not the player's (Space, f, m: it listens on the window). Escape goes on to the layers.

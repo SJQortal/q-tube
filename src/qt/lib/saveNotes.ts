@@ -4,6 +4,7 @@
 // (lib/saveRunning.ts), so it goes on the next time Q-Tube opens. The saving itself is lib/saves.ts.
 import { useMemo } from 'react';
 import { create } from 'zustand';
+import type { Phrase } from './i18n.ts';
 import { dropRunning, keepRunning } from './saveRunning.ts';
 
 export type SaveStage = 'wait' | 'fetch' | 'save' | 'saved' | 'failed' | 'cancelled';
@@ -49,7 +50,8 @@ export interface SaveNote {
   written?: boolean;
   /** Q-Tube closed while the host was saving it: how that ended is not known. */
   cut?: boolean;
-  error?: string;
+  /** Why it failed: kept, so not in the language of now. */
+  error?: Phrase;
   at: number;
   end?: number;
   /** Seen in Notifications (or a cancel, which needs no notice). */

@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { X } from 'lucide-react';
 import { HOST } from '../../lib/core';
 import { num, qort } from '../../lib/format';
+import { t, tc, tn, tr } from '../../lib/i18n.ts';
 import {
   payable,
   requestsOf,
@@ -24,32 +25,56 @@ import { queryClient, useBalance, useSession } from '../../lib/queries';
 import { channelPath, navigate } from '../../lib/router';
 import { toast } from '../../lib/store';
 import { useUnitFee } from '../../lib/unitFee';
-import { SLOW_OK_HINT, useSlowOk } from '../publish/slowOk';
+import { slowOkHint, useSlowOk } from '../publish/slowOk';
 import { Button, IconButton, Progress } from '../ui';
-
-const titles = (n: number) => `${num(n)} title${n === 1 ? '' : 's'}`;
 
 /** How it ended, and what that means for the rest. */
 function ending({ why, published, already, left, message }: End) {
-  const title =
-    published || !already
-      ? `${published ? titles(published) : 'Nothing was'} published`
-      : `${titles(already)} had new genres already`;
-  const rest =
-    left === 1 ? 'One is still picked.' : `${num(left)} are still picked.`;
+  const title = published
+    ? tn(published, '{n} title published', '{n} titles published')
+    : already
+      ? tn(
+          already,
+          '{n} title had new genres already',
+          '{n} titles had new genres already'
+        )
+      : t('Nothing was published');
   const text = {
     all: left
-      ? `${titles(left)} could not be published. The reason is beside ${left === 1 ? 'it' : 'each'}.`
+      ? tn(
+          left,
+          '{n} title could not be published. The reason is beside it.',
+          '{n} titles could not be published. The reason is beside each.'
+        )
       : published
-        ? 'The new genres show once the network has confirmed them, in a few minutes.'
-        : 'Nothing had to be published.',
-    stopped: `Stopped. ${rest}`,
-    declined: `Declined in ${HOST}. ${rest}`,
-    taken: `Stopped in ${HOST} after some had gone out. Those do not open until you publish them again.`,
-    quiet: `${HOST} did not answer. If its question is still open there, answer it first.`,
-    busy: 'The network is still confirming your earlier transactions. Try again in a few minutes.',
-    away: 'Your node does not answer. Try again in a moment.',
-    failed: message ?? '',
+        ? t(
+            'The new genres show once the network has confirmed them, in a few minutes.'
+          )
+        : t('Nothing had to be published.'),
+    stopped: tn(
+      left,
+      'Stopped. One is still picked.',
+      'Stopped. {n} are still picked.'
+    ),
+    declined: tn(
+      left,
+      'Declined in {host}. One is still picked.',
+      'Declined in {host}. {n} are still picked.',
+      { host: HOST }
+    ),
+    taken: t(
+      'Stopped in {host} after some had gone out. Those do not open until you publish them again.',
+      { host: HOST }
+    ),
+    quiet: t(
+      '{host} did not answer. If its question is still open there, answer it first.',
+      { host: HOST }
+    ),
+    busy: t(
+      'The network is still confirming your earlier transactions. Try again in a few minutes.'
+    ),
+    away: t('Your node does not answer. Try again in a moment.'),
+    failed: tr(message ?? ''),
   }[why];
   return { title, text, fine: why === 'all' && !left };
 }
@@ -68,11 +93,11 @@ async function publish(
     if (fine) toast.success(title, text);
     else
       toast.info(title, text, {
-        label: 'Open',
+        label: tc('verb', 'Open'),
         onClick: () => navigate(channelPath(name, 'genres')),
       });
   } catch (e) {
-    toast.fail('Could not publish the genres', e);
+    toast.fail(t('Could not publish the genres'), e);
   }
 }
 
@@ -87,32 +112,51 @@ function Running({ run, fee }: { run: Run; fee: number }) {
         <b>
           {step === 'confirm'
             ? of === 1
-              ? 'Publishing one title'
+              ? t('Publishing one title')
               : from === 1 && to === of
-                ? `Publishing ${titles(of)}`
+                ? tn(of, 'Publishing {n} title', 'Publishing {n} titles')
                 : from === to
-                  ? `Publishing title ${num(from)} of ${num(of)}`
-                  : `Publishing titles ${num(from)} to ${num(to)} of ${num(of)}`
+                  ? t('Publishing title {from} of {all}', {
+                      from: num(from),
+                      all: num(of),
+                    })
+                  : t('Publishing titles {from} to {to} of {all}', {
+                      from: num(from),
+                      to: num(to),
+                      all: num(of),
+                    })
             : step === 'room'
-              ? 'Waiting for the network'
-              : 'Reading your titles…'}
+              ? t('Waiting for the network')
+              : t('Reading your titles…')}
         </b>
         <small>
           {step === 'room'
-            ? 'It confirms your earlier transactions first, which takes about a minute.'
+            ? tc(
+                'the network',
+                'It confirms your earlier transactions first, which takes about a minute.'
+              )
             : asked
-              ? `Waiting for your OK in ${HOST} (${qort(fee * count)}).`
+              ? t('Waiting for your OK in {host} ({fee}).', {
+                  host: HOST,
+                  fee: qort(fee * count),
+                })
               : step === 'confirm'
-                ? `${num(through)} of ${num(count)} sent.`
-                : `${num(done)} of ${num(of)} are done.`}
-          {stopping && !last && ' Stops after these.'}
-          {slow && ` ${SLOW_OK_HINT}`}
+                ? t('{done} of {all} sent.', {
+                    done: num(through),
+                    all: num(count),
+                  })
+                : t('{done} of {all} are done.', {
+                    done: num(done),
+                    all: num(of),
+                  })}
+          {stopping && !last && ` ${t('Stops after these.')}`}
+          {slow && ` ${slowOkHint()}`}
         </small>
         <Progress value={(run.partsDone + through) / run.parts} />
       </div>
       {!last && (
         <Button disabled={stopping || step === 'read'} onClick={stopAfterThese}>
-          {step === 'room' ? 'Stop' : 'Stop after these'}
+          {step === 'room' ? t('Stop') : t('Stop after these')}
         </Button>
       )}
     </div>
@@ -149,14 +193,26 @@ export function PublishBar({
     typeof balance === 'number' ? Math.floor(balance / fee + 1e-6) : Infinity;
   const now = resourcesOf(jobs) > pays ? payable(jobs, pays) : jobs;
   const asks = requestsOf(now);
+  const fees = {
+    fees: qort(fee * resourcesOf(now)),
+    host: HOST,
+    max: PER_REQUEST,
+  };
   const cost =
-    `${qort(fee * resourcesOf(now))} in fees. ${HOST} asks ` +
-    (asks === 1
-      ? 'once.'
-      : `${asks === 2 ? 'twice' : `${num(asks)} times`}, ${PER_REQUEST} titles each at most.`);
+    asks === 1
+      ? t('{fees} in fees. {host} asks once.', fees)
+      : asks === 2
+        ? t(
+            '{fees} in fees. {host} asks twice, {max} titles each at most.',
+            fees
+          )
+        : tn(
+            asks,
+            '{fees} in fees. {host} asks {n} time, {max} titles each at most.',
+            '{fees} in fees. {host} asks {n} times, {max} titles each at most.',
+            fees
+          );
   const elsewhere = Boolean(run?.step);
-  const still = `${titles(asked)} ${asked === 1 ? 'is' : 'are'} still with ${HOST}`;
-  const wait = 'What it has not sent after 10 minutes can be published again.';
   return (
     <div className={clsx('og-bar', end && 'ended')}>
       <div className="grow" role="status">
@@ -164,25 +220,52 @@ export function PublishBar({
           {end
             ? end.title
             : jobs.length
-              ? `${titles(jobs.length)} picked`
-              : still}
+              ? tn(jobs.length, '{n} title picked', '{n} titles picked')
+              : tn(
+                  asked,
+                  '{n} title is still with {host}',
+                  '{n} titles are still with {host}',
+                  { host: HOST }
+                )}
         </b>
         {end?.text && <small>{end.text}</small>}
         {asked > 0 && (
           <small>
-            {end || jobs.length ? `${still}.` : 'It may still send them.'}{' '}
-            {wait}
+            {end || jobs.length
+              ? tn(
+                  asked,
+                  '{n} title is still with {host}. What it has not sent after 10 minutes can be published again.',
+                  '{n} titles are still with {host}. What it has not sent after 10 minutes can be published again.',
+                  { host: HOST }
+                )
+              : tc(
+                  'Qortal Hub',
+                  'It may still send them. What it has not sent after 10 minutes can be published again.'
+                )}
           </small>
         )}
         {jobs.length > 0 && (
           <small>
             {elsewhere
-              ? `The titles of ${run?.name} are still being published.`
+              ? t('The titles of {name} are still being published.', {
+                  name: run?.name ?? '',
+                })
               : now === jobs
                 ? cost
                 : now.length
-                  ? `Your balance of ${qort(balance)} pays for ${num(now.length)} of ${num(jobs.length)}: ${cost}`
-                  : `Your balance of ${qort(balance)} is not enough: each title costs ${qort(fee)}.`}
+                  ? t(
+                      'Your balance of {balance} pays for {some} of {all}: {cost}',
+                      {
+                        balance: qort(balance),
+                        some: num(now.length),
+                        all: num(jobs.length),
+                        cost,
+                      }
+                    )
+                  : t(
+                      'Your balance of {balance} is not enough: each title costs {fee}.',
+                      { balance: qort(balance), fee: qort(fee) }
+                    )}
           </small>
         )}
       </div>
@@ -190,7 +273,9 @@ export function PublishBar({
         <>
           {!showing && (
             <Button variant="ghost" onClick={onShow}>
-              Show {jobs.length === 1 ? 'it' : 'them'}
+              {jobs.length === 1
+                ? tc('a title', 'Show it')
+                : tc('titles', 'Show them')}
             </Button>
           )}
           <Button
@@ -198,12 +283,16 @@ export function PublishBar({
             disabled={!now.length || elsewhere}
             onClick={() => void publish(name, now, session?.publicKey)}
           >
-            Publish {titles(now.length || jobs.length)}
+            {tn(
+              now.length || jobs.length,
+              'Publish {n} title',
+              'Publish {n} titles'
+            )}
           </Button>
         </>
       )}
       {end && (
-        <IconButton label="Close" onClick={endSeen}>
+        <IconButton label={t('Close')} onClick={endSeen}>
           <X />
         </IconButton>
       )}

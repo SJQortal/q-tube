@@ -1,3 +1,4 @@
+import { t } from './i18n.ts';
 import { toast } from './store';
 
 /** How long the Clipboard API may take: a host can leave it unanswered, and nothing is copied then. */
@@ -31,7 +32,7 @@ export async function copyText(text: string): Promise<boolean> {
  * Copies `text`, then `copied` says so. When nothing could be copied, an error says that instead
  * and shows the text, to copy by hand.
  */
-export function copyAndSay(text: string, copied: () => void, failed = 'Could not copy the link'): void {
+export function copyAndSay(text: string, copied: () => void, failed = t('Could not copy the link')): void {
   void copyText(text).then((ok) => (ok ? copied() : toast.error(failed, text)));
 }
 

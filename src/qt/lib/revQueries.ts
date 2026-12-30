@@ -10,6 +10,7 @@ import {
 import { useEffect, useSyncExternalStore } from 'react';
 import { useHiddenKeys, useHiddenNames } from './hidden';
 import { dropHidden, isHiddenName } from './hiddenNames.ts';
+import { t } from './i18n.ts';
 import { useActiveName, useEngagement, useSession } from './queries';
 import { useRevs } from './rev';
 import {
@@ -114,7 +115,7 @@ export function useRevLike(rev: rs.RevRef | null) {
     mutationFn: (on: boolean) => rs.likeRev(rev!, on),
     onError: (err, on) =>
       toast.fail(
-        on ? 'Could not like this Rev' : 'Could not remove your like',
+        t(on ? 'Could not like this Rev' : 'Could not remove your like'),
         err
       ),
   });
@@ -263,7 +264,7 @@ export async function sendRevReplyFlow(
   try {
     await rs.sendRevReply(rev, text, null, replyTo);
   } catch (err) {
-    toast.fail('Could not send your reply', err);
+    toast.fail(t('Could not send your reply'), err);
     throw err;
   }
 }
@@ -274,9 +275,11 @@ export async function deleteRevReplyFlow(
   reply: rs.RevReply
 ): Promise<boolean> {
   const { ok } = await confirmDialog({
-    title: 'Delete this reply?',
-    body: 'It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.',
-    confirmLabel: 'Delete reply',
+    title: t('Delete this reply?'),
+    body: t(
+      'It disappears here and in Torq. Copies can stay on some Qortal nodes for a while. This costs one small publish fee.'
+    ),
+    confirmLabel: t('Delete reply'),
     tone: 'danger',
   });
   if (!ok) return false;
@@ -284,7 +287,7 @@ export async function deleteRevReplyFlow(
     await rs.deleteRevReply(rev, reply);
     return true;
   } catch (e) {
-    toast.fail('Could not delete the reply', e);
+    toast.fail(t('Could not delete the reply'), e);
     return false;
   }
 }

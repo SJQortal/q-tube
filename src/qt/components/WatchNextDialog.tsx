@@ -6,9 +6,11 @@ import { ListVideo } from 'lucide-react';
 import { useState } from 'react';
 import { HOST } from '../lib/core';
 import { qort } from '../lib/format';
+import { t } from '../lib/i18n.ts';
 import { fetchRawVideoDocument, parseWatchNext, republishVideoDocument, type WatchNextRef } from '../lib/metaDoc';
 import { errorText, isHubDecline, toast } from '../lib/store';
 import { useUnitFee } from '../lib/unitFee';
+import { T } from './T';
 import { Banner, Button, Modal, Skeleton, Spinner } from './ui';
 import { WatchNextPicker } from './WatchNextPicker';
 import '../styles/upnext.css';
@@ -33,12 +35,12 @@ export function WatchNextDialog({ name, metadataId, title, onClose }: { name: st
     setBusy(true);
     try {
       await republishVideoDocument({ name, metadataId, raw: raw.data, patch: { watchNext: value.length ? value : undefined } });
-      toast.success('Watch next saved. It shows once the node has the update.');
+      toast.success(t('Watch next saved. It shows once the node has the update.'));
       onClose();
     } catch (e) {
       if (!isHubDecline(e)) {
         setError(errorText(e));
-        toast.fail('Could not save Watch next', e);
+        toast.fail(t('Could not save Watch next'), e);
       }
     } finally {
       setBusy(false);
@@ -51,28 +53,28 @@ export function WatchNextDialog({ name, metadataId, title, onClose }: { name: st
       onClose={() => !busy && onClose()}
       dirty={dirty || busy}
       wide
-      title="Watch next"
+      title={t('Watch next')}
       icon={<ListVideo />}
       footer={
         <>
           {busy && (
             <span className="row gap-8 faint wn-dialog-wait">
-              <Spinner /> Confirm in {HOST}…
+              <Spinner /> {t('Confirm in {host}…', { host: HOST })}
             </span>
           )}
           <span className="grow" />
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" loading={busy} disabled={!raw.data || !dirty} onClick={() => void save()}>
-            Save · {qort(fee, 2)}
+            {t('Save')} · {qort(fee, 2)}
           </Button>
         </>
       }
     >
       <div className="wn-dialog">
         <p className="faint wn-dialog-for">
-          For <b>{title || metadataId}</b>
+          <T text="For <b>{title}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ title: title || metadataId }} />
         </p>
         {raw.isLoading ? (
           <Skeleton h={160} r={12} />
@@ -81,7 +83,7 @@ export function WatchNextDialog({ name, metadataId, title, onClose }: { name: st
         ) : (
           <WatchNextPicker value={value} onChange={setDraft} owner={name} exclude={{ name, metadataId }} />
         )}
-        <p className="faint wn-dialog-note">Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.</p>
+        <p className="faint wn-dialog-note">{t('Saving publishes this video’s listing again with the same poster, preview frames and details. Only the Watch next list changes.')}</p>
         {error && <Banner tone="danger">{error}</Banner>}
       </div>
     </Modal>

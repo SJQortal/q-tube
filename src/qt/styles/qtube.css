@@ -139,6 +139,12 @@
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+/* A title without a link on one line, also when it names a movie: the rest is "…". */
+.shelf-head .shelf-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* A row's title that opens its full page (components/ShelfLink.tsx): the heading's own text with
    a chevron; the padding stands out into the margin, so the text stays in line with the row. */
 .shelf-link {
@@ -952,6 +958,16 @@
   animation: spin 0.9s linear infinite;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
 }
+/* How much of the video the node has, over the ring: under it is the seek bar on a phone. */
+.qp-spinner-note {
+  position: absolute;
+  bottom: calc(50% + 30px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
 /* A wait for data: hidden for its first 350 ms, then shown at once (opacity only, so Reduce motion
    changes nothing). Most seeks within what is loaded end before that. */
 .qp-spinner.late {
@@ -1237,6 +1253,9 @@
 }
 .qp-buffer {
   background: rgba(255, 255, 255, 0.38);
+}
+.qp-buffer.on-node {
+  background: rgba(255, 255, 255, 0.5);
 }
 .qp-hoverfill {
   background: rgba(255, 255, 255, 0.22);

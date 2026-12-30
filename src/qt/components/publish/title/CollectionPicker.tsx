@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Library, ListPlus } from 'lucide-react';
 import { useId } from 'react';
+import { t } from '../../../lib/i18n.ts';
 import { loadPublisherCollections, loadPublisherSeries } from '../../../lib/subscreen';
 import type { TitleRef } from '../../../lib/subscreen/types/title';
 import type { TitlePort } from './port';
@@ -52,7 +53,7 @@ export function CollectionPicker({
     <div className="pub-field pt-collection">
       <label htmlFor={`${id}-pick`}>
         {series ? <ListPlus aria-hidden="true" /> : <Library aria-hidden="true" />}
-        {series ? 'Add episodes to an existing series' : 'Add to a collection'} <span className="pub-optional">optional</span>
+        {series ? t('Add episodes to an existing series') : t('Add to a collection')} <span className="pub-optional">{t('optional')}</span>
       </label>
       <select
         id={`${id}-pick`}
@@ -61,11 +62,11 @@ export function CollectionPicker({
         value={value?.ref.identifier ?? ''}
         onChange={(e) => onChange(rows.find((r) => r.ref.identifier === e.target.value) ?? null)}
       >
-        <option value="">{series ? 'A new series' : 'No collection'}</option>
+        <option value="">{series ? t('A new series') : t('No collection')}</option>
         {missing && <option value={missing.ref.identifier}>{missing.title}</option>}
         {rows.map((r) => (
           <option key={r.ref.identifier} value={r.ref.identifier}>
-            {matchesCollection(nameOf(r), title) ? `${r.title} · matches the title` : r.title}
+            {matchesCollection(nameOf(r), title) ? t('{title} · matches the title', { title: r.title }) : r.title}
           </option>
         ))}
       </select>

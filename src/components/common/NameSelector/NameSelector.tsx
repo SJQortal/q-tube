@@ -2,6 +2,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Avatar, Box, Typography, useTheme } from '@mui/material';
 import { useAuth } from 'qapp-core';
 import { useRef, useState } from 'react';
+import { t } from '../../../qt/lib/i18n.ts';
 import { Names } from '../../../state/global/names.ts';
 import { PopMenu, PopMenuRefType } from '../PopMenu.tsx';
 import {
@@ -87,7 +88,7 @@ export const NameSelector = ({
         >
           <Avatar
             src={`/arbitrary/THUMBNAIL/${encodeURIComponent(nameItem.name)}/qortal_avatar`}
-            alt={`${nameItem.name}'s avatar`}
+            alt={t("{name}'s avatar", { name: nameItem.name })}
             imgProps={{
               onError: (e) => {
                 e.currentTarget.src = '';

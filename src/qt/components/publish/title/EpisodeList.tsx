@@ -4,6 +4,8 @@
 import clsx from 'clsx';
 import { ArrowDown, ArrowUp, Captions, X } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
+import { shownEpisodeCode } from '../../../lib/episodeCode';
+import { t, tc, tn } from '../../../lib/i18n.ts';
 import type { EpisodeDraft } from '../../../lib/subscreen/types/publish';
 import { useSubDrafts } from '../../../lib/subtitles/drafts';
 import { SubsRow } from '../../subtitles/SubsEdit';
@@ -80,7 +82,7 @@ export function EpisodeList({
               ep={ep}
               index={index}
               last={index === episodes.length - 1}
-              code={code}
+              code={shownEpisodeCode(ep.season, ep.episode, ep.episodeKind)}
               duplicate={Boolean(code && duplicates.has(code))}
               unplayable={Boolean(unplayable?.has(key))}
               disabled={disabled}
@@ -94,7 +96,7 @@ export function EpisodeList({
       </ol>
       {episodes.length > shown && (
         <button type="button" className="btn btn-sm pt-more" onClick={() => setShown((n) => n + PAGE * 4)}>
-          Show {Math.min(PAGE * 4, episodes.length - shown)} more of {episodes.length}
+          {tn(Math.min(PAGE * 4, episodes.length - shown), 'Show {n} more of {total}', 'Show {n} more of {total}', { total: episodes.length })}
         </button>
       )}
     </div>
@@ -137,7 +139,7 @@ const EpisodeRow = memo(function EpisodeRow({
   const unfinished = subs.some((d) => d.problem || !d.tag);
   const meta = done && ep.frames?.readable ? port.media.formatDuration(ep.frames.duration) : '';
   return (
-    <li className={clsx('pt-ep', duplicate && 'dup')} aria-label={`Episode ${index + 1}`}>
+    <li className={clsx('pt-ep', duplicate && 'dup')} aria-label={t('Episode {n}', { n: index + 1 })}>
       <span className="pt-ep-n" aria-hidden="true">
         {index + 1}
       </span>
@@ -149,45 +151,45 @@ const EpisodeRow = memo(function EpisodeRow({
           <span>{port.episodes.formatFileSize(ep.file.size)}</span>
           {meta && <span>{meta}</span>}
           {code && <span className="pt-tag">{code}</span>}
-          {duplicate && <span className="pt-tag warn">Duplicate</span>}
-          {unplayable && <span className="pt-tag warn">Won’t play in Hub</span>}
+          {duplicate && <span className="pt-tag warn">{tc('episode', 'Duplicate')}</span>}
+          {unplayable && <span className="pt-tag warn">{t('Won’t play in Hub')}</span>}
         </span>
       </div>
       <label className="pt-ep-title">
-        <span className="pt-ep-label">Title</span>
-        <input className="input" value={ep.title} disabled={disabled} maxLength={120} aria-label={`Episode ${index + 1} title`} onChange={(e) => update(index, { title: e.target.value.replace(/\s*\n\s*/g, ' ') })} />
-        {ep.autoTitle && <small className="pt-muted">Follows the series title until you edit it</small>}
+        <span className="pt-ep-label">{t('Title')}</span>
+        <input className="input" value={ep.title} disabled={disabled} maxLength={120} aria-label={t('Episode {n} title', { n: index + 1 })} onChange={(e) => update(index, { title: e.target.value.replace(/\s*\n\s*/g, ' ') })} />
+        {ep.autoTitle && <small className="pt-muted">{t('Follows the series title until you edit it')}</small>}
       </label>
       <label className="pt-ep-num">
-        <span className="pt-ep-label">Season</span>
-        <input className="input" type="number" min={1} inputMode="numeric" value={ep.season ?? ''} disabled={disabled} aria-label={`Episode ${index + 1} season`} onChange={(e) => update(index, { season: parseOptionalInt(e.target.value) })} />
+        <span className="pt-ep-label">{t('Season')}</span>
+        <input className="input" type="number" min={1} inputMode="numeric" value={ep.season ?? ''} disabled={disabled} aria-label={t('Episode {n} season', { n: index + 1 })} onChange={(e) => update(index, { season: parseOptionalInt(e.target.value) })} />
       </label>
       <label className="pt-ep-num">
-        <span className="pt-ep-label">Episode</span>
-        <input className="input" type="number" min={1} inputMode="numeric" value={ep.episode ?? ''} disabled={disabled} aria-label={`Episode ${index + 1} number`} onChange={(e) => update(index, { episode: parseOptionalInt(e.target.value) })} />
+        <span className="pt-ep-label">{t('Episode')}</span>
+        <input className="input" type="number" min={1} inputMode="numeric" value={ep.episode ?? ''} disabled={disabled} aria-label={t('Episode {n} number', { n: index + 1 })} onChange={(e) => update(index, { episode: parseOptionalInt(e.target.value) })} />
       </label>
       <div className="pt-ep-quality">
-        <span className="pt-ep-label">Quality</span>
+        <span className="pt-ep-label">{t('Quality')}</span>
         <QualitySelect
           port={port}
           frames={ep.frames}
           disabled={disabled}
-          label={`Episode ${index + 1} quality`}
+          label={t('Episode {n} quality', { n: index + 1 })}
           onChange={(quality) => ep.frames && update(index, { frames: { ...ep.frames, quality } })}
         />
       </div>
       <div className="pt-ep-actions">
-        <button type="button" className={clsx('icon-btn sm pt-ep-subs', subs.length > 0 && 'on', unfinished && 'bad')} aria-label={`Subtitles of episode ${index + 1} (${subs.length})`} aria-expanded={subsOpen || unfinished} data-tip={`Subtitles (${subs.length})`} disabled={disabled} onClick={() => setSubsOpen((x) => !x)}>
+        <button type="button" className={clsx('icon-btn sm pt-ep-subs', subs.length > 0 && 'on', unfinished && 'bad')} aria-label={t('Subtitles of episode {n} ({count})', { n: index + 1, count: subs.length })} aria-expanded={subsOpen || unfinished} data-tip={t('Subtitles ({count})', { count: subs.length })} disabled={disabled} onClick={() => setSubsOpen((x) => !x)}>
           <Captions aria-hidden="true" />
           {subs.length > 0 && <span>{subs.length}</span>}
         </button>
-        <button type="button" className="icon-btn sm" aria-label={`Move episode ${index + 1} up`} disabled={disabled || index === 0} onClick={() => onMove(index, -1)}>
+        <button type="button" className="icon-btn sm" aria-label={t('Move episode {n} up', { n: index + 1 })} disabled={disabled || index === 0} onClick={() => onMove(index, -1)}>
           <ArrowUp aria-hidden="true" />
         </button>
-        <button type="button" className="icon-btn sm" aria-label={`Move episode ${index + 1} down`} disabled={disabled || last} onClick={() => onMove(index, 1)}>
+        <button type="button" className="icon-btn sm" aria-label={t('Move episode {n} down', { n: index + 1 })} disabled={disabled || last} onClick={() => onMove(index, 1)}>
           <ArrowDown aria-hidden="true" />
         </button>
-        <button type="button" className="icon-btn sm" aria-label={`Remove ${ep.file.name}`} disabled={disabled} onClick={() => onRemove(index)}>
+        <button type="button" className="icon-btn sm" aria-label={t('Remove {name}', { name: ep.file.name })} disabled={disabled} onClick={() => onRemove(index)}>
           <X aria-hidden="true" />
         </button>
       </div>

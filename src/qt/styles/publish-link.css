@@ -1,0 +1,189 @@
+/* The window that links a video that is on QDN already (LinkVideo.tsx, LinkFind.tsx). Its frame,
+   notes, fields and results are those of the publish window (publish.css). Theme tokens only. */
+.pub-link-window.is-pick {
+  width: min(640px, 100%);
+  /* As tall for no result as for many: the field does not jump while one types. */
+  height: min(720px, calc(100dvh - 48px));
+}
+.pub-link-window .pub-head {
+  gap: 6px;
+}
+.pub-back {
+  margin-left: -10px;
+}
+
+/* ================================================================ find the file */
+.pub-find {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pub-find .pub-hint {
+  margin: 0;
+}
+.pub .pub-find-field > .input {
+  height: 46px;
+  padding-right: 44px;
+}
+.pub .pub-find-field > .input:placeholder-shown {
+  padding-right: 12px;
+}
+.pub .pub-find-field > .input::-webkit-search-cancel-button {
+  display: none;
+}
+.pub-find-head {
+  margin: 4px 0 -4px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-1);
+}
+.pub-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+.pub-file-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.pub-file-row {
+  cursor: pointer;
+}
+button.pub-file-row:hover {
+  background: var(--surface-2);
+}
+button.pub-file-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pub-file-thumb {
+  position: relative;
+  flex: none;
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+}
+.pub-file-thumb .vthumb {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.pub-file-icon {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--text-3);
+}
+.pub-file-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.pub-file-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.pub-file-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pub-file-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.pub-file-go {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+.pub-find-more {
+  align-self: center;
+}
+
+/* ================================================================ the file that was chosen */
+.pub-linked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.pub-linked > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent-text);
+}
+.pub-linked > div {
+  min-width: 0;
+}
+.pub-linked-name {
+  display: block;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .pub-link-window.is-pick {
+    width: 100%;
+    height: 100%;
+  }
+  .pub-file-thumb {
+    width: 96px;
+  }
+  .pub-file-row {
+    gap: 12px;
+  }
+}
+
+/* ================================================================ looks */
+:root[data-ui-theme='lite'] :is(.pub-file-row, .pub-linked, .pub-file-thumb) {
+  border-radius: 2px;
+}
+:root[data-ui-theme='lite'] button.pub-file-row:hover {
+  background: color-mix(in srgb, var(--text-1) 6%, transparent);
+}
+/* On phones its bar starts with Close: here that place is Back's. */
+@media (max-width: 640px) {
+  :root[data-ui-theme='lite'] .pub-head:has(.pub-back) {
+    flex-direction: row;
+    padding-inline: 4px;
+  }
+  :root[data-ui-theme='lite'] .pub-link-window .pub-back {
+    margin-left: 0;
+  }
+}

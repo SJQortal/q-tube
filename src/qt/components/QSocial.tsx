@@ -1,29 +1,38 @@
 import clsx from 'clsx';
 import { Clock, Heart, Image as ImageIcon, MessageSquare, PenLine, Reply, RotateCcw, Send, Sparkles, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { create } from 'zustand';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CommentThread, QComment, SuperLike, VideoRefInput } from '../lib/types';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { CommentThread, LikeType, QComment, SuperLike, VideoRefInput } from '../lib/types';
 import { COMMENT_TEXT_MAX, fitsOnChain, unsentDraft, type CommentDraft } from '../lib/comments';
+import { voteState } from '../lib/commentVotes';
 import { rowKey, superLikeHost, withoutHiddenNames, withSuperLikes, type SuperLikeRow } from '../lib/commentTree.ts';
 import { resourceUrl } from '../lib/core';
-import { compact, duration, qort, timeAgo } from '../lib/format';
+import { compact, duration, exactAmount, num, qort, timeAgo } from '../lib/format';
 import { scrollMotion } from '../lib/motion';
 import { useHiddenKeys } from '../lib/hidden';
 import { isHiddenName } from '../lib/hiddenNames.ts';
+import { t, tc, tn, tp } from '../lib/i18n.ts';
 import { useHold, useLikersCard } from '../lib/likers';
 import { useMasonry } from '../lib/useMasonry';
 import { activeTime } from '../lib/playerBus';
-import { deleteCommentFlow, discardComment, qk, sendComment, useActiveName, useBalance, useComments, useCommentText, useLike, useLikes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useVideo } from '../lib/queries';
+import { deleteCommentFlow, discardComment, sendComment, sendSuperlike, sendSuperlikeAgain, superLikesHere, useActiveName, useBalance, useComments, useCommentText, useCommentVotes, useLike, useLikes, useOwnSuperlikes, useReadVotes, useRecentNames, useSession, useSetActiveName, useSuperlikes, superlikesComing, useSuperlikeWaits, useVideo, useVideoVoters, useVoteOnParent } from '../lib/queries';
 import { cameBack, channelPath, Link, useRoute } from '../lib/router';
 import { videoKey } from '../lib/recommend';
-import { isMine, nameData, noNameText, sendSuperlike, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
-import { confirmDialog, errorText, isHubDecline, LS, toast } from '../lib/store';
+import { commentTarget, type SourceTarget } from '../lib/sources/links';
+import { writtenText } from '../lib/sources/words';
+import { isMine, nameData, noNameText, signIn, SUPERLIKE_MESSAGE_MAX } from '../lib/service';
+import { LS, toast } from '../lib/store';
+import { asListed, isSameSuperlike, isUnderWay, timeLeft, tooLate, type OwnSuperlike } from '../lib/superlikes.ts';
+import { isScreenCategory } from '../lib/subscreen';
 import { videoThread } from '../lib/threads';
+import { threadKey } from '../lib/tqc1.ts';
+import { byScore, scoresOf } from '../lib/voteFormat.ts';
 import { LikersCard, LikersSheet } from './Likers';
 import { NameSwitch } from './NameSwitch';
 import { MentionBox } from './MentionBox';
 import { RichText } from './RichText';
+import { SourceLink } from './SourceLink';
+import { T } from './T';
 import { Avatar, Banner, Button, Modal, Skeleton, Spinner } from './ui';
 import '../styles/names.css';
 import '../styles/comments.css';
@@ -41,6 +50,12 @@ function ActiveNameSwitch({ prefix, heading }: { prefix: string; heading: string
 
 // ---------------------------------------------------------------- likes
 
+/** What a Like or Dislike button says, with its count when there is one to say. */
+const voteLabel = (vote: 'LIKE' | 'DISLIKE', count: number | null) => {
+  if (count === null) return tc('verb', vote === 'LIKE' ? 'Like' : 'Dislike');
+  return tc('verb', vote === 'LIKE' ? 'Like ({count})' : 'Dislike ({count})', { count: num(count) });
+};
+
 export function LikeBar({ v }: { v: VideoRefInput }) {
   const { data, isLoading } = useLikes(v);
   const like = useLike(v);
@@ -49,14 +64,14 @@ export function LikeBar({ v }: { v: VideoRefInput }) {
   const mine = data?.mine ?? 'NEUTRAL';
   // Any of your names makes it your own. One liked earlier under another name can still be taken back.
   const own = isMine(v.name) && mine === 'NEUTRAL';
-  const why = !session ? 'Sign in to like' : !active ? noNameText('You need a Qortal name to like') : own ? 'You cannot like your own video' : null;
-  const tip = why ?? (!data ? (isLoading ? 'Loading…' : 'The likes did not load') : 'Saved on QDN under your name (small publish fee)');
+  const why = !session ? t('Sign in to like') : !active ? noNameText(t('You need a Qortal name to like')) : own ? t('You cannot like your own video') : null;
+  const tip = why ?? (!data ? (isLoading ? t('Loading…') : t('The likes did not load')) : t('Saved on QDN under your name (small publish fee)'));
   // Signed out or without a name a press still answers, so the buttons do not look off.
   const off = own || Boolean(session && active && (!data || like.isPending));
-  const press = (t: 'LIKE' | 'DISLIKE') => {
+  const press = (vote: 'LIKE' | 'DISLIKE') => {
     if (!session) void signIn();
-    else if (why || (mine !== t && isMine(v.name))) toast.info(why ?? 'You cannot like your own video');
-    else if (!off) like.mutate(mine === t ? 'NEUTRAL' : t);
+    else if (why || (mine !== vote && isMine(v.name))) toast.info(why ?? t('You cannot like your own video'));
+    else if (!off) like.mutate(mine === vote ? 'NEUTRAL' : vote);
   };
   // Who liked it: beside the button with a mouse or the keyboard (the hint is its last line then),
   // as a sheet when a finger is held on it.
@@ -79,13 +94,13 @@ export function LikeBar({ v }: { v: VideoRefInput }) {
         aria-disabled={off || undefined}
         data-tip={card.open || card.on ? undefined : tip}
         aria-pressed={mine === 'LIKE'}
-        aria-label={`Like${data ? ` (${data.likes})` : ''}`}
+        aria-label={voteLabel('LIKE', data ? data.likes : null)}
       >
         <ThumbsUp className={clsx(mine === 'LIKE' && 'pop')} />
         <span className="tabular">{data ? compact(data.likes) || '0' : '–'}</span>
       </button>
       <i />
-      <button className={clsx(mine === 'DISLIKE' && 'on')} onClick={() => press('DISLIKE')} aria-disabled={off || undefined} data-tip={tip} aria-pressed={mine === 'DISLIKE'} aria-label={`Dislike${data?.dislikes ? ` (${data.dislikes})` : ''}`}>
+      <button className={clsx(mine === 'DISLIKE' && 'on')} onClick={() => press('DISLIKE')} aria-disabled={off || undefined} data-tip={tip} aria-pressed={mine === 'DISLIKE'} aria-label={voteLabel('DISLIKE', data?.dislikes || null)}>
         <ThumbsDown className={clsx(mine === 'DISLIKE' && 'pop')} />
         {data && data.dislikes > 0 && <span className="tabular">{compact(data.dislikes)}</span>}
       </button>
@@ -110,121 +125,10 @@ const PRESETS = [1, 5, 10, 25];
 const DEFAULT_AMOUNT = 5;
 /** The payment's fee and the message's publish fee, 0.01 QORT each. */
 const SUPERLIKE_FEES = 0.02;
-
-/** A Super Like that was paid but whose message is not published. */
-interface Unpublished {
-  paid: string;
-  amount: number;
-  message: string;
-}
-
-/** A Super Like on its way. `by`: the comment box or window that sends it. */
-interface Sending {
-  by: string;
-  amount: number;
-  message: string;
-}
-
-/**
- * Super Likes in progress, shared by the Super Like window and the comment box, by account and
- * video, until Q-Tube is reloaded.
- */
-const useSuperlikeFlow = create<{
-  /** Paid but not published: sending again publishes the same payment instead of paying again. */
-  unpublished: Record<string, Unpublished>;
-  /** Being paid or published right now: a second tap, here or in the window, does nothing. */
-  sending: Record<string, Sending>;
-  /** The last one that went through. */
-  sent: { key: string; by: string; video: string; signature: string; comment: string; show: boolean } | null;
-}>(() => ({ unpublished: {}, sending: {}, sent: null }));
-
-/**
- * Sends a Super Like for `v`, or only publishes its message when it is already paid.
- * A title page goes from one episode to the next with the same box, also while one is on its way:
- * everything that follows a payment belongs to the video it was sent for, not to the one shown then.
- */
-function useSuperlikeSender(v: VideoRefInput | null) {
-  const qc = useQueryClient();
-  const session = useSession();
-  const from = useActiveName();
-  const id = useId();
-  const key = v ? `${session?.address ?? ''}|${videoKey(v)}` : '';
-  const left = useSuperlikeFlow((s) => s.unpublished[key]) ?? null;
-  const sending = useSuperlikeFlow((s) => s.sending[key]) ?? null;
-  const [problem, setProblem] = useState<{ key: string; text: string } | null>(null);
-  const error = problem?.key === key ? problem.text : null;
-  const setError = (text: string | null) => setProblem(text ? { key, text } : null);
-  /** What is on screen now; empty once the page was left. */
-  const shownKey = useRef('');
-  useEffect(() => {
-    shownKey.current = key;
-    return () => {
-      shownKey.current = '';
-    };
-  }, [key]);
-
-  /**
-   * `paid`: the payment whose message the button offered to publish; it never becomes a new payment.
-   * `show`: then scroll to it in the Super Likes block. Resolves true once it is published.
-   */
-  const submit = async (x: { amount: number; message: string; paid?: string; show?: boolean }): Promise<boolean> => {
-    // Read from the store, not from what is drawn: a second tap can come before the next draw.
-    const flow = useSuperlikeFlow.getState();
-    if (!v || flow.sending[key]) return false;
-    const pending = flow.unpublished[key];
-    if (x.paid && x.paid !== pending?.paid) return false;
-    const { amount, message } = pending ?? x;
-    /** It is over: what is left to publish now, and the one that went through. */
-    const done = (u: Unpublished | null, sent?: SuperLike) =>
-      useSuperlikeFlow.setState((s) => {
-        const unpublished = { ...s.unpublished };
-        const sending = { ...s.sending };
-        delete sending[key];
-        if (u) unpublished[key] = u;
-        else delete unpublished[key];
-        return { unpublished, sending, ...(sent && { sent: { key, by: id, video: videoKey(v), signature: sent.signature, comment: sent.comment, show: Boolean(x.show) } }) };
-      });
-    useSuperlikeFlow.setState({ sending: { ...flow.sending, [key]: { by: id, amount, message } } });
-    setError(null);
-    let s: SuperLike;
-    try {
-      s = await sendSuperlike({ ...v, amount, comment: message, paid: pending?.paid, as: from });
-    } catch (e) {
-      const paid = (e as { paid?: string } | null)?.paid;
-      // Paid, message not published: the next try (also after closing and opening again) only publishes it.
-      done(paid ? { paid, amount, message } : (pending ?? null));
-      if (!isHubDecline(e)) setError(errorText(e));
-      // Another video or page is on screen meanwhile, so nothing there says it.
-      if (shownKey.current !== key && (paid || !isHubDecline(e)))
-        toast.error(paid ? `Your Super Like for ${v.name} is paid but not published` : `Your Super Like for ${v.name} was not sent`, paid ? 'Open that video again within 3 minutes of the payment and publish it: you will not pay again.' : errorText(e));
-      return false;
-    }
-    // From here on it is paid and published, whatever happens on the page.
-    done(null, s);
-    qc.setQueryData<SuperLike[]>(qk.superlikes(v.name, v.metadataId), (old) => [s, ...(old || [])]);
-    void qc.invalidateQueries({ queryKey: ['balance'] });
-    toast.success(`Super Like sent to ${v.name}`, `${s.amount} QORT${s.comment ? ` · “${s.comment.slice(0, 60)}”` : ''}`);
-    return true;
-  };
-  // `busy`: sent from right here; `sending`: from anywhere (the window or the comment box).
-  return { id, key, left, sending, busy: sending?.by === id, error, setError, submit };
-}
-
-/** The button that pays cannot hold the focus while it waits: it gets it back when that ends without success. */
-function useFocusBack(busy: boolean) {
-  const button = useRef<HTMLButtonElement>(null);
-  const was = useRef(false);
-  useEffect(() => {
-    if (was.current && !busy && document.activeElement === document.body) button.current?.focus({ preventScroll: true });
-    was.current = busy;
-  }, [busy]);
-  return button;
-}
-
-/** The amount and what it costs: can it be sent? Once paid, the balance no longer matters. */
-function superlikeCheck(amount: number, balance: number | null, paid: boolean) {
+/** The amount and what it costs: can it be sent? */
+function superlikeCheck(amount: number, balance: number | null) {
   const cost = amount + SUPERLIKE_FEES;
-  const enough = paid || balance == null || balance >= cost;
+  const enough = balance == null || balance >= cost;
   return { cost, enough, valid: amount >= 1 && enough };
 }
 
@@ -238,11 +142,11 @@ const cleanAmount = (typed: string) => {
 const readAmount = (text: string) => Math.round((Number(text.replace(',', '.')) || 0) * 1e8) / 1e8;
 
 /** The presets and a field for any other amount (the Super Like window and the comment box). */
-function SuperlikeAmount({ amount, onChange, disabled, compact: small }: { amount: number; onChange: (amount: number) => void; disabled?: boolean; compact?: boolean }) {
+function SuperlikeAmount({ amount, onChange, compact: small }: { amount: number; onChange: (amount: number) => void; compact?: boolean }) {
   /** What is typed in the amount field while it is being edited (it may be empty for a moment). */
   const [draft, setDraft] = useState<string | null>(null);
   return (
-    <div className={clsx('superlike-amounts', small && 'compact')} role="radiogroup" aria-label="Amount">
+    <div className={clsx('superlike-amounts', small && 'compact')} role="radiogroup" aria-label={t('Amount')}>
       {PRESETS.map((a) => (
         <button
           key={a}
@@ -250,7 +154,6 @@ function SuperlikeAmount({ amount, onChange, disabled, compact: small }: { amoun
           role="radio"
           aria-checked={amount === a}
           aria-label={`${a} QORT`}
-          disabled={disabled}
           onClick={() => {
             onChange(a);
             setDraft(null);
@@ -260,7 +163,7 @@ function SuperlikeAmount({ amount, onChange, disabled, compact: small }: { amoun
         </button>
       ))}
       <label className="superlike-custom">
-        <span className="superlike-custom-label">Amount</span>
+        <span className="superlike-custom-label">{t('Amount')}</span>
         <input
           type="text"
           inputMode="decimal"
@@ -268,14 +171,13 @@ function SuperlikeAmount({ amount, onChange, disabled, compact: small }: { amoun
           maxLength={16}
           enterKeyHint="done"
           value={draft ?? String(amount)}
-          disabled={disabled}
           onChange={(e) => {
             const text = cleanAmount(e.target.value);
             setDraft(text);
             onChange(readAmount(text));
           }}
           onBlur={() => setDraft(null)}
-          aria-label="Amount in QORT"
+          aria-label={t('Amount in QORT')}
         />
         <small>QORT</small>
       </label>
@@ -284,39 +186,26 @@ function SuperlikeAmount({ amount, onChange, disabled, compact: small }: { amoun
 }
 
 /** "Total about 5.02 QORT with fees · balance 12.50 QORT". */
-function SuperlikeCost({ amount, cost, balance, paid }: { amount: number; cost: number; balance: number | null; paid: boolean }) {
+function SuperlikeCost({ cost, balance }: { cost: number; balance: number | null }) {
   return (
     <span>
-      {paid ? `Paid ${amount} QORT` : `Total about ${qort(cost, 2)} with fees`} · <span className="superlike-balance">balance {qort(balance)}</span>
+      {t('Total about {amount} with fees', { amount: qort(cost, 2) })} · <span className="superlike-balance">{t('balance {amount}', { amount: qort(balance) })}</span>
     </span>
   );
 }
 
-/** Super Likes whose message came later than that after the payment are not shown, here or in older Q-Tubes. */
-const PUBLISH_SOON = 'Publish it within 3 minutes of the payment: later ones are not shown.';
-
-/** What stands in the way of a Super Like, or what is left to do (read out by screen readers when it comes up). */
-function SuperlikeNotes({ v, amount, enough, left, error }: { v: VideoRefInput; amount: number; enough: boolean; left: Unpublished | null; error: string | null }) {
+/** What stands in the way of a Super Like (read out by screen readers when it comes up). */
+function SuperlikeNotes({ amount, enough, waits }: { amount: number; enough: boolean; waits: boolean }) {
   return (
     <div className="superlike-notes" role="status">
-      {!enough && <Banner tone="warning">Your balance is too low for this Super Like.</Banner>}
-      {amount < 1 && <Banner tone="info">A Super Like is at least 1 QORT.</Banner>}
-      {left && !error && (
-        <Banner tone="info">
-          Your {left.amount} QORT already reached {v.name}. Only the Super Like message is left to publish: you will not pay again. {PUBLISH_SOON}
-        </Banner>
-      )}
-      {error && (
-        <Banner tone="danger">
-          {error}
-          {left && <div>{PUBLISH_SOON}</div>}
-        </Banner>
-      )}
+      {waits && <Banner tone="info">{t('Your last Super Like for this video is not finished yet. It is above the comments.')}</Banner>}
+      {!enough && <Banner tone="warning">{t('Your balance is too low for this Super Like.')}</Banner>}
+      {amount < 1 && <Banner tone="info">{t('A Super Like is at least {n} QORT.', { n: 1 })}</Banner>}
     </div>
   );
 }
 
-const superlikeLabel = (amount: number, left: Unpublished | null, error: string | null) => (left ? (error ? 'Publish the message again' : 'Publish the message') : `Send ${amount} QORT`);
+const superlikeLabel = (amount: number) => t('Send {amount} QORT', { amount: exactAmount(amount) });
 
 /** `v` when you can Super Like it: signed in with a name, not your own video, and the creator's name has an owner to pay. */
 function useSuperlikeTarget(v: VideoRefInput | null): VideoRefInput | null {
@@ -333,16 +222,6 @@ function useSuperlikeTarget(v: VideoRefInput | null): VideoRefInput | null {
   return ask && owner && owner !== session?.address ? v : null;
 }
 
-/** Asks before closing while a paid Super Like is not published. */
-async function leaveUnpublished(v: VideoRefInput, left: Unpublished): Promise<boolean> {
-  const r = await confirmDialog({
-    title: 'Close without publishing?',
-    body: `Your ${left.amount} QORT already reached ${v.name}, but the Super Like and your message are not published yet. You can still publish them from this video's comment box without paying again, until you leave Q-Tube. Do it within 3 minutes of the payment: later ones are not shown.`,
-    confirmLabel: 'Close',
-  });
-  return r.ok;
-}
-
 /** Shown only once the viewer has liked the video: a like is the natural
  *  moment to offer a tip, and the action row stays short until then. */
 export function SuperLikeButton({ v, disabled, extra }: { v: VideoRefInput; disabled?: boolean; extra?: { items: SupportItem[]; loading?: boolean } }) {
@@ -355,7 +234,7 @@ export function SuperLikeButton({ v, disabled, extra }: { v: VideoRefInput; disa
   const all = [...sent, ...(extra?.items ?? [])].filter((g) => !isHiddenName(hide, g.name));
   const gifts = all.length || !(isLoading || extra?.loading) ? all : null;
   const card = useLikersCard(!gifts || gifts.length > 0);
-  const tip = 'Send QORT to the creator with a message';
+  const tip = t('Send QORT to the creator with a message');
   if (disabled || (data?.mine !== 'LIKE' && !open)) return null;
   return (
     <>
@@ -370,7 +249,7 @@ export function SuperLikeButton({ v, disabled, extra }: { v: VideoRefInput; disa
         }}
         data-tip={card.on ? undefined : tip}
       >
-        Super Like
+        {t('Super Like')}
       </Button>
       <LikersCard card={card} gifts={gifts} icon={<Heart className="likers-heart" />} note={tip} />
       {open && (
@@ -387,69 +266,72 @@ export function SuperLikeButton({ v, disabled, extra }: { v: VideoRefInput; disa
   );
 }
 
-function SuperLikeModal({ v: opened, onClose }: { v: VideoRefInput; onClose: () => void }) {
+/** The Super Like sent last, until its card shows. */
+let justSent: string | null = null;
+
+/** The window for a Super Like, from the button under a video. With `again` it changes one that was not paid. */
+function SuperLikeModal({ v: opened, again, onClose }: { v: VideoRefInput; again?: OwnSuperlike; onClose: () => void }) {
   // For the video it was opened on, also when the page behind it goes to the next one.
   const [v] = useState(opened);
   const session = useSession();
-  const { left, sending, busy, error, submit } = useSuperlikeSender(v);
-  const payButton = useFocusBack(busy);
-  const [typed, setAmount] = useState(DEFAULT_AMOUNT);
-  const [typedMessage, setMessage] = useState('');
-  const going = left ?? sending;
-  const amount = going?.amount ?? typed;
-  const message = going?.message ?? typedMessage;
+  const as = useActiveName();
+  const waits = useSuperlikeWaits(v);
+  const [amount, setAmount] = useState(again?.amount ?? DEFAULT_AMOUNT);
+  const [message, setMessage] = useState(again?.comment ?? '');
   const { data: balance = null } = useBalance(true);
-  const { cost, enough, valid } = superlikeCheck(amount, balance, Boolean(left));
+  const { cost, enough, valid } = superlikeCheck(amount, balance);
 
-  const send = async () => {
-    if (await submit({ amount, message, paid: left?.paid })) onClose();
-  };
-
-  const close = async () => {
-    if (busy) return;
-    if (left && !(await leaveUnpublished(v, left))) return;
+  // It shows above the comments from here on, and the host asks for the payment.
+  const send = () => {
+    const x = { amount, comment: message, as };
+    if (again) {
+      if (sendSuperlikeAgain(again, v, x)) onClose();
+      return;
+    }
+    const id = sendSuperlike(v, x);
+    if (!id) return;
+    justSent = id;
     onClose();
   };
 
   return (
     <Modal
       open
-      onClose={() => void close()}
-      dirty={Boolean(left)}
-      title={`Super Like ${v.name}`}
+      onClose={onClose}
+      title={tc('verb', 'Super Like {name}', { name: v.name })}
       icon={<Sparkles />}
       footer={
         <>
-          <Button variant="ghost" onClick={() => void close()} disabled={busy}>
-            Cancel
+          <Button variant="ghost" onClick={onClose}>
+            {t('Cancel')}
           </Button>
-          <Button ref={payButton} variant="brand" icon={<Heart />} loading={Boolean(sending)} disabled={!valid} onClick={() => void send()}>
-            {superlikeLabel(amount, left, error)}
+          <Button variant="brand" icon={<Heart />} disabled={!valid || waits} onClick={send}>
+            {superlikeLabel(amount)}
           </Button>
         </>
       }
     >
       <div className="col gap-14">
         <p className="muted" style={{ fontSize: 13.5, margin: 0 }}>
-          Your QORT go straight to the creator. The Super Like and your message show above the comments for everyone, everywhere on Q-Tube.
+          {t('Your QORT go straight to the creator. The Super Like and your message show above the comments for everyone, everywhere on Q-Tube.')}
         </p>
-        {!left && (session?.names.length ?? 0) > 1 && (
+        {(session?.names.length ?? 0) > 1 && (
           <div className="superlike-from">
-            <ActiveNameSwitch prefix="From" heading="Super Like as" />
+            <ActiveNameSwitch prefix="From" heading={tc('above a list of names', 'Super Like as')} />
           </div>
         )}
-        <SuperlikeAmount amount={amount} onChange={setAmount} disabled={Boolean(going)} />
+        <SuperlikeAmount amount={amount} onChange={setAmount} />
         <div className="field">
-          <label>Message (optional)</label>
-          <MentionBox rows={3} maxLength={SUPERLIKE_MESSAGE_MAX} value={message} disabled={Boolean(going)} placeholder="Thank you for this video!" onText={setMessage} />
+          <label>{t('Message (optional)')}</label>
+          <MentionBox rows={3} maxLength={SUPERLIKE_MESSAGE_MAX} value={message} placeholder={t('Thank you for this video!')} onText={setMessage} />
           <div className="hint row" style={{ justifyContent: 'space-between' }}>
-            <SuperlikeCost amount={amount} cost={cost} balance={balance} paid={Boolean(left)} />
+            <SuperlikeCost cost={cost} balance={balance} />
             <span className="tabular">
               {message.length}/{SUPERLIKE_MESSAGE_MAX}
             </span>
           </div>
         </div>
-        <SuperlikeNotes v={v} amount={amount} enough={enough} left={left} error={error} />
+        <SuperlikeNotes amount={amount} enough={enough} waits={waits} />
       </div>
     </Modal>
   );
@@ -463,8 +345,12 @@ export interface SupportItem {
   comment: string;
   created: number;
   signature: string;
+  /** Where a tip's title opens in the app it was sent in. */
+  from?: SourceTarget | null;
   /** The Super Like on QDN: what an answer to it answers. */
   row?: SuperLikeRow;
+  /** One of yours that is not published (yet). */
+  own?: OwnSuperlike;
   /** From a channel you hid: shown only for the answers under it, without its name, amount or message. */
   muted?: boolean;
 }
@@ -476,7 +362,7 @@ function useVideoThread(owner: string, metadataId: string, thread?: CommentThrea
   const video = useVideo(owner, metadataId, on && !thread);
   return useMemo<CommentThread | null>(() => {
     if (!on || thread) return (on && thread) || null;
-    if (video.data) return videoThread({ name: video.data.rowName, metadataId: video.data.metadataId, commentsId: video.data.commentsId, created: video.data.created });
+    if (video.data) return videoThread({ name: video.data.rowName, metadataId: video.data.metadataId, commentsId: video.data.commentsId, created: video.data.created, screen: isScreenCategory(video.data.category) });
     return video.isError ? videoThread({ name: owner, metadataId }) : null;
   }, [on, thread, video.data, video.isError, owner, metadataId]);
 }
@@ -539,8 +425,8 @@ function SuperLikeAnswers({ to, thread, answers = [], locked }: { to: SuperLikeR
     <>
       {!locked && (
         <div className="comment-actions superlike-reply">
-          <button onClick={() => setReplying((r) => !r)} aria-expanded={replying} aria-label={`Reply to ${name}’s Super Like`}>
-            <Reply /> Reply
+          <button onClick={() => setReplying((r) => !r)} aria-expanded={replying} aria-label={t('Reply to {name}’s Super Like', { name })}>
+            <Reply /> {tc('verb', 'Reply')}
           </button>
         </div>
       )}
@@ -569,7 +455,7 @@ function SuperLikeAnswers({ to, thread, answers = [], locked }: { to: SuperLikeR
           )}
           {answers.length > shown.length && (
             <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
-              Show {answers.length - shown.length} more {answers.length - shown.length === 1 ? 'reply' : 'replies'}
+              {tn(answers.length - shown.length, 'Show {n} more reply', 'Show {n} more replies')}
             </Button>
           )}
         </div>
@@ -578,16 +464,211 @@ function SuperLikeAnswers({ to, thread, answers = [], locked }: { to: SuperLikeR
   );
 }
 
+/** The comment sent last, until it is shown. */
+let justPosted: string | null = null;
+
+/** The text of one that came too late, as a comment. From here on that says what becomes of it. */
+function postInstead(s: OwnSuperlike, thread: CommentThread): void {
+  const id = sendComment(thread, { text: s.comment, as: s.name });
+  if (!id) return;
+  justPosted = id;
+  superLikesHere.drop(s.identifier);
+}
+
+/** How long the message of a paid one can still be published, in whole seconds. It counts down by itself. */
+function useSecondsLeft(s: OwnSuperlike): number {
+  const [ticks, tick] = useState(0);
+  const left = s.state === 'unpublished' ? Math.ceil(timeLeft(s) / 1000) : 0;
+  useEffect(() => {
+    if (!left) return;
+    const next = window.setTimeout(() => tick((n) => n + 1), (timeLeft(s) % 1000) + 10);
+    return () => clearTimeout(next);
+  }, [s, left, ticks]);
+  return left;
+}
+
+/** Of one of yours that is not published, where others have their time. */
+function ownStatus(s: OwnSuperlike): string {
+  if (s.state === 'paying') return t('Waiting for the payment…');
+  if (s.state === 'publishing') return t('Publishing the message…');
+  if (s.state === 'unknown') return t('No answer about the payment');
+  if (s.state === 'unpublished') return tooLate(s) ? t('Paid, but not published in time') : t('Paid, but not published yet');
+  return tc('a Super Like', 'Not sent');
+}
+const ownLook = (s: OwnSuperlike) => (s.state === 'paying' || s.state === 'publishing' ? 'sending' : tooLate(s) ? 'late' : s.state);
+
+/**
+ * Under one of yours that did not go through: what became of the QORT, and what can be done about it.
+ * `onComment` posts its text as a comment; null where that is not possible. `reply`: it can be answered
+ * once it is published.
+ */
+function OwnSuperLike({ s, v, onComment, reply }: { s: OwnSuperlike; v: VideoRefInput; onComment: (() => void) | null; reply: boolean }) {
+  const seconds = useSecondsLeft(s);
+  const waits = useSuperlikeWaits(v);
+  const [editing, setEditing] = useState(false);
+  const card = useRef<HTMLElement | null>(null);
+  if (s.state === 'paying' || s.state === 'publishing')
+    // The room of the Reply button, so that the card keeps its height when it comes.
+    return reply ? (
+      <div className="comment-actions superlike-reply" style={{ visibility: 'hidden' }} aria-hidden="true">
+        <button disabled>
+          <Reply /> {tc('verb', 'Reply')}
+        </button>
+      </div>
+    ) : null;
+  const paid = { amount: exactAmount(s.amount), name: s.video.name };
+  // The button goes with what it was for: the card has the focus then.
+  const again = (e: React.MouseEvent<HTMLElement>) => {
+    e.currentTarget.closest<HTMLElement>('.superlike')?.focus({ preventScroll: true });
+    superLikesHere.again(s.identifier);
+  };
+  return (
+    <div className="superlike-answers superlike-own">
+      {s.state === 'unpublished' && seconds > 0 ? (
+        <>
+          <p className="faint comment-note">
+            {s.why
+              ? t('Your {amount} QORT reached {name}, but the Super Like message was not published: {why}', { ...paid, why: tp(s.why) })
+              : s.asked
+                ? t('Your {amount} QORT reached {name}. It is not known whether the message was published too. You can publish it again: you will not pay again.', paid)
+                : t('Your {amount} QORT already reached {name}. Only the Super Like message is left to publish: you will not pay again.', paid)}
+            {/* The reason is the host's own words, with or without a full stop. */}
+            {s.why ? <br /> : ' '}
+            {t('Publish it within 3 minutes of the payment: later ones are not shown.')}
+          </p>
+          <div className="superlike-own-bar">
+            <Button size="sm" className="composer-pay" icon={<Send />} onClick={again}>
+              {t('Publish the message')}
+            </Button>
+            <span className="tabular" role="timer">
+              {t('{time} left', { time: duration(seconds) })}
+            </span>
+          </div>
+        </>
+      ) : s.state === 'unpublished' ? (
+        <>
+          <p className="faint comment-note">{t('Your {amount} QORT reached {name}. The message was not published within 3 minutes of the payment, so it cannot show as a Super Like any more.', paid)}</p>
+          <div className="comment-actions">
+            {onComment && (
+              <button onClick={onComment}>
+                <MessageSquare /> {t('Post it as a comment')}
+              </button>
+            )}
+            <button onClick={() => superLikesHere.drop(s.identifier)}>
+              <X /> {t('Dismiss')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="faint comment-note">{s.state === 'unknown' ? t('Check your wallet first: if the {amount} QORT were sent, trying again pays a second time.', { amount: paid.amount }) : s.why ? tp(s.why) : t('Nothing was paid.')}</p>
+          <div className="comment-actions">
+            <button disabled={waits} onClick={again}>
+              <RotateCcw /> {t('Try again')}
+            </button>
+            <button
+              onClick={(e) => {
+                card.current = e.currentTarget.closest<HTMLElement>('.superlike');
+                setEditing(true);
+              }}
+            >
+              <PenLine /> {tc('verb', 'Edit')}
+            </button>
+            <button onClick={() => superLikesHere.drop(s.identifier)}>
+              <X /> {t('Discard')}
+            </button>
+          </div>
+        </>
+      )}
+      {editing && (
+        <SuperLikeModal
+          v={v}
+          again={s}
+          onClose={() => {
+            setEditing(false);
+            // Sent again, the button that opened it is gone, as with the others.
+            requestAnimationFrame(() => document.activeElement === document.body && card.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** One Super Like or tip. One of yours stays the same card from the press on until the node lists it. */
+function SuperLikeCard({ s, tips, lit, at, children }: { s: SupportItem; tips: boolean; lit: boolean; at?: React.RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const { own } = s;
+  const statusId = useId();
+  const here = useRef<HTMLDivElement>(null);
+  // Yours can have the focus: the button that sent it is gone. One just sent is scrolled to and marked for a moment.
+  const [mine] = useState(own !== undefined);
+  const [fresh, setFresh] = useState(() => own !== undefined && own.identifier === justSent);
+  useEffect(() => {
+    if (!fresh) return;
+    justSent = null;
+    here.current?.focus({ preventScroll: true });
+    here.current?.scrollIntoView({ block: 'center', behavior: scrollMotion() });
+    const timer = window.setTimeout(() => setFresh(false), FRESH_MS);
+    return () => clearTimeout(timer);
+  }, [fresh]);
+  return (
+    <div
+      ref={at ?? here}
+      className={clsx('superlike', s.muted && 'muted', fresh && 'fresh', lit && 'focused', own && ownLook(own))}
+      data-id={s.row?.identifier}
+      {...(mine && { tabIndex: -1, role: 'group', 'aria-label': t('Super Like'), 'aria-describedby': statusId })}
+    >
+      {s.muted ? (
+        <p className="faint comment-note superlike-muted">{s.kind === 'tip' ? t('Tip from a channel you hid') : t('Super Like from a channel you hid')}</p>
+      ) : (
+        <>
+          <Link to={channelPath(s.name)} className="superlike-who">
+            <Avatar name={s.name} size={30} ring="tap" />
+            <b className="truncate">{s.name}</b>
+          </Link>
+          <span className="superlike-amount">{qort(s.amount, s.amount % 1 ? 2 : 0)}</span>
+          {s.comment && (
+            <div className="superlike-text">
+              <RichText text={s.comment} mentions />
+            </div>
+          )}
+          <span className="faint superlike-time">
+            {tips && <span className={clsx('support-tag', s.kind === 'tip' && 'support-tag-tip')}>{s.kind === 'tip' ? tc('money', 'Tip') : t('Super Like')}</span>}
+            {s.from && (
+              <>
+                <SourceLink to={s.from} /> ·{' '}
+              </>
+            )}
+            {mine ? (
+              <span id={statusId} role="status" className={clsx(own && ownLook(own) !== 'sending' && 'comment-unsent')}>
+                {own ? ownStatus(own) : timeAgo(s.created)}
+              </span>
+            ) : (
+              timeAgo(s.created)
+            )}
+          </span>
+        </>
+      )}
+      {children}
+    </div>
+  );
+}
+
 /**
  * Super Likes for a video, merged with `extra` items (Subscreen tips for the same title) when given.
  * With `talk` they can be answered and show their answers; `thread` is the one the page shows.
+ * Those sent from here are on top until they are published.
  */
 export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra?: { items: SupportItem[]; loading?: boolean }; talk?: boolean; thread?: CommentThread | null }) {
   const { data, isLoading } = useSuperlikes(v);
-  const answerable = Boolean(talk && data?.length);
+  const sent = useOwnSuperlikes(v);
+  const answerable = Boolean(talk && (data?.length || sent.length));
   // A series' page shows the series' comments, but a Super Like is for one video: its answers are in that video's.
-  const t = useVideoThread(v.name, v.metadataId, thread?.primary === v.metadataId ? thread : null, answerable);
-  const { data: tree } = useComments(t);
+  const ownThread = useVideoThread(v.name, v.metadataId, thread?.primary === v.metadataId ? thread : null, answerable);
+  const { data: tree, dataUpdatedAt } = useComments(ownThread);
+  // One that came too late can become a comment, among those of the page.
+  const talkThread = talk && sent.some(tooLate) ? (thread ?? ownThread) : null;
+  const { data: talkTree } = useComments(talkThread);
   // Channels you hid: their Super Likes, tips and answers are left out.
   const hide = useHiddenKeys();
   const answers = useMemo(() => {
@@ -601,26 +682,11 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
     }
     return kept;
   }, [tree, data, hide]);
+  const answered = useMemo(() => [...(answers?.values() ?? [])].flat(), [answers]);
+  useReadVotes(ownThread, answered, ANSWERS_AT_FIRST, dataUpdatedAt);
   // All of them, open; only past a hundred the rest wait for "Show more", a hundred at a time.
   const [limit, setLimit] = useState(SUPERLIKES_AT_ONCE);
   const list = useMasonry<HTMLDivElement>();
-  // One just sent from the comment box is scrolled to and marked for a moment.
-  const [fresh, setFresh] = useState<string | null>(null);
-  const freshRef = useRef<HTMLDivElement>(null);
-  const video = videoKey(v);
-  useEffect(() => {
-    let timer = 0;
-    const off = useSuperlikeFlow.subscribe((s, was) => {
-      if (s.sent === was.sent || !s.sent?.show || s.sent.video !== video) return;
-      setFresh(s.sent.signature);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => setFresh(null), FRESH_MS);
-    });
-    return () => {
-      off();
-      clearTimeout(timer);
-    };
-  }, [video]);
   const items = useMemo(() => {
     const seen = new Set<string>();
     const list: SupportItem[] = [];
@@ -629,26 +695,26 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
       seen.add(x.signature);
       list.push(x);
     };
-    (data ?? []).forEach((s) => add({ kind: 'superlike', name: s.name, amount: s.amount, comment: s.comment, created: s.created, signature: s.signature, row: s }));
+    const superlike = (s: SuperLike): SupportItem => ({ kind: 'superlike', name: s.name, amount: s.amount, comment: s.comment, created: s.created, signature: s.signature, row: s });
+    // Q-Tube was closed while it was published, and its time is over: only the list knows whether it was in time.
+    const here = sent.filter((s) => !data?.some((l) => isSameSuperlike(l, s)) && !(isLoading && s.asked && tooLate(s)));
+    // One that went through is one like the others, also while there is no list to be in.
+    here.filter((s) => s.state === 'sent').forEach((s) => add(superlike(asListed(s))));
+    (data ?? []).forEach((s) => add(superlike(s)));
     (extra?.items ?? []).forEach(add);
     // One from a channel you hid stays only while answers to it still show (they may be yours).
     const kept = hide.size ? list.flatMap((x) => (!isHiddenName(hide, x.name) ? [x] : x.row && answers?.get(rowKey(x.row))?.length ? [{ ...x, muted: true }] : [])) : list;
-    return kept.sort((a, b) => b.created - a.created);
-  }, [data, extra?.items, hide, answers]);
-  // It is in the list a moment after it was sent.
-  const freshHere = !isLoading && items.some((x) => x.signature === fresh);
-  useEffect(() => {
-    if (!freshHere) return;
-    const calm = document.documentElement.dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    freshRef.current?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
-  }, [freshHere]);
+    return [...here.filter((s) => s.state !== 'sent').map((s) => ({ ...superlike(asListed(s)), own: s })), ...kept.sort((a, b) => b.created - a.created)];
+  }, [data, isLoading, extra?.items, sent, hide, answers]);
   const focus = useFocusParam();
   const focusAt = focus && !isLoading ? items.findIndex((x) => x.row?.identifier === focus) : -1;
   const focusRef = useRef<HTMLDivElement>(null);
   const lit = useFocused(focusAt >= 0, focusRef);
-  if (isLoading || !items.length) return null;
-  const counted = items.filter((x) => !x.muted);
-  const tips = counted.some((x) => x.kind === 'tip');
+  const voters = useVideoVoters(v);
+  if (!items.length || (isLoading && !sent.length)) return null;
+  // What was not paid is none, and what came too late will never show to others.
+  const counted = items.filter((x) => !x.muted && (!x.own || isUnderWay(x.own)));
+  const tips = items.some((x) => x.kind === 'tip' && !x.muted);
   const total = counted.reduce((n, s) => n + s.amount, 0);
   // A notification opened the page at one further down: the hundreds up to it show too.
   const upTo = focusAt >= limit ? (Math.floor(focusAt / SUPERLIKES_AT_ONCE) + 1) * SUPERLIKES_AT_ONCE : limit;
@@ -658,38 +724,30 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
     <section className="superlikes">
       <div className="superlikes-head">
         <Sparkles />
-        <b>{tips ? 'Super Likes & tips' : `${counted.length} Super Like${counted.length === 1 ? '' : 's'}`}</b>
-        <span className="faint">
-          <span className="superlikes-dot">· </span>
-          {tips ? `${counted.length} · ` : ''}
-          {qort(total, total % 1 ? 2 : 0)} sent to the creator
-        </span>
+        {/* Without the list nobody knows how many there are. */}
+        <b>{tips ? t('Super Likes & tips') : data && counted.length ? tn(counted.length, '{n} Super Like', '{n} Super Likes') : t('Super Likes')}</b>
+        {data && counted.length > 0 && (
+          <span className="faint">
+            <span className="superlikes-dot">· </span>
+            {tips ? `${num(counted.length)} · ` : ''}
+            {t('{amount} sent to the creator', { amount: qort(total, total % 1 ? 2 : 0) })}
+          </span>
+        )}
       </div>
       <div ref={list} className="superlikes-list">
-        {shown.map((s) => (
-          <div key={`${s.kind}:${s.signature}`} ref={s.signature === fresh ? freshRef : s === items[focusAt] ? focusRef : undefined} className={clsx('superlike', s.muted && 'muted', s.signature === fresh && 'fresh', lit && s === items[focusAt] && 'focused')}>
-            {s.muted ? (
-              <p className="faint comment-note superlike-muted">{s.kind === 'tip' ? 'Tip' : 'Super Like'} from a channel you hid</p>
+        {shown.map((s, i) => (
+          <SuperLikeCard key={s.row ? `${s.row.name}/${s.row.identifier}` : `${s.kind}:${s.signature}`} s={s} tips={tips} lit={lit && i === focusAt} at={i === focusAt ? focusRef : undefined}>
+            {s.own ? (
+              <OwnSuperLike s={s.own} v={v} reply={answerable && !tree?.locked} onComment={talkThread && talkTree && !talkTree.locked && s.comment ? () => postInstead(s.own!, talkThread) : null} />
             ) : (
-              <>
-                <Link to={channelPath(s.name)} className="superlike-who">
-                  <Avatar name={s.name} size={30} ring="tap" />
-                  <b className="truncate">{s.name}</b>
-                </Link>
-                <span className="superlike-amount">{qort(s.amount, s.amount % 1 ? 2 : 0)}</span>
-                {s.comment && (
-                  <div className="superlike-text">
-                    <RichText text={s.comment} mentions />
-                  </div>
-                )}
-                <span className="faint superlike-time">
-                  {tips && <span className={clsx('support-tag', s.kind === 'tip' && 'support-tag-tip')}>{s.kind === 'tip' ? 'Tip' : 'Super Like'}</span>}
-                  {timeAgo(s.created)}
-                </span>
-              </>
+              s.row &&
+              ownThread && (
+                <VideoVoters.Provider value={voters}>
+                  <SuperLikeAnswers to={s.row} thread={ownThread} answers={answers?.get(rowKey(s.row))} locked={Boolean(tree?.locked) || Boolean(s.muted)} />
+                </VideoVoters.Provider>
+              )
             )}
-            {s.row && t && <SuperLikeAnswers to={s.row} thread={t} answers={answers?.get(rowKey(s.row))} locked={Boolean(tree?.locked) || Boolean(s.muted)} />}
-          </div>
+          </SuperLikeCard>
         ))}
       </div>
       {rest > 0 && (
@@ -706,7 +764,7 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
             requestAnimationFrame(() => cards?.children[at]?.querySelector<HTMLElement>('a[href], button')?.focus());
           }}
         >
-          Show {Math.min(rest, SUPERLIKES_AT_ONCE)} more
+          {tc('Super Likes', 'Show {n} more', { n: num(Math.min(rest, SUPERLIKES_AT_ONCE)) })}
         </Button>
       )}
     </section>
@@ -715,8 +773,6 @@ export function SuperLikes({ v, extra, talk, thread }: { v: VideoRefInput; extra
 
 // ---------------------------------------------------------------- comments
 
-/** The comment sent last, until it is shown. */
-let justPosted: string | null = null;
 /** Why the text got smaller is said once on this device. */
 const LONG_TOLD = 'qt-long-comment-told';
 /** New comments being written, by thread: one is in its box again when its page shows again. */
@@ -729,8 +785,7 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
   // A reply or an edit is not kept: it is written under what it answers or changes.
   const draftKey = edit || replyTo || again ? null : `${thread.publisher}/${thread.subject}`;
   const [text, setText] = useState(() => (draftKey && drafts.get(draftKey)) || initial);
-  /** true = opened by a tap; false = closed although a paid Super Like is left to publish; null = neither. */
-  const [opened, setOpened] = useState<boolean | null>(autoFocus ? true : null);
+  const [opened, setOpened] = useState(Boolean(autoFocus));
   const ref = useRef<HTMLTextAreaElement>(null);
   // An edit stays under the comment's own name; new comments and replies use the active name.
   const own = again?.as ?? edit?.name;
@@ -738,38 +793,25 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
 
   // As a Super Like: paid and published as one, never as a comment too.
   const target = useSuperlikeTarget((!own && !replyTo && superlike) || null);
-  const sl = useSuperlikeSender(target);
-  const payButton = useFocusBack(sl.busy);
-  const canOffer = !own && !replyTo && superlike !== undefined;
   // The switch, for the video it was set on: the next video (a title page's next episode) starts with it
-  // off, so a payment never goes to another creator. null = not touched: on when the box opens while a
-  // paid one is left to publish.
-  const slKey = target ? sl.key : '';
-  const [picked, setPicked] = useState<{ key: string; on: boolean } | null>(null);
-  const asSuper = picked?.key === slKey ? picked.on : null;
+  // off, so a payment never goes to another creator.
+  const [picked, setPicked] = useState<string | null>(null);
+  const superOn = target !== null && picked === videoKey(target);
+  const waits = useSuperlikeWaits(superOn ? target : null);
   const [amount, setAmount] = useState(DEFAULT_AMOUNT);
-  const superOn = Boolean(target) && (asSuper ?? (sl.busy || Boolean(sl.left && opened !== false)));
-  const left = superOn ? sl.left : null;
-  const paying = superOn && Boolean(sl.sending);
-  // Paid, or on its way from this box: shown as it is sent.
-  const going = left ?? (superOn && sl.busy ? sl.sending : null);
-  // The text waits for the page to show again (after a Back, a link), but not while it is on its
-  // way: what went through is not offered again.
+  // The text waits for the page to show again (after a Back, a link).
   useEffect(() => {
     if (!draftKey) return;
-    if (text.trim() && !sl.busy) drafts.set(draftKey, text);
+    if (text.trim()) drafts.set(draftKey, text);
     else drafts.delete(draftKey);
-  }, [draftKey, text, sl.busy]);
-  const value = going ? going.message : text;
-  const open = Boolean(opened || value || going);
-  const qortAmount = going?.amount ?? amount;
+  }, [draftKey, text]);
+  const open = opened || Boolean(text);
   const { data: balance = null } = useBalance(superOn);
-  const { cost, enough, valid } = superlikeCheck(qortAmount, balance, Boolean(left));
-  const close = () => setOpened(sl.left ? false : null);
+  const { cost, enough, valid } = superlikeCheck(amount, balance);
   // A Super Like has a short message; one that was written as a comment may have to be cut.
-  const tooLong = superOn && value.length > SUPERLIKE_MESSAGE_MAX;
+  const tooLong = superOn && text.length > SUPERLIKE_MESSAGE_MAX;
   // Larger while it is short enough to be kept on the chain itself.
-  const short = !superOn && fitsOnChain({ text: value, replyTo, edit });
+  const short = !superOn && fitsOnChain({ text, replyTo, edit });
   const [tell, setTell] = useState(false);
   const write = (next: string) => {
     setText(next);
@@ -777,23 +819,13 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
     LS.set(LONG_TOLD, '1');
     setTell(true);
   };
-  // Once it went through the box starts over, switch off: sent from here (also when the next episode
-  // is on screen by then), or the same payment published from the window.
-  useEffect(() => {
-    if (!canOffer) return;
-    return useSuperlikeFlow.subscribe(({ sent }, was) => {
-      if (!sent || sent === was.sent) return;
-      const here = sent.key === slKey;
-      if (!here && sent.by !== sl.id) return;
-      const same = text.trim() === sent.comment;
-      if (same) setText('');
-      if (here || same) setOpened(null);
-      if (here || picked?.key === sent.key) {
-        setPicked(null);
-        setAmount(DEFAULT_AMOUNT);
-      }
-    });
-  }, [canOffer, slKey, sl.id, picked, text]);
+  /** Empty and closed, with the switch off. */
+  const startOver = (left = '') => {
+    setText(left);
+    setOpened(false);
+    setPicked(null);
+    setAmount(DEFAULT_AMOUNT);
+  };
 
   const submit = () => {
     // A payment is only ever sent by its own button.
@@ -802,23 +834,25 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
     const id = sendComment(thread, { replyTo, edit, as: active, ...again, text: text.trim() });
     if (!id) return;
     if (!own) justPosted = id;
-    setText('');
-    close();
+    startOver();
     onPosted?.();
     onDone?.();
   };
-  const cancel = async () => {
-    if (target && left && !(await leaveUnpublished(target, left))) return;
-    setText(initial);
-    close();
-    setPicked(null);
-    setAmount(DEFAULT_AMOUNT);
-    sl.setError(null);
+  const pay = () => {
+    if (!superOn) return;
+    // The same: it is above the comments from here on, and the host asks for the payment.
+    const id = sendSuperlike(target, { amount, comment: text, as: active });
+    if (!id) return;
+    justSent = id;
+    startOver();
+  };
+  const cancel = () => {
+    startOver(initial);
     onDone?.();
   };
   if (!me)
     return session ? (
-      <div className="faint" style={{ fontSize: 13 }}>{noNameText('Register a Qortal name to comment.')}</div>
+      <div className="faint" style={{ fontSize: 13 }}>{noNameText(t('Register a Qortal name to comment.'))}</div>
     ) : (
       // Signed out (GO's or Hub's sign-in declined): a name may well be there to sign in with.
       <div
@@ -829,9 +863,9 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
           if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key.startsWith('Arrow'))) e.stopPropagation();
         }}
       >
-        <span className="faint">Sign in with a Qortal name to {replyTo ? 'reply' : 'comment'}.</span>
+        <span className="faint">{replyTo ? t('Sign in with a Qortal name to reply.') : t('Sign in with a Qortal name to comment.')}</span>
         <Button size="sm" onClick={() => void signIn()}>
-          Sign in
+          {t('Sign in')}
         </Button>
       </div>
     );
@@ -845,64 +879,41 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
     >
       {!small && <Avatar name={me} size={36} />}
       <div className="grow" style={{ minWidth: 0 }}>
-        {target && sl.left && !superOn && (
-          <div className="composer-left">
-            <Banner
-              tone="info"
-              action={
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setPicked({ key: slKey, on: true });
-                    setOpened(true);
-                  }}
-                >
-                  Show
-                </Button>
-              }
-            >
-              Your {sl.left.amount} QORT Super Like is paid but not published yet. {PUBLISH_SOON}
-            </Banner>
-          </div>
-        )}
         <MentionBox
           field={ref}
           plain={!open}
           rows={open ? 3 : 1}
           maxLength={superOn ? SUPERLIKE_MESSAGE_MAX : COMMENT_TEXT_MAX}
-          value={value}
-          readOnly={paying || Boolean(left)}
+          value={text}
           autoFocus={autoFocus}
-          placeholder={superOn ? 'Write your Super Like message…' : replyTo ? 'Write a reply…' : edit ? 'Edit your comment' : 'Add a comment…'}
+          placeholder={superOn ? t('Write your Super Like message…') : replyTo ? t('Write a reply…') : edit ? t('Edit your comment') : t('Add a comment…')}
           onFocus={() => setOpened(true)}
           onText={write}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
           }}
         />
-        {open && tell && !short && !superOn && <p className="faint comment-note">Longer comments are saved to QDN instead of the chain.</p>}
-        {open && superOn && target && (
+        {open && tell && !short && !superOn && <p className="faint comment-note">{t('Longer comments are saved to QDN instead of the chain.')}</p>}
+        {open && superOn && (
           <div className="composer-superlike">
-            <SuperlikeAmount compact amount={qortAmount} onChange={setAmount} disabled={paying || Boolean(left)} />
+            <SuperlikeAmount compact amount={amount} onChange={setAmount} />
             <div className="hint">
-              <SuperlikeCost amount={qortAmount} cost={cost} balance={balance} paid={Boolean(left)} />
+              <SuperlikeCost cost={cost} balance={balance} />
             </div>
-            <SuperlikeNotes v={target} amount={qortAmount} enough={enough} left={left} error={sl.error} />
+            <SuperlikeNotes amount={amount} enough={enough} waits={waits} />
           </div>
         )}
         {open && (
           <div className={clsx('composer-bar', target && 'with-superlike')}>
             <span className="faint composer-as">
               {own || (session?.names.length ?? 0) < 2 ? (
-                <>
-                  as <b>{me}</b>
-                </>
+                <T text="as <b>{name}</b>" tags={{ b: (x) => <b>{x}</b> }} vars={{ name: me }} />
               ) : (
-                <ActiveNameSwitch prefix="as" heading={superOn ? 'Super Like as' : replyTo ? 'Reply as' : 'Comment as'} />
+                <ActiveNameSwitch prefix="as" heading={tc('above a list of names', superOn ? 'Super Like as' : replyTo ? 'Reply as' : 'Comment as')} />
               )}{' '}
               {superOn && (
-                <span className={clsx('composer-count', value.length < SUPERLIKE_MESSAGE_MAX * 0.75 && 'far', tooLong && 'over')}>
-                  · <span className="tabular">{value.length}/{SUPERLIKE_MESSAGE_MAX}</span>
+                <span className={clsx('composer-count', text.length < SUPERLIKE_MESSAGE_MAX * 0.75 && 'far', tooLong && 'over')}>
+                  · <span className="tabular">{text.length}/{SUPERLIKE_MESSAGE_MAX}</span>
                 </span>
               )}
             </span>
@@ -912,27 +923,24 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
                 role="switch"
                 className="composer-sl-switch"
                 aria-checked={superOn}
-                disabled={paying}
-                data-tip="Send QORT to the creator with this message"
+                data-tip={t('Send QORT to the creator with this message')}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setPicked({ key: slKey, on: !superOn });
+                  setPicked(superOn ? null : videoKey(target));
                   setOpened(true);
-                  sl.setError(null);
                 }}
               >
-                <Heart /> Super Like <i aria-hidden="true" />
+                <Heart /> {t('Super Like')} <i aria-hidden="true" />
               </button>
             )}
             <span className="grow" />
-            {activeTime() != null && !left && (
+            {activeTime() != null && (
               <Button
                 size="sm"
                 variant="ghost"
                 className="composer-time"
                 icon={<Clock />}
-                disabled={paying}
-                data-tip="Add the video's current time"
+                data-tip={t("Add the video's current time")}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   const t = duration(Math.max(1, activeTime() ?? 0)) || '0:00';
@@ -945,19 +953,19 @@ function Composer({ thread, replyTo, edit, again, superlike, initial = '', autoF
                   window.requestAnimationFrame(() => el?.setSelectionRange(at + ins.length, at + ins.length));
                 }}
               >
-                Time
+                {tc('current time of the video', 'Time')}
               </Button>
             )}
-            <Button size="sm" variant="ghost" disabled={paying} onClick={() => void cancel()}>
-              Cancel
+            <Button size="sm" variant="ghost" onClick={cancel}>
+              {t('Cancel')}
             </Button>
             {superOn ? (
-              <Button ref={payButton} size="sm" className="composer-pay" icon={<Heart />} loading={Boolean(sl.sending)} disabled={!valid || tooLong || (!left && !text.trim())} onClick={() => void sl.submit({ amount, message: text, paid: left?.paid, show: true })}>
-                {superlikeLabel(qortAmount, left, sl.error)}
+              <Button size="sm" className="composer-pay" icon={<Heart />} disabled={!valid || waits || tooLong || !text.trim()} onClick={pay}>
+                {superlikeLabel(amount)}
               </Button>
             ) : (
               <Button size="sm" variant="primary" icon={<Send />} disabled={!text.trim() || (!again && text.trim() === initial.trim())} onClick={submit}>
-                {edit ?? again?.edit ? 'Save' : again ? 'Send' : replyTo ? 'Reply' : 'Comment'}
+                {edit ?? again?.edit ? t('Save') : again ? t('Send') : replyTo ? tc('verb', 'Reply') : tc('verb', 'Comment')}
               </Button>
             )}
           </div>
@@ -977,7 +985,7 @@ function CommentText({ c }: { c: QComment }) {
   return (
     <>
       {text === null ? (
-        isError ? <p className="faint comment-note">This comment is not on your node yet.</p> : <Skeleton h={12} w="60%" style={{ margin: '8px 0' }} />
+        isError ? <p className="faint comment-note">{t('This comment is not on your node yet.')}</p> : <Skeleton h={12} w="60%" style={{ margin: '8px 0' }} />
       ) : (
         <div className="comment-text">
           <span className={clsx(c.onChain && !data?.media.length && 'on-chain')}>
@@ -986,20 +994,97 @@ function CommentText({ c }: { c: QComment }) {
           </span>
         </div>
       )}
-      {text !== null && isError && c.more && <p className="faint comment-note">The rest is not on your node yet.</p>}
+      {text !== null && isError && c.more && <p className="faint comment-note">{tc('of a comment', 'The rest is not on your node yet.')}</p>}
       {images.length > 0 && !pictures && (
         <Button size="sm" className="comment-media-btn" icon={<ImageIcon />} onClick={() => setPictures(true)}>
-          {images.length === 1 ? 'Show picture' : `Show ${images.length} pictures`}
+          {tn(images.length, 'Show picture', 'Show {n} pictures')}
         </Button>
       )}
       {pictures && (
         <div className="comment-media">
           {images.map((m) => (
-            <img key={m.identifier} src={resourceUrl('IMAGE', m.name || c.name, m.identifier)} alt={`Picture from ${c.name}`} loading="lazy" />
+            <img key={m.identifier} src={resourceUrl('IMAGE', m.name || c.name, m.identifier)} alt={t('Picture from {name}', { name: c.name })} loading="lazy" />
           ))}
         </div>
       )}
-      {others > 0 && <p className="faint comment-note">With {others === 1 ? 'a video or file' : `${others} videos or files`}, which Torq shows.</p>}
+      {others > 0 && <p className="faint comment-note">{tn(others, 'With a video or file, which Torq shows.', 'With {n} videos or files, which Torq shows.')}</p>}
+    </>
+  );
+}
+
+/** Like and Dislike of a comment, first in the row under it. */
+function CommentVotes({ c, thread }: { c: QComment; thread: CommentThread }) {
+  const session = useSession();
+  const active = useActiveName();
+  const { known, likes, dislikes, mine, saving, vote } = useCommentVotes(thread, c);
+  const [pressed, setPressed] = useState(false);
+  // Any of your names makes it your own. One liked earlier under another name can still be taken back.
+  const own = isMine(c.name) && mine === 'NEUTRAL';
+  const why = !session ? t('Sign in to like') : !active ? noNameText(t('You need a Qortal name to like')) : own ? t('You cannot like your own comment') : null;
+  const press = (type: 'LIKE' | 'DISLIKE') => {
+    if (!session) void signIn();
+    else if (why || (mine !== type && isMine(c.name))) toast.info(why ?? t('You cannot like your own comment'));
+    else if (!saving) {
+      setPressed(true);
+      vote(mine === type ? 'NEUTRAL' : type);
+    }
+  };
+  const button = (type: 'LIKE' | 'DISLIKE', n: number, Icon: typeof ThumbsUp) => (
+    <button
+      type="button"
+      className={clsx('comment-vote', mine === type && 'on')}
+      onClick={() => press(type)}
+      aria-disabled={own || saving || undefined}
+      data-tip={why ?? t('Saved on QDN under your name (small publish fee)')}
+      aria-pressed={mine === type}
+      aria-label={voteLabel(type, known && n ? n : null)}
+    >
+      <Icon className={clsx(pressed && mine === type && 'pop')} />
+      {known && n > 0 && <span className="tabular">{compact(n)}</span>}
+    </button>
+  );
+  return (
+    <>
+      {button('LIKE', likes, ThumbsUp)}
+      {button('DISLIKE', dislikes, ThumbsDown)}
+    </>
+  );
+}
+
+/** How each commenter voted on the page's video. Read once per list, not per comment. */
+const VideoVoters = createContext<ReadonlyMap<string, LikeType>>(new Map());
+
+/** Beside a commenter's name: their vote on the video, and of an answer their vote on the comment it answers (`to`). */
+function VotedLabels({ c, to, thread }: { c: QComment; to?: QComment; thread: CommentThread }) {
+  const onVideo = useContext(VideoVoters).get(c.name.toLowerCase());
+  const onComment = useVoteOnParent(thread, to, c.name);
+  const label = (vote: LikeType | undefined, what: string, said: (liked: boolean) => string, whole: (liked: boolean) => string) => {
+    if (vote !== 'LIKE' && vote !== 'DISLIKE') return null;
+    const liked = vote === 'LIKE';
+    const Icon = liked ? ThumbsUp : ThumbsDown;
+    return (
+      <span className="comment-voted" data-tip={whole(liked)}>
+        <Icon aria-hidden="true" />
+        <span className="sr-only">{said(liked)}</span>
+        <span aria-hidden="true">{what}</span>
+      </span>
+    );
+  };
+  return (
+    <>
+      {label(
+        onVideo,
+        tc('beside a thumb up or down', 'video'),
+        (liked) => tc('this person did', liked ? 'Liked the video' : 'Disliked the video'),
+        (liked) => tc('this person did', liked ? 'Liked this video' : 'Disliked this video'),
+      )}
+      {to &&
+        label(
+          onComment,
+          tc('beside a thumb up or down', 'comment'),
+          (liked) => tc('this person did', liked ? 'Liked the comment' : 'Disliked the comment'),
+          (liked) => tc('this person did', liked ? 'Liked the comment of {name} it answers' : 'Disliked the comment of {name} it answers', { name: to.name }),
+        )}
     </>
   );
 }
@@ -1007,7 +1092,7 @@ function CommentText({ c }: { c: QComment }) {
 /** Answers are set in twice at most; further ones follow in the same column and say whom they answer. */
 const MAX_INDENT = 2;
 
-function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: CommentThread; locked: boolean; depth?: number }) {
+function CommentItem({ c, to, thread, locked, depth = 0 }: { c: QComment; to?: QComment; thread: CommentThread; locked: boolean; depth?: number }) {
   const session = useSession();
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -1015,6 +1100,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
   const ref = useRef<HTMLDivElement>(null);
   const body = useCommentText(c);
   const lit = useFocused(useContext(CommentFocus) === c.identifier, ref);
+  const from = commentTarget(c, thread);
   useEffect(() => {
     // Your new comment is the last one: into view, once.
     if (justPosted !== c.identifier) return;
@@ -1026,7 +1112,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
   const folded = c.hidden && !shown;
   const gone = c.deleted || (c.legacy && body.data?.text === '');
   if ((gone || c.muted) && !c.replies.length) return null;
-  const replies = c.replies.map((r) => <CommentItem key={`${r.name}/${r.identifier}`} c={r} thread={thread} locked={locked} depth={Math.min(depth + 1, MAX_INDENT)} />);
+  const replies = c.replies.map((r) => <CommentItem key={`${r.name}/${r.identifier}`} c={r} to={gone || c.muted ? undefined : c} thread={thread} locked={locked} depth={Math.min(depth + 1, MAX_INDENT)} />);
   const flat = depth >= MAX_INDENT;
   // Yours, on its way or not published: it says so, and only what can be done about it shows under it.
   const unsent = c.state === 'failed' ? unsentDraft(c) : undefined;
@@ -1035,7 +1121,7 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
       <div ref={ref} className={clsx('comment', depth > 0 && 'reply', lit && 'focused', c.state)}>
         {gone || c.muted ? (
           <div className="grow" style={{ minWidth: 0 }}>
-            <p className="faint comment-note">{gone ? 'Deleted comment' : 'Comment from a channel you hid'}</p>
+            <p className="faint comment-note">{gone ? t('Deleted comment') : t('Comment from a channel you hid')}</p>
             {!flat && <div className="replies">{replies}</div>}
           </div>
         ) : (
@@ -1050,36 +1136,41 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
                 </Link>
                 {c.state ? (
                   <span className={c.state === 'failed' ? 'comment-unsent' : 'faint'} role="status">
-                    {c.state === 'failed' ? (c.updated ? 'Change not saved' : 'Not posted') : c.updated ? 'Saving…' : 'Sending…'}
+                    {c.state === 'failed' ? (c.updated ? t('Change not saved') : tc('a comment', 'Not posted')) : c.updated ? t('Saving…') : t('Sending…')}
                   </span>
                 ) : (
                   <span className="faint">
                     {timeAgo(c.created)}
-                    {c.updated ? ' · edited' : ''}
-                    {c.pinned ? ' · pinned' : ''}
+                    {c.updated ? ` · ${tc('a comment', 'edited')}` : ''}
+                    {c.pinned ? ` · ${tc('a comment', 'pinned')}` : ''}
                   </span>
                 )}
                 {c.legacy && (
-                  <span className="comment-legacy" data-tip="From Q-Tube's older comments. You can answer it, but it can no longer be changed.">
-                    legacy
+                  <span className="comment-legacy" data-tip={t("From Q-Tube's older comments. You can answer it, but it can no longer be changed.")}>
+                    {tc('an older comment', 'legacy')}
                   </span>
                 )}
-                {c.app && (
-                  <span className="comment-app" data-tip={`Written in ${c.app}`}>
-                    {c.app}
-                  </span>
+                {from ? (
+                  <SourceLink to={from} name={c.app!} says={writtenText(c.app!, from)} className="comment-app" />
+                ) : (
+                  c.app && (
+                    <span className="comment-app" data-tip={t('Written in {app}', { app: c.app })}>
+                      {c.app}
+                    </span>
+                  )
                 )}
+                {!c.state && <VotedLabels c={c} to={to} thread={thread} />}
               </div>
               {flat && c.parent && (
                 <p className="faint comment-to">
-                  to <Link to={channelPath(c.parent.name)}>{c.parent.name}</Link>
+                  <T text="to <a>{name}</a>" tags={{ a: (x) => <Link to={channelPath(c.parent!.name)}>{x}</Link> }} vars={{ name: c.parent.name }} />
                 </p>
               )}
               {folded ? (
                 <p className="faint comment-note">
-                  Hidden by {thread.publisher || 'the publisher'}.{' '}
+                  {thread.publisher ? t('Hidden by {name}.', { name: thread.publisher }) : t('Hidden by the publisher.')}{' '}
                   <button type="button" className="comment-show" onClick={() => setShown(true)}>
-                    Show
+                    {tc('verb', 'Show')}
                   </button>
                 </p>
               ) : editing ? (
@@ -1090,30 +1181,31 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
               {unsent && !editing && (
                 <div className="comment-actions">
                   <button onClick={() => void sendComment(thread, unsent)}>
-                    <RotateCcw /> Try again
+                    <RotateCcw /> {t('Try again')}
                   </button>
                   <button onClick={() => setEditing(true)}>
-                    <PenLine /> Edit
+                    <PenLine /> {tc('verb', 'Edit')}
                   </button>
                   <button onClick={() => discardComment(c)}>
-                    <X /> Discard
+                    <X /> {t('Discard')}
                   </button>
                 </div>
               )}
               {!editing && !folded && !c.state && (
                 <div className="comment-actions">
+                  <CommentVotes c={c} thread={thread} />
                   {!locked && (
                     <button onClick={() => setReplying((r) => !r)}>
-                      <Reply /> Reply
+                      <Reply /> {tc('verb', 'Reply')}
                     </button>
                   )}
                   {mine && (
                     <>
                       <button disabled={c.more && !body.data} onClick={() => setEditing(true)}>
-                        <PenLine /> Edit
+                        <PenLine /> {tc('verb', 'Edit')}
                       </button>
                       <button onClick={() => void deleteCommentFlow(thread, c)}>
-                        <Trash2 /> Delete
+                        <Trash2 /> {t('Delete')}
                       </button>
                     </>
                   )}
@@ -1132,6 +1224,65 @@ function CommentItem({ c, thread, locked, depth = 0 }: { c: QComment; thread: Co
 
 const SHOWN_AT_FIRST = 50;
 
+const NO_COMMENTS: QComment[] = [];
+
+/** Votes that are read this soon after the comments came put them in order, unless you are at them already. */
+const ORDER_SOON_MS = 2500;
+
+/**
+ * The comments by their votes, best first. The order is made once, when all votes are known
+ * (`ready`), and kept until the page or the thread is opened again: a vote or new comments never
+ * move what you read. Votes that arrive late, with the list on screen, wait until it is out of
+ * sight. `list` goes on the element around the comments.
+ */
+function useVoteOrder(t: CommentThread | null, items: QComment[], ready: boolean) {
+  const list = useRef<HTMLDivElement>(null);
+  const subject = t?.subject ?? '';
+  const [made, setMade] = useState<{ subject: string; scores: Map<string, number> } | null>(null);
+  const scores = made?.subject === subject ? made.scores : null;
+  const waits = !scores && items.length > 0;
+  /** When the list of `subject` came, and whether you scrolled or used it since. */
+  const seen = useRef({ subject: '', at: 0, used: false });
+  // Opened again after another one in the same place, it gets a new order.
+  useEffect(() => () => setMade((m) => (m?.subject === subject ? null : m)), [subject]);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!waits || !ready || !el) return;
+    const make = () => {
+      // Something is being written in it, or a button of it has the focus.
+      if (el.contains(document.activeElement)) return;
+      const S = threadKey(subject);
+      setMade({
+        subject,
+        scores: scoresOf(items, (c) => {
+          const v = voteState(c, S, null);
+          return v.known ? v : null;
+        }),
+      });
+    };
+    const { subject: of, at, used } = seen.current;
+    const r = el.getBoundingClientRect();
+    if (of !== subject || r.top >= innerHeight || r.bottom <= 0 || (!used && Date.now() - at < ORDER_SOON_MS)) make();
+    const out = new IntersectionObserver(([e]) => !e.isIntersecting && make());
+    out.observe(el);
+    return () => out.disconnect();
+  }, [waits, ready, items, subject]);
+  useEffect(() => {
+    const el = list.current;
+    if (!waits || !el) return;
+    seen.current = { subject, at: Date.now(), used: false };
+    const use = (e: Event) => {
+      if (e.type === 'scroll' || el.contains(e.target as Node)) seen.current.used = true;
+    };
+    const uses = ['scroll', 'pointerdown', 'keydown'] as const;
+    for (const e of uses) window.addEventListener(e, use, { capture: true, passive: true });
+    return () => {
+      for (const e of uses) window.removeEventListener(e, use, { capture: true });
+    };
+  }, [waits, subject]);
+  return { list, items: useMemo(() => (scores ? byScore(items, scores, isMine) : items), [scores, items]) };
+}
+
 /**
  * A video's (or title's) comments, the same in Q-Tube, Torq and Subscreen, with Q-Tube's older ones
  * among them. With `thread`, exactly that thread; without, the video's own (its older keys are read
@@ -1142,11 +1293,11 @@ const SHOWN_AT_FIRST = 50;
  */
 export function Comments({ metadataId, owner, thread, superlike }: { metadataId: string; owner: string; thread?: CommentThread | null; superlike?: VideoRefInput | null }) {
   const video = useVideo(owner, metadataId, !thread);
-  const t = useVideoThread(owner, metadataId, thread);
+  const shownThread = useVideoThread(owner, metadataId, thread);
   const created = video.data?.created ?? null;
-  const own = video.data && t?.primary === video.data.metadataId && video.data.metadataId === metadataId;
+  const own = video.data && shownThread?.primary === video.data.metadataId && video.data.metadataId === metadataId;
   const sl = useMemo<VideoRefInput | null>(() => (superlike !== undefined ? superlike : own ? { name: owner, metadataId, created } : null), [superlike, own, owner, metadataId, created]);
-  const { data, isPending, isError, isFetching, refetch } = useComments(t);
+  const { data, isPending, isError, isFetching, dataUpdatedAt, refetch } = useComments(shownThread);
   // Answers to Super Likes show with the Super Likes; until those are here, nowhere.
   const likes = useSuperlikes(sl, false);
   const waiting = likes.isLoading || superlikesComing(likes);
@@ -1161,17 +1312,21 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
   }, [data, likes.data, waiting, hide]);
   const [all, setAll] = useState(false);
   const focus = useFocusParam();
-  const items = talk?.items ?? [];
+  const inTime = talk?.items ?? NO_COMMENTS;
+  const counted = useReadVotes(shownThread, inTime, SHOWN_AT_FIRST, dataUpdatedAt);
+  // (Comments that did not load yet, or are being read again, would come later as new ones.)
+  const { list, items } = useVoteOrder(shownThread, inTime, counted && !data?.partial && !isFetching);
   // A notification opened the page at one of them: none are left out.
   const shown = all || focus ? items : items.slice(0, SHOWN_AT_FIRST);
   const locked = Boolean(data?.locked);
+  const voters = useVideoVoters(sl);
   return (
     <section className="comments">
       <h3 className="row gap-8">
         <MessageSquare />
-        {talk && !(data?.partial && isFetching) ? `${talk.count} comment${talk.count === 1 ? '' : 's'}` : 'Comments'}
+        {talk && !(data?.partial && isFetching) ? tn(talk.count, '{n} comment', '{n} comments') : t('Comments')}
       </h3>
-      {locked ? <p className="faint comment-note">{t?.publisher} closed the comments.</p> : t && <Composer thread={t} superlike={sl} onPosted={() => setAll(true)} />}
+      {locked ? <p className="faint comment-note">{t('{name} closed the comments.', { name: shownThread?.publisher ?? '' })}</p> : shownThread && <Composer thread={shownThread} superlike={sl} onPosted={() => setAll(true)} />}
       {isPending ? (
         <div className="col gap-16 mt-16">
           {Array.from({ length: 3 }, (_, i) => (
@@ -1189,43 +1344,45 @@ export function Comments({ metadataId, owner, thread, superlike }: { metadataId:
           tone="danger"
           action={
             <Button size="sm" onClick={() => void refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
-          The comments did not load.
+          {t('The comments did not load.')}
         </Banner>
       ) : items.length === 0 ? (
         <div className="faint mt-16" style={{ fontSize: 13.5 }}>
-          {data.partial ? 'The comments did not load.' : 'No comments yet. Be the first.'}
+          {data.partial ? t('The comments did not load.') : t('No comments yet. Be the first.')}
         </div>
       ) : (
-        <div className="comment-list">
+        <div className="comment-list" ref={list}>
           <CommentFocus.Provider value={focus}>
-            {shown.map((c) => (
-              <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={t!} locked={locked} />
-            ))}
+            <VideoVoters.Provider value={voters}>
+              {shown.map((c) => (
+                <CommentItem key={`${c.name}/${c.identifier}`} c={c} thread={shownThread!} locked={locked} />
+              ))}
+            </VideoVoters.Provider>
           </CommentFocus.Provider>
         </div>
       )}
       {items.length > shown.length && (
         <div className="row mt-16" style={{ justifyContent: 'center' }}>
           <Button size="sm" onClick={() => setAll(true)}>
-            Show {items.length - shown.length} more
+            {tc('comments', 'Show {n} more', { n: num(items.length - shown.length) })}
           </Button>
         </div>
       )}
       {data && (data.partial || isError) && !isFetching && (
         <div className="row gap-8 faint mt-16" style={{ fontSize: 13 }}>
-          {data.partial ? 'Some' : 'New'} comments did not load.
+          {data.partial ? t('Some comments did not load.') : t('New comments did not load.')}
           <Button size="sm" onClick={() => void refetch()}>
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       )}
       {isFetching && !isPending && (
         <div className="row faint mt-8" style={{ fontSize: 12 }}>
-          <Spinner /> Checking for new comments…
+          <Spinner /> {t('Checking for new comments…')}
         </div>
       )}
     </section>

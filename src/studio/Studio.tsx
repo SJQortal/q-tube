@@ -1,22 +1,22 @@
 // The publish windows and the edit and playlist editors of the original Q-Tube, loaded only when
 // one is opened (the original editors bring MUI and qapp-core, which the rest of the app does not
-// need). Videos are published in the app's own window, movies, TV series and trailers in the
-// title window (loaded on its own); the "classic editor" link opens the original one.
+// need). Videos are published in the app's own window, one that is on QDN already in the Link
+// window, movies, TV series and trailers in the title window (both loaded on their own).
 import { createTheme, ThemeProvider, type Theme } from '@mui/material/styles';
 import { useAtomValue, useSetAtom, type PrimitiveAtom } from 'jotai';
 import { GlobalProvider, useAuth } from 'qapp-core';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import '../i18n/i18n';
 import Notification from '../components/common/Notification/Notification';
 import { EditVideo } from '../components/Publish/EditVideo/EditVideo';
-import { PublishVideo } from '../components/Publish/PublishVideo/PublishVideo';
 import { useHandleNameData } from '../hooks/useHandleNameData';
-import { changeKind, type LeftForm, type PublishForms } from '../qt/components/publish/kindChange';
+import { changeKind, isVideoKind, publishKindAt, withoutFiles, withoutName, type LeftForm, type PublishForms } from '../qt/components/publish/kindChange';
 import { PublishFlow } from '../qt/components/publish/PublishFlow';
 import { clearDrafts } from '../qt/lib/subtitles/drafts';
 import { HOST } from '../qt/lib/core';
+import { t } from '../qt/lib/i18n.ts';
 import { listingPublished } from '../qt/lib/metaDoc';
-import { queryClient, useActiveName } from '../qt/lib/queries';
+import { queryClient, useActiveName, videosChanged } from '../qt/lib/queries';
+import { routeNow } from '../qt/lib/router';
 import { useUi, type PublishType } from '../qt/lib/store';
 import { EnumTheme, themeAtom } from '../state/global/theme';
 import { editVideoAtom } from '../state/publish/video';
@@ -24,16 +24,17 @@ import { darkTheme, lightTheme } from '../styles/theme';
 
 // The editors use the app's font (Roboto is not bundled, so it fell back to a serif).
 const FONT = getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || 'Inter, system-ui, sans-serif';
-function withFont(t: Theme): Theme {
+function withFont(theme: Theme): Theme {
   // Every built variant carries its own fontFamily, so each one is replaced.
   const typography: Record<string, unknown> = { fontFamily: FONT };
-  for (const [k, v] of Object.entries(t.typography)) if (v && typeof v === 'object' && 'fontFamily' in v) typography[k] = { ...v, fontFamily: FONT };
-  return createTheme(t, { typography });
+  for (const [k, v] of Object.entries(theme.typography)) if (v && typeof v === 'object' && 'fontFamily' in v) typography[k] = { ...v, fontFamily: FONT };
+  return createTheme(theme, { typography });
 }
 const studioDark = withFont(darkTheme);
 const studioLight = withFont(lightTheme);
 
 const TitlePublish = lazy(() => import('../qt/components/publish/TitlePublish'));
+const LinkVideo = lazy(() => import('../qt/components/publish/LinkVideo').then((m) => ({ default: m.LinkVideo })));
 
 function close() {
   const { studio, openStudio } = useUi.getState();
@@ -41,7 +42,7 @@ function close() {
   // Its new title, picture and text show everywhere, in place of what this device kept.
   if (studio?.kind === 'edit') void listingPublished(String(studio.video.user), String(studio.video.id));
   // New or changed videos show up without a reload.
-  void queryClient.invalidateQueries({ queryKey: ['feed'] });
+  videosChanged();
   void queryClient.invalidateQueries({ queryKey: ['video'] });
   void queryClient.invalidateQueries({ queryKey: ['playlists'] });
 }
@@ -72,16 +73,11 @@ const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : nul
  * so the window signs in itself (not the provider), switches after that, and is ready only while
  * qapp-core's name is the wanted one.
  */
-function useClassicName(preset: string | undefined): { ready: boolean; problem: string | null; retry: () => void } {
+function useClassicName(): { ready: boolean; problem: string | null; retry: () => void } {
   const studio = useUi((s) => s.studio);
   const active = useActiveName();
   const { name, isLoadingUser, authenticateUser, switchName } = useAuth();
-  const target =
-    studio?.kind === 'edit'
-      ? text(studio.video.user)
-      : studio?.kind === 'upload'
-        ? (preset ?? active)
-        : active;
+  const target = studio?.kind === 'edit' ? text(studio.video.user) : active;
   // null while Hub is asked for the account; false when it was declined or failed.
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -106,14 +102,14 @@ function useClassicName(preset: string | undefined): { ready: boolean; problem: 
     setRefused(null);
     setTries((n) => n + 1);
   };
-  if (signedIn === false) return { ready: false, problem: `The classic editor needs your Qortal account. Allow it in ${HOST}, then try again.`, retry };
+  if (signedIn === false) return { ready: false, problem: t('The classic editor needs your Qortal account. Allow it in {host}, then try again.', { host: HOST }), retry };
   if (signedIn && (!target || (!isLoadingUser && name === target))) return { ready: true, problem: null, retry };
-  return { ready: false, problem: target && refused === target ? 'Switch not possible for this name in the classic editor.' : null, retry };
+  return { ready: false, problem: target && refused === target ? t('Switch not possible for this name in the classic editor.') : null, retry };
 }
 
-function Editors({ presetName }: { presetName?: string }) {
+function Editors() {
   const studio = useUi((s) => s.studio);
-  const { ready, problem, retry } = useClassicName(presetName);
+  const { ready, problem, retry } = useClassicName();
   useHandleNameData();
   useAtomEditor(editVideoAtom, ready && studio?.kind === 'edit' ? studio.video : null);
   return (
@@ -121,14 +117,14 @@ function Editors({ presetName }: { presetName?: string }) {
       <Notification />
       {!ready && !problem && (
         <div className="studio-loading" role="status">
-          Opening the editor…
+          {t('Opening the editor…')}
         </div>
       )}
       {problem && (
         <div className="pub-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
           <div className="pub classic-name" role="alertdialog" aria-modal="true" aria-labelledby="classic-name-title">
             <header className="pub-head">
-              <h2 id="classic-name-title">Classic editor</h2>
+              <h2 id="classic-name-title">{t('Classic editor')}</h2>
             </header>
             <div className="pub-body">
               <p>{problem}</p>
@@ -136,53 +132,76 @@ function Editors({ presetName }: { presetName?: string }) {
             <footer className="pub-foot end">
               <div className="pub-foot-actions">
                 <button type="button" className="btn" onClick={close}>
-                  Close
+                  {t('Close')}
                 </button>
                 <button type="button" className="btn btn-primary" autoFocus onClick={retry}>
-                  Try again
+                  {t('Try again')}
                 </button>
               </div>
             </footer>
           </div>
         </div>
       )}
-      {ready && studio?.kind === 'upload' && <PublishVideo autoOpen afterClose={close} />}
       <EditVideo />
     </>
   );
 }
 
+/** What the window opens with: the choice in the Publish menu, else what the page is about. */
+const typeOf = (studio: ReturnType<typeof useUi.getState>['studio']): PublishType =>
+  (studio?.kind === 'upload' && studio.type) || publishKindAt(routeNow().path);
+
 export default function Studio() {
   // Subtitle files picked in a publish window stay while it changes type, and go when it closes.
   useEffect(() => () => clearDrafts(), []);
   const studio = useUi((s) => s.studio);
-  const [classic, setClassic] = useState(false);
+  // A video that is on QDN already, instead of files.
+  const [linking, setLinking] = useState(false);
   // The kind of publish (the Publish menu's choice, then the window's own switch) and what goes
   // along from one kind of window to the other.
-  const [type, setType] = useState<PublishType>(() => (studio?.kind === 'upload' ? (studio.type ?? 'video') : 'video'));
+  const [type, setType] = useState<PublishType>(() => typeOf(studio));
   const [forms, setForms] = useState<PublishForms | null>(null);
+  // A window that starts anew, not one that goes on as another kind of video.
+  const [round, setRound] = useState(0);
   // The channel it was opened from, until another name is picked in the window.
   const [preset, setPreset] = useState(studio?.kind === 'upload' ? studio.name : undefined);
-  const onNamePicked = () => setPreset(undefined);
+  const onNamePicked = () => {
+    setPreset(undefined);
+    setForms(withoutName);
+  };
   // Opened again for something else: start from its choice.
   const [opened, setOpened] = useState(studio);
   if (studio !== opened) {
     setOpened(studio);
-    setType(studio?.kind === 'upload' ? (studio.type ?? 'video') : 'video');
+    setType(typeOf(studio));
     setForms(null);
+    setRound((n) => n + 1);
     setPreset(studio?.kind === 'upload' ? studio.name : undefined);
-    setClassic(false);
+    setLinking(false);
   }
-  if (studio?.kind === 'upload' && !classic) {
-    const switchTo = (t: PublishType, left: LeftForm) => {
-      if (t !== 'trailer') setForms((before) => changeKind(before, left, t));
-      setType(t);
+  if (studio?.kind === 'upload') {
+    const switchTo = (next: PublishType, left?: LeftForm) => {
+      if (left) {
+        if (next !== 'trailer') setForms((before) => changeKind(before, left, next));
+        setRound((n) => n + 1);
+      }
+      setType(next);
     };
     const presetName = forms?.name ?? preset;
-    if (type === 'video')
-      return <PublishFlow presetName={presetName} forms={forms} onClose={close} onClassic={() => setClassic(true)} onNamePicked={onNamePicked} onSwitchType={switchTo} />;
+    const startLinking = () => {
+      setForms(withoutFiles);
+      setLinking(true);
+    };
+    if (linking && isVideoKind(type))
+      return (
+        <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
+          <LinkVideo kind={type} presetName={presetName} onNamePicked={onNamePicked} onBack={() => setLinking(false)} onClose={close} />
+        </Suspense>
+      );
+    if (isVideoKind(type))
+      return <PublishFlow key={round} kind={type} presetName={presetName} forms={forms} onClose={close} onLink={startLinking} onNamePicked={onNamePicked} onSwitchType={switchTo} />;
     return (
-      <Suspense fallback={<div className="studio-loading">Opening the editor…</div>}>
+      <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
         <TitlePublish
           key={type}
           kind={type}
@@ -196,10 +215,10 @@ export default function Studio() {
       </Suspense>
     );
   }
-  return <ClassicStudio presetName={preset} />;
+  return <ClassicStudio />;
 }
 
-function ClassicStudio({ presetName }: { presetName?: string }) {
+function ClassicStudio() {
   const dark = document.documentElement.dataset.theme !== 'light';
   const setTheme = useSetAtom(themeAtom);
   useEffect(() => setTheme(dark ? EnumTheme.DARK : EnumTheme.LIGHT), [dark, setTheme]);
@@ -214,7 +233,7 @@ function ClassicStudio({ presetName }: { presetName?: string }) {
           enableGlobalVideoFeature: false,
         }}
       >
-        <Editors presetName={presetName} />
+        <Editors />
       </GlobalProvider>
     </ThemeProvider>
   );

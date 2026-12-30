@@ -22,6 +22,7 @@ import {
   type Lane,
   type SearchRow,
 } from './core';
+import { t, tc } from './i18n.ts';
 import { goneReady, isGone, markGone, onGone, useKeep } from './gone';
 import { isGoneText } from './goneRules';
 import { isRevId, revLikeEmoji, torqHash } from './torqKeys.ts';
@@ -36,6 +37,7 @@ import {
   revVideoProblem,
 } from './revLimits.ts';
 import { ringsOf, withSeen, type RevRing } from './revRings.ts';
+import { placeText, revRequests, type RevPlace } from './revSet.ts';
 import { pressedSpot, type RevSpot } from './revSpot';
 import { currentSession, noNameText, status, waitForResource } from './service';
 import { errorText, useSettings } from './store';
@@ -366,7 +368,7 @@ export function refreshRevs(force = false): Promise<void> {
       // Keep what is shown; try again on the next use.
       useRevs.setState({
         loadedAt: Date.now() - TTL + 15_000,
-        loadError: e ?? new Error('The search failed.'),
+        loadError: e ?? new Error(t('The search failed.')),
       });
     }
   })().finally(() => {
@@ -796,16 +798,16 @@ export const useQuickRev = create<{
   posting: boolean;
   /** It holds a video or words that are kept nowhere else: another page does not close it. */
   holding: boolean;
-  /** Opened with a video picked in the publish window. */
-  start: { file: File; caption: string } | null;
+  /** Opened with videos picked in the publish window. */
+  start: { file: File; caption: string }[] | null;
 }>(() => ({
   open: false,
   posting: false,
   holding: false,
   start: null,
 }));
-export const openQuickRev = (start?: { file: File; caption: string }) =>
-  useQuickRev.setState({ open: true, start: start ?? null });
+export const openQuickRev = (start?: { file: File; caption: string }[]) =>
+  useQuickRev.setState({ open: true, start: start?.length ? start : null });
 export const closeQuickRev = () =>
   useQuickRev.setState({
     open: false,
@@ -1163,7 +1165,9 @@ function loadMediaInfo() {
 async function codecProblem(file: File): Promise<string | null> {
   const ext = file.name.toLowerCase().split('.').pop() ?? '';
   if (CONTAINERS[ext])
-    return `${CONTAINERS[ext]} files can't play in Qortal Hub. Save it as MP4 or WebM.`;
+    return t("{type} files can't play in Qortal Hub. Save it as MP4 or WebM.", {
+      type: CONTAINERS[ext],
+    });
   const mi = await loadMediaInfo();
   if (!mi) return null;
   let tracks: Track[];
@@ -1185,14 +1189,22 @@ async function codecProblem(file: File): Promise<string | null> {
         ? 'other'
         : 'mp4';
   if (box === 'other')
-    return `The ${general.toUpperCase()} container can't play in Qortal Hub. Save it as MP4 or WebM.`;
-  if (!video) return 'This file has no video Qortal Hub can play.';
+    return t(
+      "The {type} container can't play in Qortal Hub. Save it as MP4 or WebM.",
+      { type: general.toUpperCase() }
+    );
+  if (!video) return t('This file has no video Qortal Hub can play.');
   if (/hevc|h\.?265/.test(video))
-    return 'This video uses HEVC (H.265), which Qortal Hub cannot play. Export it as H.264 and try again.';
+    return t(
+      'This video uses HEVC (H.265), which Qortal Hub cannot play. Export it as H.264 and try again.'
+    );
   const okVideo =
     box === 'webm' ? ['vp8', 'vp9', 'av1'] : ['avc', 'vp9', 'av1'];
   if (!okVideo.includes(video))
-    return `This video's picture (${video.toUpperCase()}) can't play in Qortal Hub. Re-encode it as ${box === 'webm' ? 'VP9' : 'H.264'}.`;
+    return t(
+      "This video's picture ({codec}) can't play in Qortal Hub. Re-encode it as {better}.",
+      { codec: video.toUpperCase(), better: box === 'webm' ? 'VP9' : 'H.264' }
+    );
   if (audio) {
     const a = /(^|[\s-])aac($|[\s-])/.test(audio)
       ? 'aac'
@@ -1208,7 +1220,10 @@ async function codecProblem(file: File): Promise<string | null> {
     const okAudio =
       box === 'webm' ? ['vorbis', 'opus'] : ['aac', 'mp3', 'opus', 'flac'];
     if (!okAudio.includes(a))
-      return `This video's sound (${audio.toUpperCase()}) can't play in Qortal Hub. Re-encode it as ${box === 'webm' ? 'Opus' : 'AAC'}.`;
+      return t(
+        "This video's sound ({codec}) can't play in Qortal Hub. Re-encode it as {better}.",
+        { codec: audio.toUpperCase(), better: box === 'webm' ? 'Opus' : 'AAC' }
+      );
   }
   return null;
 }
@@ -1244,14 +1259,14 @@ function readVideo(url: string): Promise<{
     };
     const timer = window.setTimeout(
       () =>
-        finish(new Error("This video couldn't be read. Try another video.")),
+        finish(new Error(t("This video couldn't be read. Try another video."))),
       15_000
     );
     v.preload = 'metadata';
     v.muted = true;
     v.playsInline = true;
     v.onerror = () =>
-      finish(new Error("This video couldn't be read. Try another video."));
+      finish(new Error(t("This video couldn't be read. Try another video.")));
     v.onloadedmetadata = () => {
       if (Number.isFinite(v.duration)) return finish();
       inHeader = false;
@@ -1269,7 +1284,7 @@ function captureStill(url: string): Promise<HTMLCanvasElement> {
   return new Promise((resolve, reject) => {
     const v = document.createElement('video');
     let done = false;
-    const fail = () => new Error("This video's picture couldn't be read.");
+    const fail = () => new Error(t("This video's picture couldn't be read."));
     const finish = (err: Error | null, c?: HTMLCanvasElement) => {
       if (done) return;
       done = true;
@@ -1343,7 +1358,7 @@ function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return as('image/webp').then(async (b) => {
     if (b && b.type === 'image/webp') return b;
     const j = await as('image/jpeg');
-    if (!j) throw new Error("The Rev's picture couldn't be made.");
+    if (!j) throw new Error(t("The Rev's picture couldn't be made."));
     return j;
   });
 }
@@ -1358,7 +1373,7 @@ async function makePoster(
   c.width = POSTER.width;
   c.height = POSTER.height;
   const ctx = c.getContext('2d');
-  if (!ctx) throw new Error("The Rev's picture couldn't be made.");
+  if (!ctx) throw new Error(t("The Rev's picture couldn't be made."));
   if (frame.background === 'blur') {
     const tiny = document.createElement('canvas');
     tiny.width = 9;
@@ -1428,9 +1443,9 @@ async function withLengthInHeader(
 
 /** Check a picked or recorded video and make its poster; throws a readable error. */
 export async function prepareRevVideo(input: File): Promise<PreparedRev> {
-  if (!input.size) throw new Error('This file is empty.');
+  if (!input.size) throw new Error(t('This file is empty.'));
   if (input.type && !input.type.startsWith('video/'))
-    throw new Error('This is not a video file.');
+    throw new Error(t('This is not a video file.'));
   const problem = await codecProblem(input);
   if (problem) throw new Error(problem);
   const mimeType = revMimeType(input);
@@ -1451,7 +1466,7 @@ export async function prepareRevVideo(input: File): Promise<PreparedRev> {
     });
     if (tooMuch) throw new Error(tooMuch);
     if (!meta.width || !meta.height)
-      throw new Error("This video's picture couldn't be read.");
+      throw new Error(t("This video's picture couldn't be read."));
     if (mimeType === 'video/webm' && !meta.inHeader) {
       const known = await withLengthInHeader(file, meta.durationMs);
       if (known) {
@@ -1488,12 +1503,12 @@ export function releasePrepared(p: PreparedRev | null | undefined): void {
 }
 
 /** "5 min", "3 h", "2 d": short enough for a narrow card. */
-export function revAgo(t: number): string {
-  const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 60) return 'now';
-  if (s < 3600) return `${Math.floor(s / 60)} min`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h`;
-  return `${Math.floor(s / 86400)} d`;
+export function revAgo(at: number): string {
+  const s = Math.max(0, (Date.now() - at) / 1000);
+  if (s < 60) return tc('how long ago', 'now');
+  if (s < 3600) return t('{n} min', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('{n} h', { n: Math.floor(s / 3600) });
+  return t('{n} d', { n: Math.floor(s / 86400) });
 }
 
 // ---------------------------------------------------------------- publishing
@@ -1591,13 +1606,19 @@ export function revHashtags(layers: RevLayer[]): string[] {
 
 const bytesOf = (s: string) => new TextEncoder().encode(s).length;
 
-/** The metadata description Torq searches by: "rv1;v;<ms>", mention hashes, then tags (240 bytes). */
+/**
+ * The metadata description Torq searches by: "rv1;v;<ms>", its place in a set (";mgd3k2x1.2"),
+ * mention hashes, then tags (240 bytes).
+ */
 export async function revDescription(
   durationMs: number,
   mentions: string[],
-  tags: string[]
+  tags: string[],
+  place?: RevPlace | null
 ): Promise<string> {
-  let head = ['rv1', 'v', Math.max(0, Math.round(durationMs))].join(';');
+  let head = ['rv1', 'v', Math.max(0, Math.round(durationMs)), placeText(place)]
+    .filter((x) => x !== '')
+    .join(';');
   for (const n of mentions) {
     const next = `${head},~@${torqHash(n, 14)}~`;
     if (bytesOf(next) > 240) break;
@@ -1638,7 +1659,8 @@ export async function buildRev(
   name: string,
   prepared: PreparedRev,
   caption = '',
-  now = Date.now()
+  now = Date.now(),
+  place?: RevPlace | null
 ): Promise<RevPublish> {
   const identifier = isRevId(prepared.identifier)
     ? prepared.identifier
@@ -1673,7 +1695,8 @@ export async function buildRev(
   const description = await revDescription(
     prepared.durationMs,
     mentions,
-    revHashtags(layers)
+    revHashtags(layers),
+    place
   );
   const posterName = `rev-poster.${prepared.poster.type === 'image/webp' ? 'webp' : 'jpg'}`;
   const posterType = prepared.poster.type || 'image/jpeg';
@@ -1725,49 +1748,101 @@ export function partlySent(err: unknown, files: number): boolean {
   return /timed? ?out/i.test(errorText(err));
 }
 
-/**
- * Publish a video Rev exactly as Torq does (one request, approved once in Qortal Hub or GO).
- * It shows in Torq's Revs and on Q-Tube's home at once. Qortal Hub and GO go on with the other
- * files when one fails and then report the failure; posting the same PreparedRev again sends
- * all of it under the same identifier, which completes that Rev rather than adding a second.
- */
-export async function publishRev(
-  file: File | PreparedRev,
-  caption = '',
-  /** One of the account's names; the primary name when left out. */
-  as?: string
-): Promise<{ name: string; identifier: string }> {
-  const s = currentSession();
-  if (as && !s?.names.includes(as))
-    throw new Error(`“${as}” is not one of your names.`);
-  const name = as || revAuthor();
-  if (!name) throw new Error(noNameText('Your account needs a Qortal name to post a Rev.'));
-  const prepared = file instanceof File ? await prepareRevVideo(file) : file;
-  const rev = await buildRev(name, prepared, caption);
-  try {
-    await qr({
-      action: 'PUBLISH_MULTIPLE_QDN_RESOURCES',
-      resources: rev.resources,
-    });
-  } catch (e) {
-    // Some of it may be on the network now: the composer says that posting again finishes it.
-    if (e && typeof e === 'object' && partlySent(e, rev.resources.length))
-      (e as { revSent?: boolean }).revSent = true;
-    throw e;
-  }
+/** A Rev that was just posted shows at once, before any node lists it. */
+function showPosted(rev: RevPublish, durationMs: number, place: RevPlace | null) {
+  const { name, identifier } = rev;
   const row: Rev = {
     name,
-    identifier: rev.identifier,
+    identifier,
     created: Date.now(),
-    durationMs: prepared.durationMs,
+    durationMs,
+    ...(place ?? {}),
   };
-  posted.set(row.identifier, row);
+  posted.set(identifier, row);
   forgetRevImage(revPosterId(row));
   const doc = readRevDoc(rev.document, name);
-  docs.set(row.identifier, { value: Promise.resolve(doc), updated: 0 });
-  if (doc) docsNow.set(row.identifier, { value: doc, updated: 0 });
-  void idb.set(`rev:${name}/${row.identifier}`, rev.document);
-  useRevs.setState((s) => ({ revs: merge(s.revs) }));
-  if (file instanceof File) releasePrepared(prepared);
-  return { name, identifier: rev.identifier };
+  docs.set(identifier, { value: Promise.resolve(doc), updated: 0 });
+  if (doc) docsNow.set(identifier, { value: doc, updated: 0 });
+  void idb.set(`rev:${name}/${identifier}`, rev.document);
+}
+
+export interface RevToPost {
+  prepared: PreparedRev;
+  caption: string;
+}
+
+/**
+ * Publish video Revs exactly as Torq does: one, or several as a set that plays in this order. They
+ * show in Torq's Revs and on Q-Tube's home at once. A request (approved once in Qortal Hub or GO)
+ * holds up to REVS_IN_REQUEST of them, every video before any document, so nobody finds a Rev
+ * whose video is not there yet.
+ *
+ * Qortal Hub and GO go on with the other files when one fails and then report the failure; posting
+ * the same Revs again sends the ones of that request under the same identifiers, which completes
+ * them rather than adding others. `done` are those of requests that went through: they are not
+ * sent again. An error has `revSent` when some of the Revs may be up.
+ */
+export async function publishRevs(
+  revs: readonly RevToPost[],
+  how: {
+    /** One of the account's names; the primary name when left out. */
+    as?: string;
+    /** The set's identifier: the same one when it is posted again. */
+    setId: string;
+    done?: ReadonlySet<string>;
+    onDone?: (identifiers: string[]) => void;
+    /** Before each request: which one it is, from 0. `waits`: the network has to confirm others first. */
+    onRequest?: (at: number, of: number, waits: boolean) => void;
+  }
+): Promise<{ name: string; identifiers: string[] }> {
+  const s = currentSession();
+  const { as, setId, done = new Set<string>() } = how;
+  if (as && !s?.names.includes(as))
+    throw new Error(t('“{name}” is not one of your names.', { name: as }));
+  const name = as || revAuthor();
+  if (!name) throw new Error(noNameText(t('Your account needs a Qortal name to post a Rev.')));
+  const now = Date.now();
+  // All are made before anything is sent: one that cannot be made stops the set with nothing posted.
+  const made = await Promise.all(
+    revs.map(async ({ prepared, caption }, batchIndex) => {
+      const place = revs.length > 1 ? { batchId: setId, batchIndex } : null;
+      const rev = await buildRev(name, prepared, caption, now, place);
+      return { identifier: rev.identifier, rev, place, prepared };
+    })
+  );
+  const requests = revRequests(made, done);
+  let some = done.size > 0;
+  for (const [at, request] of requests.entries()) {
+    how.onRequest?.(at, requests.length, false);
+    // [video, poster, rev.json] of each: the files of all first, then what lists them.
+    const all = request.map((x) => x.rev.resources);
+    const resources = [
+      ...all.flatMap((x) => x.slice(0, -1)),
+      ...all.flatMap((x) => x.slice(-1)),
+    ];
+    try {
+      if (revs.length > 1 && s?.publicKey) {
+        const { waitForRoom } = await import('./subscreen/utils/publishBatches');
+        const room = await waitForRoom(s.publicKey, resources.length, {
+          onWait: () => how.onRequest?.(at, requests.length, true),
+        });
+        if (!room)
+          throw new Error(
+            t('The network is busy confirming earlier transactions. Try again in a few minutes.')
+          );
+        how.onRequest?.(at, requests.length, false);
+      }
+      await qr({ action: 'PUBLISH_MULTIPLE_QDN_RESOURCES', resources });
+    } catch (e) {
+      // Some of it may be on the network now: the composer says that posting again finishes it.
+      if (e && typeof e === 'object' && (some || partlySent(e, resources.length)))
+        (e as { revSent?: boolean }).revSent = true;
+      throw e;
+    }
+    some = true;
+    for (const x of request) showPosted(x.rev, x.prepared.durationMs, x.place);
+    useRevs.setState((st) => ({ revs: merge(st.revs) }));
+    how.onDone?.(request.map((x) => x.identifier));
+  }
+  return { name, identifiers: made.map((x) => x.identifier) };
 }
