@@ -24,6 +24,7 @@ import {
 } from '../../lib/genres.ts';
 import type { PublishDraft } from '../../lib/subscreen/types/publish';
 import type { Item } from './items';
+import type { ShareForm } from './sharePlan';
 
 export type PublishKind = FiledKind;
 
@@ -69,6 +70,8 @@ export interface VideoForm {
   owner: string | null;
   plTitle: string;
   plDesc: string;
+  /** "Also on Q-Share", once something was chosen there. */
+  share?: ShareForm;
 }
 
 /** The Movie or TV Series window's form. */
@@ -95,6 +98,32 @@ export interface PublishForms extends Trip {
   movie?: TitleForm;
   series?: TitleForm;
 }
+
+/** The choice for Q-Share as it is for a name: a collection that is there belongs to one. */
+const shareOf = (
+  { share, owner }: Pick<VideoForm, 'share' | 'owner'>,
+  name: string | null
+): Pick<VideoForm, 'share'> =>
+  !share
+    ? {}
+    : owner === name || share.collection === 'new'
+      ? { share }
+      : { share: { ...share, collection: 'none', collectionTitle: '' } };
+
+/** Another name was picked in the window: the one it came with does not come back. */
+export const withoutName = (forms: PublishForms | null): PublishForms | null =>
+  forms && { ...forms, name: null };
+
+/** The window for a video that is on QDN already takes its place: the picked files do not come back. */
+export const withoutFiles = (
+  forms: PublishForms | null
+): PublishForms | null =>
+  forms && {
+    ...forms,
+    videos: [],
+    songs: undefined,
+    video: forms.video && { ...forms.video, items: [] },
+  };
 
 /** What the window says when it is left. */
 export type LeftForm = Pick<PublishForms, 'name' | 'openGenres'> &
@@ -340,7 +369,12 @@ export function changeKind(
       const same = video.playlist === 'new' || video.owner === left.name;
       next.video = same
         ? video
-        : { ...video, playlist: 'none', owner: left.name };
+        : {
+            ...video,
+            playlist: 'none',
+            owner: left.name,
+            ...shareOf(video, left.name),
+          };
       if (isVideoKind(to)) next.videos = songs;
       else next.songs = songs;
     }
@@ -399,6 +433,7 @@ export function changeKind(
       owner: left.name,
       plTitle: v?.plTitle ?? '',
       plDesc: v?.plDesc ?? '',
+      ...(v && shareOf(v, left.name)),
     };
   } else {
     const kept = before?.[to];

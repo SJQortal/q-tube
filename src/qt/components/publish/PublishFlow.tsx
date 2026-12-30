@@ -272,7 +272,7 @@ export function PublishFlow({
   const [making, setMaking] = useState<{ key: string; done: number; all: number } | null>(null);
   const [send, setSend] = useState<SendState | null>(null);
   // What is shared on Q-Share too, after the videos; `sharing`: that is what is being sent.
-  const [shareForm, setShareForm] = useState(() => loadShareForm(kind, name));
+  const [shareForm, setShareForm] = useState(() => forms?.video?.share ?? loadShareForm(kind, name));
   const [share, setShare] = useState<ShareState | null>(null);
   const [sharing, setSharing] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -608,7 +608,7 @@ export function PublishFlow({
     name,
     openGenres,
     videos: carriedVideos(items),
-    form: { items, filings, playlist: playlistSel, owner: name, plTitle, plDesc },
+    form: { items, filings, playlist: playlistSel, owner: name, plTitle, plDesc, ...(shareForm.picked && { share: shareForm }) },
   });
 
   /** The picked videos, when all of them can be Revs: short and small enough, and not too many. */
@@ -678,6 +678,7 @@ export function PublishFlow({
     }
     if (keeps && isVideoKind(to)) {
       setFilings(changeFilings(filings, kind, to, loadPrefs(to), by));
+      setShareForm((f) => (f.picked ? f : loadShareForm(to, name)));
       onSwitchType?.(to);
       return;
     }
@@ -1646,6 +1647,7 @@ export function PublishFlow({
       mode: null,
       titles: {},
       newTitle: null,
+      picked: false,
       ...(into ? { collection: into.identifier, collectionTitle: into.title } : {}),
     }));
     commitShare(null);
@@ -1985,7 +1987,7 @@ export function PublishFlow({
                     items={publishable}
                     name={name}
                     form={shareForm}
-                    onChange={setShareForm}
+                    onChange={(next) => setShareForm({ ...next, picked: true })}
                     showErrors={showErrors}
                   />
 

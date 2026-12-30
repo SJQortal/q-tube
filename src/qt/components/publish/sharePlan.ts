@@ -50,6 +50,8 @@ export interface ShareForm {
   collectionTitle: string;
   /** null: the suggested one. */
   newTitle: string | null;
+  /** Chosen in this window: it goes along to another kind, which else has its own of the last time. */
+  picked?: boolean;
 }
 
 type Grouped = Item & { folder: string | null };

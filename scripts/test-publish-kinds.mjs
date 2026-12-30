@@ -13,6 +13,8 @@ import {
   openFilings,
   publishKindAt,
   typedOnly,
+  withoutFiles,
+  withoutName,
 } from '../src/qt/components/publish/kindChange.ts';
 import {
   chosenGenres,
@@ -827,4 +829,69 @@ test('1500 ways through the window: never a wrong kind, nothing nobody picked, n
       );
     }
   }
+});
+
+const share = (more = {}) => ({
+  on: true,
+  mode: 'all',
+  titles: { all: 'Typed' },
+  collection: 'new',
+  collectionTitle: '',
+  newTitle: 'Road songs',
+  picked: true,
+  ...more,
+});
+
+test('what was chosen for Q-Share is back after a movie', () => {
+  const left = video([A]);
+  left.form.share = share();
+  const movie = changeKind(null, left, 'movie');
+  const back = changeKind(movie, title('movie', movie.movie.draft), 'video');
+  assert.deepEqual(back.video.share, share());
+  // As another kind of video too.
+  const music = changeKind(movie, title('movie', movie.movie.draft), 'music');
+  assert.deepEqual(music.video.share, share());
+  // Nothing chosen: nothing goes along, and each kind has its own of the last time.
+  const plain = changeKind(null, video([A]), 'movie');
+  assert.equal(
+    'share' in changeKind(plain, title('movie', plain.movie.draft), 'video').video,
+    false
+  );
+});
+
+test("a Q-Share collection of one name is not another's", () => {
+  const left = video([A]);
+  left.form.share = share({ collection: 'c1', collectionTitle: 'Mine' });
+  const movie = changeKind(null, left, 'movie');
+  const same = changeKind(movie, title('movie', movie.movie.draft), 'video');
+  assert.equal(same.video.share.collection, 'c1');
+  const other = changeKind(
+    movie,
+    title('movie', movie.movie.draft, { name: 'Other' }),
+    'video'
+  );
+  assert.equal(other.video.share.collection, 'none');
+  assert.equal(other.video.share.collectionTitle, '');
+  assert.equal(other.video.share.on, true);
+});
+
+test('after another name was picked the one it came with does not come back', () => {
+  const forms = changeKind(null, video([A]), 'movie');
+  assert.equal(forms.name, 'Me');
+  assert.equal(withoutName(forms).name, null);
+  assert.deepEqual(withoutName(forms).videos, forms.videos);
+  assert.equal(withoutName(null), null);
+});
+
+test('the window that links a video leaves the picked files behind, not a movie that was begun', () => {
+  const movie = changeKind(null, video([A]), 'movie');
+  const draft = { ...movie.movie.draft, year: 1998 };
+  const forms = changeKind(movie, title('movie', draft), 'video');
+  assert.equal(forms.videos.length, 1);
+  const left = withoutFiles(forms);
+  assert.deepEqual(left.videos, []);
+  assert.deepEqual(left.video.items, []);
+  assert.equal(left.name, 'Me');
+  assert.equal(left.movie.draft.year, 1998);
+  assert.equal(withoutFiles(null), null);
 });

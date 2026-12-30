@@ -9,7 +9,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Notification from '../components/common/Notification/Notification';
 import { EditVideo } from '../components/Publish/EditVideo/EditVideo';
 import { useHandleNameData } from '../hooks/useHandleNameData';
-import { changeKind, isVideoKind, publishKindAt, type LeftForm, type PublishForms } from '../qt/components/publish/kindChange';
+import { changeKind, isVideoKind, publishKindAt, withoutFiles, withoutName, type LeftForm, type PublishForms } from '../qt/components/publish/kindChange';
 import { PublishFlow } from '../qt/components/publish/PublishFlow';
 import { clearDrafts } from '../qt/lib/subtitles/drafts';
 import { HOST } from '../qt/lib/core';
@@ -165,7 +165,10 @@ export default function Studio() {
   const [round, setRound] = useState(0);
   // The channel it was opened from, until another name is picked in the window.
   const [preset, setPreset] = useState(studio?.kind === 'upload' ? studio.name : undefined);
-  const onNamePicked = () => setPreset(undefined);
+  const onNamePicked = () => {
+    setPreset(undefined);
+    setForms(withoutName);
+  };
   // Opened again for something else: start from its choice.
   const [opened, setOpened] = useState(studio);
   if (studio !== opened) {
@@ -185,6 +188,10 @@ export default function Studio() {
       setType(next);
     };
     const presetName = forms?.name ?? preset;
+    const startLinking = () => {
+      setForms(withoutFiles);
+      setLinking(true);
+    };
     if (linking && isVideoKind(type))
       return (
         <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
@@ -192,7 +199,7 @@ export default function Studio() {
         </Suspense>
       );
     if (isVideoKind(type))
-      return <PublishFlow key={round} kind={type} presetName={presetName} forms={forms} onClose={close} onLink={() => setLinking(true)} onNamePicked={onNamePicked} onSwitchType={switchTo} />;
+      return <PublishFlow key={round} kind={type} presetName={presetName} forms={forms} onClose={close} onLink={startLinking} onNamePicked={onNamePicked} onSwitchType={switchTo} />;
     return (
       <Suspense fallback={<div className="studio-loading">{t('Opening the editor…')}</div>}>
         <TitlePublish
